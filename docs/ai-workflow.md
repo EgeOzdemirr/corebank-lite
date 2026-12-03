@@ -114,3 +114,22 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   it was stopped and left an empty test file; the file was rewritten with the editor tool. Incremental builds twice
   ran against stale classes (JaCoCo "execution data does not match", a test compiled against an old interface),
   probably because the IDE's Java extension compiles into the same `target/`; the final checks run `clean verify`.
+
+## Week 3: Kafka outbox relay, recovery, audit-service, notification-service
+
+- **Given:** the private project guide (week 3 scope), the PR split and file plans approved by the owner, and the
+  owner's decisions on relay ordering, ShedLock, reversal trigger, system actors, consumer group names, the DLT
+  handling in audit-service and a separate e2e profile.
+- **Outbox relay in account-service (PR 1):** **Wrong:** relied on Spring Boot's default Kafka producer listener,
+  which logs the key and the whole message of every failed send at ERROR level; for `AccountOpened` that is the IBAN
+  and the holder name. **Caught by:** reading the output of the first Kafka-outage test run. Replaced by a listener
+  without contents, and `failedSends_logNoPersonalData` now fails if the payload logging comes back (checked by
+  re-enabling it). **Wrong:** the first sender kept per-key queues in a `LinkedHashMap` and restored the interrupt
+  flag while waiting. **Caught by:** PMD (`UseConcurrentHashMap`, `DoNotUseThreads`, `AvoidInstantiatingObjectsInLoops`);
+  the sender now works on a list of queues and waits with a bounded `orTimeout().join()`. **Wrong:** a generic
+  `List<CompletableFuture<?>>` from a stream did not compile (wildcard capture). **Caught by:** the compiler.
+- **Checked rather than assumed:** the per-key guard against two instances was verified by a mutation: without it
+  `eventHeldByAnotherInstance_holdsBackTheRestOfItsKeyButNoOtherKey` fails. An IDE writing into `target/classes` made
+  two test runs fail with Eclipse's "Unresolved compilation problem" and a `ClassNotFoundException`; both disappeared
+  with `clean`, so mutation runs now always start from `clean`.
+

@@ -11,8 +11,9 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * A row of the transactional outbox. It is written in the same transaction as the business change; a separate
- * relay (roadmap week 3) publishes unpublished rows to {@link #topic} and sets {@code published_at}.
+ * A row of the transactional outbox. It is written in the same transaction as the business change; the relay
+ * ({@code outbox.relay}, ADR-0007) publishes unpublished rows to {@link #topic} and sets {@code published_at}. The
+ * database assigns {@code sequence_number}, the publishing order, so it is not mapped here.
  */
 @Entity
 @Table(name = "outbox_event")

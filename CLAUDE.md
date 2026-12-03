@@ -38,7 +38,7 @@ infrastructure (implements application ports)
 - `api`: HTTP and gRPC translation only (request -> command, result -> response). One exception handler per protocol
   (`GlobalExceptionHandler`, `GrpcExceptionTranslator`), both mapping by `ErrorCategory`.
 - `infrastructure`: JPA/JDBC adapters, outbox, configuration. Only the outbox adapter knows the event contracts; only
-  the gRPC adapter knows the gRPC contracts.
+  the gRPC adapter knows the gRPC contracts; only the outbox relay talks to Kafka (ADR-0007).
 
 ## P4 integration rules
 
@@ -47,7 +47,8 @@ infrastructure (implements application ports)
 - Partition key is the account id. Topics keep data for days; never assume a single consumer.
 - Transfer events carry both accounts, beneficiary name, amount, currency, channel, makerUserId and checkerUserId
   (null below the approval threshold). Events never carry a TCKN.
-- Events are written to the outbox in the same transaction as the business change.
+- Events are written to the outbox in the same transaction as the business change. Each service's relay publishes them
+  at least once, in order per partition key (ADR-0007); consumers deduplicate on `eventId`.
 
 ## Code rules (SOLID and Clean Code are binding)
 
