@@ -25,7 +25,7 @@ flowchart LR
     account --> accountDb[(PostgreSQL<br/>account, ledger_entry,<br/>outbox_event)]
     transfer --> transferDb[(PostgreSQL<br/>transfer, daily usage,<br/>outbox_event)]
     accountDb -->|outbox relay| kafka{{Kafka KRaft<br/>banking.*.v1 topics}}
-    transferDb -. outbox relay<br/><i>week 3</i> .-> kafka
+    transferDb -->|outbox relay| kafka
 
     kafka --> audit[audit-service<br/><i>week 3</i>]
     kafka --> notification[notification-service<br/><i>week 3</i>]
@@ -43,7 +43,7 @@ flowchart LR
 | `contracts` | done | Versioned event schemas (JSON Schema) and generated DTOs, shared with `aml-monitor` |
 | `contracts-grpc` | done | Versioned `.proto` of the internal ledger API and generated gRPC stubs |
 | `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox and its relay to Kafka, internal gRPC posting API |
-| `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC (saga still to come) |
+| `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka (recovery jobs still to come) |
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation |
 | `services/gateway` | skeleton | Routing, JWT validation, rate limiting |
 | `services/audit-service` | skeleton | Append-only, hash-chained audit trail |
@@ -145,8 +145,8 @@ Further decisions in code, each enforced by a test:
 - **Internal posting API (gRPC, ADR-0004):** transfer-service looks up customer accounts and posts transfers through
   `LedgerService`. `PostTransfer` is idempotent on the caller's posting id, also for concurrent retries, so a timeout
   can be retried without moving money twice. Errors carry a stable code in `google.rpc.ErrorInfo`.
-- **Transactional outbox and relay (ADR-0007):** `AccountOpened` is written in the same transaction as the account.
-  Every account-service instance runs a relay that claims outbox rows with `FOR UPDATE SKIP LOCKED` in insertion
+- **Transactional outbox and relay (ADR-0007):** events are written in the same transaction as the business change
+  (`AccountOpened` with the account, transfer events with the transfer). Every instance of both services runs a relay that claims outbox rows with `FOR UPDATE SKIP LOCKED` in insertion
   order and publishes them at least once; one partition key's events never overtake each other, also with several
   instances, and events written during a Kafka outage are published in order once Kafka is back. Published rows are
   deleted after 7 days. Payloads never reach a log, not even on a failed send.
@@ -193,7 +193,7 @@ Current numbers (week 3, in progress):
 | --- | --- | --- | --- |
 | contracts | 32 | 100% | n/a |
 | account-service | 194 unit + 41 integration | 98.7% | 90.3% |
-| transfer-service | 257 unit + 70 integration | 98.7% | 88.4% |
+| transfer-service | 261 unit + 76 integration | 98.2% | 86.7% |
 
 Performance measurements (k6, p95 latency) will be added in week 6.
 
@@ -203,7 +203,6 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 - Transfers left APPROVED after an unknown posting outcome are not recovered automatically yet, and an approval
   expires only when someone acts on it; both get a scheduled job in week 3. Transfers flagged for review
   (`POSTING_ID_CONFLICT`) have a log line and a table row but no metric or alarm before week 5.
-- transfer-service's outbox rows are not yet relayed to Kafka (week 3); account-service's are.
 - No authentication yet: the acting user comes from the `X-Actor-User-Id` header until Keycloak and the gateway
   arrive (week 4).
 - Postings on one customer account are serialised by its row lock (a little under 500 per second per account in the

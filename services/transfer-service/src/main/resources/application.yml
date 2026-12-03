@@ -30,6 +30,21 @@ spring:
       # Fail fast: without the idempotency store a write request is refused (503), not left waiting (ADR-0006).
       timeout: 1s
       connect-timeout: 1s
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Outbox relay (ADR-0007): a send counts only once every in-sync replica has the event, and the idempotent
+      # producer keeps one key's events in order inside a partition even when it retries.
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        linger.ms: 5
+        request.timeout.ms: 5000
+        # A send gives up after this; the event stays unpublished and is retried, in order, next round.
+        delivery.timeout.ms: 10000
+        # How long send() may wait for broker metadata while Kafka is unreachable.
+        max.block.ms: 5000
   grpc:
     client:
       channel:
@@ -45,6 +60,17 @@ springdoc:
     path: /swagger-ui.html
 
 corebank:
+  outbox:
+    relay:
+      enabled: true
+      poll-interval: 500ms
+      batch-size: 100
+      # Longer than the producer's delivery.timeout.ms, so the producer reports a failure before the relay gives up.
+      send-timeout: 15s
+      # Published rows are deleted after a week; Kafka keeps the events for consumers (topic retention).
+      retention: 7d
+      cleanup-interval: 1h
+      cleanup-batch-size: 1000
   transfer:
     policy:
       # Daily limits and approval expiry count per business day of this zone (UTC+3, no daylight saving).

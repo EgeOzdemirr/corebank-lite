@@ -82,6 +82,12 @@ class ArchitectureTest {
             .that().resideOutsideOfPackage("..transfer.infrastructure.grpc..")
             .should().dependOnClassesThat().resideInAPackage("io.github.egeozdemirr.corebank.contracts.grpc..");
 
+    /** Kafka is an outbox detail: business code writes outbox rows and never talks to the broker (ADR-0007). */
+    @ArchTest
+    static final ArchRule ONLY_THE_OUTBOX_RELAY_KNOWS_KAFKA = noClasses()
+            .that().resideOutsideOfPackage("..transfer.infrastructure.outbox.relay..")
+            .should().dependOnClassesThat().resideInAnyPackage("org.apache.kafka..", "org.springframework.kafka..");
+
     @ArchTest
     static final ArchRule DEPENDENCIES_ARE_CONSTRUCTOR_INJECTED = NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
 

@@ -21,7 +21,7 @@ duplicated per service rather than shared: CLAUDE.md allows only the contract mo
 small. Business code never talks to Kafka (ArchUnit: only the relay package depends on Kafka).
 
 **Order comes from the database.** `outbox_event.sequence_number` is an identity column assigned at insert (V6 in
-account-service). `occurred_at` cannot order events: it is business time, can tie, and may come from another
+account-service, V3 in transfer-service). `occurred_at` cannot order events: it is business time, can tie, and may come from another
 service's clock.
 
 **One round, one transaction:**
@@ -47,7 +47,10 @@ rows are never deleted. Kafka keeps the events themselves for consumers (topic r
 
 **No message content in logs.** Spring Boot's default producer listener logs the key and the whole message of a
 failed send at ERROR level, and outbox messages carry IBANs and holder names. It is replaced by one that logs the
-error without contents; the relay logs the event id, topic and error type.
+error without contents; the relay logs the event id, topic and error type. The test checks that no contents are
+logged at all, not only that the personal data is absent: the default listener cuts contents after 100 characters,
+which hides the personal data of a transfer event but not of `AccountOpened`, so a check for the data alone would pass
+in transfer-service by chance.
 
 ## Consequences
 

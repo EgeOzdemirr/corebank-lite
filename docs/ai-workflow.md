@@ -132,4 +132,8 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   `eventHeldByAnotherInstance_holdsBackTheRestOfItsKeyButNoOtherKey` fails. An IDE writing into `target/classes` made
   two test runs fail with Eclipse's "Unresolved compilation problem" and a `ClassNotFoundException`; both disappeared
   with `clean`, so mutation runs now always start from `clean`.
-
+- **Outbox relay in transfer-service (PR 2):** the relay was copied from account-service with only the package
+  changed. **Wrong:** the copied `failedSends_logNoPersonalData` checked only that the beneficiary name and IBANs were
+  absent. **Caught by:** the same mutation as in PR 1 (contents logging switched back on) left the test green: Spring
+  Kafka cuts logged contents after 100 characters, and a transfer event's personal data comes later in the message.
+  Both services' tests now also require that no contents are logged at all, and the mutation turns them red.
