@@ -202,8 +202,8 @@ Performance measurements (k6, p95 latency) will be added in week 6.
   ADR-0003 measurement). A funding account's balance is a sum over its ledger lines; periodic snapshots are the
   planned answer if that read becomes slow.
 - Local Redis has no AUTH, TLS or persistence. The stored responses (24 h) hold IBANs and beneficiary names, a second
-  copy of synthetic data the `transfer` table already has; production needs AUTH and TLS or smaller stored responses
-  (ADR-0006).
+  copy of synthetic data the `transfer` table already has; they get the database's encryption and key management, and
+  Redis gets AUTH and TLS, in week 4 (ADR-0006).
 - The internal gRPC port has no TLS and no authentication yet; it must only be reachable inside the service network.
 - Only PostgreSQL; the Oracle reporting profile comes later (the Oracle image needs extra care on Apple Silicon).
 

@@ -103,8 +103,10 @@ instead of the original 201).
 ## Limits
 
 - **The stored response is the full transfer response** (IBANs, beneficiary name) and stays in Redis for 24 h, as a
-  second copy of data the `transfer` table already holds. Data is synthetic here; a production setup needs Redis AUTH
-  and TLS, or a stored response reduced to the transfer id and status, read back on replay.
+  second copy of data the `transfer` table already holds. Data is synthetic here. In roadmap week 4 these stored
+  responses come under the same encryption and key management as the TCKN and names in the database, and Redis gets
+  AUTH and TLS in that same work. Storing only the transfer id and status and reading the transfer back on replay was
+  rejected: a repeated request must get its first answer, not the transfer's current state.
 - Local Redis runs without AUTH, TLS or persistence. After a Redis restart, replays are gone: a repeated create gets
   the database guard's 409 with the transfer's `Location`, a repeated approval gets the state machine's 409.
 - One Redis instance, no replication; Redis down means no transfer writes (fail closed, by decision).
