@@ -6,10 +6,13 @@ import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.NOW;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.POLICY;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.SOURCE_IBAN;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.TARGET_IBAN;
+import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.newKey;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.transfer.application.DuplicateIdempotencyKeyException;
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.application.ReviewReason;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferLocker;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferReader;
@@ -56,7 +59,7 @@ class TransferPersistenceIT {
     @Test
     void transfer_roundTripsThroughEveryStep() {
         Transfer transfer = Transfer.request(TransferId.newId(), order("75000.00"), POLICY, NOW);
-        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY));
+        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY, newKey()));
 
         transactionTemplate.executeWithoutResult(status -> {
             Transfer locked = transferLocker.lockById(transfer.id()).orElseThrow();
@@ -77,7 +80,7 @@ class TransferPersistenceIT {
     void failedTransfer_keepsItsReason() {
         Transfer transfer = Transfer.request(TransferId.newId(), order("10.00"), POLICY, NOW);
         transfer.markFailed(new FailureReason("INSUFFICIENT_FUNDS"), NOW.plusSeconds(1));
-        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY));
+        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY, newKey()));
 
         assertThat(transferReader.findById(transfer.id()).orElseThrow().snapshot().failureReason())
                 .isEqualTo(new FailureReason("INSUFFICIENT_FUNDS"));
@@ -91,7 +94,7 @@ class TransferPersistenceIT {
     @Test
     void database_refusesWhatTheDomainForbids() {
         Transfer transfer = Transfer.request(TransferId.newId(), order("75000.00"), POLICY, NOW);
-        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY));
+        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY, newKey()));
         String id = transfer.id().toString();
 
         assertThatThrownBy(() -> sql("UPDATE transfer SET checker_user_id = maker_user_id WHERE id = '" + id + "'"))
@@ -112,7 +115,7 @@ class TransferPersistenceIT {
     @Test
     void constraintViolation_doesNotCarryTheRowIntoTheException() {
         Transfer transfer = Transfer.request(TransferId.newId(), order("75000.00"), POLICY, NOW);
-        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY));
+        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY, newKey()));
 
         assertThatThrownBy(() -> sql("UPDATE transfer SET checker_user_id = maker_user_id WHERE id = '"
                 + transfer.id() + "'"))
@@ -122,9 +125,35 @@ class TransferPersistenceIT {
     }
 
     @Test
+    void secondTransferOfAMakerWithTheSameKey_isADuplicateKey() {
+        IdempotencyKey key = newKey();
+        Transfer first = Transfer.request(TransferId.newId(), order("10.00"), POLICY, NOW);
+        Transfer second = Transfer.request(TransferId.newId(), order("10.00"), POLICY, NOW);
+        transactionTemplate.executeWithoutResult(status -> transferWriter.add(first, BUSINESS_DAY, key));
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status ->
+                transferWriter.add(second, BUSINESS_DAY, key))).isInstanceOf(DuplicateIdempotencyKeyException.class);
+        assertThat(transferReader.findByIdempotencyKey(first.order().maker(), key)).get()
+                .extracting(Transfer::id).isEqualTo(first.id());
+        assertThat(transferReader.findById(second.id())).isEmpty();
+    }
+
+    /** Only the idempotency index means "duplicate key"; any other violation is passed on unchanged. */
+    @Test
+    void otherIntegrityViolation_isNotMistakenForADuplicateKey() {
+        Transfer transfer = Transfer.request(TransferId.newId(), order("10.00"), POLICY, NOW);
+        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY, newKey()));
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status ->
+                transferWriter.add(transfer, BUSINESS_DAY, newKey())))
+                .isInstanceOf(DataAccessException.class)
+                .isNotInstanceOf(DuplicateIdempotencyKeyException.class);
+    }
+
+    @Test
     void reviewQueue_keepsOneEntryPerTransferAndReason() {
         Transfer transfer = Transfer.request(TransferId.newId(), order("10.00"), POLICY, NOW);
-        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY));
+        transactionTemplate.executeWithoutResult(status -> transferWriter.add(transfer, BUSINESS_DAY, newKey()));
 
         transactionTemplate.executeWithoutResult(status -> {
             reviewQueue.flag(transfer.id(), ReviewReason.POSTING_ID_CONFLICT, NOW);

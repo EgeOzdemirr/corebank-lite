@@ -33,7 +33,7 @@ final class TransferServicesFixture {
     private final TransferPostingStep postingStep = new TransferPostingStep(ledger, recorder, clock);
 
     final CreateTransferService createService =
-            new CreateTransferService(accounts, POLICY, recorder, postingStep, clock);
+            new CreateTransferService(accounts, store, POLICY, recorder, postingStep, clock);
     final ApproveTransferService approveService =
             new ApproveTransferService(recorder, postingStep, ISTANBUL, clock);
     final RejectTransferService rejectService = new RejectTransferService(recorder, ISTANBUL, clock);
@@ -49,8 +49,12 @@ final class TransferServicesFixture {
     }
 
     CreateTransferCommand command(Money amount, UserId maker) {
+        return command(amount, maker, TestTransfers.newKey());
+    }
+
+    CreateTransferCommand command(Money amount, UserId maker, IdempotencyKey idempotencyKey) {
         return new CreateTransferCommand(source.accountId(), target.iban(), new BeneficiaryName("Mehmet Demir"),
-                amount, TransferChannel.MOBILE, maker);
+                amount, TransferChannel.MOBILE, maker, idempotencyKey);
     }
 
     Money usedToday() {

@@ -23,6 +23,13 @@ spring:
           time_zone: UTC
   flyway:
     locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Fail fast: without the idempotency store a write request is refused (503), not left waiting (ADR-0006).
+      timeout: 1s
+      connect-timeout: 1s
   grpc:
     client:
       channel:
@@ -58,6 +65,11 @@ corebank:
           approval-threshold: 2000.00
           single-transaction-limit: 5000.00
           daily-limit: 10000.00
+    idempotency:
+      # A completed request is replayed for 24 hours; a running one holds its key for at most a minute, far above the
+      # slowest request (5 s posting budget plus account lookups), so a crashed request does not block it for a day.
+      retention: 24h
+      lease: 60s
     account-service:
       call-deadline: 2s
       # All attempts of one posting together; when it is spent the outcome is unknown (HTTP 202, ADR-0005).

@@ -14,6 +14,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import io.github.egeozdemirr.corebank.transfer.application.AccountServiceUnavailableException;
 import io.github.egeozdemirr.corebank.transfer.application.ApproveTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.CreateTransferService;
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKeyAlreadyUsedException;
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyRejectedException;
 import io.github.egeozdemirr.corebank.transfer.application.RejectTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.TransferQueryService;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
@@ -28,6 +30,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency.InMemoryIdempotencyStoreConfiguration;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -36,6 +39,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -44,6 +48,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @WebMvcTest(TransferController.class)
+@Import(InMemoryIdempotencyStoreConfiguration.class)
 class TransferControllerTest {
 
     private static final String TRANSFERS = TransferController.BASE_PATH;
@@ -113,6 +118,7 @@ class TransferControllerTest {
     @Test
     void missingActorHeader_isBadRequestAndNothingHappens() {
         MvcTestResult result = mvc.post().uri(TRANSFERS).contentType(MediaType.APPLICATION_JSON)
+                .header(TransferController.IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
                 .content(body("100.00")).exchange();
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST)
@@ -162,6 +168,49 @@ class TransferControllerTest {
     }
 
     @Test
+    void malformedIdempotencyKey_isBadRequestAndNothingHappens() {
+        MvcTestResult result = mvc.post().uri(TRANSFERS).header(TransferController.ACTOR_HEADER, "maker-1")
+                .header(TransferController.IDEMPOTENCY_KEY_HEADER, "not valid: spaces and colons")
+                .contentType(MediaType.APPLICATION_JSON).content(body("100.00")).exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("INVALID_IDEMPOTENCY_KEY");
+        verifyNoInteractions(createTransferService);
+    }
+
+    @Test
+    void keyThatAlreadyCreatedATransfer_is409PointingToThatTransfer() {
+        TransferId existing = TransferId.newId();
+        given(createTransferService.create(any())).willThrow(new IdempotencyKeyAlreadyUsedException(existing, null));
+
+        assertThat(create("maker-1", body("100.00"))).hasStatus(HttpStatus.CONFLICT)
+                .hasHeader("Location", TRANSFERS + "/" + existing)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("IDEMPOTENCY_KEY_ALREADY_USED");
+    }
+
+    static Stream<Arguments> idempotencyRejections() {
+        return Stream.of(
+                Arguments.of(IdempotencyRejectedException.Reason.KEY_REQUIRED, HttpStatus.BAD_REQUEST),
+                Arguments.of(IdempotencyRejectedException.Reason.KEY_INVALID, HttpStatus.BAD_REQUEST),
+                Arguments.of(IdempotencyRejectedException.Reason.KEY_REUSED, HttpStatus.UNPROCESSABLE_CONTENT),
+                Arguments.of(IdempotencyRejectedException.Reason.REQUEST_IN_PROGRESS, HttpStatus.CONFLICT),
+                Arguments.of(IdempotencyRejectedException.Reason.STORE_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
+    /** Every reason has a status; a new reason without one would fall through as 500. */
+    @ParameterizedTest
+    @MethodSource("idempotencyRejections")
+    void idempotencyRejection_mapsToItsStatusAndCode(IdempotencyRejectedException.Reason reason, HttpStatus status) {
+        given(approveTransferService.approve(any())).willThrow(new IdempotencyRejectedException(reason));
+
+        MvcTestResult result = approve(UUID.randomUUID());
+
+        assertThat(result).hasStatus(status).bodyJson().extractingPath("$.errorCode").isEqualTo(reason.errorCode());
+        assertThat(result.getResponse().getHeader("Retry-After"))
+                .isEqualTo(reason == IdempotencyRejectedException.Reason.REQUEST_IN_PROGRESS ? "1" : null);
+    }
+
+    @Test
     void unreachableAccountService_is503() {
         given(createTransferService.create(any()))
                 .willThrow(new AccountServiceUnavailableException("down", null));
@@ -202,7 +251,8 @@ class TransferControllerTest {
         given(rejectTransferService.reject(any())).willReturn(rejected);
 
         assertThat(mvc.post().uri(TRANSFERS + "/{id}/rejection", rejected.id().value())
-                .header(TransferController.ACTOR_HEADER, CHECKER.value()).exchange())
+                .header(TransferController.ACTOR_HEADER, CHECKER.value())
+                .header(TransferController.IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString()).exchange())
                 .hasStatus(HttpStatus.OK)
                 .bodyJson().extractingPath("$.failureCode").isEqualTo("REJECTED_BY_CHECKER");
     }
@@ -219,12 +269,14 @@ class TransferControllerTest {
 
     private MvcTestResult create(String actor, String body) {
         return mvc.post().uri(TRANSFERS).header(TransferController.ACTOR_HEADER, actor)
+                .header(TransferController.IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
     private MvcTestResult approve(UUID transferId) {
         return mvc.post().uri(TRANSFERS + "/{id}/approval", transferId)
-                .header(TransferController.ACTOR_HEADER, CHECKER.value()).exchange();
+                .header(TransferController.ACTOR_HEADER, CHECKER.value())
+                .header(TransferController.IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString()).exchange();
     }
 
     private static String body(String amount) {

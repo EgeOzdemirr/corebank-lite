@@ -21,6 +21,17 @@ services:
       timeout: 3s
       retries: 20
 
+  # Idempotency store of transfer-service (ADR-0006). Local only: no AUTH, TLS or persistence.
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   kafka:
     image: apache/kafka:4.3.1
     environment:

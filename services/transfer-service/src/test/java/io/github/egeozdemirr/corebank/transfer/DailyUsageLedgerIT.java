@@ -4,6 +4,7 @@ import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.ISTA
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.NOW;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.POLICY;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.money;
+import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.newKey;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -92,7 +93,7 @@ class DailyUsageLedgerIT {
         LocalDate yesterday = TODAY.minusDays(1);
         transactionTemplate.executeWithoutResult(status -> {
             dailyUsageLedger.reserve(source, yesterday, transfer.order().amount(), LIMIT);
-            transferWriter.add(transfer, yesterday);
+            transferWriter.add(transfer, yesterday, newKey());
         });
         transactionTemplate.executeWithoutResult(status ->
                 dailyUsageLedger.reserve(source, TODAY, money("30.00"), LIMIT));

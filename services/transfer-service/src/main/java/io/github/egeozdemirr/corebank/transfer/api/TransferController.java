@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.transfer.api;
 
 import io.github.egeozdemirr.corebank.transfer.application.ApproveTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.CreateTransferService;
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.application.RejectTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.TransferDecisionCommand;
 import io.github.egeozdemirr.corebank.transfer.application.TransferQueryService;
@@ -10,6 +11,8 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -37,6 +40,17 @@ public class TransferController {
 
     static final String BASE_PATH = "/api/v1/transfers";
     static final String ACTOR_HEADER = "X-Actor-User-Id";
+    static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+    private static final String CONFLICT = "409";
+    private static final String UNPROCESSABLE = "422";
+
+    /**
+     * Shown on every write endpoint. Create reads the key itself (the database keeps it as a second guard); approval
+     * and rejection only need it for the idempotency check that runs before them.
+     */
+    private static final String IDEMPOTENCY_KEY_DESCRIPTION = "Required. A repeated request with the same key and "
+            + "body within 24 hours gets the first response again (Idempotent-Replayed: true) instead of being "
+            + "processed twice; a different body with the same key is refused (422). Use a new UUID per operation.";
 
     private final CreateTransferService createTransferService;
     private final ApproveTransferService approveTransferService;
@@ -61,11 +75,18 @@ public class TransferController {
             + "checker) or APPROVED (posting outcome unknown, completed later with the same posting id)")
     @ApiResponse(responseCode = "400", description = "Invalid request; nothing was recorded")
     @ApiResponse(responseCode = "404", description = "Unknown source or target account; nothing was recorded")
-    @ApiResponse(responseCode = "422", description = "Limit exceeded or account closed; nothing was recorded")
+    @ApiResponse(responseCode = UNPROCESSABLE, description = "Limit exceeded or account closed; nothing was recorded")
     @ApiResponse(responseCode = "503", description = "account-service unreachable; nothing was recorded")
-    public ResponseEntity<TransferResponse> createTransfer(@RequestHeader(ACTOR_HEADER) String actor,
-                                                           @Valid @RequestBody CreateTransferRequest request) {
-        Transfer transfer = createTransferService.create(request.toCommand(new UserId(actor)));
+    @ApiResponse(responseCode = CONFLICT, description = "The Idempotency-Key is still in use by a running request, or "
+            + "already created another transfer (Location points to it)")
+    @ApiResponse(responseCode = UNPROCESSABLE, description = "The Idempotency-Key was used for a different request")
+    public ResponseEntity<TransferResponse> createTransfer(
+            @RequestHeader(ACTOR_HEADER) String actor,
+            @Parameter(description = IDEMPOTENCY_KEY_DESCRIPTION) @RequestHeader(IDEMPOTENCY_KEY_HEADER)
+            String idempotencyKey,
+            @Valid @RequestBody CreateTransferRequest request) {
+        Transfer transfer = createTransferService.create(
+                request.toCommand(new UserId(actor), new IdempotencyKey(idempotencyKey)));
         return ResponseEntity.status(finished(transfer) ? HttpStatus.CREATED : HttpStatus.ACCEPTED)
                 .location(URI.create(BASE_PATH + "/" + transfer.id()))
                 .body(TransferResponse.from(transfer));
@@ -75,9 +96,11 @@ public class TransferController {
     @Operation(summary = "Approve a transfer as checker (not its maker); it is posted right after")
     @ApiResponse(responseCode = "200", description = "Finished: POSTED, or FAILED with a failureCode")
     @ApiResponse(responseCode = "202", description = "APPROVED, posting outcome unknown; completed later")
-    @ApiResponse(responseCode = "409", description = "Not waiting for approval, or the approval expired "
+    @ApiResponse(responseCode = CONFLICT, description = "Not waiting for approval, or the approval expired "
             + "(APPROVAL_EXPIRED; the transfer is now FAILED)")
-    @ApiResponse(responseCode = "422", description = "The maker cannot approve their own transfer")
+    @ApiResponse(responseCode = UNPROCESSABLE, description = "The maker cannot approve their own transfer")
+    @Parameter(name = IDEMPOTENCY_KEY_HEADER, in = ParameterIn.HEADER, required = true,
+            description = IDEMPOTENCY_KEY_DESCRIPTION)
     public ResponseEntity<TransferResponse> approveTransfer(@RequestHeader(ACTOR_HEADER) String actor,
                                                             @PathVariable UUID transferId) {
         Transfer transfer = approveTransferService.approve(decision(transferId, actor));
@@ -88,8 +111,10 @@ public class TransferController {
     @PostMapping("/{transferId}/rejection")
     @Operation(summary = "Reject a transfer as checker (not its maker): FAILED with REJECTED_BY_CHECKER")
     @ApiResponse(responseCode = "200", description = "FAILED with failureCode REJECTED_BY_CHECKER")
-    @ApiResponse(responseCode = "409", description = "Not waiting for approval, or the approval expired")
-    @ApiResponse(responseCode = "422", description = "The maker cannot reject their own transfer")
+    @ApiResponse(responseCode = CONFLICT, description = "Not waiting for approval, or the approval expired")
+    @ApiResponse(responseCode = UNPROCESSABLE, description = "The maker cannot reject their own transfer")
+    @Parameter(name = IDEMPOTENCY_KEY_HEADER, in = ParameterIn.HEADER, required = true,
+            description = IDEMPOTENCY_KEY_DESCRIPTION)
     public TransferResponse rejectTransfer(@RequestHeader(ACTOR_HEADER) String actor,
                                            @PathVariable UUID transferId) {
         return TransferResponse.from(rejectTransferService.reject(decision(transferId, actor)));

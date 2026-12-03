@@ -61,6 +61,10 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
         lookupsUnavailable = true;
     }
 
+    public void makeLookupsAvailable() {
+        lookupsUnavailable = false;
+    }
+
     public void scriptPostings(PostingAnswer... answers) {
         postingScript.addAll(List.of(answers));
     }

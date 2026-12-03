@@ -42,7 +42,7 @@ flowchart LR
 | `contracts` | done | Versioned event schemas (JSON Schema) and generated DTOs, shared with `aml-monitor` |
 | `contracts-grpc` | done | Versioned `.proto` of the internal ledger API and generated gRPC stubs |
 | `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox, internal gRPC posting API |
-| `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, posting via gRPC (idempotency keys and saga still to come) |
+| `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC (saga still to come) |
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation |
 | `services/gateway` | skeleton | Routing, JWT validation, rate limiting |
 | `services/audit-service` | skeleton | Append-only, hash-chained audit trail |
@@ -56,7 +56,7 @@ Prerequisites: Docker, JDK 21.
 
 ```bash
 cp .env.example .env              # then change the password
-docker compose up -d              # PostgreSQL 18, Kafka 4 (KRaft) and the versioned topics
+docker compose up -d              # PostgreSQL 18, Redis 8, Kafka 4 (KRaft) and the versioned topics
 ./mvnw -q install -DskipTests     # builds contracts and the services
 ./mvnw -pl services/account-service spring-boot:run     # in one terminal
 ./mvnw -pl services/transfer-service spring-boot:run    # in another
@@ -89,19 +89,25 @@ Then `GET /api/v1/accounts/{id}/balance` and `GET /api/v1/accounts/{id}/ledger-e
 
 ```bash
 curl -s -X POST localhost:8081/api/v1/transfers \
-  -H 'Content-Type: application/json' -H 'X-Actor-User-Id: maker-1' \
+  -H 'Content-Type: application/json' -H 'X-Actor-User-Id: maker-1' -H 'Idempotency-Key: demo-transfer-1' \
   -d '{"sourceAccountId":"<accountId>","targetIban":"<IBAN of another account>","beneficiaryName":"Mehmet Demir",
        "amount":{"amount":"1500.00","currency":"TRY"},"channel":"INTERNET_BANKING"}'
 ```
 
 ```bash
-curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/approval -H 'X-Actor-User-Id: checker-1'
+curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/approval \
+  -H 'X-Actor-User-Id: checker-1' -H 'Idempotency-Key: demo-approval-1'
 ```
 
 **Read `status`, not only the HTTP code.** 201 (create) or 200 (approval) means the transfer is finished: `POSTED`, or
 `FAILED` with a `failureCode` such as `INSUFFICIENT_FUNDS`. **201 does not mean success.** 202 means it is not finished:
 `PENDING_APPROVAL` (waits for a checker) or `APPROVED` (the posting outcome is unknown; the transfer is completed later
 and its limit stays reserved). A request rejected before recording (4xx, 503) leaves nothing behind.
+
+**Every transfer write needs an `Idempotency-Key`** (create, approval, rejection; letters, digits, `-` and `_`, at most
+64). Sending the same request again with the same key returns the first answer with `Idempotent-Replayed: true`, also
+a 202; it never creates or posts a second transfer. The same key with another body gets 422, and a key whose first
+request is still running gets 409 with `Retry-After`. Use a new key for every new request (ADR-0006).
 
 Running the services themselves from `docker compose up` as well is planned for week 6, once each service has a
 non-root container image.
@@ -117,6 +123,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0003: Funding balances are derived from the ledger; customer accounts are row-locked in id order](docs/adr/0003-hot-account-contention.md)
 - [ADR-0004: transfer-service calls account-service over gRPC; postings are idempotent on a caller-chosen id](docs/adr/0004-internal-posting-api-grpc.md)
 - [ADR-0005: Transfer lifecycle across a remote posting](docs/adr/0005-transfer-lifecycle-across-a-remote-posting.md)
+- [ADR-0006: Idempotency keys in Redis, with the database as the second guard](docs/adr/0006-idempotency-keys-in-redis-and-the-database.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -145,6 +152,12 @@ Further decisions in code, each enforced by a test:
 - **Limits per currency:** approval threshold, single transaction limit and daily limit come from configuration and
   must satisfy threshold <= single <= daily (checked at startup). The daily total counts per Europe/Istanbul business
   day, is reserved atomically per source account, and is given back only when a transfer fails (ADR-0005).
+- **Idempotency (ADR-0006):** two layers. Redis holds each key with a request fingerprint, an owner token and the
+  stored response for 24 h (a running request holds it for at most 60 s); only the owner may store the answer or
+  release the key, checked atomically in Lua. The key is released only after a 5xx with nothing committed; a 202 for
+  an unknown posting outcome is stored, because a retry that created a second transfer could pay twice. The database
+  is the second guard: `(maker_user_id, idempotency_key)` is unique, so a second transfer with the same key is refused
+  even if Redis is bypassed. Redis down means 503 (fail closed).
 - **Posting outcomes (ADR-0005):** the transfer is recorded before account-service is called and updated after it,
   never inside one transaction. Only a definite rejection fails a transfer; an unknown outcome (timeout, internal
   error, 5 s budget spent) leaves it APPROVED with HTTP 202, because failing it could make the client pay twice.
@@ -160,7 +173,7 @@ Further decisions in code, each enforced by a test:
 | Code smells, copy-paste detection | PMD, CPD |
 | Bug patterns | SpotBugs |
 | Unit and slice tests | JUnit 5, AssertJ, Mockito, Spring `@WebMvcTest` |
-| Integration tests against real PostgreSQL | Testcontainers |
+| Integration tests against real PostgreSQL and Redis | Testcontainers |
 | Layer rules | ArchUnit |
 | Event contract conformance | JSON Schema validation of the outbox payload |
 | Line coverage of at least 80% | JaCoCo |
@@ -172,14 +185,13 @@ Current numbers (week 2, in progress):
 | --- | --- | --- | --- |
 | contracts | 32 | 100% | n/a |
 | account-service | 190 unit + 35 integration | 99.6% | 93.8% |
-| transfer-service | 232 unit + 50 integration | 99.8% | 92.0% |
+| transfer-service | 257 unit + 70 integration | 98.7% | 88.4% |
 
 Performance measurements (k6, p95 latency) will be added in week 6.
 
 ## Known limitations
 
-- account-service and transfer-service are implemented, transfer-service without idempotency keys yet (next step of
-  week 2). The other services are skeletons.
+- account-service and transfer-service are implemented; the other services are skeletons.
 - Transfers left APPROVED after an unknown posting outcome are not recovered automatically yet, and an approval
   expires only when someone acts on it; both get a scheduled job in week 3. Transfers flagged for review
   (`POSTING_ID_CONFLICT`) have a log line and a table row but no metric or alarm before week 5.
@@ -189,6 +201,9 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 - Postings on one customer account are serialised by its row lock (a little under 500 per second per account in the
   ADR-0003 measurement). A funding account's balance is a sum over its ledger lines; periodic snapshots are the
   planned answer if that read becomes slow.
+- Local Redis has no AUTH, TLS or persistence. The stored responses (24 h) hold IBANs and beneficiary names, a second
+  copy of synthetic data the `transfer` table already has; they get the database's encryption and key management, and
+  Redis gets AUTH and TLS, in week 4 (ADR-0006).
 - The internal gRPC port has no TLS and no authentication yet; it must only be reachable inside the service network.
 - Only PostgreSQL; the Oracle reporting profile comes later (the Oracle image needs extra care on Apple Silicon).
 

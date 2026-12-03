@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.support;
 
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountReference;
 import io.github.egeozdemirr.corebank.transfer.domain.identity.Iban;
@@ -36,6 +37,11 @@ public final class TestTransfers {
             new CurrencyPolicy(money("50000.00"), money("100000.00"), money("250000.00"))));
 
     private TestTransfers() {
+    }
+
+    /** A fresh key per call: every test operation is a new request unless a test reuses a key on purpose. */
+    public static IdempotencyKey newKey() {
+        return new IdempotencyKey(UUID.randomUUID().toString());
     }
 
     public static Money money(String amount) {

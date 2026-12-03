@@ -15,7 +15,8 @@ public record CreateTransferCommand(
         BeneficiaryName beneficiaryName,
         Money amount,
         TransferChannel channel,
-        UserId maker) {
+        UserId maker,
+        IdempotencyKey idempotencyKey) {
 
     public CreateTransferCommand {
         Objects.requireNonNull(sourceAccountId, "sourceAccountId");
@@ -24,5 +25,6 @@ public record CreateTransferCommand(
         Objects.requireNonNull(amount, "amount");
         Objects.requireNonNull(channel, "channel");
         Objects.requireNonNull(maker, "maker");
+        Objects.requireNonNull(idempotencyKey, "idempotencyKey");
     }
 }

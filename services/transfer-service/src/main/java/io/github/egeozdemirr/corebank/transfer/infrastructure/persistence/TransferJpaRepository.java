@@ -10,6 +10,10 @@ import org.springframework.data.repository.query.Param;
 
 interface TransferJpaRepository extends JpaRepository<TransferJpaEntity, UUID> {
 
+    @Query("select transfer from TransferJpaEntity transfer "
+            + "where transfer.order.makerUserId = :maker and transfer.idempotencyKey = :key")
+    Optional<TransferJpaEntity> findByMakerAndIdempotencyKey(@Param("maker") String maker, @Param("key") String key);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select transfer from TransferJpaEntity transfer where transfer.id = :id")
     Optional<TransferJpaEntity> findAndLockById(@Param("id") UUID id);
