@@ -30,6 +30,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency.InMemoryIdempotencyStoreConfiguration;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -46,6 +48,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @WebMvcTest(TransferController.class)
+@Import(InMemoryIdempotencyStoreConfiguration.class)
 class TransferControllerTest {
 
     private static final String TRANSFERS = TransferController.BASE_PATH;
@@ -248,7 +251,8 @@ class TransferControllerTest {
         given(rejectTransferService.reject(any())).willReturn(rejected);
 
         assertThat(mvc.post().uri(TRANSFERS + "/{id}/rejection", rejected.id().value())
-                .header(TransferController.ACTOR_HEADER, CHECKER.value()).exchange())
+                .header(TransferController.ACTOR_HEADER, CHECKER.value())
+                .header(TransferController.IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString()).exchange())
                 .hasStatus(HttpStatus.OK)
                 .bodyJson().extractingPath("$.failureCode").isEqualTo("REJECTED_BY_CHECKER");
     }
@@ -271,7 +275,8 @@ class TransferControllerTest {
 
     private MvcTestResult approve(UUID transferId) {
         return mvc.post().uri(TRANSFERS + "/{id}/approval", transferId)
-                .header(TransferController.ACTOR_HEADER, CHECKER.value()).exchange();
+                .header(TransferController.ACTOR_HEADER, CHECKER.value())
+                .header(TransferController.IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString()).exchange();
     }
 
     private static String body(String amount) {

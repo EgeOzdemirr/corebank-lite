@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.transfer.support.FakeAccountServiceConfigu
 import io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService;
 import io.github.egeozdemirr.corebank.transfer.support.MutableClock;
 import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.transfer.support.RedisContainerConfiguration;
 import io.github.egeozdemirr.corebank.transfer.support.TestClockConfiguration;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import java.math.BigDecimal;
@@ -34,7 +35,8 @@ import tools.jackson.databind.json.JsonMapper;
 })
 @AutoConfigureMockMvc
 @AutoConfigureTestGrpcTransport
-@Import({PostgresContainerConfiguration.class, FakeAccountServiceConfiguration.class, TestClockConfiguration.class})
+@Import({PostgresContainerConfiguration.class, RedisContainerConfiguration.class, FakeAccountServiceConfiguration.class,
+    TestClockConfiguration.class})
 abstract class TransferApiIntegrationTest {
 
     static final String TRANSFERS = "/api/v1/transfers";
