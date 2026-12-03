@@ -1,5 +1,7 @@
 package io.github.egeozdemirr.corebank.transfer.support;
 
+import io.github.egeozdemirr.corebank.transfer.application.DuplicateIdempotencyKeyException;
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.application.ReviewReason;
 import io.github.egeozdemirr.corebank.transfer.application.port.DailyUsageLedger;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferEventPublisher;
@@ -12,6 +14,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferEvent;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
+import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -32,6 +35,7 @@ public final class InMemoryTransfers implements TransferReader, TransferWriter, 
 
     private final Map<TransferId, Transfer> transfers = new HashMap<>();
     private final Map<TransferId, LocalDate> businessDays = new HashMap<>();
+    private final Map<String, TransferId> idempotencyKeys = new HashMap<>();
     private final Map<String, Money> dailyTotals = new HashMap<>();
     private final List<TransferEvent> publishedEvents = new ArrayList<>();
     private final Set<TransferId> flaggedForReview = ConcurrentHashMap.newKeySet();
@@ -42,12 +46,23 @@ public final class InMemoryTransfers implements TransferReader, TransferWriter, 
     }
 
     @Override
+    public Optional<Transfer> findByIdempotencyKey(UserId maker, IdempotencyKey idempotencyKey) {
+        return Optional.ofNullable(idempotencyKeys.get(maker + "/" + idempotencyKey)).map(this::stored);
+    }
+
+    @Override
     public Optional<Transfer> lockById(TransferId transferId) {
         return findById(transferId);
     }
 
+    /** Like the database's unique index: one transfer per maker and idempotency key. */
     @Override
-    public void add(Transfer transfer, LocalDate businessDay) {
+    public void add(Transfer transfer, LocalDate businessDay, IdempotencyKey idempotencyKey) {
+        String makerKey = transfer.order().maker() + "/" + idempotencyKey;
+        if (idempotencyKeys.containsKey(makerKey)) {
+            throw new DuplicateIdempotencyKeyException(new IllegalStateException("duplicate key in fake"));
+        }
+        idempotencyKeys.put(makerKey, transfer.id());
         transfers.put(transfer.id(), copy(transfer));
         businessDays.put(transfer.id(), businessDay);
     }

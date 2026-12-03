@@ -88,6 +88,32 @@ class CreateTransferServiceTest {
         assertThat(fixture.ledger.calls()).hasSize(1);
     }
 
+    /** The second line of defence (ADR-0006): even without the idempotency store, a key creates one transfer. */
+    @Test
+    void secondRequestWithTheSameKey_isRefusedAndPointsToTheFirstTransfer() {
+        IdempotencyKey key = TestTransfers.newKey();
+        Transfer first = fixture.createService.create(fixture.command(money("100.00"), MAKER, key));
+
+        assertThatThrownBy(() -> fixture.createService.create(fixture.command(money("100.00"), MAKER, key)))
+                .isInstanceOfSatisfying(IdempotencyKeyAlreadyUsedException.class,
+                        refused -> assertThat(refused.existingTransfer()).isEqualTo(first.id()));
+        assertThat(fixture.store.storedCount()).isOne();
+        assertThat(fixture.ledger.calls()).containsExactly(first.id());
+        // The reservation is rolled back together with the refused insert; the in-memory fakes have no
+        // transactions, so IdempotencyDatabaseGuardIT checks the daily usage against the real database.
+    }
+
+    @Test
+    void sameKeyFromAnotherMaker_isAnotherRequest() {
+        IdempotencyKey key = TestTransfers.newKey();
+        fixture.createService.create(fixture.command(money("100.00"), MAKER, key));
+
+        Transfer other = fixture.createService.create(fixture.command(money("100.00"), TestTransfers.CHECKER, key));
+
+        assertThat(other.status()).isEqualTo(TransferStatus.POSTED);
+        assertThat(fixture.store.storedCount()).isEqualTo(2);
+    }
+
     @Test
     void dailyLimit_isCheckedBeforeAnythingIsRecorded() {
         fixture.createService.create(fixture.command("100000.00"));
@@ -119,7 +145,7 @@ class CreateTransferServiceTest {
         CreateTransferCommand toClosed = new CreateTransferCommand(closedTarget.source.accountId(),
                 new Iban("TR269999900000000000000003"),
                 new BeneficiaryName("Ayşe Yılmaz"),
-                money("1.00"), TransferChannel.API, MAKER);
+                money("1.00"), TransferChannel.API, MAKER, TestTransfers.newKey());
 
         assertThatThrownBy(() -> closedTarget.createService.create(toClosed))
                 .isInstanceOf(AccountNotActiveException.class);
@@ -136,7 +162,7 @@ class CreateTransferServiceTest {
         CreateTransferCommand toUnknown = new CreateTransferCommand(fixture.source.accountId(),
                 new Iban("TR269999900000000000000003"),
                 new BeneficiaryName("Ayşe Yılmaz"),
-                money("1.00"), TransferChannel.API, MAKER);
+                money("1.00"), TransferChannel.API, MAKER, TestTransfers.newKey());
 
         assertThatThrownBy(() -> fixture.createService.create(toUnknown)).isInstanceOf(AccountNotFoundException.class);
     }

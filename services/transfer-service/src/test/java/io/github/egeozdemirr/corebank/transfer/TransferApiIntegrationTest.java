@@ -39,6 +39,7 @@ abstract class TransferApiIntegrationTest {
 
     static final String TRANSFERS = "/api/v1/transfers";
     static final String ACTOR_HEADER = "X-Actor-User-Id";
+    static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
     static final String MAKER = "maker-1";
     static final String CHECKER = "checker-1";
     private static final String CREATE_BODY = """
@@ -79,16 +80,26 @@ abstract class TransferApiIntegrationTest {
     }
 
     MvcTestResult create(String actor, String body) {
-        return mvc.post().uri(TRANSFERS).header(ACTOR_HEADER, actor)
+        return create(actor, body, UUID.randomUUID().toString());
+    }
+
+    MvcTestResult create(String actor, String body, String idempotencyKey) {
+        return mvc.post().uri(TRANSFERS).header(ACTOR_HEADER, actor).header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
                 .contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
+    String createBody(String amount) {
+        return CREATE_BODY.formatted(sourceAccountId, targetIban, amount);
+    }
+
     MvcTestResult approve(String transferId, String actor) {
-        return mvc.post().uri(TRANSFERS + "/{id}/approval", transferId).header(ACTOR_HEADER, actor).exchange();
+        return mvc.post().uri(TRANSFERS + "/{id}/approval", transferId).header(ACTOR_HEADER, actor)
+                .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString()).exchange();
     }
 
     MvcTestResult reject(String transferId, String actor) {
-        return mvc.post().uri(TRANSFERS + "/{id}/rejection", transferId).header(ACTOR_HEADER, actor).exchange();
+        return mvc.post().uri(TRANSFERS + "/{id}/rejection", transferId).header(ACTOR_HEADER, actor)
+                .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString()).exchange();
     }
 
     String transferIdOf(MvcTestResult result) {

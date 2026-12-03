@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.transfer.api;
 
 import io.github.egeozdemirr.corebank.transfer.application.CreateTransferCommand;
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.transfer.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.BeneficiaryName;
@@ -35,8 +36,8 @@ public record CreateTransferRequest(
         @NotNull
         TransferChannel channel) {
 
-    CreateTransferCommand toCommand(UserId maker) {
+    CreateTransferCommand toCommand(UserId maker, IdempotencyKey idempotencyKey) {
         return new CreateTransferCommand(new AccountId(sourceAccountId), Iban.parse(targetIban),
-                new BeneficiaryName(beneficiaryName), amount.toMoney(), channel, maker);
+                new BeneficiaryName(beneficiaryName), amount.toMoney(), channel, maker, idempotencyKey);
     }
 }

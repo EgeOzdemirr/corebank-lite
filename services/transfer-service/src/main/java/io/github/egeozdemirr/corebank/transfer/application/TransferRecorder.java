@@ -44,15 +44,18 @@ public class TransferRecorder {
         this.businessCalendar = businessCalendar;
     }
 
-    /** Reserves the daily limit and records the new transfer; over the limit nothing is recorded at all. */
+    /**
+     * Reserves the daily limit and records the new transfer; over the limit, or with an idempotency key the maker
+     * already used, nothing is recorded at all (the reservation rolls back with the refused insert).
+     */
     @Transactional
-    public Transfer recordRequest(Transfer transfer, Money dailyLimit) {
+    public Transfer recordRequest(Transfer transfer, Money dailyLimit, IdempotencyKey idempotencyKey) {
         LocalDate businessDay = businessCalendar.businessDayOf(transfer.snapshot().timeline().requestedAt());
         Money amount = transfer.order().amount();
         if (!dailyUsageLedger.reserve(transfer.order().source().accountId(), businessDay, amount, dailyLimit)) {
             throw new DailyLimitExceededException(amount, dailyLimit);
         }
-        transferWriter.add(transfer, businessDay);
+        transferWriter.add(transfer, businessDay, idempotencyKey);
         transfer.pullEvents().forEach(eventPublisher::publish);
         return transfer;
     }

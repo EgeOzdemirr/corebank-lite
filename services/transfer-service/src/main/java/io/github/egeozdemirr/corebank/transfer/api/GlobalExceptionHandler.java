@@ -1,8 +1,11 @@
 package io.github.egeozdemirr.corebank.transfer.api;
 
 import io.github.egeozdemirr.corebank.transfer.application.AccountServiceUnavailableException;
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKeyAlreadyUsedException;
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyRejectedException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.DomainException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.ErrorCategory;
+import java.net.URI;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -30,6 +33,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     static final String CONCURRENT_MODIFICATION = "CONCURRENT_MODIFICATION";
     static final String ACCOUNT_SERVICE_UNAVAILABLE = "ACCOUNT_SERVICE_UNAVAILABLE";
     static final String INTERNAL_ERROR = "INTERNAL_ERROR";
+    static final String IDEMPOTENCY_KEY_ALREADY_USED = "IDEMPOTENCY_KEY_ALREADY_USED";
+    private static final String RETRY_AFTER_SECONDS = "1";
 
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
@@ -39,10 +44,40 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             ErrorCategory.RULE_VIOLATION, HttpStatus.UNPROCESSABLE_CONTENT,
             ErrorCategory.CONFLICT, HttpStatus.CONFLICT);
 
+    private static final Map<IdempotencyRejectedException.Reason, HttpStatus> STATUS_BY_IDEMPOTENCY_REASON = Map.of(
+            IdempotencyRejectedException.Reason.KEY_REQUIRED, HttpStatus.BAD_REQUEST,
+            IdempotencyRejectedException.Reason.KEY_INVALID, HttpStatus.BAD_REQUEST,
+            IdempotencyRejectedException.Reason.KEY_REUSED, HttpStatus.UNPROCESSABLE_CONTENT,
+            IdempotencyRejectedException.Reason.REQUEST_IN_PROGRESS, HttpStatus.CONFLICT,
+            IdempotencyRejectedException.Reason.STORE_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE);
+
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomainException(DomainException exception) {
         LOG.info("Request rejected: {} - {}", exception.errorCode(), exception.getMessage());
         return problem(statusFor(exception.category()), exception.errorCode(), exception.getMessage());
+    }
+
+    /** Refused before anything was processed (ADR-0006). */
+    @ExceptionHandler(IdempotencyRejectedException.class)
+    ResponseEntity<ProblemDetail> handleIdempotencyRejected(IdempotencyRejectedException exception) {
+        IdempotencyRejectedException.Reason reason = exception.reason();
+        LOG.info("Idempotency check refused the request: {}", reason.errorCode());
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(STATUS_BY_IDEMPOTENCY_REASON.get(reason));
+        if (reason == IdempotencyRejectedException.Reason.REQUEST_IN_PROGRESS) {
+            response.header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS);
+        }
+        return response.body(problem(STATUS_BY_IDEMPOTENCY_REASON.get(reason), reason.errorCode(),
+                exception.getMessage()));
+    }
+
+    /** The database's guard caught a key that already created a transfer; Location points to that transfer. */
+    @ExceptionHandler(IdempotencyKeyAlreadyUsedException.class)
+    ResponseEntity<ProblemDetail> handleIdempotencyKeyAlreadyUsed(IdempotencyKeyAlreadyUsedException exception) {
+        LOG.warn("Idempotency key already used: transferId={} errorCode={}", exception.existingTransfer(),
+                IDEMPOTENCY_KEY_ALREADY_USED);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .location(URI.create(TransferController.BASE_PATH + "/" + exception.existingTransfer()))
+                .body(problem(HttpStatus.CONFLICT, IDEMPOTENCY_KEY_ALREADY_USED, exception.getMessage()));
     }
 
     /** Raised only before anything was recorded, so the client can safely try again. */

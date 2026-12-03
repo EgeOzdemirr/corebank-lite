@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.persistence;
 
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
@@ -35,6 +36,9 @@ class TransferJpaEntity {
     @Column(name = "business_day", nullable = false, updatable = false)
     private LocalDate businessDay;
 
+    @Column(name = "idempotency_key", updatable = false, length = 64)
+    private String idempotencyKey;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private TransferStatus status;
@@ -56,13 +60,14 @@ class TransferJpaEntity {
         // required by JPA
     }
 
-    static TransferJpaEntity newFrom(Transfer transfer, LocalDate businessDay) {
+    static TransferJpaEntity newFrom(Transfer transfer, LocalDate businessDay, IdempotencyKey idempotencyKey) {
         TransferSnapshot state = transfer.snapshot();
         TransferJpaEntity entity = new TransferJpaEntity();
         entity.id = state.id().value();
         entity.order = TransferOrderColumns.from(state.order());
         entity.approvalRequired = state.approvalRequired();
         entity.businessDay = businessDay;
+        entity.idempotencyKey = idempotencyKey.value();
         entity.applyChangesFrom(transfer);
         return entity;
     }
