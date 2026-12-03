@@ -23,6 +23,9 @@ class LedgerIntegrityIT {
     private static final UUID TRY_FUNDING = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private static final UUID USD_FUNDING = UUID.fromString("00000000-0000-4000-8000-000000000002");
     private static final UUID EUR_FUNDING = UUID.fromString("00000000-0000-4000-8000-000000000003");
+    private static final String CUSTOMER_IBAN = "TR159999900000000000009998";
+    private static final String CUSTOMER_NAME = "Zeynep Arslan";
+    private static final String CUSTOMER_TCKN = "10000000146";
 
     @Autowired
     private JdbcClient jdbcClient;
@@ -144,6 +147,40 @@ class LedgerIntegrityIT {
                 .param("customer", UUID.randomUUID())
                 .update())
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("account_owner_matches_type_ck");
+    }
+
+    /**
+     * PostgreSQL copies the whole failing row into a constraint error ("Failing row contains ..."); the account row
+     * holds the TCKN, the holder name and the IBAN, and the error ends up in logged stack traces (KVKK).
+     */
+    @Test
+    void constraintViolation_doesNotCarryTheAccountRowIntoTheException() {
+        UUID accountId = UUID.randomUUID();
+        jdbcClient.sql("""
+                        INSERT INTO account (id, iban, account_type, customer_id, holder_name, holder_tckn, currency,
+                                             balance, status, opened_at, version)
+                        VALUES (:id, :iban, 'CUSTOMER', :customer, :holder, :tckn, 'TRY', 0, 'ACTIVE', now(), 0)
+                        """)
+                .param("id", accountId)
+                .param("iban", CUSTOMER_IBAN)
+                .param("customer", UUID.randomUUID())
+                .param("holder", CUSTOMER_NAME)
+                .param("tckn", CUSTOMER_TCKN)
+                .update();
+
+        assertThatThrownBy(() -> jdbcClient.sql("UPDATE account SET balance = -1 WHERE id = :id")
+                .param("id", accountId).update())
+                .satisfies(violation -> assertThat(fullText(violation))
+                        .contains("account_owner_matches_type_ck")
+                        .doesNotContain(CUSTOMER_TCKN, CUSTOMER_NAME, CUSTOMER_IBAN));
+    }
+
+    private static String fullText(Throwable throwable) {
+        StringBuilder text = new StringBuilder();
+        for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
+            text.append(cause).append('\n');
+        }
+        return text.toString();
     }
 
     private void insertHeader(UUID postingId) {
