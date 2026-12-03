@@ -43,7 +43,7 @@ flowchart LR
 | `contracts` | done | Versioned event schemas (JSON Schema) and generated DTOs, shared with `aml-monitor` |
 | `contracts-grpc` | done | Versioned `.proto` of the internal ledger API and generated gRPC stubs |
 | `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox and its relay to Kafka, internal gRPC posting API |
-| `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka (recovery jobs still to come) |
+| `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry (posting recovery still to come) |
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation |
 | `services/gateway` | skeleton | Routing, JWT validation, rate limiting |
 | `services/audit-service` | skeleton | Append-only, hash-chained audit trail |
@@ -129,6 +129,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0005: Transfer lifecycle across a remote posting](docs/adr/0005-transfer-lifecycle-across-a-remote-posting.md)
 - [ADR-0006: Idempotency keys in Redis, with the database as the second guard](docs/adr/0006-idempotency-keys-in-redis-and-the-database.md)
 - [ADR-0007: Outbox relay to Kafka](docs/adr/0007-outbox-relay-to-kafka.md)
+- [ADR-0008: Scheduled jobs run once per cluster under ShedLock and act as named system actors](docs/adr/0008-scheduled-jobs-shedlock-and-system-actors.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -156,7 +157,9 @@ Further decisions in code, each enforced by a test:
 - **Maker-checker:** a transfer needs a checker only if its amount is **strictly greater than** the approval
   threshold; an amount equal to the threshold is approved automatically and has no checker (`checkerUserId` is null in
   events). The maker can neither approve nor reject; a rejection is FAILED/`REJECTED_BY_CHECKER`. Approval must happen
-  within the Istanbul business day of the request; later the transfer expires (FAILED/`APPROVAL_EXPIRED`).
+  within the Istanbul business day of the request; later the transfer expires (FAILED/`APPROVAL_EXPIRED`), either when
+  someone acts on it or at 00:05 the next day by a job that runs on one instance only (ShedLock) and is published as
+  the system actor `system:approval-expiry` (ADR-0008).
 - **Limits per currency:** approval threshold, single transaction limit and daily limit come from configuration and
   must satisfy threshold <= single <= daily (checked at startup). The daily total counts per Europe/Istanbul business
   day, is reserved atomically per source account, and is given back only when a transfer fails (ADR-0005).
@@ -193,15 +196,15 @@ Current numbers (week 3, in progress):
 | --- | --- | --- | --- |
 | contracts | 32 | 100% | n/a |
 | account-service | 194 unit + 41 integration | 98.7% | 90.3% |
-| transfer-service | 261 unit + 76 integration | 98.2% | 86.7% |
+| transfer-service | 280 unit + 80 integration | 98.3% | 87.3% |
 
 Performance measurements (k6, p95 latency) will be added in week 6.
 
 ## Known limitations
 
 - account-service and transfer-service are implemented; the other services are skeletons.
-- Transfers left APPROVED after an unknown posting outcome are not recovered automatically yet, and an approval
-  expires only when someone acts on it; both get a scheduled job in week 3. Transfers flagged for review
+- Transfers left APPROVED after an unknown posting outcome are not recovered automatically yet (scheduled job later
+  in week 3). Transfers flagged for review
   (`POSTING_ID_CONFLICT`) have a log line and a table row but no metric or alarm before week 5.
 - No authentication yet: the acting user comes from the `X-Actor-User-Id` header until Keycloak and the gateway
   arrive (week 4).

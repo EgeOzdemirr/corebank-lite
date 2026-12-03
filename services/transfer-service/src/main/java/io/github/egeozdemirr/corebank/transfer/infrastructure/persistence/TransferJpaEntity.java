@@ -39,6 +39,10 @@ class TransferJpaEntity {
     @Column(name = "idempotency_key", updatable = false, length = 64)
     private String idempotencyKey;
 
+    /** Of the creating request; later system events of the transfer reuse it (ADR-0008). */
+    @Column(name = "correlation_id", updatable = false, length = 64)
+    private String correlationId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private TransferStatus status;
@@ -60,7 +64,8 @@ class TransferJpaEntity {
         // required by JPA
     }
 
-    static TransferJpaEntity newFrom(Transfer transfer, LocalDate businessDay, IdempotencyKey idempotencyKey) {
+    static TransferJpaEntity newFrom(Transfer transfer, LocalDate businessDay, IdempotencyKey idempotencyKey,
+                                     String correlationId) {
         TransferSnapshot state = transfer.snapshot();
         TransferJpaEntity entity = new TransferJpaEntity();
         entity.id = state.id().value();
@@ -68,6 +73,7 @@ class TransferJpaEntity {
         entity.approvalRequired = state.approvalRequired();
         entity.businessDay = businessDay;
         entity.idempotencyKey = idempotencyKey.value();
+        entity.correlationId = correlationId;
         entity.applyChangesFrom(transfer);
         return entity;
     }

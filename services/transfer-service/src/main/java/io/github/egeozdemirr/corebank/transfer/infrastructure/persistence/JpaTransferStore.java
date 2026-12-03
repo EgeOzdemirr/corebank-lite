@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.exception.TransferNotFound
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.context.RequestContext;
 import java.time.LocalDate;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
@@ -22,9 +23,11 @@ class JpaTransferStore implements TransferReader, TransferWriter, TransferLocker
     private static final String IDEMPOTENCY_KEY_INDEX = "transfer_maker_idempotency_key_ux";
 
     private final TransferJpaRepository repository;
+    private final RequestContext requestContext;
 
-    JpaTransferStore(TransferJpaRepository repository) {
+    JpaTransferStore(TransferJpaRepository repository, RequestContext requestContext) {
         this.repository = repository;
+        this.requestContext = requestContext;
     }
 
     @Override
@@ -45,12 +48,14 @@ class JpaTransferStore implements TransferReader, TransferWriter, TransferLocker
 
     /**
      * Flushed at once, so that the daily usage release (JDBC, by id) can see the row and a duplicate idempotency key
-     * is refused here, inside the caller's transaction, where it rolls the reservation back too.
+     * is refused here, inside the caller's transaction, where it rolls the reservation back too. The request's
+     * correlation id is stored with the transfer, so system events about it later can carry the same id.
      */
     @Override
     public void add(Transfer transfer, LocalDate businessDay, IdempotencyKey idempotencyKey) {
         try {
-            repository.saveAndFlush(TransferJpaEntity.newFrom(transfer, businessDay, idempotencyKey));
+            repository.saveAndFlush(TransferJpaEntity.newFrom(transfer, businessDay, idempotencyKey,
+                    requestContext.correlationId()));
         } catch (DataIntegrityViolationException violation) {
             if (isDuplicateIdempotencyKey(violation)) {
                 throw new DuplicateIdempotencyKeyException(violation);

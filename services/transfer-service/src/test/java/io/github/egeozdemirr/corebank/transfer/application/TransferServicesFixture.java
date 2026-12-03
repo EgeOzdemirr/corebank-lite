@@ -16,6 +16,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import io.github.egeozdemirr.corebank.transfer.support.FakeAccountDirectory;
 import io.github.egeozdemirr.corebank.transfer.support.InMemoryTransfers;
 import io.github.egeozdemirr.corebank.transfer.support.MutableClock;
+import io.github.egeozdemirr.corebank.transfer.support.RecordingActorContext;
 import io.github.egeozdemirr.corebank.transfer.support.ScriptedPostingGateway;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 
@@ -26,10 +27,11 @@ final class TransferServicesFixture {
     final FakeAccountDirectory accounts = new FakeAccountDirectory();
     final ScriptedPostingGateway ledger = new ScriptedPostingGateway();
     final MutableClock clock = new MutableClock(NOW);
+    final RecordingActorContext actorContext = new RecordingActorContext();
     final AccountReference source = account(SOURCE_IBAN, TRY);
     final AccountReference target = account(TARGET_IBAN, TRY);
 
-    private final TransferRecorder recorder = new TransferRecorder(store, store, store, store, store, ISTANBUL);
+    final TransferRecorder recorder = new TransferRecorder(store, store, store, store, store, ISTANBUL);
     private final TransferPostingStep postingStep = new TransferPostingStep(ledger, recorder, clock);
 
     final CreateTransferService createService =
@@ -38,6 +40,8 @@ final class TransferServicesFixture {
             new ApproveTransferService(recorder, postingStep, ISTANBUL, clock);
     final RejectTransferService rejectService = new RejectTransferService(recorder, ISTANBUL, clock);
     final TransferQueryService queryService = new TransferQueryService(store);
+    final ExpireOverdueApprovalsService expiryService =
+            new ExpireOverdueApprovalsService(store, recorder, actorContext, ISTANBUL, clock);
 
     TransferServicesFixture() {
         accounts.add(source, true);

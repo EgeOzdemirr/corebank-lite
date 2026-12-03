@@ -134,6 +134,13 @@ class TransferControllerTest {
     }
 
     @Test
+    void systemActorHeader_isInvalidUserId() {
+        assertThat(create("system:approval-expiry", body("100.00"))).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("INVALID_USER_ID");
+        verifyNoInteractions(createTransferService);
+    }
+
+    @Test
     void malformedBody_isBadRequest() {
         assertThat(create("maker-1", body("100.005"))).hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson().extractingPath("$.errorCode").isEqualTo("INVALID_REQUEST");

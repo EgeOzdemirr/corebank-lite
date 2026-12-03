@@ -44,6 +44,8 @@ infrastructure (implements application ports)
 
 - Events go to versioned topics (`banking.<area>.<event>.v<N>`); a breaking change means a new schema and topic.
 - Every event has the envelope `eventId, eventType, schemaVersion, occurredAt, correlationId, actorUserId`.
+- Work no user requested (scheduled jobs) is published as a named system actor `system:<job>` (`SystemActor`); user
+  ids never start with `system:` (ADR-0008). Jobs that must run once per cluster take a ShedLock lock.
 - Partition key is the account id. Topics keep data for days; never assume a single consumer.
 - Transfer events carry both accounts, beneficiary name, amount, currency, channel, makerUserId and checkerUserId
   (null below the approval threshold). Events never carry a TCKN.

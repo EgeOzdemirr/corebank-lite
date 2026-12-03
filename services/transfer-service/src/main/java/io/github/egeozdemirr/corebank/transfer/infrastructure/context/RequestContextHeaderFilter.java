@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.context;
 
+import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,7 +32,7 @@ class RequestContextHeaderFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String correlationId = safeValue(request.getHeader(CORRELATION_ID_HEADER), UUID.randomUUID().toString());
-        String actorUserId = safeValue(request.getHeader(ACTOR_USER_ID_HEADER), ANONYMOUS_ACTOR);
+        String actorUserId = userValue(request.getHeader(ACTOR_USER_ID_HEADER));
         MDC.put(MdcRequestContext.CORRELATION_ID_KEY, correlationId);
         MDC.put(MdcRequestContext.ACTOR_USER_ID_KEY, actorUserId);
         response.setHeader(CORRELATION_ID_HEADER, correlationId);
@@ -41,6 +42,12 @@ class RequestContextHeaderFilter extends OncePerRequestFilter {
             MDC.remove(MdcRequestContext.CORRELATION_ID_KEY);
             MDC.remove(MdcRequestContext.ACTOR_USER_ID_KEY);
         }
+    }
+
+    /** A caller cannot act as the system: a reserved system id is treated like a missing one (ADR-0008). */
+    private static String userValue(String headerValue) {
+        String actor = safeValue(headerValue, ANONYMOUS_ACTOR);
+        return UserId.isSystemPrincipal(actor) ? ANONYMOUS_ACTOR : actor;
     }
 
     private static String safeValue(String headerValue, String fallback) {

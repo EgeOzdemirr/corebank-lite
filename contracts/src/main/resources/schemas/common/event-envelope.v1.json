@@ -34,7 +34,7 @@
     "actorUserId": {
       "type": "string",
       "minLength": 1,
-      "description": "User or system principal that triggered the event."
+      "description": "User or system principal that triggered the event. System principals start with 'system:' (for example system:approval-expiry); user ids never do."
     }
   },
   "required": ["eventId", "eventType", "schemaVersion", "occurredAt", "correlationId", "actorUserId"]
