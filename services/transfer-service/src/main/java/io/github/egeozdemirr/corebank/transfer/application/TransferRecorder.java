@@ -80,6 +80,23 @@ public class TransferRecorder {
         return new Decision(transfer, expired);
     }
 
+    /**
+     * Expires the transfer if, under the row lock, it is still waiting for a checker after its approval day; a
+     * checker who decided in the meantime wins and nothing changes. Returns whether it was expired.
+     */
+    @Transactional
+    public boolean expireIfOverdue(TransferId transferId, Instant now) {
+        Transfer transfer = transferLocker.lockById(transferId)
+                .orElseThrow(() -> new TransferNotFoundException(transferId));
+        if (!transfer.isApprovalOverdue(businessCalendar, now)) {
+            return false;
+        }
+        TransferStatus before = transfer.status();
+        transfer.expireApproval(businessCalendar, now);
+        save(transfer, before);
+        return true;
+    }
+
     /** Records a definite posting result: POSTED, or FAILED with the daily limit given back. */
     @Transactional
     public Transfer recordPosting(TransferId transferId, PostingOutcome outcome, Instant now) {

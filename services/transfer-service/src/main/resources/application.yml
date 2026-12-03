@@ -72,6 +72,14 @@ corebank:
       cleanup-interval: 1h
       cleanup-batch-size: 1000
   transfer:
+    jobs:
+      approval-expiry:
+        # 00:05 every day in the business zone: shortly after the approval day of yesterday's requests is over.
+        cron: "0 5 0 * * *"
+        batch-size: 100
+        # A crashed instance holds the lock at most this long; a run takes seconds.
+        lock-at-most-for: 10m
+        lock-at-least-for: 1m
     policy:
       # Daily limits and approval expiry count per business day of this zone (UTC+3, no daylight saving).
       business-zone: Europe/Istanbul

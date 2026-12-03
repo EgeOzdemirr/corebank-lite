@@ -13,7 +13,7 @@
 
     <artifactId>transfer-service</artifactId>
     <name>transfer-service</name>
-    <description>Transfers, state machine, limits, maker-checker, idempotency, posting via account-service and the outbox relay to Kafka.</description>
+    <description>Transfers, state machine, limits, maker-checker, idempotency, posting via account-service, the outbox relay to Kafka and scheduled jobs.</description>
 
     <dependencies>
         <dependency>
@@ -56,6 +56,15 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-kafka</artifactId>
+        </dependency>
+        <!-- Scheduled jobs run on one instance at a time (ADR-0008). -->
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-jdbc-template</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

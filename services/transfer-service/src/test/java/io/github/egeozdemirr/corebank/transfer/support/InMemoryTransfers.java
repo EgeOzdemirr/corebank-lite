@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.transfer.application.DuplicateIdempotencyK
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.application.ReviewReason;
 import io.github.egeozdemirr.corebank.transfer.application.port.DailyUsageLedger;
+import io.github.egeozdemirr.corebank.transfer.application.port.OverdueApprovalReader;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferEventPublisher;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferLocker;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferReader;
@@ -14,10 +15,12 @@ import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferEvent;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
+import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * day. Tests read the recorded state back through the accessors.
  */
 public final class InMemoryTransfers implements TransferReader, TransferWriter, TransferLocker, DailyUsageLedger,
-        TransferEventPublisher, TransferReviewQueue {
+        TransferEventPublisher, TransferReviewQueue, OverdueApprovalReader {
 
     private final Map<TransferId, Transfer> transfers = new HashMap<>();
     private final Map<TransferId, LocalDate> businessDays = new HashMap<>();
@@ -99,6 +102,22 @@ public final class InMemoryTransfers implements TransferReader, TransferWriter, 
     @Override
     public void flag(TransferId transferId, ReviewReason reason, Instant detectedAt) {
         flaggedForReview.add(transferId);
+    }
+
+    /** Like the real reader: by the stored business day of the request; the correlation id is derived from the id. */
+    @Override
+    public List<OverdueApproval> findRequestedBefore(LocalDate today, int limit) {
+        return transfers.values().stream()
+                .filter(transfer -> transfer.status() == TransferStatus.PENDING_APPROVAL)
+                .filter(transfer -> businessDays.get(transfer.id()).isBefore(today))
+                .sorted(Comparator.comparing(transfer -> transfer.snapshot().timeline().requestedAt()))
+                .limit(limit)
+                .map(transfer -> new OverdueApproval(transfer.id(), correlationIdOf(transfer.id())))
+                .toList();
+    }
+
+    public static String correlationIdOf(TransferId transferId) {
+        return "trace-" + transferId;
     }
 
     public Transfer stored(TransferId transferId) {

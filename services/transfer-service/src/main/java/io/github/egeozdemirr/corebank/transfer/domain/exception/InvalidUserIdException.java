@@ -9,6 +9,6 @@ public final class InvalidUserIdException extends DomainException {
 
     public InvalidUserIdException() {
         super(ErrorCategory.INVALID_INPUT, "INVALID_USER_ID",
-                "User id must be 1 to 64 letters, digits or the characters . _ : -");
+                "User id must be 1 to 64 letters, digits or the characters . _ : - and must not start with system:");
     }
 }

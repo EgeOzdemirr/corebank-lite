@@ -137,3 +137,9 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   absent. **Caught by:** the same mutation as in PR 1 (contents logging switched back on) left the test green: Spring
   Kafka cuts logged contents after 100 characters, and a transfer event's personal data comes later in the message.
   Both services' tests now also require that no contents are logged at all, and the mutation turns them red.
+- **Approval expiry job, ShedLock and system actors (PR 3):** **Wrong:** the first `ApprovalExpiryJobIT` deleted the
+  `shedlock` row before each test to start without a lock. ShedLock remembers that it already inserted the row and
+  from then on only updates it, so after the delete every run silently skipped the job; the "another instance holds
+  the lock" test passed for the wrong reason. **Caught by:** `finishedRun_keepsItsLockForAWhile` finding no lock row.
+  The tests now release the lock by moving `lock_until` into the past, and removing `@SchedulerLock` turns two tests
+  red (checked by mutation from `clean`).

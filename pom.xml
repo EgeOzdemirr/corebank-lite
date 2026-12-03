@@ -40,6 +40,8 @@
         <jsonschema2pojo.version>1.3.3</jsonschema2pojo.version>
         <json-schema-validator.version>3.0.8</json-schema-validator.version>
         <datafaker.version>2.7.0</datafaker.version>
+        <!-- 7.11.0 is built against Spring Framework 7.0.10 (Boot 4.1.3 has 7.0.11); 7.12.0 needs Spring 7.1. -->
+        <shedlock.version>7.11.0</shedlock.version>
 
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>14.3.0</checkstyle.version>
@@ -95,6 +97,16 @@
                 <groupId>net.datafaker</groupId>
                 <artifactId>datafaker</artifactId>
                 <version>${datafaker.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.javacrumbs.shedlock</groupId>
+                <artifactId>shedlock-spring</artifactId>
+                <version>${shedlock.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.javacrumbs.shedlock</groupId>
+                <artifactId>shedlock-provider-jdbc-template</artifactId>
+                <version>${shedlock.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

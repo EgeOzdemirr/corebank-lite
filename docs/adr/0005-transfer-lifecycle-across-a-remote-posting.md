@@ -70,9 +70,8 @@ event's actor is the user whose request triggered the expiry.
 
 ## Limits
 
-- **Expiry runs only when somebody acts on the transfer.** A scheduled job that expires waiting transfers at the end
-  of the business day comes in roadmap week 3, together with the representation of a fixed system actor in the event
-  envelope (`actorUserId`; `checkerUserId` stays null for expiries).
+- ~~**Expiry runs only when somebody acts on the transfer.**~~ Resolved in week 3: a daily job expires waiting
+  transfers as the system actor `system:approval-expiry` (ADR-0008); the request-triggered expiry stays.
 - **No automatic recovery yet** for transfers left APPROVED after an unknown outcome (week 3, same posting id).
 - **`POSTING_ID_CONFLICT` has a log line and a table row, but no metric or alarm** until observability (week 5).
 - The acting user comes from `X-Actor-User-Id` (required on writes) until JWT authentication (week 4).
