@@ -37,6 +37,14 @@ jobs:
           java-version: "21"
           cache: maven
 
+      # setup-java caches ~/.m2/repository only. The wrapper downloads Maven itself into ~/.m2/wrapper; caching it
+      # keeps a short Maven Central outage from failing the build before it starts (it happened on 2026-12-03).
+      - name: Cache the Maven distribution used by the wrapper
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Build and static analysis (Checkstyle, PMD, CPD, SpotBugs)
         run: ./mvnw -B -ntp -DskipTests verify
 
