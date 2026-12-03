@@ -13,7 +13,7 @@
 
     <artifactId>transfer-service</artifactId>
     <name>transfer-service</name>
-    <description>Transfers, state machine, limits, maker-checker, idempotency and saga. The domain model is framework-free; its application, persistence and API layers arrive in the next step of roadmap week 2.</description>
+    <description>Transfers, state machine, limits, maker-checker, idempotency, posting via account-service and the outbox relay to Kafka.</description>
 
     <dependencies>
         <dependency>
@@ -51,6 +51,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <!-- Outbox relay (ADR-0007): publishes outbox rows to the versioned topics. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-kafka</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -100,6 +105,11 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-kafka</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

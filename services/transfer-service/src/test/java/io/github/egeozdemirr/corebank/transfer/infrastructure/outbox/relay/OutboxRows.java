@@ -1,0 +1,67 @@
+package io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.relay;
+
+import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/**
+ * Writes outbox rows directly, so a test can choose partition keys and interleavings that the business code would
+ * take long to produce. The relay forwards payloads unchanged, so a marker payload is enough here.
+ */
+final class OutboxRows {
+
+    static final String TOPIC = EventCatalog.TRANSFER_REQUESTED_V1.topic();
+
+    private static final String INSERT = """
+            INSERT INTO outbox_event (id, aggregate_type, aggregate_id, event_type, schema_version, topic,
+                                      partition_key, payload, occurred_at, published_at)
+            VALUES (:id, 'Transfer', :aggregateId, :eventType, 1, :topic, :partitionKey, CAST(:payload AS jsonb),
+                    :occurredAt, :publishedAt)
+            """;
+
+    private final JdbcClient jdbcClient;
+
+    OutboxRows(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    UUID addUnpublished(String partitionKey) {
+        return add(partitionKey, null);
+    }
+
+    UUID addPublished(String partitionKey, Instant publishedAt) {
+        return add(partitionKey, Timestamp.from(publishedAt));
+    }
+
+    long countUnpublished(Collection<UUID> ids) {
+        return jdbcClient.sql("SELECT COUNT(*) FROM outbox_event WHERE published_at IS NULL AND id IN (:ids)")
+                .param("ids", ids)
+                .query(Long.class)
+                .single();
+    }
+
+    boolean exists(UUID id) {
+        return jdbcClient.sql("SELECT COUNT(*) FROM outbox_event WHERE id = :id")
+                .param("id", id)
+                .query(Long.class)
+                .single() == 1L;
+    }
+
+    private UUID add(String partitionKey, Timestamp publishedAt) {
+        UUID id = UUID.randomUUID();
+        jdbcClient.sql(INSERT)
+                .param("id", id)
+                .param("aggregateId", UUID.randomUUID())
+                .param("eventType", EventCatalog.TRANSFER_REQUESTED_V1.eventType())
+                .param("topic", TOPIC)
+                .param("partitionKey", partitionKey)
+                .param("payload", "{\"marker\":\"" + id + "\"}")
+                .param("occurredAt", Timestamp.from(Instant.parse("2026-12-04T09:00:00Z")))
+                .param("publishedAt", publishedAt)
+                .update();
+        return id;
+    }
+}

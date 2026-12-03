@@ -48,6 +48,9 @@ class OutboxRelayIT {
 
     private static final int EVENTS_PER_KEY = 10;
 
+    /** How Spring Kafka's logging producer listener prints message contents. */
+    private static final String PAYLOAD_IN_LOG = "payload='";
+
     @Autowired
     private OutboxRelay relay;
 
@@ -132,7 +135,10 @@ class OutboxRelayIT {
             unpause(kafka);
         }
 
-        assertThat(output).doesNotContain(holderName).doesNotContain(account.iban().value());
+        // The listener cuts contents after 100 characters, so the personal data alone could slip past a check that
+        // looks only for it: no message contents may be logged at all.
+        assertThat(output).doesNotContain(PAYLOAD_IN_LOG).doesNotContain(holderName)
+                .doesNotContain(account.iban().value());
         await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
             relay.relayBacklog();
             assertThat(jdbcClient.sql("SELECT COUNT(*) FROM outbox_event WHERE published_at IS NULL "
