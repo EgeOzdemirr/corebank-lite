@@ -1,0 +1,65 @@
+# ADR-0007: Outbox relay to Kafka
+
+- **Status:** Accepted
+- **Date:** 2026-12-04
+
+## Context
+
+Every business change writes its events to the `outbox_event` table in the same transaction (ADR-0001), so an event
+exists if and only if the change was committed. Publishing straight to Kafka from the business transaction would
+break that: the broker can be down while the database commits, or the transaction can roll back after Kafka accepted
+the event. Something has to move committed rows to the versioned topics.
+
+Requirements: delivery at least once; the events of one partition key (the account id) arrive in the order they were
+written; several instances of a service run the relay at the same time without a leader; a Kafka outage loses
+nothing, and the events written meanwhile are published in order once Kafka is back.
+
+## Decision
+
+**Each service runs its own relay** (`infrastructure.outbox.relay`), polling its own outbox. The relay code is
+duplicated per service rather than shared: CLAUDE.md allows only the contract modules to be shared, and the relay is
+small. Business code never talks to Kafka (ArchUnit: only the relay package depends on Kafka).
+
+**Order comes from the database.** `outbox_event.sequence_number` is an identity column assigned at insert (V6 in
+account-service). `occurred_at` cannot order events: it is business time, can tie, and may come from another
+service's clock.
+
+**One round, one transaction:**
+
+1. Claim up to `batch-size` unpublished rows in sequence order with `FOR UPDATE SKIP LOCKED`. Rows another instance
+   holds are skipped, not waited for.
+2. Per partition key of the claim, find the oldest unpublished row that is *not* in the claim. Such a row is held by
+   another instance (or was committed after the claim). Every claimed row of that key behind it is dropped from this
+   round; otherwise the two instances could publish one key's events out of order.
+3. Send in waves: each wave carries the next event of every key still going, so keys travel in parallel, and a key's
+   next event leaves only after Kafka acknowledged the previous one. A failed send stops that key for the round.
+4. Set `published_at` on what Kafka acknowledged and commit. Kafka acknowledged before the commit, so a row another
+   instance sees as published is already in Kafka.
+
+The message key is the partition key, the value is the stored message unchanged, and the headers carry `eventId`,
+`eventType` and `schemaVersion`. The producer uses `acks=all` with idempotence, so its own retries neither duplicate
+nor reorder within a partition. A round with a full batch is followed by another one at once; otherwise the relay
+waits for the poll interval (500 ms).
+
+**Published rows are marked, then deleted.** Marking keeps recent history for diagnosis and lets the relay commit
+cheaply; a cleanup job deletes rows published more than 7 days ago (`retention`), in small statements. Unpublished
+rows are never deleted. Kafka keeps the events themselves for consumers (topic retention, 7 days).
+
+**No message content in logs.** Spring Boot's default producer listener logs the key and the whole message of a
+failed send at ERROR level, and outbox messages carry IBANs and holder names. It is replaced by one that logs the
+error without contents; the relay logs the event id, topic and error type.
+
+## Consequences
+
+- At least once, not exactly once: if an instance dies after Kafka acknowledged but before the commit, the event is
+  sent again. Consumers deduplicate on `eventId` (`processed_events`). A duplicate never overtakes an earlier event of
+  its key: the key restarts from its oldest unpublished row.
+- Order is guaranteed per partition key for events whose transactions committed one after the other, which covers
+  every causally related pair (the same aggregate is changed under a row lock). Two concurrent transactions on the
+  same key are not ordered by the business either; their events keep the sequence order of their inserts.
+- An outbox row lock is held while Kafka answers, at most `send-timeout` (15 s, above the producer's 10 s delivery
+  timeout). It locks outbox rows only; business inserts are never blocked.
+- During a Kafka outage every round waits for the delivery timeout of its first wave and publishes nothing; the backlog
+  grows in the outbox and drains in order afterwards (`OutboxRelayIT`).
+- A key whose oldest event keeps failing (for example a deleted topic) holds back that key only, and is logged on
+  every round. A metric and an alarm on the backlog age come with observability (week 5).
