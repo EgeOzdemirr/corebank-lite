@@ -89,3 +89,9 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   holds an IBAN, a name and a TCKN, one asserting that a constraint violation on `transfer` does not carry the row.
   **Fixed:** log lines carry `transferId`, `postingId`, status and codes only, and the PostgreSQL driver runs with
   `logServerErrorDetail=false`.
+- **account-service follow-up (same KVKK gap):** the week 1 configuration let PostgreSQL's "Failing row contains (...)"
+  detail into exceptions, and the `account` row holds the TCKN, the holder name and the IBAN; the HTTP and gRPC
+  "unexpected error" handlers log the stack trace. **Caught by:** the transfer-service log review, then a red
+  `LedgerIntegrityIT` test that showed the TCKN `10000000146` in the exception text. Fixed with
+  `logServerErrorDetail=false` like transfer-service; the other account-service log lines were reviewed and carry
+  domain messages only (masked IBAN, no TCKN or name).

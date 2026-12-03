@@ -8,6 +8,11 @@ spring:
     url: ${ACCOUNT_DB_URL:jdbc:postgresql://localhost:5432/corebank_account}
     username: ${ACCOUNT_DB_USERNAME}
     password: ${ACCOUNT_DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        # PostgreSQL copies the whole failing row ("Failing row contains ...") into constraint errors, and the account
+        # row holds the TCKN, the holder name and the IBAN; without this they would reach logged stack traces (KVKK).
+        logServerErrorDetail: false
   jpa:
     open-in-view: false
     hibernate:
