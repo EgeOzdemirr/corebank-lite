@@ -95,3 +95,22 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   `LedgerIntegrityIT` test that showed the TCKN `10000000146` in the exception text. Fixed with
   `logServerErrorDetail=false` like transfer-service; the other account-service log lines were reviewed and carry
   domain messages only (masked IBAN, no TCKN or name).
+- **Idempotency (week 2, PR 7, ADR-0006):** **Wrong:** the first two WARN and ERROR lines of the idempotency
+  interceptor logged the Redis store key, which contains the client-chosen `Idempotency-Key`; its pattern allows an
+  IBAN or a TCKN. **Caught by:** the log review the owner asked for after PR 6, repeated for the new lines; two red
+  tests with an IBAN-shaped and a TCKN-shaped key showed both in the output. The lines now name the transfer
+  resource and the status only. **Wrong:** a unit test asserted that a refused duplicate rolled back its limit
+  reservation, which the in-memory fake cannot model. **Caught by:** the test failing against the fake; the
+  assertion moved to `IdempotencyDatabaseGuardIT` against PostgreSQL. **Wrong:** a web test for a key reused on another
+  endpoint lacked a stub for the first request. **Caught by:** the test failing on a null transfer. **Quality gates
+  that pushed back:** Checkstyle (`ReturnCount`, `LineLength` in the interceptor, now split into claim-or-replay and
+  finish), PMD (`AvoidDuplicateLiterals`, `PreserveStackTrace`, `UseConcurrentHashMap` on a local header map, now an
+  unmodifiable collected map).
+- **Checked rather than assumed:** the end-to-end tests passed on the first run, so two of them were checked by
+  temporary mutations: releasing the key after every 5xx, ignoring commits, fails "5xx after a commit keeps the key"
+  (the retry then reached the database guard and got 409 instead of the replayed 500); a complete script without the
+  state and owner check fails the lease-expiry test (the late first request overwrote the record, 201 instead of 409).
+- **Tooling mistakes:** a shell command started `cat > file` without a heredoc, so it waited on standard input until
+  it was stopped and left an empty test file; the file was rewritten with the editor tool. Incremental builds twice
+  ran against stale classes (JaCoCo "execution data does not match", a test compiled against an old interface),
+  probably because the IDE's Java extension compiles into the same `target/`; the final checks run `clean verify`.
