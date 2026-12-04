@@ -38,7 +38,8 @@ outbox relay needs neither: its rows are claimed with `SKIP LOCKED` (ADR-0007).
 
 **System actors.** User ids never start with the reserved prefix `system:`; values with it name the system:
 
-- `SystemActor.APPROVAL_EXPIRY` publishes as `system:approval-expiry`. Later jobs add their own entries.
+- `SystemActor.APPROVAL_EXPIRY` publishes as `system:approval-expiry`, `SystemActor.POSTING_RECOVERY` (ADR-0005,
+  added in PR 4) as `system:posting-recovery`. Later jobs add their own entries.
 - `UserId` rejects `system:` ids (400 `INVALID_USER_ID` on the actor header), and the logging filter treats such a
   header as anonymous, so a request can never make its events look like the system's work.
 - Work that runs neither in a request nor as a named system actor is attributed to `system:unattributed` (previously
@@ -50,6 +51,12 @@ outbox relay needs neither: its rows are claimed with `SKIP LOCKED` (ADR-0007).
 
 The envelope schema's `actorUserId` description documents the prefix; the schema itself is unchanged (any non-empty
 string), so this is not a breaking change.
+
+**Posting recovery** (ADR-0005) uses the same mechanism: `@SchedulerLock(name = "posting-recovery")`, every 30 s,
+`lockAtMostFor` 5 minutes, which startup checks against a full batch of posting budgets. It needs no `lockAtLeastFor`:
+a second run right after the first finds nothing due, because every transfer it tried is settled or waits for its
+backoff. Two instances posting the same transfer would still be safe (same posting id), the lock only spares
+account-service the duplicate load.
 
 ## Consequences
 

@@ -143,3 +143,11 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   the lock" test passed for the wrong reason. **Caught by:** `finishedRun_keepsItsLockForAWhile` finding no lock row.
   The tests now release the lock by moving `lock_until` into the past, and removing `@SchedulerLock` turns two tests
   red (checked by mutation from `clean`).
+- **Posting recovery job (PR 4):** **Wrong:** to let request and recovery both report a result, `recordPosting` first
+  returned early for any transfer that was no longer APPROVED, which also let it silently accept an unknown outcome
+  or a posting id conflict for a settled transfer. **Caught by:** the existing
+  `recorder_refusesToRecordOutcomesThatChangeNothing`; the outcome is now checked before the status. **Wrong:** the
+  first `PostingRecoveryJobIT` scripted account-service's answers in one shared queue, but the job posts every due
+  transfer in the shared test database, so a transfer left behind by another test took the scripted answer.
+  **Caught by:** the backoff test finding no recovery row. The fake now also takes answers per posting id. Removing
+  the review-queue filter from the candidate query turns the exhaustion test red (checked by mutation from `clean`).

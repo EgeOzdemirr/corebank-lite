@@ -97,19 +97,24 @@ public class TransferRecorder {
         return true;
     }
 
-    /** Records a definite posting result: POSTED, or FAILED with the daily limit given back. */
+    /**
+     * Records a definite posting result: POSTED, or FAILED with the daily limit given back. A transfer that is no
+     * longer APPROVED already has its result, recorded by the other of request and recovery; it is returned unchanged.
+     */
     @Transactional
     public Transfer recordPosting(TransferId transferId, PostingOutcome outcome, Instant now) {
+        requireDefinite(outcome);
         Transfer transfer = transferLocker.lockById(transferId)
                 .orElseThrow(() -> new TransferNotFoundException(transferId));
         TransferStatus before = transfer.status();
+        if (before != TransferStatus.APPROVED) {
+            return transfer;
+        }
         switch (outcome) {
             case PostingOutcome.Posted posted -> transfer.markPosted(posted.postedAt());
             case PostingOutcome.Rejected rejected -> transfer.markFailed(rejected.reason(), now);
-            case PostingOutcome.Unknown unknown ->
-                    throw new IllegalArgumentException("An unknown posting outcome changes nothing: " + unknown);
-            case PostingOutcome.IdConflict conflict ->
-                    throw new IllegalArgumentException("A posting id conflict is flagged, not recorded");
+            case PostingOutcome.Unknown unknown -> throw notDefinite(unknown);
+            case PostingOutcome.IdConflict conflict -> throw notDefinite(conflict);
         }
         save(transfer, before);
         return transfer;
@@ -118,6 +123,17 @@ public class TransferRecorder {
     @Transactional
     public void flagForReview(TransferId transferId, ReviewReason reason, Instant now) {
         reviewQueue.flag(transferId, reason, now);
+    }
+
+    /** An unknown outcome changes nothing, and a posting id conflict is flagged for review, not recorded. */
+    private static void requireDefinite(PostingOutcome outcome) {
+        if (outcome instanceof PostingOutcome.Unknown || outcome instanceof PostingOutcome.IdConflict) {
+            throw notDefinite(outcome);
+        }
+    }
+
+    private static IllegalArgumentException notDefinite(PostingOutcome outcome) {
+        return new IllegalArgumentException("Only a definite posting outcome is recorded: " + outcome);
     }
 
     /** The move to FAILED, and only that move, gives the reserved amount back; REVERSED keeps it. */
