@@ -21,6 +21,7 @@ flowchart LR
     gateway --> transfer[transfer-service]
     gateway --> customer[customer-service]
     transfer -. gRPC .-> account
+    keycloak[Keycloak<br/>realm corebank] -. JWT .-> gateway
 
     account --> accountDb[(PostgreSQL<br/>account, ledger_entry,<br/>outbox_event)]
     transfer --> transferDb[(PostgreSQL<br/>transfer, daily usage,<br/>outbox_event)]
@@ -59,7 +60,7 @@ Prerequisites: Docker, JDK 21.
 
 ```bash
 cp .env.example .env              # then change the password
-docker compose up -d              # PostgreSQL 18, Redis 8, Kafka 4 (KRaft) and the versioned topics
+docker compose up -d              # PostgreSQL 18, Redis 8, Kafka 4 (KRaft), the versioned topics and Keycloak 26
 ./mvnw -q install -DskipTests     # builds contracts and the services
 ./mvnw -pl services/account-service spring-boot:run     # in one terminal
 ./mvnw -pl services/transfer-service spring-boot:run    # in another
@@ -76,6 +77,28 @@ volume, which deletes local data.
 | account-service | `8080` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, ADR-0004) |
 | transfer-service | `8081` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | - (client of account-service) |
 | audit-service | `8082` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
+| Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
+
+**Identity (ADR-0012).** Keycloak imports the realm `corebank` from `infra/keycloak/realm-export.json` on every start.
+It has one synthetic login per role, all with the password `COREBANK_DEMO_USER_PASSWORD` from `.env`:
+
+| Login | Role | Notes |
+| --- | --- | --- |
+| `customer1`, `customer2` | `TRANSFER_CREATE` (through the `customers` group) | `customer_id` `c1000000-0000-4000-8000-00000000000{1,2}` |
+| `checker1`, `checker2` | `TRANSFER_APPROVE` | |
+| `reverser1` | `TRANSFER_REVERSE` | |
+| `accountadmin1` | `ACCOUNT_ADMIN` | |
+| `useradmin1` | `USER_ADMIN` | manages members of `customers` only; cannot grant roles |
+| `auditor1` | `AUDIT_READ` | |
+
+The services start requiring these tokens over the next pull requests of week 4. A token for scripts (development
+only; the password grant is disabled in production):
+
+```bash
+curl -s -d client_id=corebank-cli -d grant_type=password -d username=customer1 \
+  -d password="$COREBANK_DEMO_USER_PASSWORD" \
+  http://localhost:8180/realms/corebank/protocol/openid-connect/token
+```
 
 Ports can be changed in `.env` (`ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`, `TRANSFER_SERVICE_PORT`,
 `AUDIT_SERVICE_PORT`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the consumers where Kafka is (default
@@ -145,6 +168,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0009: A transfer is reversed by a compensating posting, at most once](docs/adr/0009-compensating-reversal-posting.md)
 - [ADR-0010: Event consumers deduplicate on the event id, retry without skipping, and dead-letter only invalid events](docs/adr/0010-event-consumers-deduplication-retries-and-dead-letter-topics.md)
 - [ADR-0011: The audit trail is an append-only hash chain with a stored head](docs/adr/0011-hash-chained-audit-trail.md)
+- [ADR-0012: Identity comes from Keycloak; the actor is the token's subject, roles are fixed and separated](docs/adr/0012-identity-keycloak-roles-and-actor.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -262,8 +286,9 @@ Performance measurements (k6, p95 latency) will be added in week 6.
   someone with superuser rights who rewrites every record and the chain head is not detected (ADR-0011).
 - Transfers flagged for review (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`) have a log line and a table row but no
   metric, alarm or API before week 5.
-- No authentication yet: the acting user comes from the `X-Actor-User-Id` header until Keycloak and the gateway
-  arrive (week 4).
+- Authentication is being introduced in week 4: Keycloak and its realm are in place (ADR-0012), but until each
+  service validates tokens the acting user still comes from the `X-Actor-User-Id` header. A user administrator can
+  reset customer passwords and set a login's `customer_id`; both are recorded as admin events (ADR-0012).
 - Postings on one customer account are serialised by its row lock (a little under 500 per second per account in the
   ADR-0003 measurement). A funding account's balance is a sum over its ledger lines; periodic snapshots are the
   planned answer if that read becomes slow.
@@ -285,4 +310,6 @@ yazılır, müşteri bakiyeleri hesap id sırasıyla satır kilidiyle korunur, f
 düşünülerek tasarlanmıştır (ADR-0001). Yayınlanan her olay audit-service tarafından bir kez, değiştirilemeyen bir
 SHA-256 hash zincirine kaydedilir; `GET /audit/verify` zincirdeki ilk değiştirilmiş, silinmiş ya da sondan kesilmiş
 kaydı bildirir (ADR-0010, ADR-0011). notification-service, sonuçlanan ve başarısız olan havaleleri hesap sahiplerine
-maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. **Kişisel veri işlenmez;** tüm veriler sentetiktir.
+maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
+token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
+atayamaz (ADR-0012). **Kişisel veri işlenmez;** tüm veriler sentetiktir.

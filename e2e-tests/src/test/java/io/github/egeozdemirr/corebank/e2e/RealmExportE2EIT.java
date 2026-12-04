@@ -1,0 +1,187 @@
+package io.github.egeozdemirr.corebank.e2e;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * The rules ADR-0012 sets for the Keycloak realm, checked on the file docker-compose.yml and the end-to-end tests
+ * import. No container is needed: a mistake in the file is found before anyone logs in with it.
+ */
+class RealmExportE2EIT {
+
+    private static final Path REALM_FILE = Path.of(System.getProperty("corebank.repository.dir", ".."),
+            "infra", "keycloak", "realm-export.json");
+
+    private static final String TRANSFER_CREATE = "TRANSFER_CREATE";
+    private static final String TRANSFER_APPROVE = "TRANSFER_APPROVE";
+    private static final String TRANSFER_REVERSE = "TRANSFER_REVERSE";
+    private static final String ACCOUNT_ADMIN = "ACCOUNT_ADMIN";
+    private static final String USER_ADMIN = "USER_ADMIN";
+    private static final String AUDIT_READ = "AUDIT_READ";
+    private static final String LEDGER_POSTING = "LEDGER_POSTING";
+
+    /** Every role of the realm except Keycloak's own defaults (default-roles-corebank, offline_access, ...). */
+    private static final Set<String> BUSINESS_ROLES = Set.of(TRANSFER_CREATE, TRANSFER_APPROVE, TRANSFER_REVERSE,
+            ACCOUNT_ADMIN, USER_ADMIN, AUDIT_READ, LEDGER_POSTING);
+
+    /** Pairs one person must never hold together (segregation of duties); P4 adds users that break them on purpose. */
+    private static final List<Set<String>> CONFLICTING_ROLES = List.of(
+            Set.of(TRANSFER_CREATE, TRANSFER_APPROVE),
+            Set.of(TRANSFER_REVERSE, TRANSFER_APPROVE));
+
+    private static final String CUSTOMERS_GROUP = "/customers";
+    private static final String CUSTOMER_ID = "customer_id";
+    private static final Pattern PLACEHOLDER = Pattern.compile("^\\$\\{[A-Z][A-Z0-9_]*}$");
+
+    private final JsonNode realm = JsonMapper.builder().build().readTree(REALM_FILE.toFile());
+
+    @Test
+    void definesExactlyTheRolesOfTheContract() {
+        Set<String> roles = names(realm.path("roles").path("realm"), "name");
+
+        assertThat(roles).isEqualTo(BUSINESS_ROLES);
+    }
+
+    @Test
+    void everySyntheticPersonHoldsExactlyOneBusinessRole() {
+        Map<String, Set<String>> rolesByPerson = persons().stream()
+                .collect(Collectors.toMap(user -> user.path("username").asString(), this::businessRolesOf));
+
+        assertThat(rolesByPerson).allSatisfy((username, roles) -> assertThat(roles).as(username).hasSize(1));
+    }
+
+    @Test
+    void noSyntheticPersonHoldsConflictingRoles() {
+        assertThat(persons()).allSatisfy(user -> {
+            Set<String> roles = businessRolesOf(user);
+            assertThat(CONFLICTING_ROLES).as(user.path("username").asString())
+                    .noneMatch(roles::containsAll);
+        });
+    }
+
+    @Test
+    void ledgerPostingBelongsToServiceAccountsOnly() {
+        assertThat(persons()).noneMatch(user -> allRolesOf(user).contains(LEDGER_POSTING));
+        assertThat(serviceAccounts()).singleElement()
+                .satisfies(account -> assertThat(account.path("serviceAccountClientId").asString())
+                        .isEqualTo("transfer-service"))
+                .satisfies(account -> assertThat(businessRolesOf(account)).containsExactly(LEDGER_POSTING));
+    }
+
+    @Test
+    void customersGetTransferCreateOnlyThroughTheCustomersGroupAndCarryACustomerId() {
+        JsonNode customersGroup = element(realm.path("groups"), "path", CUSTOMERS_GROUP);
+        assertThat(names(customersGroup.path("realmRoles"))).containsExactly(TRANSFER_CREATE);
+
+        assertThat(persons()).allSatisfy(user -> {
+            boolean customer = names(user.path("groups")).contains(CUSTOMERS_GROUP);
+            assertThat(names(user.path("realmRoles"))).doesNotContain(TRANSFER_CREATE);
+            assertThat(user.path("attributes").has(CUSTOMER_ID)).as(user.path("username").asString())
+                    .isEqualTo(customer);
+        });
+    }
+
+    @Test
+    void userAdminCannotGrantRolesOrManageStaff() {
+        JsonNode userAdmin = element(realm.path("roles").path("realm"), "name", USER_ADMIN);
+        assertThat(names(userAdmin.path("composites").path("client").path("realm-management")))
+                .containsExactlyInAnyOrder("query-users", "query-groups");
+        assertThat(realm.path("adminPermissionsEnabled").asBoolean()).isTrue();
+
+        JsonNode authorization = element(realm.path("clients"), "clientId", "admin-permissions")
+                .path("authorizationSettings");
+        List<JsonNode> permissions = list(authorization.path("policies")).stream()
+                .filter(policy -> "scope".equals(policy.path("type").asString()))
+                .toList();
+        String customersGroupId = element(realm.path("groups"), "path", CUSTOMERS_GROUP).path("id").asString();
+        assertThat(permissions).singleElement().satisfies(permission -> {
+            JsonNode config = permission.path("config");
+            assertThat(config.path("defaultResourceType").asString()).isEqualTo("Groups");
+            assertThat(config.path("resources").asString()).isEqualTo("[\"" + customersGroupId + "\"]");
+            assertThat(config.path("scopes").asString()).doesNotContain("impersonate", "manage\"", "delegate");
+        });
+    }
+
+    @Test
+    void recordsLoginAndAdminEventsWithDetails() {
+        assertThat(realm.path("eventsEnabled").asBoolean()).isTrue();
+        assertThat(realm.path("adminEventsEnabled").asBoolean()).isTrue();
+        assertThat(realm.path("adminEventsDetailsEnabled").asBoolean()).isTrue();
+        assertThat(realm.path("eventsExpiration").asLong()).isPositive();
+        assertThat(realm.path("attributes").path("adminEventsExpiration").asString()).isNotBlank();
+    }
+
+    @Test
+    void holdsNoSecretOnlyPlaceholdersFilledFromTheEnvironment() {
+        List<String> secrets = list(realm.path("users")).stream()
+                .flatMap(user -> list(user.path("credentials")).stream())
+                .map(credential -> credential.path("value").asString())
+                .collect(Collectors.toCollection(ArrayList::new));
+        list(realm.path("clients")).stream()
+                .filter(client -> client.has("secret"))
+                .forEach(client -> secrets.add(client.path("secret").asString()));
+
+        assertThat(secrets).isNotEmpty().allMatch(secret -> PLACEHOLDER.matcher(secret).matches());
+    }
+
+    @Test
+    void userTokensCarryNoNameOrEmail() {
+        assertThat(list(realm.path("clients"))).filteredOn(client -> client.has("defaultClientScopes"))
+                .allSatisfy(client -> assertThat(names(client.path("defaultClientScopes")))
+                        .containsExactlyInAnyOrder("basic", "roles"));
+    }
+
+    private List<JsonNode> persons() {
+        return list(realm.path("users")).stream().filter(user -> !user.has("serviceAccountClientId")).toList();
+    }
+
+    private List<JsonNode> serviceAccounts() {
+        return list(realm.path("users")).stream().filter(user -> user.has("serviceAccountClientId")).toList();
+    }
+
+    private Set<String> businessRolesOf(JsonNode user) {
+        Set<String> roles = allRolesOf(user);
+        roles.retainAll(BUSINESS_ROLES);
+        return roles;
+    }
+
+    /** Direct realm roles and those inherited from the user's groups. */
+    private Set<String> allRolesOf(JsonNode user) {
+        Set<String> roles = names(user.path("realmRoles"));
+        for (String groupPath : names(user.path("groups"))) {
+            roles.addAll(names(element(realm.path("groups"), "path", groupPath).path("realmRoles")));
+        }
+        return roles;
+    }
+
+    private static JsonNode element(JsonNode array, String field, String value) {
+        return list(array).stream()
+                .filter(node -> value.equals(node.path(field).asString()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no element with " + field + " = " + value));
+    }
+
+    private static Set<String> names(JsonNode array, String field) {
+        return list(array).stream().map(node -> node.path(field).asString()).collect(Collectors.toSet());
+    }
+
+    private static Set<String> names(JsonNode array) {
+        return list(array).stream().map(JsonNode::asString).collect(Collectors.toCollection(HashSet::new));
+    }
+
+    private static List<JsonNode> list(JsonNode array) {
+        return StreamSupport.stream(array.spliterator(), false).toList();
+    }
+}
