@@ -31,6 +31,13 @@ service LedgerService {
   // with the same posting_id and the same content returns the original result with already_posted = true, also
   // while the first call is still running, so a caller may safely retry after a timeout.
   rpc PostTransfer(PostTransferRequest) returns (PostTransferResponse);
+
+  // Moves the money of a transfer posting back with a new REVERSAL posting (ADR-0009); the original posting stays.
+  // Idempotent on reversal_posting_id like PostTransfer. A posting is reversed at most once: a second reversal with
+  // another id gets ALREADY_EXISTS / POSTING_ALREADY_REVERSED. Definite rejections: NOT_FOUND / POSTING_NOT_FOUND,
+  // FAILED_PRECONDITION / POSTING_NOT_REVERSIBLE (not a transfer), INSUFFICIENT_FUNDS (the credited account no longer
+  // holds the money) and ACCOUNT_NOT_ACTIVE.
+  rpc ReverseTransfer(ReverseTransferRequest) returns (ReverseTransferResponse);
 }
 
 // Money as a decimal string with exactly two fraction digits ("1500.00") and an ISO 4217 code, never a float.
@@ -71,6 +78,21 @@ message PostTransferRequest {
   // UUID of the customer account that is credited.
   string credit_account_id = 3;
   MonetaryAmount amount = 4;
+}
+
+message ReverseTransferRequest {
+  // UUID chosen by the caller for the new reversal posting and used as the idempotency key.
+  string reversal_posting_id = 1;
+  // UUID of the transfer posting to reverse.
+  string original_posting_id = 2;
+}
+
+message ReverseTransferResponse {
+  string reversal_posting_id = 1;
+  string original_posting_id = 2;
+  google.protobuf.Timestamp posted_at = 3;
+  // True when this call found the reversal already recorded by an earlier call with the same reversal_posting_id.
+  bool already_posted = 4;
 }
 
 message PostTransferResponse {

@@ -21,10 +21,18 @@ public final class InMemoryLedger implements LedgerReader, LedgerWriter {
 
     private final List<Posting> postings = new ArrayList<>();
     private final Set<PostingId> claimedIds = new HashSet<>();
+    private final Set<PostingId> reversedIds = new HashSet<>();
 
+    /** Like the database: one posting per id and at most one reversal per posting. */
     @Override
     public boolean claim(Posting posting) {
-        return claimedIds.add(posting.id());
+        if (claimedIds.contains(posting.id())
+                || posting.reverses().map(reversedIds::contains).orElse(false)) {
+            return false;
+        }
+        claimedIds.add(posting.id());
+        posting.reverses().ifPresent(reversedIds::add);
+        return true;
     }
 
     @Override

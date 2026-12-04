@@ -130,6 +130,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0006: Idempotency keys in Redis, with the database as the second guard](docs/adr/0006-idempotency-keys-in-redis-and-the-database.md)
 - [ADR-0007: Outbox relay to Kafka](docs/adr/0007-outbox-relay-to-kafka.md)
 - [ADR-0008: Scheduled jobs run once per cluster under ShedLock and act as named system actors](docs/adr/0008-scheduled-jobs-shedlock-and-system-actors.md)
+- [ADR-0009: A transfer is reversed by a compensating posting, at most once](docs/adr/0009-compensating-reversal-posting.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -145,7 +146,10 @@ Further decisions in code, each enforced by a test:
   openings never contend for their row.
 - **Internal posting API (gRPC, ADR-0004):** transfer-service looks up customer accounts and posts transfers through
   `LedgerService`. `PostTransfer` is idempotent on the caller's posting id, also for concurrent retries, so a timeout
-  can be retried without moving money twice. Errors carry a stable code in `google.rpc.ErrorInfo`.
+  can be retried without moving money twice. Errors carry a stable code in `google.rpc.ErrorInfo`. `ReverseTransfer`
+  moves a transfer's money back with a compensating `REVERSAL` posting, idempotent on its own id and at most once
+  per transfer (enforced by the database, ADR-0009); nothing triggers it automatically, the reversal API follows in
+  week 4.
 - **Transactional outbox and relay (ADR-0007):** events are written in the same transaction as the business change
   (`AccountOpened` with the account, transfer events with the transfer). Every instance of both services runs a relay that claims outbox rows with `FOR UPDATE SKIP LOCKED` in insertion
   order and publishes them at least once; one partition key's events never overtake each other, also with several
@@ -197,7 +201,7 @@ Current numbers (week 3, in progress):
 | Module | Tests | Line coverage | Branch coverage |
 | --- | --- | --- | --- |
 | contracts | 32 | 100% | n/a |
-| account-service | 194 unit + 41 integration | 98.7% | 90.3% |
+| account-service | 206 unit + 47 integration | 98.8% | 91.8% |
 | transfer-service | 298 unit + 85 integration | 98.2% | 88.0% |
 
 Performance measurements (k6, p95 latency) will be added in week 6.

@@ -10,6 +10,10 @@ public enum EntryDirection {
     DEBIT,
     CREDIT;
 
+    public EntryDirection opposite() {
+        return this == DEBIT ? CREDIT : DEBIT;
+    }
+
     public Money signed(Money amount) {
         return this == DEBIT ? amount.negate() : amount;
     }

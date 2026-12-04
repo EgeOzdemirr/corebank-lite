@@ -151,3 +151,8 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   transfer in the shared test database, so a transfer left behind by another test took the scripted answer.
   **Caught by:** the backoff test finding no recovery row. The fake now also takes answers per posting id. Removing
   the review-queue filter from the candidate query turns the exhaustion test red (checked by mutation from `clean`).
+- **Compensating reversal in account-service (PR 5):** **Wrong:** the new invariant messages in `Posting` repeated the
+  literal `"Posting "` five times. **Caught by:** PMD (`AvoidDuplicateLiterals`); one constant now. **Checked rather
+  than assumed:** a second reversal under another id is refused by the database itself (`posting_reversed_once_uk`),
+  not only by the service. Eight concurrent reversals with different ids reverse exactly once, and `LedgerIntegrityIT`
+  checks the constraints with plain SQL, bypassing the application.

@@ -3,6 +3,8 @@ package io.github.egeozdemirr.corebank.account.api.grpc;
 import com.google.protobuf.Timestamp;
 import io.github.egeozdemirr.corebank.account.application.PostTransferCommand;
 import io.github.egeozdemirr.corebank.account.application.PostTransferResult;
+import io.github.egeozdemirr.corebank.account.application.ReverseTransferCommand;
+import io.github.egeozdemirr.corebank.account.application.ReverseTransferResult;
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.account.domain.ledger.PostingId;
@@ -13,6 +15,8 @@ import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.CustomerAccount;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.MonetaryAmount;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.PostTransferRequest;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.PostTransferResponse;
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.ReverseTransferRequest;
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.ReverseTransferResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -39,6 +43,12 @@ final class LedgerGrpcMapper {
                 money(request.getAmount()));
     }
 
+    static ReverseTransferCommand toCommand(ReverseTransferRequest request) {
+        return new ReverseTransferCommand(
+                new PostingId(uuid(request.getReversalPostingId(), "reversal_posting_id")),
+                new PostingId(uuid(request.getOriginalPostingId(), "original_posting_id")));
+    }
+
     static CustomerAccount toMessage(Account account) {
         return CustomerAccount.newBuilder()
                 .setAccountId(account.id().value().toString())
@@ -51,6 +61,15 @@ final class LedgerGrpcMapper {
     static PostTransferResponse toMessage(PostTransferResult result) {
         return PostTransferResponse.newBuilder()
                 .setPostingId(result.postingId().value().toString())
+                .setPostedAt(timestamp(result.postedAt()))
+                .setAlreadyPosted(result.alreadyPosted())
+                .build();
+    }
+
+    static ReverseTransferResponse toMessage(ReverseTransferResult result) {
+        return ReverseTransferResponse.newBuilder()
+                .setReversalPostingId(result.reversalPostingId().value().toString())
+                .setOriginalPostingId(result.originalPostingId().value().toString())
                 .setPostedAt(timestamp(result.postedAt()))
                 .setAlreadyPosted(result.alreadyPosted())
                 .build();
