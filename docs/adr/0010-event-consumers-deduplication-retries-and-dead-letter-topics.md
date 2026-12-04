@@ -1,0 +1,135 @@
+# ADR-0010: Event consumers deduplicate on the event id, retry without skipping, and dead-letter only invalid events
+
+- **Status:** Accepted
+- **Date:** 2026-12-04
+
+## Context
+
+audit-service is the first consumer of the versioned topics. notification-service follows, and the transaction
+monitoring component (P4, `aml-monitor`) will read the same topics later. The relays publish at least once and in
+order per partition key (ADR-0007), so a consumer must expect the same event twice and must keep one account's events
+in order. Topics keep events for 7 days.
+
+Every consumer has to answer the same questions: which consumer group, how a second delivery is recognised, what
+happens when an event cannot be processed now, and what happens when it can never be processed. This ADR fixes the
+answers for all consumers; the audit-service parts are marked.
+
+## Decision
+
+**Consumer groups** are named `corebank.<service>.<purpose>`: `corebank.audit-service.audit-trail`,
+`corebank.notification-service.transfer-notifications`, and `corebank.aml-monitor.*` reserved for P4. Each group reads
+independently and starts from the oldest event still in the topic (`auto-offset-reset: earliest`), so a new consumer
+or a restored database receives everything the topics still keep. The group id is set in
+`spring.kafka.consumer.group-id`. audit-service listens to every topic of `EventCatalog`, so an event added to the
+catalog is audited without a code change.
+
+**Deduplication on `eventId`.** Each consumer keeps `processed_events(event_id PRIMARY KEY, processed_at)` in its own
+database and inserts the event id with `ON CONFLICT DO NOTHING` in the same transaction as its effect. If nothing was
+inserted, the event was handled before and the delivery is skipped. A concurrent second delivery waits on the first
+one's uncommitted row and then inserts nothing, so exactly one of them takes effect. The offset is committed only
+after the transaction.
+
+**The envelope is checked against the topic.** The event type and schema version in the message must be the ones
+`EventCatalog` names for the topic it came from, and every envelope field must be present and well formed. A message
+that fails is invalid: retrying cannot change it. audit-service does not validate the payload, because the audit
+trail keeps what was published, not what should have been.
+
+**Two kinds of failure:**
+
+| Failure | Handling |
+| --- | --- |
+| Invalid event (`InvalidAuditEventException`, and Spring Kafka's own fatal errors such as a deserialization failure) | Sent to the service's dead-letter topic at once, one ERROR log line |
+| Anything else, typically the database being away | Retried with a growing wait (1, 2, 4, 8, 16 s, then every 30 s) and no limit; one WARN log line per attempt |
+
+Retrying without a limit keeps the partition waiting while the database is away. That is deliberate: the alternative
+is to skip the event, and an audit trail with a silent hole is worse than one that is late. A waiting partition shows
+up as consumer lag and catches up, in order, once the cause is gone. The longest wait (30 s) stays well below
+`max.poll.interval.ms` (5 min), so the broker does not take the partitions away while the consumer waits. Spring
+Kafka's error handler retries silently, so a retry listener logs each failed attempt; without it a database outage
+would stall the consumer without a trace.
+
+**Dead-letter topics** are named `banking.dlt.<service>` (`banking.dlt.audit-service`,
+`banking.dlt.notification-service`). They are not versioned: one topic holds failed messages of every source topic,
+with Spring Kafka's headers naming the original topic, partition and offset (`kafka_dlt-original-*`) and the exception
+(`kafka_dlt-exception-*`). The message keeps its key, value and headers, including `eventId`. Kafka picks the
+partition from the key. They keep messages for 30 days (`KAFKA_DEAD_LETTER_RETENTION_MS`), longer than the event topics,
+so there is time to fix the cause. A message counts as handled only once the dead-letter topic acknowledged it
+(`acks=all`, idempotent producer); if the dead-letter topic cannot be reached, the event stays in place and is tried
+again.
+
+**One ERROR log line per dead-lettered event,** written after the dead-letter topic acknowledged it:
+
+```
+Event sent to the dead-letter topic; it is missing from the audit trail until reprocessed:
+eventId=<uuid> topic=<source topic> errorType=<type>
+```
+
+`errorType` is the violation for invalid events (for example `InvalidAuditEventException/EVENT_TYPE_MISMATCH`) and
+the class of the innermost cause otherwise. Nothing else is logged. The event id comes from the message header and is
+logged only if it is a UUID, so a malformed header cannot carry message content into the log.
+
+**No message content in any log.** Messages hold IBANs and names. Spring Boot's producer listener, which logs the
+contents of a failed send, is replaced by one without contents (as in the relays, ADR-0007). Spring Kafka formats
+consumer records in its own log lines as `topic-partition@offset`. Parse errors keep their cause's type and stack
+trace but not its message, because parsers quote the text they failed on. PostgreSQL's row details are switched off
+in error messages (`logServerErrorDetail=false`).
+
+## The audit gap and how to close it (audit-service)
+
+**A dead-lettered event is missing from the audit trail.** The hash chain stays valid, because it never contained the
+event: `/audit/verify` (ADR-0011) cannot show this gap. The ERROR line above is the signal until week 5 adds a metric
+and an alarm on dead-lettered messages. The gap lasts until the event is reprocessed.
+
+**Reprocessing a dead-lettered message:**
+
+1. **Find it.** The ERROR line names the event id and the source topic. Read the dead-letter topic with its headers
+   and look for that `eventId`:
+
+   ```bash
+   docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092 \
+     --topic banking.dlt.audit-service --from-beginning \
+     --formatter-property print.headers=true --formatter-property print.key=true
+   ```
+
+2. **Find the cause.** `errorType` and the `kafka_dlt-exception-fqcn` header say why. Either the consumer is wrong (a
+   bug, or a new event version that `EventCatalog` in this service does not know yet), or the message itself is wrong
+   (the producer published an event that does not match its topic).
+3. **Fix the cause first.** If the consumer is wrong, deploy the fix. If the message is wrong, do not edit and
+   republish it as if it were the original: the producing service publishes a corrected event with a new event id
+   through its outbox, and the dead-lettered message stays as evidence until its retention ends.
+4. **Republish unchanged** (consumer was wrong): send the message to its original topic (`kafka_dlt-original-topic`)
+   with the same key, value and `eventId` header. With the console producer, each input line is
+   `eventId:<id>`, a tab, the key, a tab and the value:
+
+   ```bash
+   docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:29092 \
+     --topic <original topic> --reader-property parse.key=true --reader-property parse.headers=true
+   ```
+
+   audit-service records it with today's `recorded_at` and the original `occurredAt`. Other consumer groups receive it again too and skip it, because they deduplicate on the
+   event id.
+5. **Check:** the event id is in `audit_record`, and `GET /audit/verify` answers `VALID`.
+6. **Record** who reprocessed which event ids, when and why, in the incident record. A reprocessing command and the
+   alarm come with operations tooling (week 5).
+
+## Consequences
+
+- No event is skipped silently: an event is either recorded, waiting (visible as lag and WARN lines) or in the
+  dead-letter topic (visible as an ERROR line).
+- A database outage stops the consumer; the events wait in Kafka for up to the topic retention (7 days). An outage
+  longer than that loses events for this consumer.
+- One invalid event does not block its partition; it goes to the dead-letter topic and the next event is processed.
+- The dead-letter topic holds the same personal data as the source topics, and its exception headers may quote the
+  message. Access to it must be restricted like access to the event topics (week 4: Kafka ACLs and encryption).
+- No metric or alarm yet for dead-lettered events, failed attempts or consumer lag; they come with observability
+  (week 5).
+
+## Alternatives considered
+
+- **A limited number of retries for every error, then the dead-letter topic.** A database outage longer than the
+  retries would send valid events to the dead-letter topic: gaps for a temporary problem, and manual work to close
+  them.
+- **Spring Kafka's non-blocking retry topics (`@RetryableTopic`).** They move a failing event to a retry topic and go
+  on with the next one, so one account's events would be recorded out of order.
+- **Logging and skipping invalid events.** The event would be gone; the dead-letter topic keeps a copy that can be
+  examined and reprocessed.

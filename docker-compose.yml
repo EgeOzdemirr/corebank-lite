@@ -8,8 +8,11 @@ services:
       POSTGRES_DB: ${ACCOUNT_DB_NAME:?set ACCOUNT_DB_NAME in .env}
       POSTGRES_USER: ${ACCOUNT_DB_USERNAME:?set ACCOUNT_DB_USERNAME in .env}
       POSTGRES_PASSWORD: ${ACCOUNT_DB_PASSWORD:?set ACCOUNT_DB_PASSWORD in .env}
-      # Second database, created on the first start by infra/postgres/init (transfer-service).
-      TRANSFER_DB_NAME: ${TRANSFER_DB_NAME:?set TRANSFER_DB_NAME in .env}
+      # Databases of the other services, created on the first start by infra/postgres/init. A database added here
+      # later needs a fresh volume: docker compose down -v (deletes all local data).
+      SERVICE_DATABASES: >-
+        ${TRANSFER_DB_NAME:?set TRANSFER_DB_NAME in .env}
+        ${AUDIT_DB_NAME:?set AUDIT_DB_NAME in .env}
     ports:
       - "${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
@@ -59,6 +62,8 @@ services:
 
   # Creates the versioned event topics. Retention is kept for days so that consumers added later (aml-monitor)
   # can replay history with their own consumer group; the partition key is the account id.
+  # Each consumer service has a dead-letter topic for events it cannot process (ADR-0010). It keeps them longer, so an
+  # operator has time to fix the cause and reprocess them.
   kafka-init:
     image: apache/kafka:4.3.1
     depends_on:
@@ -71,16 +76,20 @@ services:
         banking.transfers.approved.v1
         banking.transfers.posted.v1
         banking.transfers.failed.v1
+      DEAD_LETTER_TOPICS: >-
+        banking.dlt.audit-service
       PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
       RETENTION_MS: ${KAFKA_TOPIC_RETENTION_MS:-604800000}
+      DEAD_LETTER_RETENTION_MS: ${KAFKA_DEAD_LETTER_RETENTION_MS:-2592000000}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        for topic in $$TOPICS; do
+        create() {
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists \
-            --topic "$$topic" --partitions "$$PARTITIONS" --replication-factor 1 \
-            --config retention.ms="$$RETENTION_MS"
-        done
+            --topic "$$1" --partitions "$$PARTITIONS" --replication-factor 1 --config retention.ms="$$2"
+        }
+        for topic in $$TOPICS; do create "$$topic" "$$RETENTION_MS"; done
+        for topic in $$DEAD_LETTER_TOPICS; do create "$$topic" "$$DEAD_LETTER_RETENTION_MS"; done
     restart: "no"
 
 volumes:

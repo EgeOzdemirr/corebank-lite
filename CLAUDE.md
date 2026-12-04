@@ -17,11 +17,16 @@ Context for AI assistants (and humans) working in this repository.
   account-service). Kept apart so event consumers do not depend on gRPC. See ADR-0004.
 - The two contract modules are the only shared code; domain code is never shared between services.
 - `services/account-service/`: accounts, double-entry ledger, balances, transactional outbox. PostgreSQL + Flyway.
-- `services/{gateway,customer-service,transfer-service,audit-service,notification-service}/`: skeletons; each gets its
-  dependencies in the roadmap week that implements it.
+- `services/transfer-service/`: transfers, maker-checker, limits, idempotency, posting over gRPC, outbox, jobs.
+- `services/audit-service/`: consumes every catalog topic into an append-only SHA-256 hash chain (ADR-0010, ADR-0011);
+  JDBC only, no JPA.
+- `services/{gateway,customer-service,notification-service}/`: skeletons; each gets its dependencies in the roadmap
+  week that implements it.
 - Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).
-- Infrastructure for local runs: `docker-compose.yml` (PostgreSQL, Kafka in KRaft mode, topic creation).
-- Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081 (configurable through `.env`).
+- Infrastructure for local runs: `docker-compose.yml` (PostgreSQL with one database per service, Redis, Kafka in KRaft
+  mode, topic and dead-letter topic creation).
+- Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081, audit-service HTTP 8082 (configurable
+  through `.env`).
 
 ### Layers inside a service
 
@@ -51,6 +56,10 @@ infrastructure (implements application ports)
   (null below the approval threshold). Events never carry a TCKN.
 - Events are written to the outbox in the same transaction as the business change. Each service's relay publishes them
   at least once, in order per partition key (ADR-0007); consumers deduplicate on `eventId`.
+- Consumers (ADR-0010): group `corebank.<service>.<purpose>` (P4 reserves `corebank.aml-monitor.*`), earliest offset,
+  `processed_events` written in the same transaction as the effect. Only invalid events go to `banking.dlt.<service>`
+  (one ERROR line: eventId, topic, error type); everything else is retried without limit, never skipped. No message
+  content in any log.
 
 ## Code rules (SOLID and Clean Code are binding)
 
