@@ -34,14 +34,30 @@ A 201 means *recorded and finished*, **not** *succeeded*: clients must read `sta
 
 **Why an unknown outcome never fails the transfer:** if the money did move and the transfer were marked FAILED, the
 client would reasonably send it again and pay twice, and the limit would be given back for money that left. Keeping
-it APPROVED with the limit reserved errs on the safe side; recovery (roadmap week 3) repeats `PostTransfer` with the
-same posting id, which account-service makes idempotent.
+it APPROVED with the limit reserved errs on the safe side; recovery repeats `PostTransfer` with the same posting id,
+which account-service makes idempotent.
 
 **Retries:** only `ABORTED` (`CONCURRENT_MODIFICATION`) is retried, with Spring's `RetryTemplate`: exponential backoff
 (100 ms, x2, at most 1 s, at most 3 retries) and a **total posting budget** (default 5 s) that covers all attempts and
 waits. The budget is enforced twice: the retry policy's timeout stops further retries, and every call's gRPC deadline
 is the smaller of the call deadline (2 s) and what is left of the budget. A spent budget is an unknown outcome.
 `POSTING_ID_CONFLICT` is never retried and automatic recovery must skip every transfer in `transfer_review`.
+
+**Recovery (added in week 3):** `PostingRecoveryJob` runs every 30 s on one instance (ShedLock, ADR-0008) as the
+system actor `system:posting-recovery`, under the correlation id of the request that created the transfer. It reads
+APPROVED transfers that are not in `transfer_review`, were approved at least 30 s ago and whose next attempt is due,
+oldest approval first, 50 per run, and posts each one again with the same posting id:
+
+- POSTED or a definite rejection is recorded like the request's own result (FAILED gives the limit back).
+- Another unknown outcome is counted in `transfer_posting_recovery` with the time of the next attempt: waits of 1, 2,
+  4, ... 32 minutes, then hourly.
+- After 10 unknown outcomes (about four hours) the transfer goes to `transfer_review` as `RECOVERY_EXHAUSTED` with an
+  ERROR log line. It stays APPROVED with its limit reserved: only a human can find out whether the money moved.
+
+The 30 s grace is longer than the posting budget, so the request's own attempt has ended before recovery starts;
+startup fails if the configuration breaks that, or if a batch of posting budgets could outlast the job's 5 minute lock.
+Should request and recovery still both get an answer, the first recorded result wins: `recordPosting` leaves a transfer
+that is no longer APPROVED unchanged. Both answers describe the same posting, because the posting id is the same.
 
 **Daily limit:** `daily_transfer_usage` holds the running total per source account, Istanbul business day and
 currency. Check and increment are one statement (`INSERT ... SELECT ... WHERE ... ON CONFLICT DO UPDATE ... WHERE`), so
@@ -61,8 +77,8 @@ event's actor is the user whose request triggered the expiry.
 
 - No database connection or row lock is held while account-service is called; a slow account-service costs at most
   the posting budget per request.
-- A transfer can stay APPROVED for a while; until recovery exists (week 3) such transfers need manual follow-up, and
-  their limit stays reserved meanwhile.
+- A transfer can stay APPROVED for a while: at least the 30 s grace, at most about four hours of recovery attempts,
+  then until a human resolves the review. Its limit stays reserved meanwhile.
 - `TransferRecorder` and `TransferPostingStep` log (WARN for unknown outcomes, ERROR for posting id conflicts); the
   application layer may use SLF4J, which is not Spring.
 - `ConcurrentDecisionIT` (approve and reject at once, exactly one wins), `ApprovalExpiryIT` (expiry committed before
@@ -72,6 +88,7 @@ event's actor is the user whose request triggered the expiry.
 
 - ~~**Expiry runs only when somebody acts on the transfer.**~~ Resolved in week 3: a daily job expires waiting
   transfers as the system actor `system:approval-expiry` (ADR-0008); the request-triggered expiry stays.
-- **No automatic recovery yet** for transfers left APPROVED after an unknown outcome (week 3, same posting id).
+- ~~**No automatic recovery yet**~~ Resolved in week 3: the posting recovery job (see Recovery above).
+- **`RECOVERY_EXHAUSTED` has a log line and a table row, but no metric or alarm** until observability (week 5).
 - **`POSTING_ID_CONFLICT` has a log line and a table row, but no metric or alarm** until observability (week 5).
 - The acting user comes from `X-Actor-User-Id` (required on writes) until JWT authentication (week 4).

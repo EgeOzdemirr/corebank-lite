@@ -43,7 +43,7 @@ flowchart LR
 | `contracts` | done | Versioned event schemas (JSON Schema) and generated DTOs, shared with `aml-monitor` |
 | `contracts-grpc` | done | Versioned `.proto` of the internal ledger API and generated gRPC stubs |
 | `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox and its relay to Kafka, internal gRPC posting API |
-| `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry (posting recovery still to come) |
+| `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry, recovery of unknown posting outcomes |
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation |
 | `services/gateway` | skeleton | Routing, JWT validation, rate limiting |
 | `services/audit-service` | skeleton | Append-only, hash-chained audit trail |
@@ -172,6 +172,8 @@ Further decisions in code, each enforced by a test:
 - **Posting outcomes (ADR-0005):** the transfer is recorded before account-service is called and updated after it,
   never inside one transaction. Only a definite rejection fails a transfer; an unknown outcome (timeout, internal
   error, 5 s budget spent) leaves it APPROVED with HTTP 202, because failing it could make the client pay twice.
+  A recovery job posts such transfers again with the same posting id, 30 s after approval and then with growing waits
+  (1 min up to 1 h); after 10 unknown outcomes the transfer goes to the review queue as `RECOVERY_EXHAUSTED`.
 - **Layering** (`api -> application -> domain`, infrastructure behind ports) is enforced by ArchUnit.
 
 ## Tests and quality
@@ -196,16 +198,15 @@ Current numbers (week 3, in progress):
 | --- | --- | --- | --- |
 | contracts | 32 | 100% | n/a |
 | account-service | 194 unit + 41 integration | 98.7% | 90.3% |
-| transfer-service | 280 unit + 80 integration | 98.3% | 87.3% |
+| transfer-service | 298 unit + 85 integration | 98.2% | 88.0% |
 
 Performance measurements (k6, p95 latency) will be added in week 6.
 
 ## Known limitations
 
 - account-service and transfer-service are implemented; the other services are skeletons.
-- Transfers left APPROVED after an unknown posting outcome are not recovered automatically yet (scheduled job later
-  in week 3). Transfers flagged for review
-  (`POSTING_ID_CONFLICT`) have a log line and a table row but no metric or alarm before week 5.
+- Transfers flagged for review (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`) have a log line and a table row but no
+  metric, alarm or API before week 5.
 - No authentication yet: the acting user comes from the `X-Actor-User-Id` header until Keycloak and the gateway
   arrive (week 4).
 - Postings on one customer account are serialised by its row lock (a little under 500 per second per account in the

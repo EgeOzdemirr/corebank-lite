@@ -5,6 +5,8 @@ import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.application.ReviewReason;
 import io.github.egeozdemirr.corebank.transfer.application.port.DailyUsageLedger;
 import io.github.egeozdemirr.corebank.transfer.application.port.OverdueApprovalReader;
+import io.github.egeozdemirr.corebank.transfer.application.port.RecoveryAttempts;
+import io.github.egeozdemirr.corebank.transfer.application.port.RecoveryCandidates;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferEventPublisher;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferLocker;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferReader;
@@ -34,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * day. Tests read the recorded state back through the accessors.
  */
 public final class InMemoryTransfers implements TransferReader, TransferWriter, TransferLocker, DailyUsageLedger,
-        TransferEventPublisher, TransferReviewQueue, OverdueApprovalReader {
+        TransferEventPublisher, TransferReviewQueue, OverdueApprovalReader, RecoveryCandidates, RecoveryAttempts {
 
     private final Map<TransferId, Transfer> transfers = new HashMap<>();
     private final Map<TransferId, LocalDate> businessDays = new HashMap<>();
@@ -42,6 +44,8 @@ public final class InMemoryTransfers implements TransferReader, TransferWriter, 
     private final Map<String, Money> dailyTotals = new HashMap<>();
     private final List<TransferEvent> publishedEvents = new ArrayList<>();
     private final Set<TransferId> flaggedForReview = ConcurrentHashMap.newKeySet();
+    private final Map<TransferId, ReviewReason> reviewReasons = new ConcurrentHashMap<>();
+    private final Map<TransferId, RecoveryAttempt> recoveryAttempts = new ConcurrentHashMap<>();
 
     @Override
     public Optional<Transfer> findById(TransferId transferId) {
@@ -102,6 +106,43 @@ public final class InMemoryTransfers implements TransferReader, TransferWriter, 
     @Override
     public void flag(TransferId transferId, ReviewReason reason, Instant detectedAt) {
         flaggedForReview.add(transferId);
+        reviewReasons.put(transferId, reason);
+    }
+
+    /** Like the real store: APPROVED, approved before the grace ended, due, and not on the review queue. */
+    @Override
+    public List<RecoveryCandidate> findDue(Instant approvedBefore, Instant now, int limit) {
+        return transfers.values().stream()
+                .filter(transfer -> transfer.status() == TransferStatus.APPROVED)
+                .filter(transfer -> !transfer.snapshot().timeline().approvedAt().orElseThrow().isAfter(approvedBefore))
+                .filter(transfer -> !flaggedForReview.contains(transfer.id()))
+                .filter(transfer -> isDue(transfer.id(), now))
+                .sorted(Comparator.comparing(transfer -> transfer.snapshot().timeline().approvedAt().orElseThrow()))
+                .limit(limit)
+                .map(transfer -> new RecoveryCandidate(transfer.id(), correlationIdOf(transfer.id()),
+                        recoveryAttemptsOf(transfer.id())))
+                .toList();
+    }
+
+    @Override
+    public void recordUnknownOutcome(TransferId transferId, int attempts, Instant attemptedAt, Instant nextAttemptAt) {
+        recoveryAttempts.put(transferId, new RecoveryAttempt(attempts, nextAttemptAt));
+    }
+
+    public int recoveryAttemptsOf(TransferId transferId) {
+        return Optional.ofNullable(recoveryAttempts.get(transferId)).map(RecoveryAttempt::attempts).orElse(0);
+    }
+
+    public Optional<Instant> nextRecoveryAttemptOf(TransferId transferId) {
+        return Optional.ofNullable(recoveryAttempts.get(transferId)).map(RecoveryAttempt::nextAttemptAt);
+    }
+
+    public Optional<ReviewReason> reviewReasonOf(TransferId transferId) {
+        return Optional.ofNullable(reviewReasons.get(transferId));
+    }
+
+    private boolean isDue(TransferId transferId, Instant now) {
+        return nextRecoveryAttemptOf(transferId).map(next -> !next.isAfter(now)).orElse(true);
     }
 
     /** Like the real reader: by the stored business day of the request; the correlation id is derived from the id. */
@@ -138,6 +179,9 @@ public final class InMemoryTransfers implements TransferReader, TransferWriter, 
 
     public boolean isFlaggedForReview(TransferId transferId) {
         return flaggedForReview.contains(transferId);
+    }
+
+    private record RecoveryAttempt(int attempts, Instant nextAttemptAt) {
     }
 
     private static String key(AccountId account, LocalDate day) {

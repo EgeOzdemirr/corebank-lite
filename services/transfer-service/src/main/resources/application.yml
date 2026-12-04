@@ -80,6 +80,19 @@ corebank:
         # A crashed instance holds the lock at most this long; a run takes seconds.
         lock-at-most-for: 10m
         lock-at-least-for: 1m
+      posting-recovery:
+        # Postings whose outcome stayed unknown are retried with the same posting id (ADR-0005). Startup fails unless
+        # grace > posting-budget and lock-at-most-for > batch-size x posting-budget.
+        initial-delay: 30s
+        fixed-delay: 30s
+        grace: 30s
+        batch-size: 50
+        # Waits of 1, 2, 4, ... 32 minutes, then hourly; after 10 unknown outcomes (about 4 hours) a human takes over.
+        max-attempts: 10
+        initial-backoff: 1m
+        backoff-multiplier: 2
+        max-backoff: 1h
+        lock-at-most-for: 5m
     policy:
       # Daily limits and approval expiry count per business day of this zone (UTC+3, no daylight saving).
       business-zone: Europe/Istanbul

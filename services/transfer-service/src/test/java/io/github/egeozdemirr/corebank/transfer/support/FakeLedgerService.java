@@ -35,6 +35,7 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
     private final Map<String, CustomerAccount> accountsById = new ConcurrentHashMap<>();
     private final ConcurrentLinkedDeque<PostingAnswer> postingScript = new ConcurrentLinkedDeque<>();
     private final List<PostTransferRequest> postingRequests = new CopyOnWriteArrayList<>();
+    private final Map<String, ConcurrentLinkedDeque<PostingAnswer>> postingScriptById = new ConcurrentHashMap<>();
     private volatile boolean lookupsUnavailable;
 
     /** How the fake answers one PostTransfer call. */
@@ -46,6 +47,7 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
     public void reset() {
         accountsById.clear();
         postingScript.clear();
+        postingScriptById.clear();
         postingRequests.clear();
         lookupsUnavailable = false;
     }
@@ -67,6 +69,14 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
 
     public void scriptPostings(PostingAnswer... answers) {
         postingScript.addAll(List.of(answers));
+    }
+
+    /**
+     * Answers for one posting id only, used before the shared script. Jobs post every due transfer in the shared
+     * database, including those other tests left behind, which would otherwise take the shared script's answers.
+     */
+    public void scriptPostingsFor(String postingId, PostingAnswer... answers) {
+        postingScriptById.computeIfAbsent(postingId, id -> new ConcurrentLinkedDeque<>()).addAll(List.of(answers));
     }
 
     public List<PostTransferRequest> postingRequests() {
@@ -124,7 +134,10 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
     @Override
     public void postTransfer(PostTransferRequest request, StreamObserver<PostTransferResponse> response) {
         postingRequests.add(request);
-        PostingAnswer answer = Optional.ofNullable(postingScript.pollFirst()).orElse(posted());
+        PostingAnswer answer = Optional.ofNullable(postingScriptById.get(request.getPostingId()))
+                .map(ConcurrentLinkedDeque::pollFirst)
+                .or(() -> Optional.ofNullable(postingScript.pollFirst()))
+                .orElse(posted());
         answer.answer(request, response);
     }
 
