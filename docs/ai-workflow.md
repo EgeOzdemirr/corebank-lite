@@ -156,3 +156,21 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   than assumed:** a second reversal under another id is refused by the database itself (`posting_reversed_once_uk`),
   not only by the service. Eight concurrent reversals with different ids reverse exactly once, and `LedgerIntegrityIT`
   checks the constraints with plain SQL, bypassing the application.
+- **audit-service (PR 6):** **Wrong:** the dead-letter producer got `delivery.timeout.ms=10000` without lowering
+  `request.timeout.ms` (Kafka's default is 30 s). Kafka refuses to create such a producer, so every dead-letter
+  publication would have failed in production. **Caught by:** `AuditTrailIT`; its test producer comes from the same
+  factory and could not be created. **Wrong:** assumed that Spring Kafka's error handler logs a failed attempt before
+  retrying it. It retries silently, so a database outage would have stalled the consumer without a single log line.
+  **Caught by:** `databaseFailure_isRetriedUntilTheEventIsRecorded`, which waited for a log line that never came; a
+  retry listener now logs every attempt (identifiers and error type only). **Wrong:** the first envelope reader
+  dropped parse exceptions to keep quoted message text out of logs. **Caught by:** PMD (`PreserveStackTrace`); the
+  cause is now kept as a redacted copy with its type and stack trace but not its message. **Quality gates that pushed
+  back:** Checkstyle (`MagicNumber`, `ReturnCount`), SpotBugs (`CT_CONSTRUCTOR_THROW` on the exception and the
+  verification service, a parameter Spring Kafka marks as nullable).
+- **Checked rather than assumed:** the hash test vector was computed by a separate Python implementation of the
+  layout, with non-ASCII text so a length in characters instead of bytes would not match. Removing `FOR UPDATE` from
+  the chain head lock turns the concurrency test red (duplicate sequence number); removing the "invalid events are not
+  retried" rule turns the dead-letter test red (checked by mutation). The PII marker in the test messages appears
+  nowhere in the full build log. The generalised PostgreSQL init script was run in a throwaway compose project (all
+  three databases created), and the console producer's header syntax in the ADR-0010 procedure was tried against
+  Kafka 4.3.1, which also showed that `--property` is deprecated there.

@@ -1,0 +1,51 @@
+spring:
+  application:
+    name: audit-service
+  config:
+    # Local runs read secrets from the repository's .env (never committed); containers get real env variables.
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+  datasource:
+    url: ${AUDIT_DB_URL:jdbc:postgresql://localhost:5432/corebank_audit}
+    username: ${AUDIT_DB_USERNAME}
+    password: ${AUDIT_DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        # PostgreSQL copies the whole failing row ("Failing row contains ...") into constraint errors, and an audit
+        # record holds the event payload with IBANs and names; without this they would reach logged stack traces.
+        logServerErrorDetail: false
+  flyway:
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # One group per consuming purpose (ADR-0010): corebank.<service>.<purpose>. A new group starts from the oldest
+      # event still in the topic, so a fresh audit database receives everything the topics keep.
+      group-id: corebank.audit-service.audit-trail
+      auto-offset-reset: earliest
+    producer:
+      # Dead-letter messages (ADR-0010): a dead-lettered event counts as handled only once every in-sync replica has it.
+      acks: all
+      properties:
+        enable.idempotence: true
+        request.timeout.ms: 5000
+        # Must be at least linger.ms + request.timeout.ms, or the producer cannot even be created.
+        delivery.timeout.ms: 10000
+        max.block.ms: 5000
+
+server:
+  port: ${AUDIT_SERVICE_PORT:8082}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+corebank:
+  audit:
+    consumer:
+      dead-letter-topic: banking.dlt.audit-service
+      # Waits of 1, 2, 4, 8, 16 seconds, then every 30 seconds, without a limit (an audit event is never skipped).
+      initial-backoff: 1s
+      backoff-multiplier: 2
+      max-backoff: 30s
+    verification:
+      page-size: 500
