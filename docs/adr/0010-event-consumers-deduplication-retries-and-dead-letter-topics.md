@@ -32,7 +32,8 @@ after the transaction.
 **The envelope is checked against the topic.** The event type and schema version in the message must be the ones
 `EventCatalog` names for the topic it came from, and every envelope field must be present and well formed. A message
 that fails is invalid: retrying cannot change it. audit-service does not validate the payload, because the audit
-trail keeps what was published, not what should have been.
+trail keeps what was published, not what should have been. notification-service also refuses a payload that lacks
+a field it needs (account ids, IBANs, amount, failure code) or has one in the wrong form.
 
 **Two kinds of failure:**
 
@@ -64,7 +65,8 @@ Event sent to the dead-letter topic; it is missing from the audit trail until re
 eventId=<uuid> topic=<source topic> errorType=<type>
 ```
 
-`errorType` is the violation for invalid events (for example `InvalidAuditEventException/EVENT_TYPE_MISMATCH`) and
+notification-service's line says "its holders are not notified until it is reprocessed" instead; the fields are the
+same. `errorType` is the violation for invalid events (for example `InvalidAuditEventException/EVENT_TYPE_MISMATCH`) and
 the class of the innermost cause otherwise. Nothing else is logged. The event id comes from the message header and is
 logged only if it is a UUID, so a malformed header cannot carry message content into the log.
 

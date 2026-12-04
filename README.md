@@ -29,7 +29,8 @@ flowchart LR
 
     kafka --> audit[audit-service]
     audit --> auditDb[(PostgreSQL<br/>audit_record hash chain,<br/>processed_events)]
-    kafka --> notification[notification-service<br/><i>week 3</i>]
+    kafka --> notification[notification-service]
+    notification --> notificationDb[(PostgreSQL<br/>notification,<br/>processed_events)]
     kafka -. own consumer group .-> aml[services/aml-monitor<br/><i>reserved for P4</i>]
     generator[tools/synthetic-generator<br/><i>reserved for P4</i>] -.-> aml
 
@@ -48,7 +49,7 @@ flowchart LR
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation |
 | `services/gateway` | skeleton | Routing, JWT validation, rate limiting |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
-| `services/notification-service` | skeleton | Simulated e-mail and SMS |
+| `services/notification-service` | done | Notifies both account holders of posted and failed transfers by simulated e-mail and SMS; no HTTP API |
 | `services/aml-monitor` | reserved | Transaction monitoring and IT general controls (P4); added later, consumes `contracts` |
 | `tools/synthetic-generator` | reserved | Synthetic event generator so `aml-monitor` can run without P1 (P4) |
 
@@ -63,10 +64,11 @@ docker compose up -d              # PostgreSQL 18, Redis 8, Kafka 4 (KRaft) and 
 ./mvnw -pl services/account-service spring-boot:run     # in one terminal
 ./mvnw -pl services/transfer-service spring-boot:run    # in another
 ./mvnw -pl services/audit-service spring-boot:run       # and a third
+./mvnw -pl services/notification-service spring-boot:run   # and a fourth (no HTTP port)
 ```
 
-PostgreSQL creates the transfer-service and audit-service databases (`TRANSFER_DB_NAME`, `AUDIT_DB_NAME`) only on its
-first start. A data volume created before a service existed lacks its database: `docker compose down -v` recreates the
+PostgreSQL creates the transfer-service, audit-service and notification-service databases (`TRANSFER_DB_NAME`,
+`AUDIT_DB_NAME`, `NOTIFICATION_DB_NAME`) only on its first start. A data volume created before a service existed lacks its database: `docker compose down -v` recreates the
 volume, which deletes local data.
 
 | Service | HTTP | gRPC |
@@ -76,7 +78,7 @@ volume, which deletes local data.
 | audit-service | `8082` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
 
 Ports can be changed in `.env` (`ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`, `TRANSFER_SERVICE_PORT`,
-`AUDIT_SERVICE_PORT`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and audit-service where Kafka is (default
+`AUDIT_SERVICE_PORT`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the consumers where Kafka is (default
 `localhost:9092`). Published events can be
 watched with `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092
 --topic banking.accounts.opened.v1 --from-beginning --formatter-property print.key=true`. gRPC reflection is off by
@@ -110,6 +112,8 @@ curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/approval \
 
 - Check the audit trail: every event above is recorded once in a hash chain, and `curl -s localhost:8082/audit/verify`
   answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
+- Watch the notifications: notification-service logs one `Notification sent (simulated)` line per message, with
+  identifiers only; the `notification` table in `corebank_notification` lists who was notified, how and of what.
 
 **Read `status`, not only the HTTP code.** 201 (create) or 200 (approval) means the transfer is finished: `POSTED`, or
 `FAILED` with a `failureCode` such as `INSUFFICIENT_FUNDS`. **201 does not mean success.** 202 means it is not finished:
@@ -194,6 +198,12 @@ Further decisions in code, each enforced by a test:
   TRUNCATE, and `GET /audit/verify` reports the first changed, missing or cut-off record. Invalid events go to
   `banking.dlt.audit-service` with an ERROR line (event id, topic, error type); database errors are retried without
   limit, so nothing is skipped silently.
+- **Notifications (ADR-0010):** notification-service consumes the posted and failed topics as
+  `corebank.notification-service.transfer-notifications`. A posted transfer notifies the sender (e-mail and SMS) and
+  the beneficiary (e-mail), a failed one only the sender; the channels per message are configuration. Texts show
+  masked IBANs (last four digits), the amount and the transfer id, never a name. Addresses are synthetic and
+  unreachable (`.invalid`, `+999`), the senders only log, and the `notification` table keeps no address or text.
+  A redelivered event notifies once; invalid events go to `banking.dlt.notification-service`.
 - **Layering** (`api -> application -> domain`, infrastructure behind ports) is enforced by ArchUnit.
 
 ## Tests and quality
@@ -220,12 +230,17 @@ Current numbers (week 3, in progress):
 | account-service | 206 unit + 47 integration | 98.8% | 91.8% |
 | transfer-service | 298 unit + 85 integration | 98.2% | 88.0% |
 | audit-service | 88 unit + 10 integration | 99.5% | 95.7% |
+| notification-service | 63 unit + 6 integration | 100% | 93.4% |
 
 Performance measurements (k6, p95 latency) will be added in week 6.
 
 ## Known limitations
 
-- account-service, transfer-service and audit-service are implemented; the other services are skeletons.
+- account-service, transfer-service, audit-service and notification-service are implemented; the gateway and
+  customer-service are skeletons.
+- Notifications are simulated: there is no customer contact data in P1, so addresses are derived from the account
+  id and nothing is delivered. A message can go out twice if a send fails after an earlier one succeeded (at least
+  once); its notification id stays the same, so a real provider could drop the copy.
 - An event in audit-service's dead-letter topic is missing from the audit trail until it is reprocessed by hand
   (procedure in ADR-0010); there is no alarm before week 5. The hash chain is not anchored outside the database, so
   someone with superuser rights who rewrites every record and the chain head is not detected (ADR-0011).
@@ -253,4 +268,5 @@ yazılır, müşteri bakiyeleri hesap id sırasıyla satır kilidiyle korunur, f
 (`contracts`) sürümlüdür ve ileride aynı repoya `services/aml-monitor/` olarak eklenecek işlem izleme bileşeni
 düşünülerek tasarlanmıştır (ADR-0001). Yayınlanan her olay audit-service tarafından bir kez, değiştirilemeyen bir
 SHA-256 hash zincirine kaydedilir; `GET /audit/verify` zincirdeki ilk değiştirilmiş, silinmiş ya da sondan kesilmiş
-kaydı bildirir (ADR-0010, ADR-0011). **Kişisel veri işlenmez;** tüm veriler sentetiktir.
+kaydı bildirir (ADR-0010, ADR-0011). notification-service, sonuçlanan ve başarısız olan havaleleri hesap sahiplerine
+maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. **Kişisel veri işlenmez;** tüm veriler sentetiktir.
