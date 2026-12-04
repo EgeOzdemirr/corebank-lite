@@ -66,3 +66,39 @@ jobs:
           name: jacoco-reports
           path: "**/target/site/jacoco/"
           if-no-files-found: ignore
+
+  # Runs next to the build job, not after it. The services' own tests and quality gates run in the build job; here
+  # they are only packaged (-DskipTests skips their tests, not the end-to-end ones) and run as containers.
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Download Maven through the wrapper (with retries)
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw -B -ntp --version && exit 0
+            echo "Maven download failed (attempt $attempt of 3); retrying in 15 s"
+            sleep 15
+          done
+          exit 1
+
+      - name: Package the services and run the end-to-end tests (Testcontainers)
+        run: ./mvnw -B -ntp -Pe2e -pl e2e-tests -am verify -DskipTests
+
+      # Synthetic data only; kept for a week to find out why a run failed.
+      - name: Upload service logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-service-logs
+          path: e2e-tests/target/e2e-logs/
+          retention-days: 7
+          if-no-files-found: ignore

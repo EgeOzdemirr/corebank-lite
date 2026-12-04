@@ -1,0 +1,165 @@
+package io.github.egeozdemirr.corebank.e2e;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
+import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
+import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
+import io.github.egeozdemirr.corebank.e2e.support.Databases;
+import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+
+/**
+ * A transfer through the whole system: two accounts opened in account-service, the transfer made in transfer-service
+ * and posted over gRPC, every event published by the outbox relays, chained by audit-service and turned into
+ * notifications by notification-service.
+ */
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class TransferAuditNotificationE2EIT {
+
+    private static final Duration EVENTUAL = Duration.ofSeconds(60);
+    private static final int LAST = Integer.MAX_VALUE;
+
+    /** Every name, TCKN and IBAN this class sends; none of them may appear in any service's log (KVKK). */
+    private static final List<String> PERSONAL_DATA = new ArrayList<>();
+
+    private final CorebankEnvironment environment = CorebankEnvironment.get();
+    private final CorebankClient client = new CorebankClient(environment);
+    private final Databases databases = environment.databases();
+
+    @AfterAll
+    static void keepLogs() {
+        CorebankEnvironment.get().saveLogs(Path.of("target", "e2e-logs"));
+    }
+
+    @Test
+    @Order(1)
+    void postedTransfer_isAuditedInOneValidChainAndNotifiesBothHolders() {
+        Response source = openAccount("Ece Sentetik Gönderen", "5000.00");
+        Response target = openAccount("Baran Sentetik Alıcı", null);
+        String beneficiary = remember("Baran Sentetik Alıcı");
+
+        Response transfer = client.createTransfer("maker-e2e", source.text("accountId"), target.text("iban"),
+                beneficiary, "1500.00");
+
+        assertThat(transfer.status()).isEqualTo(201);
+        assertThat(transfer.text("status")).isEqualTo("POSTED");
+        String transferId = transfer.text("transferId");
+        assertThat(balanceOf(source)).isEqualTo("3500.00");
+        assertThat(balanceOf(target)).isEqualTo("1500.00");
+
+        await().atMost(EVENTUAL).untilAsserted(() -> {
+            assertThat(eventTypesMentioning(source.text("accountId"))).contains("AccountOpened");
+            assertThat(eventTypesMentioning(target.text("accountId"))).contains("AccountOpened");
+            assertThat(eventTypesMentioning(transferId))
+                    .containsExactly("TransferRequested", "TransferApproved", "TransferPosted");
+        });
+        assertChainValid();
+
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.notificationsOfTransfer(transferId))
+                .extracting(row -> row.get("template") + "/" + row.get("channel") + "/"
+                        + row.get("recipient_account_id"))
+                .containsExactlyInAnyOrder(
+                        "TRANSFER_SENT/EMAIL/" + source.text("accountId"),
+                        "TRANSFER_SENT/SMS/" + source.text("accountId"),
+                        "TRANSFER_RECEIVED/EMAIL/" + target.text("accountId")));
+    }
+
+    @Test
+    @Order(2)
+    void transferWithoutFunds_failsAndOnlyTheSenderIsNotified() {
+        Response source = openAccount("Ada Sentetik Yetersiz", "100.00");
+        Response target = openAccount("Can Sentetik Hedef", null);
+
+        Response transfer = client.createTransfer("maker-e2e", source.text("accountId"), target.text("iban"),
+                remember("Can Sentetik Hedef"), "500.00");
+
+        assertThat(transfer.status()).isEqualTo(201);
+        assertThat(transfer.text("status")).isEqualTo("FAILED");
+        assertThat(transfer.text("failureCode")).isEqualTo("INSUFFICIENT_FUNDS");
+        String transferId = transfer.text("transferId");
+        assertThat(balanceOf(source)).isEqualTo("100.00");
+
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(eventTypesMentioning(transferId))
+                .containsExactly("TransferRequested", "TransferApproved", "TransferFailed"));
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.notificationsOfTransfer(transferId))
+                .extracting(row -> row.get("template") + "/" + row.get("recipient_account_id"))
+                .containsExactly("TRANSFER_FAILED/" + source.text("accountId")));
+    }
+
+    /** A record changed behind the application's back is reported, and the chain is sound again once restored. */
+    @Test
+    @Order(3)
+    void changedAuditRecord_breaksTheChainAtThatRecord() {
+        Response source = openAccount("Ela Sentetik Denetim", "900.00");
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsMentioning(
+                source.text("accountId"))).isNotEmpty());
+        Map<String, Object> record = databases.auditRecordsMentioning(source.text("accountId")).getFirst();
+        long sequenceNumber = (Long) record.get("sequence_number");
+        String original = (String) record.get("payload");
+
+        String tampered = original.replace(source.text("accountId"), UUID.randomUUID().toString());
+        assertThat(tampered).isNotEqualTo(original);
+
+        databases.rewriteAuditPayload(sequenceNumber, tampered);
+        try {
+            Response verification = client.verifyAuditTrail();
+            assertThat(verification.status()).isEqualTo(200);
+            assertThat(verification.text("status")).isEqualTo("BROKEN");
+            assertThat(verification.body().path("firstBrokenSequenceNumber").asLong()).isEqualTo(sequenceNumber);
+            assertThat(verification.text("breakReason")).isEqualTo("RECORD_HASH_MISMATCH");
+        } finally {
+            databases.rewriteAuditPayload(sequenceNumber, original);
+        }
+        assertChainValid();
+    }
+
+    @Test
+    @Order(LAST)
+    void noServiceLogsPersonalData() {
+        assertThat(PERSONAL_DATA).isNotEmpty();
+        for (String service : List.of(CorebankEnvironment.ACCOUNT_SERVICE, CorebankEnvironment.TRANSFER_SERVICE,
+                CorebankEnvironment.AUDIT_SERVICE, CorebankEnvironment.NOTIFICATION_SERVICE)) {
+            String logs = environment.logs(service);
+            assertThat(logs).as(service + " log").isNotBlank();
+            PERSONAL_DATA.forEach(personalData -> assertThat(logs).as(service + " log").doesNotContain(personalData));
+        }
+    }
+
+    private Response openAccount(String holderName, String openingDeposit) {
+        Response account = client.openAccount(remember(holderName), remember(SyntheticTckn.next()), openingDeposit);
+        assertThat(account.status()).as(account.body().toString()).isEqualTo(201);
+        remember(account.text("iban"));
+        return account;
+    }
+
+    private String balanceOf(Response account) {
+        return client.balance(account.text("accountId")).body().path("balance").path("amount").asString();
+    }
+
+    private List<String> eventTypesMentioning(String id) {
+        return databases.auditRecordsMentioning(id).stream().map(row -> (String) row.get("event_type")).toList();
+    }
+
+    private void assertChainValid() {
+        Response verification = client.verifyAuditTrail();
+        assertThat(verification.status()).isEqualTo(200);
+        assertThat(verification.text("status")).as(verification.body().toString()).isEqualTo("VALID");
+    }
+
+    private static String remember(String personalData) {
+        PERSONAL_DATA.add(personalData);
+        return personalData;
+    }
+}
