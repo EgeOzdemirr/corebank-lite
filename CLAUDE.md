@@ -20,8 +20,9 @@ Context for AI assistants (and humans) working in this repository.
 - `services/transfer-service/`: transfers, maker-checker, limits, idempotency, posting over gRPC, outbox, jobs.
 - `services/audit-service/`: consumes every catalog topic into an append-only SHA-256 hash chain (ADR-0010, ADR-0011);
   JDBC only, no JPA.
-- `services/{gateway,customer-service,notification-service}/`: skeletons; each gets its dependencies in the roadmap
-  week that implements it.
+- `services/notification-service/`: consumes the posted and failed transfer topics and notifies both holders through
+  simulated e-mail and SMS senders; masked IBANs only, no address or text stored; JDBC only, no HTTP API.
+- `services/{gateway,customer-service}/`: skeletons; each gets its dependencies in the roadmap week that implements it.
 - Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).
 - Infrastructure for local runs: `docker-compose.yml` (PostgreSQL with one database per service, Redis, Kafka in KRaft
   mode, topic and dead-letter topic creation).

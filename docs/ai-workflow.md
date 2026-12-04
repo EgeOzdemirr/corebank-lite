@@ -174,3 +174,14 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   nowhere in the full build log. The generalised PostgreSQL init script was run in a throwaway compose project (all
   three databases created), and the console producer's header syntax in the ADR-0010 procedure was tried against
   Kafka 4.3.1, which also showed that `--property` is deprecated there.
+- **notification-service (PR 7):** **Wrong:** the use case's private helper was first named `notify(...)`, an
+  overload of `Object.notify()` that reads like a monitor call. **Caught by:** reading the code before the first
+  compile; renamed `sendAll`. **Wrong:** the per-channel loop created the outgoing message inside a `for` loop.
+  **Caught by:** PMD (`AvoidInstantiatingObjectsInLoops`); a `forEach` over the policy's channels now. **Wrong:** the
+  first failure text cast the outcome to `Outcome.Failed` unchecked. **Caught by:** review while fixing
+  that line's length; it now uses a pattern match, and `failureText_isOnlyForFailedTransfers` pins the refusal.
+  **Checked rather than assumed:** the test messages are built from the generated contract classes, as the
+  transfer-service relay builds them, so the reader is tested against the real contract shape. Making
+  `markProcessed` always report a new event turns `redeliveredEvent_notifiesOnce` red (the second delivery hits the
+  `notification_once_uk` constraint and is retried forever; checked by mutation from `clean`). The IBANs, the
+  beneficiary name and the synthetic addresses appear nowhere in the module's build log.

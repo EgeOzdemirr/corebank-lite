@@ -1,0 +1,49 @@
+spring:
+  application:
+    name: notification-service
+  config:
+    # Local runs read secrets from the repository's .env (never committed); containers get real env variables.
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+  main:
+    # No HTTP API: the service only consumes events.
+    web-application-type: none
+  datasource:
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5432/corebank_notification}
+    username: ${NOTIFICATION_DB_USERNAME}
+    password: ${NOTIFICATION_DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        # PostgreSQL copies the whole failing row ("Failing row contains ...") into constraint errors; keep row data out
+        # of logged stack traces as a rule.
+        logServerErrorDetail: false
+  flyway:
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # One group per consuming purpose (ADR-0010): corebank.<service>.<purpose>.
+      group-id: corebank.notification-service.transfer-notifications
+      auto-offset-reset: earliest
+    producer:
+      # Dead-letter messages (ADR-0010): a dead-lettered event counts as handled only once every in-sync replica has it.
+      acks: all
+      properties:
+        enable.idempotence: true
+        request.timeout.ms: 5000
+        # Must be at least linger.ms + request.timeout.ms, or the producer cannot even be created.
+        delivery.timeout.ms: 10000
+        max.block.ms: 5000
+
+corebank:
+  notification:
+    # Channels per message; a message left out, or given no channels, is not sent.
+    channels:
+      transfer-sent: [EMAIL, SMS]
+      transfer-received: [EMAIL]
+      transfer-failed: [EMAIL]
+    consumer:
+      dead-letter-topic: banking.dlt.notification-service
+      # Waits of 1, 2, 4, 8, 16 seconds, then every 30 seconds, without a limit (a holder is never left uninformed).
+      initial-backoff: 1s
+      backoff-multiplier: 2
+      max-backoff: 30s
