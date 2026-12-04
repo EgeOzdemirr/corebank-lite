@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -123,6 +124,29 @@ class LedgerIntegrityIT {
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("append-only");
     }
 
+    /** ADR-0009: only a REVERSAL names an original, never itself, and a posting is reversed at most once. */
+    @Test
+    void reversalHeaders_nameExactlyOneOriginalAndReverseItOnce() {
+        UUID original = UUID.randomUUID();
+        transactionTemplate.executeWithoutResult(status -> {
+            insertHeader(original);
+            insertEntry(original, TRY_FUNDING, "DEBIT", "1.00", "TRY");
+            insertEntry(original, USD_FUNDING, "CREDIT", "1.00", "TRY");
+        });
+
+        assertThatThrownBy(() -> insertReversalHeader(UUID.randomUUID(), "REVERSAL", null))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("posting_reversal_names_original_ck");
+        assertThatThrownBy(() -> insertReversalHeader(UUID.randomUUID(), "TRANSFER", original))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("posting_reversal_names_original_ck");
+        UUID selfReversal = UUID.randomUUID();
+        assertThatThrownBy(() -> insertReversalHeader(selfReversal, "REVERSAL", selfReversal))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("posting_reversal_names_original_ck");
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+            insertReversalHeader(UUID.randomUUID(), "REVERSAL", original);
+            insertReversalHeader(UUID.randomUUID(), "REVERSAL", original);
+        })).isInstanceOf(DataAccessException.class).hasMessageContaining("posting_reversed_once_uk");
+    }
+
     @Test
     void ledger_cannotBeTruncated() {
         assertThatThrownBy(() -> jdbcClient.sql("TRUNCATE ledger_entry").update())
@@ -187,6 +211,18 @@ class LedgerIntegrityIT {
         jdbcClient.sql("INSERT INTO posting (id, posting_type, posted_at) VALUES (:id, 'OPENING_DEPOSIT', :postedAt)")
                 .param("id", postingId)
                 .param("postedAt", Timestamp.from(Instant.now()))
+                .update();
+    }
+
+    private void insertReversalHeader(UUID postingId, String postingType, UUID reverses) {
+        jdbcClient.sql("""
+                        INSERT INTO posting (id, posting_type, posted_at, reverses_posting_id)
+                        VALUES (:id, :type, :postedAt, :reverses)
+                        """)
+                .param("id", postingId)
+                .param("type", postingType)
+                .param("postedAt", Timestamp.from(Instant.now()))
+                .param("reverses", reverses, Types.OTHER)
                 .update();
     }
 

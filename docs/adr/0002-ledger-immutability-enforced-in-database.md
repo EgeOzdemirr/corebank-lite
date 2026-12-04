@@ -40,7 +40,7 @@ The database enforces the ledger rules on its own, so that a broken invariant fa
 
 ## Consequences
 
-- Corrections are always compensating postings (for example a reversal), which keeps the full history.
+- Corrections are always compensating postings (for example a reversal, ADR-0009), which keeps the full history.
 - Test and maintenance tooling cannot clean the ledger with `DELETE` or `TRUNCATE`; tests use fresh containers.
 - A balance check failure surfaces at commit as a `DataAccessException` whose root cause carries the trigger message.
 - **Limits:** triggers do not stop the table owner or a superuser who disables them (`ALTER TABLE ... DISABLE

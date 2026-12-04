@@ -58,6 +58,7 @@ BSD-3 licences).
 | Posting id reused for a different movement (`PostingConflictException`) | `ALREADY_EXISTS` | `POSTING_ID_CONFLICT` | Not definite: a caller bug; never fail the transfer on it |
 | Optimistic lock conflict (`OptimisticLockingFailureException`) | `ABORTED` | `CONCURRENT_MODIFICATION` | Not definite: retry with the same posting id |
 | Any other exception on the server | `INTERNAL` | `INTERNAL_ERROR` | Unknown outcome |
+| `ReverseTransfer` only (ADR-0009): unknown posting, not a transfer, already reversed under another id | `NOT_FOUND`, `FAILED_PRECONDITION`, `ALREADY_EXISTS` | `POSTING_NOT_FOUND`, `POSTING_NOT_REVERSIBLE`, `POSTING_ALREADY_REVERSED` | Definite (see ADR-0009) |
 | No answer: deadline, connection lost, server down, proxy error | `DEADLINE_EXCEEDED`, `UNAVAILABLE`, `CANCELLED`, `UNKNOWN`, ... (no `ErrorInfo`) | - | Unknown outcome |
 
 **Rule for callers:** a response is a definite rejection only if its status is `INVALID_ARGUMENT`, `NOT_FOUND` or
