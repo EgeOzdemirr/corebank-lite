@@ -193,3 +193,19 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   restarted transfer-service logs `attempted=1 settled=1` from its recovery job, and delaying that job by an hour
   turns `RecoveryAfterRestartE2EIT` red (checked by mutation). The names and IBANs sent by the tests appear nowhere in
   the build log or in any service's log.
+
+## Week 4: identity, authorisation, data protection
+
+- **Keycloak realm (PR 1, ADR-0012):** **Wrong:** the first plan gave `USER_ADMIN` Keycloak's `manage-users` role.
+  **Caught by:** the owner asked whether a user administrator could grant `TRANSFER_APPROVE`; tried against a
+  throwaway Keycloak 26.8.2, `manage-users` maps any non-administrative role, and built-in admin roles skip
+  fine-grained permissions. A first fine-grained attempt (manage all users, map only `TRANSFER_CREATE`) still let the
+  user administrator reset a checker's password. **Fixed:** customers get `TRANSFER_CREATE` from a `customers` group,
+  and `USER_ADMIN` only manages that group's members; every allowed and refused action was tried with a real
+  `USER_ADMIN` login and is listed in ADR-0012. **Wrong:** the first USER_ADMIN probe used the `corebank-cli` token
+  and got 401 everywhere, which looked like success. **Caught by:** the 401 on the allowed actions too; the admin API
+  only accepts admin console / `admin-cli` tokens, so the probe was repeated with `admin-cli`. **Checked rather than
+  assumed:** the arm64 image (manifest list), placeholders in the import (`${...}` resolved from the environment),
+  that tokens carry no name or e-mail, that the service account cannot use the password grant, and that login and
+  admin events (with the representation) are stored. Giving a customer `TRANSFER_APPROVE` and putting a literal
+  password in the file turns three `RealmExportE2EIT` tests red (checked by mutation).

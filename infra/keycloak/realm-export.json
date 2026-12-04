@@ -1,0 +1,661 @@
+{
+  "realm": "corebank",
+  "displayName": "corebank-lite",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "passwordPolicy": "length(12) and notUsername and notEmail",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "minimumQuickLoginWaitSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "eventsEnabled": true,
+  "eventsExpiration": 7776000,
+  "eventsListeners": [
+    "jboss-logging"
+  ],
+  "enabledEventTypes": [],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
+  "adminPermissionsEnabled": true,
+  "attributes": {
+    "adminEventsExpiration": "7776000"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "TRANSFER_CREATE",
+        "description": "Customer: create transfers from own accounts. Granted through the customers group only.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "TRANSFER_APPROVE",
+        "description": "Staff (checker): approve or reject transfers and reversals of other users.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "TRANSFER_REVERSE",
+        "description": "Staff: request the reversal of a posted transfer (needs a checker).",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "ACCOUNT_ADMIN",
+        "description": "Staff: open accounts and read every account.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "USER_ADMIN",
+        "description": "Staff: manage customer logins (members of the customers group); cannot grant roles.",
+        "composite": true,
+        "clientRole": false,
+        "composites": {
+          "client": {
+            "realm-management": [
+              "query-users",
+              "query-groups"
+            ]
+          }
+        }
+      },
+      {
+        "name": "AUDIT_READ",
+        "description": "Staff or auditor: verify the audit hash chain.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "LEDGER_POSTING",
+        "description": "Service only: the internal gRPC ledger API of account-service. Never a person.",
+        "composite": false,
+        "clientRole": false
+      }
+    ]
+  },
+  "groups": [
+    {
+      "id": "9a000000-0000-4000-8000-000000000001",
+      "name": "customers",
+      "path": "/customers",
+      "realmRoles": [
+        "TRANSFER_CREATE"
+      ],
+      "subGroups": [],
+      "attributes": {}
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "corebank-cli",
+      "name": "corebank-lite command line and end-to-end tests",
+      "description": "Development and test only: password grant for synthetic users. Disabled in production (ADR-0012); the week 5 panel gets its own authorization code + PKCE client.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "protocol": "openid-connect",
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience account-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "account-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience transfer-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "transfer-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience audit-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "audit-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "customer_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "customer_id",
+            "claim.name": "customer_id",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false",
+            "multivalued": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "transfer-service",
+      "name": "transfer-service (service account)",
+      "description": "Calls account-service's internal gRPC ledger API with a client credentials token (ADR-0013).",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${TRANSFER_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience account-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "account-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "admin-permissions",
+      "name": "",
+      "description": "",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": true,
+      "protocol": "openid-connect",
+      "authorizationSettings": {
+        "allowRemoteResourceManagement": true,
+        "policyEnforcementMode": "ENFORCING",
+        "decisionStrategy": "UNANIMOUS",
+        "resources": [
+          {
+            "name": "Users",
+            "type": "Users",
+            "ownerManagedAccess": false,
+            "attributes": {},
+            "uris": [],
+            "scopes": [
+              {
+                "name": "delegate"
+              },
+              {
+                "name": "manage-group-membership"
+              },
+              {
+                "name": "view"
+              },
+              {
+                "name": "impersonate"
+              },
+              {
+                "name": "map-roles"
+              },
+              {
+                "name": "reset-password"
+              },
+              {
+                "name": "manage"
+              }
+            ]
+          },
+          {
+            "name": "Groups",
+            "type": "Groups",
+            "ownerManagedAccess": false,
+            "attributes": {},
+            "uris": [],
+            "scopes": [
+              {
+                "name": "manage-members"
+              },
+              {
+                "name": "view"
+              },
+              {
+                "name": "manage-membership-of-members"
+              },
+              {
+                "name": "manage-membership"
+              },
+              {
+                "name": "delegate-members"
+              },
+              {
+                "name": "view-members"
+              },
+              {
+                "name": "manage"
+              },
+              {
+                "name": "impersonate-members"
+              }
+            ]
+          },
+          {
+            "name": "Clients",
+            "type": "Clients",
+            "ownerManagedAccess": false,
+            "attributes": {},
+            "uris": [],
+            "scopes": [
+              {
+                "name": "view"
+              },
+              {
+                "name": "map-roles-client-scope"
+              },
+              {
+                "name": "map-roles"
+              },
+              {
+                "name": "manage"
+              },
+              {
+                "name": "map-roles-composite"
+              }
+            ]
+          },
+          {
+            "name": "Organizations",
+            "type": "Organizations",
+            "ownerManagedAccess": false,
+            "attributes": {},
+            "uris": [],
+            "scopes": [
+              {
+                "name": "view"
+              },
+              {
+                "name": "manage"
+              }
+            ]
+          },
+          {
+            "name": "Roles",
+            "type": "Roles",
+            "ownerManagedAccess": false,
+            "attributes": {},
+            "uris": [],
+            "scopes": [
+              {
+                "name": "map-role-composite"
+              },
+              {
+                "name": "map-role-client-scope"
+              },
+              {
+                "name": "map-role"
+              }
+            ]
+          },
+          {
+            "name": "9a000000-0000-4000-8000-000000000001",
+            "ownerManagedAccess": false,
+            "attributes": {},
+            "uris": [],
+            "scopes": [
+              {
+                "name": "manage-members"
+              },
+              {
+                "name": "view"
+              },
+              {
+                "name": "manage-membership-of-members"
+              },
+              {
+                "name": "manage-membership"
+              },
+              {
+                "name": "delegate-members"
+              },
+              {
+                "name": "view-members"
+              },
+              {
+                "name": "manage"
+              },
+              {
+                "name": "impersonate-members"
+              }
+            ]
+          }
+        ],
+        "policies": [
+          {
+            "name": "holders of USER_ADMIN",
+            "type": "role",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "roles": "[{\"id\":\"USER_ADMIN\",\"required\":false}]"
+            }
+          },
+          {
+            "name": "USER_ADMIN manages customer logins",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "description": "Create, edit, reset and delete members of the customers group (ADR-0012). No Users or Roles permission exists: a USER_ADMIN cannot grant any role, touch staff accounts or add anyone who is not a new customer to the group.",
+            "config": {
+              "defaultResourceType": "Groups",
+              "resources": "[\"9a000000-0000-4000-8000-000000000001\"]",
+              "scopes": "[\"view\",\"view-members\",\"manage-members\",\"manage-membership\"]",
+              "applyPolicies": "[\"holders of USER_ADMIN\"]"
+            }
+          }
+        ],
+        "scopes": [
+          {
+            "name": "delegate"
+          },
+          {
+            "name": "delegate-members"
+          },
+          {
+            "name": "impersonate"
+          },
+          {
+            "name": "impersonate-members"
+          },
+          {
+            "name": "manage"
+          },
+          {
+            "name": "manage-group-membership"
+          },
+          {
+            "name": "manage-members"
+          },
+          {
+            "name": "manage-membership"
+          },
+          {
+            "name": "manage-membership-of-members"
+          },
+          {
+            "name": "map-role"
+          },
+          {
+            "name": "map-role-client-scope"
+          },
+          {
+            "name": "map-role-composite"
+          },
+          {
+            "name": "map-roles"
+          },
+          {
+            "name": "map-roles-client-scope"
+          },
+          {
+            "name": "map-roles-composite"
+          },
+          {
+            "name": "reset-password"
+          },
+          {
+            "name": "view"
+          },
+          {
+            "name": "view-members"
+          }
+        ]
+      }
+    }
+  ],
+  "users": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "username": "customer1",
+      "email": "customer1@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank"
+      ],
+      "groups": [
+        "/customers"
+      ],
+      "attributes": {
+        "customer_id": [
+          "c1000000-0000-4000-8000-000000000001"
+        ]
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "username": "customer2",
+      "email": "customer2@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank"
+      ],
+      "groups": [
+        "/customers"
+      ],
+      "attributes": {
+        "customer_id": [
+          "c1000000-0000-4000-8000-000000000002"
+        ]
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "username": "checker1",
+      "email": "checker1@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "TRANSFER_APPROVE"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "username": "checker2",
+      "email": "checker2@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "TRANSFER_APPROVE"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "username": "reverser1",
+      "email": "reverser1@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "TRANSFER_REVERSE"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "username": "accountadmin1",
+      "email": "accountadmin1@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "ACCOUNT_ADMIN"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "username": "useradmin1",
+      "email": "useradmin1@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "USER_ADMIN"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "username": "auditor1",
+      "email": "auditor1@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "AUDIT_READ"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000101",
+      "username": "service-account-transfer-service",
+      "enabled": true,
+      "serviceAccountClientId": "transfer-service",
+      "realmRoles": [
+        "default-roles-corebank",
+        "LEDGER_POSTING"
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"customer_id\",\"displayName\":\"Customer id\",\"validations\":{\"pattern\":{\"pattern\":\"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\",\"error-message\":\"must be a lower-case UUID\"}},\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false,\"group\":\"corebank\"}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"},{\"name\":\"corebank\",\"displayHeader\":\"corebank-lite\",\"displayDescription\":\"Links a login to the customer whose accounts it may use\"}]}"
+          ]
+        }
+      }
+    ]
+  }
+}

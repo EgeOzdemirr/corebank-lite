@@ -36,6 +36,33 @@ services:
       timeout: 3s
       retries: 20
 
+  # Identity provider (ADR-0012). Development mode: the realm is imported from infra/keycloak/realm-export.json on
+  # every start and nothing is persisted, so the file is the single source of truth. Users and clients created at
+  # runtime, and the login and admin events, are lost when the container is recreated.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?set KEYCLOAK_ADMIN_USERNAME in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      # Tokens name this URL as their issuer wherever they were requested; the services check it (ADR-0012).
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_HOST_PORT:-8180}
+      KC_HEALTH_ENABLED: "true"
+      # Placeholders in realm-export.json; the import would keep a missing one as literal text, so they are required.
+      COREBANK_DEMO_USER_PASSWORD: ${COREBANK_DEMO_USER_PASSWORD:?set COREBANK_DEMO_USER_PASSWORD in .env}
+      TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET:?set TRANSFER_SERVICE_CLIENT_SECRET in .env}
+    ports:
+      - "${KEYCLOAK_HOST_PORT:-8180}:8080"
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # The image has no curl; bash talks HTTP to the management port directly.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
   kafka:
     image: apache/kafka:4.3.1
     environment:
