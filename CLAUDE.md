@@ -23,6 +23,7 @@ Context for AI assistants (and humans) working in this repository.
 - `services/notification-service/`: consumes the posted and failed transfer topics and notifies both holders through
   simulated e-mail and SMS senders; masked IBANs only, no address or text stored; JDBC only, no HTTP API.
 - `services/{gateway,customer-service}/`: skeletons; each gets its dependencies in the roadmap week that implements it.
+- `e2e-tests/`: end-to-end tests of the whole system, in the `e2e` Maven profile only.
 - Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).
 - Infrastructure for local runs: `docker-compose.yml` (PostgreSQL with one database per service, Redis, Kafka in KRaft
   mode, topic and dead-letter topic creation).
@@ -88,6 +89,8 @@ infrastructure (implements application ports)
 - Every rule has a test. Domain and application: JUnit 5 + AssertJ with in-memory fakes of the ports.
 - API: `@WebMvcTest` slices. Persistence and messaging: Testcontainers (`*IT`, run by failsafe).
 - Architecture: `ArchitectureTest` (ArchUnit) guards the layer rules.
+- End-to-end: `e2e-tests` (`*E2EIT`) runs the services as containers built from their jars and `Dockerfile`s; only
+  with `-Pe2e` (`./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests`) and in the CI job "End-to-end tests".
 - `./mvnw verify` runs Checkstyle, PMD/CPD, SpotBugs, unit tests, integration tests and the JaCoCo gate (80% lines).
   Any violation fails the build. AI-written code goes through the same gates.
 

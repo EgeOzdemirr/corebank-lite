@@ -283,4 +283,18 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!--
+            End-to-end tests (e2e-tests): the services as containers, with PostgreSQL, Redis and Kafka. Slow, so a normal
+            build leaves them out; CI runs them in a job of their own. Locally:
+            ./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests (skips the services' own tests, not the end-to-end ones).
+        -->
+        <profile>
+            <id>e2e</id>
+            <modules>
+                <module>e2e-tests</module>
+            </modules>
+        </profile>
+    </profiles>
 </project>

@@ -1,0 +1,238 @@
+package io.github.egeozdemirr.corebank.e2e.support;
+
+import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.stream.Stream;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.Network;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.images.builder.ImageFromDockerfile;
+import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
+
+/**
+ * The whole system as containers, started once per test run and shared by all end-to-end tests: PostgreSQL with one
+ * database per service, Redis, Kafka with the versioned topics, and the four services built from their jars with
+ * their own Dockerfiles. Images and versions are those of docker-compose.yml.
+ *
+ * <p>The services only talk to each other over the container network, under the names docker-compose.yml uses. The
+ * tests reach the HTTP APIs and the databases through mapped ports.
+ */
+public final class CorebankEnvironment {
+
+    public static final String ACCOUNT_SERVICE = "account-service";
+    public static final String TRANSFER_SERVICE = "transfer-service";
+    public static final String AUDIT_SERVICE = "audit-service";
+    public static final String NOTIFICATION_SERVICE = "notification-service";
+
+    static final String ACCOUNT_DATABASE = "corebank_account";
+    static final String TRANSFER_DATABASE = "corebank_transfer";
+    static final String AUDIT_DATABASE = "corebank_audit";
+    static final String NOTIFICATION_DATABASE = "corebank_notification";
+
+    private static final String POSTGRES_IMAGE = "postgres:18-alpine";
+    private static final String REDIS_IMAGE = "redis:8-alpine";
+    private static final String KAFKA_IMAGE = "apache/kafka:4.3.1";
+    private static final String DATABASE_USER = "corebank";
+    private static final String KAFKA_INTERNAL_LISTENER = "kafka:19092";
+    private static final int ACCOUNT_HTTP_PORT = 8080;
+    private static final int TRANSFER_HTTP_PORT = 8081;
+    private static final int AUDIT_HTTP_PORT = 8082;
+    private static final int REDIS_PORT = 6379;
+    private static final int PARTITIONS = 3;
+    private static final short REPLICATION_FACTOR = 1;
+    private static final List<String> DEAD_LETTER_TOPICS = List.of("banking.dlt.audit-service",
+            "banking.dlt.notification-service");
+    private static final Duration SERVICE_STARTUP_TIMEOUT = Duration.ofMinutes(3);
+
+    /**
+     * Posting recovery within seconds instead of minutes, so a recovery is seen in a test. The startup checks still
+     * hold: grace (6 s) exceeds the posting budget (5 s), and the lock (15 s) a full batch of budgets (2 x 5 s).
+     */
+    private static final String FAST_POSTING_RECOVERY = """
+            {"corebank":{"transfer":{"jobs":{"posting-recovery":{"initial-delay":"1s","fixed-delay":"2s",\
+            "grace":"6s","batch-size":2,"initial-backoff":"2s","max-backoff":"4s","lock-at-most-for":"15s"}}}}}""";
+
+    private static final CorebankEnvironment INSTANCE = new CorebankEnvironment();
+
+    private final Path repository = Path.of(System.getProperty("corebank.repository.dir", ".."));
+    private final String version = System.getProperty("corebank.version", "0.1.0-SNAPSHOT");
+    /** Generated per run: the databases live only as long as the test run. */
+    private final String databasePassword = UUID.randomUUID().toString();
+    private final Network network = Network.newNetwork();
+    private final PostgreSQLContainer postgres;
+    private final GenericContainer<?> redis;
+    private final KafkaContainer kafka;
+    private final GenericContainer<?> accountService;
+    private final GenericContainer<?> transferService;
+    private final GenericContainer<?> auditService;
+    private final GenericContainer<?> notificationService;
+
+    private CorebankEnvironment() {
+        postgres = new PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
+                .withNetwork(network).withNetworkAliases("postgres")
+                .withDatabaseName(ACCOUNT_DATABASE).withUsername(DATABASE_USER).withPassword(databasePassword)
+                .withEnv("SERVICE_DATABASES", String.join(" ", TRANSFER_DATABASE, AUDIT_DATABASE,
+                        NOTIFICATION_DATABASE))
+                .withCopyFileToContainer(MountableFile.forHostPath(
+                                repository.resolve("infra/postgres/init/10-create-service-databases.sh")),
+                        "/docker-entrypoint-initdb.d/10-create-service-databases.sh");
+        redis = new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE))
+                .withNetwork(network).withNetworkAliases("redis").withExposedPorts(REDIS_PORT);
+        kafka = new KafkaContainer(DockerImageName.parse(KAFKA_IMAGE))
+                .withNetwork(network).withNetworkAliases("kafka").withListener(KAFKA_INTERNAL_LISTENER)
+                .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
+
+        accountService = service(ACCOUNT_SERVICE, ACCOUNT_HTTP_PORT, Map.of(
+                "ACCOUNT_DB_URL", jdbcUrlInNetwork(ACCOUNT_DATABASE),
+                "ACCOUNT_DB_USERNAME", DATABASE_USER,
+                "ACCOUNT_DB_PASSWORD", databasePassword));
+        transferService = service(TRANSFER_SERVICE, TRANSFER_HTTP_PORT, Map.of(
+                "TRANSFER_DB_URL", jdbcUrlInNetwork(TRANSFER_DATABASE),
+                "TRANSFER_DB_USERNAME", DATABASE_USER,
+                "TRANSFER_DB_PASSWORD", databasePassword,
+                "REDIS_HOST", "redis",
+                "ACCOUNT_SERVICE_GRPC_TARGET", "static://" + ACCOUNT_SERVICE + ":9090",
+                "SPRING_APPLICATION_JSON", FAST_POSTING_RECOVERY));
+        auditService = service(AUDIT_SERVICE, AUDIT_HTTP_PORT, Map.of(
+                "AUDIT_DB_URL", jdbcUrlInNetwork(AUDIT_DATABASE),
+                "AUDIT_DB_USERNAME", DATABASE_USER,
+                "AUDIT_DB_PASSWORD", databasePassword));
+        notificationService = service(NOTIFICATION_SERVICE, 0, Map.of(
+                "NOTIFICATION_DB_URL", jdbcUrlInNetwork(NOTIFICATION_DATABASE),
+                "NOTIFICATION_DB_USERNAME", DATABASE_USER,
+                "NOTIFICATION_DB_PASSWORD", databasePassword));
+
+        Stream.of(postgres, redis, kafka).parallel().forEach(GenericContainer::start);
+        createTopics();
+        Stream.of(accountService, transferService, auditService, notificationService).parallel()
+                .forEach(GenericContainer::start);
+    }
+
+    public static CorebankEnvironment get() {
+        return INSTANCE;
+    }
+
+    public String baseUrl(String service) {
+        GenericContainer<?> container = container(service);
+        return "http://" + container.getHost() + ":" + container.getFirstMappedPort();
+    }
+
+    public Databases databases() {
+        return new Databases(database -> "jdbc:postgresql://" + postgres.getHost() + ":"
+                + postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT) + "/" + database,
+                DATABASE_USER, databasePassword);
+    }
+
+    /** Everything the service has written to standard output and error since its container started. */
+    public String logs(String service) {
+        return container(service).getLogs();
+    }
+
+    /** Freezes every process of the service: requests to it neither fail nor get an answer until it is resumed. */
+    public void pause(String service) {
+        GenericContainer<?> container = container(service);
+        container.getDockerClient().pauseContainerCmd(container.getContainerId()).exec();
+    }
+
+    public void resume(String service) {
+        GenericContainer<?> container = container(service);
+        container.getDockerClient().unpauseContainerCmd(container.getContainerId()).exec();
+    }
+
+    /** Removes the container without letting the service shut down (as a crash would), keeping its logs. */
+    public String kill(String service) {
+        GenericContainer<?> container = container(service);
+        String logs = container.getLogs();
+        container.stop();
+        return logs;
+    }
+
+    /** Starts a new container of the service and waits until it is ready. */
+    public void start(String service) {
+        container(service).start();
+    }
+
+    /** Keeps every service's output under target/e2e-logs for a failed CI run (synthetic data only). */
+    public void saveLogs(Path directory) {
+        try {
+            Files.createDirectories(directory);
+            for (String service : List.of(ACCOUNT_SERVICE, TRANSFER_SERVICE, AUDIT_SERVICE, NOTIFICATION_SERVICE)) {
+                if (container(service).isRunning()) {
+                    Files.writeString(directory.resolve(service + ".log"), logs(service), StandardCharsets.UTF_8);
+                }
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private GenericContainer<?> container(String service) {
+        return switch (service) {
+            case ACCOUNT_SERVICE -> accountService;
+            case TRANSFER_SERVICE -> transferService;
+            case AUDIT_SERVICE -> auditService;
+            case NOTIFICATION_SERVICE -> notificationService;
+            default -> throw new IllegalArgumentException("Unknown service " + service);
+        };
+    }
+
+    private GenericContainer<?> service(String name, int httpPort, Map<String, String> environment) {
+        Path serviceDirectory = repository.resolve("services").resolve(name);
+        Path jar = serviceDirectory.resolve("target").resolve(name + "-" + version + ".jar");
+        if (!Files.isRegularFile(jar)) {
+            throw new IllegalStateException("Missing " + jar + ": build with ./mvnw -Pe2e -pl e2e-tests -am verify");
+        }
+        ImageFromDockerfile image = new ImageFromDockerfile("corebank-e2e/" + name)
+                .withFileFromPath("Dockerfile", serviceDirectory.resolve("Dockerfile"))
+                .withFileFromPath("target/" + jar.getFileName(), jar);
+        GenericContainer<?> container = new GenericContainer<>(image)
+                .withNetwork(network).withNetworkAliases(name)
+                .withEnv(environment)
+                .withEnv("KAFKA_BOOTSTRAP_SERVERS", KAFKA_INTERNAL_LISTENER)
+                .dependsOn(postgres, redis, kafka)
+                .waitingFor(Wait.forLogMessage(".*Started \\w+Application in .*\\n", 1)
+                        .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
+        if (httpPort > 0) {
+            container.withExposedPorts(httpPort);
+        }
+        return container;
+    }
+
+    private static String jdbcUrlInNetwork(String database) {
+        return "jdbc:postgresql://postgres:5432/" + database;
+    }
+
+    /** As kafka-init in docker-compose.yml: the catalog topics and the dead-letter topics, several partitions each. */
+    private void createTopics() {
+        Properties properties = new Properties();
+        properties.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+        try (Admin admin = Admin.create(properties)) {
+            List<NewTopic> topics = Stream.concat(Stream.of(EventCatalog.values()).map(EventCatalog::topic),
+                            DEAD_LETTER_TOPICS.stream())
+                    .map(topic -> new NewTopic(topic, PARTITIONS, REPLICATION_FACTOR))
+                    .toList();
+            admin.createTopics(topics).all().get();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while creating the topics", exception);
+        } catch (ExecutionException exception) {
+            throw new IllegalStateException("Could not create the topics", exception);
+        }
+    }
+}

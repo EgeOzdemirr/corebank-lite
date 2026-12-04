@@ -185,3 +185,11 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   `markProcessed` always report a new event turns `redeliveredEvent_notifiesOnce` red (the second delivery hits the
   `notification_once_uk` constraint and is retried forever; checked by mutation from `clean`). The IBANs, the
   beneficiary name and the synthetic addresses appear nowhere in the module's build log.
+- **End-to-end tests (PR 8):** **Wrong:** the first audit tampering test replaced the deposit amount in an
+  `AccountOpened` message, which carries no amount; nothing changed and the chain stayed `VALID`. **Caught by:** the
+  test itself (expected `BROKEN`). It now changes the account id and first asserts that the text really differs.
+  **Wrong:** logback's default DEBUG level made the Docker client copy every service's whole output into the build
+  log. **Caught by:** reading the first run's log; the tests log at INFO now. **Checked rather than assumed:** the
+  restarted transfer-service logs `attempted=1 settled=1` from its recovery job, and delaying that job by an hour
+  turns `RecoveryAfterRestartE2EIT` red (checked by mutation). The names and IBANs sent by the tests appear nowhere in
+  the build log or in any service's log.

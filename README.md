@@ -222,7 +222,22 @@ Further decisions in code, each enforced by a test:
 | Line coverage of at least 80% | JaCoCo |
 | Secrets | gitleaks (pre-commit hook and CI) |
 
-Current numbers (week 3, in progress):
+**End-to-end tests** (`e2e-tests`, only with `-Pe2e`; CI runs them in the parallel job "End-to-end tests") build an
+image of each service from its jar and its `Dockerfile` (Temurin 21 JRE, non-root UID 10001, OpenShift compatible)
+and run the whole system with PostgreSQL, Redis and Kafka:
+
+```bash
+./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests   # skips the services' own tests, not the end-to-end ones
+```
+
+- A posted transfer: five events in one valid audit chain, three notifications, balances moved.
+- A transfer without funds: `FAILED` with `INSUFFICIENT_FUNDS`, audited, only the sender notified.
+- An audit record changed in the database: `/audit/verify` answers `BROKEN` at that record.
+- No service log contains a name, TCKN or IBAN that the tests sent.
+- Recovery after a crash: account-service is frozen, so the approval answers 202 `APPROVED`; transfer-service is
+  killed and started again, the recovery job posts the transfer, and the money moves exactly once.
+
+Current numbers (end of week 3):
 
 | Module | Tests | Line coverage | Branch coverage |
 | --- | --- | --- | --- |
@@ -231,6 +246,7 @@ Current numbers (week 3, in progress):
 | transfer-service | 298 unit + 85 integration | 98.2% | 88.0% |
 | audit-service | 88 unit + 10 integration | 99.5% | 95.7% |
 | notification-service | 63 unit + 6 integration | 100% | 93.4% |
+| e2e-tests | 5 end-to-end | n/a | n/a |
 
 Performance measurements (k6, p95 latency) will be added in week 6.
 
