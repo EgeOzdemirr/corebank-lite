@@ -12,6 +12,16 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Maven Central answers 429 (Too Many Requests) when one runner downloads too much at once. Dependencies are therefore
+# downloaded by one job only (dependencies), kept in a cache, and restored by the jobs that build. The cache key is a
+# hash of every pom.xml; when a pom changes, the previous cache is restored through the key prefix (restore-keys), so
+# only the new or changed dependencies are downloaded, once. Caches of a pull request are not visible to main, but
+# main's caches are visible to every pull request.
+env:
+  MAVEN_CACHE_PATHS: |
+    ~/.m2/repository
+    ~/.m2/wrapper
+
 jobs:
   secret-scan:
     name: Secret scan (gitleaks)
@@ -25,8 +35,8 @@ jobs:
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 \
             git /repo --redact --verbose --exit-code 1
 
-  build:
-    name: Build, quality gates and tests
+  dependencies:
+    name: Resolve dependencies
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -35,11 +45,62 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
 
-      # setup-java caches Maven and the wrapper, but GitHub drops caches after 7 idle days, and branch caches are not
-      # visible on main. On a cache miss the wrapper downloads Maven once; retry it so that a short Maven Central
-      # outage does not fail the build before it starts (main failed this way on 2026-12-03).
+      - name: Restore the Maven repository
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.MAVEN_CACHE_PATHS }}
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-
+
+      # Everything below runs only when no cache matches the poms exactly.
+      - name: Download Maven through the wrapper (with retries)
+        if: steps.restore.outputs.cache-hit != 'true'
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw -B -ntp --version && exit 0
+            echo "Maven download failed (attempt $attempt of 3); retrying in 15 s"
+            sleep 15
+          done
+          exit 1
+
+      # Compiles and packages every module, the e2e profile included, so every library and plugin the other jobs use
+      # is downloaded here. The analysis itself is skipped (its plugins and their dependencies are still loaded); the
+      # build job runs it. Downloads retry on 429 and 503 through Maven Resolver's retry handler (.mvn/maven.config).
+      - name: Download the dependencies (with Maven Resolver retries)
+        if: steps.restore.outputs.cache-hit != 'true'
+        run: >-
+          ./mvnw -B -ntp -Pe2e verify -DskipTests -DskipE2ETests
+          -Dcheckstyle.skip -Dpmd.skip -Dcpd.skip -Dspotbugs.skip -Djacoco.skip
+
+      - name: Save the Maven repository
+        if: steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.MAVEN_CACHE_PATHS }}
+          key: ${{ steps.restore.outputs.cache-primary-key }}
+
+  build:
+    name: Build, quality gates and tests
+    needs: dependencies
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Restore the Maven repository
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.MAVEN_CACHE_PATHS }}
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-
+
+      # A no-op when the cache was restored; downloads Maven if the cache service was unavailable.
       - name: Download Maven through the wrapper (with retries)
         run: |
           for attempt in 1 2 3; do
@@ -49,10 +110,6 @@ jobs:
           done
           exit 1
 
-      # Dependency downloads retry on 429 and 503 through Maven Resolver's own retry handler, configured in
-      # .mvn/maven.config: up to 6 retries, waiting 10 s, 20 s, ... 60 s, or as long as the server's Retry-After asks,
-      # but never more than 5 minutes at once. A pom change changes the setup-java cache key, and a pull request's
-      # cache is not visible to main, so the first main build after such a merge downloads everything again.
       - name: Build and static analysis (Checkstyle, PMD, CPD, SpotBugs)
         run: ./mvnw -B -ntp -DskipTests verify
 
@@ -71,6 +128,7 @@ jobs:
   # they are only packaged (-DskipTests skips their tests, not the end-to-end ones) and run as containers.
   e2e:
     name: End-to-end tests
+    needs: dependencies
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -79,8 +137,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
 
+      - name: Restore the Maven repository
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.MAVEN_CACHE_PATHS }}
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-
+
+      # A no-op when the cache was restored; downloads Maven if the cache service was unavailable.
       - name: Download Maven through the wrapper (with retries)
         run: |
           for attempt in 1 2 3; do
