@@ -1,8 +1,11 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.config;
 
+import io.github.egeozdemirr.corebank.account.api.AccountController;
 import io.github.egeozdemirr.corebank.account.infrastructure.iban.IbanProperties;
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -28,11 +31,15 @@ class ApplicationConfig {
         return Clock.tick(base, Duration.of(1, ChronoUnit.MICROS));
     }
 
+    /** Swagger UI sends a Keycloak access token pasted under "Authorize" (ADR-0012). */
     @Bean
     OpenAPI accountServiceOpenApi() {
-        return new OpenAPI().info(new Info()
-                .title("account-service")
-                .description("Accounts, double-entry ledger and balances. All data is synthetic.")
-                .version("v1"));
+        return new OpenAPI()
+                .info(new Info()
+                        .title("account-service")
+                        .description("Accounts, double-entry ledger and balances. All data is synthetic.")
+                        .version("v1"))
+                .components(new Components().addSecuritySchemes(AccountController.BEARER_TOKEN, new SecurityScheme()
+                        .type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")));
     }
 }

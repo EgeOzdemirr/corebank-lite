@@ -52,6 +52,15 @@ server:
   port: ${ACCOUNT_SERVICE_PORT:8080}
 
 corebank:
+  security:
+    # Keycloak access tokens (ADR-0012). The issuer is the realm URL as tokens name it (KC_HOSTNAME); the keys may be
+    # fetched under another host name, for example inside a container network.
+    token:
+      issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/corebank}
+      jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/certs}
+      audience: account-service
+    # Swagger UI and the OpenAPI document need no token only in the local profile.
+    public-api-documentation: false
   outbox:
     relay:
       enabled: true

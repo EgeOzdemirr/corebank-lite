@@ -14,9 +14,12 @@ import io.github.egeozdemirr.corebank.account.domain.identity.Tckn;
 import io.github.egeozdemirr.corebank.account.domain.ledger.Posting;
 import io.github.egeozdemirr.corebank.account.domain.ledger.PostingId;
 import io.github.egeozdemirr.corebank.account.domain.ledger.PostingType;
+import io.github.egeozdemirr.corebank.account.infrastructure.context.AuthenticatedActorExtension;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
+import io.github.egeozdemirr.corebank.account.support.TestTokenConfiguration;
+import io.github.egeozdemirr.corebank.account.support.TestTokens;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -37,6 +40,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +48,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -56,8 +61,9 @@ import tools.jackson.databind.json.JsonMapper;
  * books must balance to the cent afterwards (ADR-0003).
  */
 @SpringBootTest
+@ExtendWith(AuthenticatedActorExtension.class)
 @AutoConfigureMockMvc
-@Import(PostgresContainerConfiguration.class)
+@Import({PostgresContainerConfiguration.class, TestTokenConfiguration.class})
 class HotAccountConcurrencyIT {
 
     private static final Logger LOG = LoggerFactory.getLogger(HotAccountConcurrencyIT.class);
@@ -185,6 +191,7 @@ class HotAccountConcurrencyIT {
                 """.formatted(UUID.randomUUID(), SyntheticData.fullName(), SyntheticData.tckn(),
                 DEPOSIT.toPlainString());
         return mvc.post().uri(ACCOUNTS)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.accountAdministrator()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
                 .exchange()
@@ -285,7 +292,8 @@ class HotAccountConcurrencyIT {
     }
 
     private BigDecimal fundingBalance() {
-        byte[] body = mvc.get().uri(ACCOUNTS + "/{id}/balance", TRY_FUNDING_ACCOUNT).exchange()
+        byte[] body = mvc.get().uri(ACCOUNTS + "/{id}/balance", TRY_FUNDING_ACCOUNT)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.accountAdministrator())).exchange()
                 .getResponse().getContentAsByteArray();
         return new BigDecimal(jsonMapper.readTree(body).get("balance").get("amount").asString());
     }

@@ -22,11 +22,13 @@ public class AccountQueryService {
         this.balanceReader = balanceReader;
     }
 
-    /** The balance comes from {@link BalanceReader}, so funding accounts show their ledger-derived balance too. */
-    public AccountDetails getAccount(AccountId accountId) {
-        Account account = accountReader.findById(accountId)
-                .orElseThrow(() -> new AccountNotFoundException(accountId));
-        return new AccountDetails(account, getBalance(accountId).balance());
+    /**
+     * The balance comes from {@link BalanceReader}, so funding accounts show their ledger-derived balance too. An
+     * account the requester may not see is reported as not found, so its existence is not revealed (ADR-0012).
+     */
+    public AccountDetails getAccount(AccountId accountId, Requester requester) {
+        Account account = visibleAccount(accountId, requester);
+        return new AccountDetails(account, balanceOf(accountId).balance());
     }
 
     /** The bank's own accounts are not transfer endpoints, so they are reported as not found. */
@@ -43,7 +45,19 @@ public class AccountQueryService {
                 .orElseThrow(() -> new AccountNotFoundException(iban));
     }
 
-    public AccountBalance getBalance(AccountId accountId) {
+    /** Same visibility rule as {@link #getAccount(AccountId, Requester)}. */
+    public AccountBalance getBalance(AccountId accountId, Requester requester) {
+        visibleAccount(accountId, requester);
+        return balanceOf(accountId);
+    }
+
+    private Account visibleAccount(AccountId accountId, Requester requester) {
+        return accountReader.findById(accountId)
+                .filter(requester::maySee)
+                .orElseThrow(() -> new AccountNotFoundException(accountId));
+    }
+
+    private AccountBalance balanceOf(AccountId accountId) {
         return balanceReader.findBalance(accountId).orElseThrow(() -> new AccountNotFoundException(accountId));
     }
 

@@ -20,9 +20,12 @@ public class LedgerQueryService {
         this.ledgerReader = ledgerReader;
     }
 
-    /** An unknown account is reported as not found rather than as an empty page. */
-    public PageResult<LedgerEntry> getEntries(AccountId accountId, PageQuery pageQuery) {
-        if (accountReader.findById(accountId).isEmpty()) {
+    /**
+     * An unknown account is reported as not found rather than as an empty page, and so is one the requester may not
+     * see (ADR-0012).
+     */
+    public PageResult<LedgerEntry> getEntries(AccountId accountId, Requester requester, PageQuery pageQuery) {
+        if (accountReader.findById(accountId).filter(requester::maySee).isEmpty()) {
             throw new AccountNotFoundException(accountId);
         }
         return ledgerReader.findEntries(accountId, pageQuery);

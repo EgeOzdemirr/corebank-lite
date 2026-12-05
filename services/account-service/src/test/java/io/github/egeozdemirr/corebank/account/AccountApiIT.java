@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.egeozdemirr.corebank.account.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
+import io.github.egeozdemirr.corebank.account.support.TestTokenConfiguration;
+import io.github.egeozdemirr.corebank.account.support.TestTokens;
 import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.math.BigDecimal;
@@ -15,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -26,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** End to end through HTTP, the service layer, Flyway-managed PostgreSQL and the outbox. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresContainerConfiguration.class)
+@Import({PostgresContainerConfiguration.class, TestTokenConfiguration.class})
 class AccountApiIT {
 
     private static final String ACCOUNTS = "/api/v1/accounts";
@@ -47,17 +50,17 @@ class AccountApiIT {
     void openAccountWithDeposit_updatesBalancesLedgerAndOutboxTogether() {
         BigDecimal fundingBefore = balanceOf(TRY_FUNDING_ACCOUNT);
 
-        MvcTestResult created = openAccount("TRY", "1500.00", "trace-it-1", "maker-1");
+        MvcTestResult created = openAccount("TRY", "1500.00", "trace-it-1");
 
         assertThat(created).hasStatus(HttpStatus.CREATED);
         UUID accountId = UUID.fromString(read(created).get("accountId").asString());
         assertThat(balanceOf(accountId)).isEqualByComparingTo("1500.00");
         assertThat(balanceOf(TRY_FUNDING_ACCOUNT)).isEqualByComparingTo(fundingBefore.subtract(new BigDecimal("1500")));
 
-        assertThat(mvc.get().uri(ACCOUNTS + "/{id}/balance", accountId).exchange())
+        assertThat(get(ACCOUNTS + "/{id}/balance", accountId).exchange())
                 .hasStatus(HttpStatus.OK)
                 .bodyJson().extractingPath("$.balance.amount").isEqualTo("1500.00");
-        assertThat(mvc.get().uri(ACCOUNTS + "/{id}/ledger-entries", accountId).exchange())
+        assertThat(get(ACCOUNTS + "/{id}/ledger-entries", accountId).exchange())
                 .hasStatus(HttpStatus.OK)
                 .bodyJson().extractingPath("$.entries[0].direction").isEqualTo("CREDIT");
         assertThat(signedTotalOfPostingsTouching(accountId)).isEqualByComparingTo(BigDecimal.ZERO);
@@ -67,20 +70,20 @@ class AccountApiIT {
     void fundingAccount_isNeitherWrittenNorStoresABalance() {
         long versionBefore = fundingVersion();
 
-        openAccount("TRY", "20.00", "trace-it-5", "maker-5");
+        openAccount("TRY", "20.00", "trace-it-5");
 
         assertThat(fundingVersion()).isEqualTo(versionBefore);
         assertThat(jdbcClient.sql("SELECT balance IS NULL FROM account WHERE id = :id")
                 .param("id", TRY_FUNDING_ACCOUNT).query(Boolean.class).single()).isTrue();
         String derivedBalance = balanceOf(TRY_FUNDING_ACCOUNT).toPlainString();
-        assertThat(mvc.get().uri(ACCOUNTS + "/{id}", TRY_FUNDING_ACCOUNT).exchange())
+        assertThat(get(ACCOUNTS + "/{id}", TRY_FUNDING_ACCOUNT).exchange())
                 .hasStatus(HttpStatus.OK)
                 .bodyJson().extractingPath("$.balance.amount").isEqualTo(derivedBalance);
     }
 
     @Test
     void openAccount_writesContractConformingEventToOutbox() {
-        MvcTestResult created = openAccount("TRY", null, "trace-it-2", "maker-2");
+        MvcTestResult created = openAccount("TRY", null, "trace-it-2");
         String accountId = read(created).get("accountId").asString();
 
         Map<String, Object> row = jdbcClient.sql("""
@@ -98,14 +101,14 @@ class AccountApiIT {
         assertThat(contractValidator.validate(EventCatalog.ACCOUNT_OPENED_V1, payload)).isEmpty();
         JsonNode event = jsonMapper.readTree(payload);
         assertThat(event.get("correlationId").asString()).isEqualTo("trace-it-2");
-        assertThat(event.get("actorUserId").asString()).isEqualTo("maker-2");
+        assertThat(event.get("actorUserId").asString()).isEqualTo(TestTokens.ACCOUNT_ADMIN_USER);
         assertThat(event.get("payload").get("accountId").asString()).isEqualTo(accountId);
     }
 
     @Test
     void generatedIbans_areValidAndUnique() {
-        String first = read(openAccount("TRY", null, "trace-it-3", "maker-3")).get("iban").asString();
-        String second = read(openAccount("TRY", null, "trace-it-3", "maker-3")).get("iban").asString();
+        String first = read(openAccount("TRY", null, "trace-it-3")).get("iban").asString();
+        String second = read(openAccount("TRY", null, "trace-it-3")).get("iban").asString();
 
         assertThat(new Iban(first).value()).startsWith("TR").contains("99999");
         assertThat(first).isNotEqualTo(second);
@@ -116,7 +119,7 @@ class AccountApiIT {
         long accountsBefore = count("account");
         long outboxBefore = count("outbox_event");
 
-        assertThat(openAccount("GBP", "10.00", "trace-it-4", "maker-4"))
+        assertThat(openAccount("GBP", "10.00", "trace-it-4"))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson().extractingPath("$.errorCode").isEqualTo("UNSUPPORTED_CURRENCY");
         assertThat(count("account")).isEqualTo(accountsBefore);
@@ -125,29 +128,73 @@ class AccountApiIT {
 
     @Test
     void unknownAccount_isNotFound() {
-        assertThat(mvc.get().uri(ACCOUNTS + "/{id}/ledger-entries", UUID.randomUUID()).exchange())
+        assertThat(get(ACCOUNTS + "/{id}/ledger-entries", UUID.randomUUID()).exchange())
                 .hasStatus(HttpStatus.NOT_FOUND);
     }
 
     @Test
-    void openApiDocument_isPublished() {
-        assertThat(mvc.get().uri("/v3/api-docs").exchange())
-                .hasStatus(HttpStatus.OK)
-                .bodyJson().extractingPath("$.info.title").isEqualTo("account-service");
+    void customer_seesOwnAccountOnly_andSomeoneElsesLooksUnknown() {
+        UUID customerId = UUID.randomUUID();
+        UUID own = UUID.fromString(read(openAccount(customerId, "TRY", "10.00", "trace-it-6"))
+                .get("accountId").asString());
+        UUID foreign = UUID.fromString(read(openAccount("TRY", "10.00", "trace-it-6"))
+                .get("accountId").asString());
+        String customerToken = TestTokens.bearer(TestTokens.customer(customerId));
+
+        assertThat(mvc.get().uri(ACCOUNTS + "/{id}/balance", own)
+                .header(HttpHeaders.AUTHORIZATION, customerToken).exchange())
+                .hasStatus(HttpStatus.OK);
+        assertThat(mvc.get().uri(ACCOUNTS + "/{id}/balance", foreign)
+                .header(HttpHeaders.AUTHORIZATION, customerToken).exchange())
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("ACCOUNT_NOT_FOUND");
+        assertThat(mvc.post().uri(ACCOUNTS).header(HttpHeaders.AUTHORIZATION, customerToken)
+                .contentType(MediaType.APPLICATION_JSON).content(openingRequest(customerId, "TRY", null))
+                .exchange())
+                .hasStatus(HttpStatus.FORBIDDEN);
     }
 
-    private MvcTestResult openAccount(String currency, String deposit, String correlationId, String actor) {
-        String depositField = deposit == null ? "" : ", \"openingDeposit\": \"" + deposit + "\"";
-        String body = """
-                {"customerId": "%s", "holderName": "%s", "holderTckn": "%s", "currency": "%s"%s}
-                """.formatted(UUID.randomUUID(), SyntheticData.fullName(), SyntheticData.tckn(), currency,
-                depositField);
+    @Test
+    void withoutToken_nothingIsServed_notEvenTheApiDocument() {
+        assertThat(mvc.get().uri(ACCOUNTS + "/{id}", TRY_FUNDING_ACCOUNT).exchange())
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("UNAUTHENTICATED");
+        assertThat(mvc.get().uri("/v3/api-docs").exchange()).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void apiDocument_isClosedOutsideTheLocalProfile_evenWithAToken() {
+        assertThat(mvc.get().uri("/v3/api-docs")
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.accountAdministrator()))
+                .exchange())
+                .hasStatus(HttpStatus.FORBIDDEN);
+    }
+
+    private MockMvcTester.MockMvcRequestBuilder get(String uriTemplate, Object... uriVariables) {
+        return mvc.get().uri(uriTemplate, uriVariables)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.accountAdministrator()));
+    }
+
+    private MvcTestResult openAccount(String currency, String deposit, String correlationId) {
+        return openAccount(UUID.randomUUID(), currency, deposit, correlationId);
+    }
+
+    /** Sends the retired actor header too: the recorded actor must still be the token's subject. */
+    private MvcTestResult openAccount(UUID customerId, String currency, String deposit, String correlationId) {
         return mvc.post().uri(ACCOUNTS)
                 .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.accountAdministrator()))
                 .header("X-Correlation-Id", correlationId)
-                .header("X-Actor-User-Id", actor)
-                .content(body)
+                .header("X-Actor-User-Id", "spoofed-actor")
+                .content(openingRequest(customerId, currency, deposit))
                 .exchange();
+    }
+
+    private static String openingRequest(UUID customerId, String currency, String deposit) {
+        String depositField = deposit == null ? "" : ", \"openingDeposit\": \"" + deposit + "\"";
+        return """
+                {"customerId": "%s", "holderName": "%s", "holderTckn": "%s", "currency": "%s"%s}
+                """.formatted(customerId, SyntheticData.fullName(), SyntheticData.tckn(), currency, depositField);
     }
 
     private JsonNode read(MvcTestResult result) {
@@ -156,7 +203,7 @@ class AccountApiIT {
 
     /** Through the API, so funding accounts report their ledger-derived balance (ADR-0003). */
     private BigDecimal balanceOf(UUID accountId) {
-        MvcTestResult balance = mvc.get().uri(ACCOUNTS + "/{id}/balance", accountId).exchange();
+        MvcTestResult balance = get(ACCOUNTS + "/{id}/balance", accountId).exchange();
         return new BigDecimal(read(balance).get("balance").get("amount").asString());
     }
 

@@ -5,6 +5,7 @@ import static io.github.egeozdemirr.corebank.account.support.TestAccounts.TRY;
 import static io.github.egeozdemirr.corebank.account.support.TestAccounts.money;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 
 import io.github.egeozdemirr.corebank.account.application.AccountBalance;
@@ -15,6 +16,7 @@ import io.github.egeozdemirr.corebank.account.application.OpenAccountCommand;
 import io.github.egeozdemirr.corebank.account.application.OpenAccountService;
 import io.github.egeozdemirr.corebank.account.application.PageQuery;
 import io.github.egeozdemirr.corebank.account.application.PageResult;
+import io.github.egeozdemirr.corebank.account.application.Requester;
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.account.domain.exception.AccountNotFoundException;
@@ -25,6 +27,8 @@ import io.github.egeozdemirr.corebank.account.domain.ledger.PostingId;
 import io.github.egeozdemirr.corebank.account.domain.ledger.PostingType;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
+import io.github.egeozdemirr.corebank.account.support.TestTokens;
+import io.github.egeozdemirr.corebank.account.support.WebSecurityTestConfiguration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -32,6 +36,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -40,6 +46,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @WebMvcTest(AccountController.class)
+@Import(WebSecurityTestConfiguration.class)
 class AccountControllerTest {
 
     private static final String ACCOUNTS = "/api/v1/accounts";
@@ -125,10 +132,10 @@ class AccountControllerTest {
     @Test
     void getAccount_returnsAccount() {
         Account account = TestAccounts.fundingAccount(TRY);
-        given(accountQueryService.getAccount(account.id()))
+        given(accountQueryService.getAccount(eq(account.id()), any()))
                 .willReturn(new AccountDetails(account, money("-320.00")));
 
-        MvcTestResult result = mvc.get().uri(ACCOUNTS + "/{id}", account.id().value()).exchange();
+        MvcTestResult result = get(ACCOUNTS + "/{id}", account.id().value()).exchange();
 
         assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(result).bodyJson().extractingPath("$.accountType").isEqualTo("FUNDING");
@@ -139,10 +146,10 @@ class AccountControllerTest {
     @Test
     void getBalance_returnsBalance() {
         Account account = TestAccounts.customerAccount("42.10");
-        given(accountQueryService.getBalance(account.id()))
+        given(accountQueryService.getBalance(eq(account.id()), any()))
                 .willReturn(new AccountBalance(account.id(), account.iban(), account.balance()));
 
-        MvcTestResult result = mvc.get().uri(ACCOUNTS + "/{id}/balance", account.id().value()).exchange();
+        MvcTestResult result = get(ACCOUNTS + "/{id}/balance", account.id().value()).exchange();
 
         assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(result).bodyJson().extractingPath("$.balance.amount").isEqualTo("42.10");
@@ -152,9 +159,9 @@ class AccountControllerTest {
     @Test
     void getBalance_ofUnknownAccount_isNotFound() {
         AccountId unknown = AccountId.newId();
-        given(accountQueryService.getBalance(unknown)).willThrow(new AccountNotFoundException(unknown));
+        given(accountQueryService.getBalance(eq(unknown), any())).willThrow(new AccountNotFoundException(unknown));
 
-        MvcTestResult result = mvc.get().uri(ACCOUNTS + "/{id}/balance", unknown.value()).exchange();
+        MvcTestResult result = get(ACCOUNTS + "/{id}/balance", unknown.value()).exchange();
 
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
         assertThat(result).bodyJson().extractingPath("$.errorCode").isEqualTo("ACCOUNT_NOT_FOUND");
@@ -163,9 +170,10 @@ class AccountControllerTest {
     @Test
     void ruleViolation_isUnprocessableContent() {
         AccountId accountId = AccountId.newId();
-        given(accountQueryService.getAccount(accountId)).willThrow(new InsufficientFundsException(accountId));
+        given(accountQueryService.getAccount(eq(accountId), any()))
+                .willThrow(new InsufficientFundsException(accountId));
 
-        assertThat(mvc.get().uri(ACCOUNTS + "/{id}", accountId.value()).exchange())
+        assertThat(get(ACCOUNTS + "/{id}", accountId.value()).exchange())
                 .hasStatus(HttpStatus.UNPROCESSABLE_CONTENT)
                 .bodyJson().extractingPath("$.errorCode").isEqualTo("INSUFFICIENT_FUNDS");
     }
@@ -173,9 +181,10 @@ class AccountControllerTest {
     @Test
     void concurrentModification_isConflict() {
         AccountId accountId = AccountId.newId();
-        given(accountQueryService.getAccount(accountId)).willThrow(new OptimisticLockingFailureException("stale"));
+        given(accountQueryService.getAccount(eq(accountId), any()))
+                .willThrow(new OptimisticLockingFailureException("stale"));
 
-        assertThat(mvc.get().uri(ACCOUNTS + "/{id}", accountId.value()).exchange())
+        assertThat(get(ACCOUNTS + "/{id}", accountId.value()).exchange())
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson().extractingPath("$.errorCode").isEqualTo("CONCURRENT_MODIFICATION");
     }
@@ -183,9 +192,10 @@ class AccountControllerTest {
     @Test
     void unexpectedError_hidesDetailsFromTheClient() {
         AccountId accountId = AccountId.newId();
-        given(accountQueryService.getAccount(accountId)).willThrow(new IllegalStateException("internal detail"));
+        given(accountQueryService.getAccount(eq(accountId), any()))
+                .willThrow(new IllegalStateException("internal detail"));
 
-        MvcTestResult result = mvc.get().uri(ACCOUNTS + "/{id}", accountId.value()).exchange();
+        MvcTestResult result = get(ACCOUNTS + "/{id}", accountId.value()).exchange();
 
         assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(result).bodyJson().extractingPath("$.errorCode").isEqualTo("INTERNAL_ERROR");
@@ -194,7 +204,7 @@ class AccountControllerTest {
 
     @Test
     void malformedAccountId_isBadRequest() {
-        assertThat(mvc.get().uri(ACCOUNTS + "/not-a-uuid").exchange()).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(get(ACCOUNTS + "/not-a-uuid").exchange()).hasStatus(HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -204,10 +214,10 @@ class AccountControllerTest {
         Posting posting = Posting.between(PostingId.newId(), PostingType.OPENING_DEPOSIT, funding.id(),
                 customer.id(), money("10.00"), OPENED_AT);
         List<LedgerEntry> lines = posting.entries().subList(1, 2);
-        given(ledgerQueryService.getEntries(customer.id(), new PageQuery(0, 20)))
+        given(ledgerQueryService.getEntries(eq(customer.id()), any(), eq(new PageQuery(0, 20))))
                 .willReturn(new PageResult<>(lines, 0, 20, 1));
 
-        MvcTestResult result = mvc.get().uri(ACCOUNTS + "/{id}/ledger-entries", customer.id().value()).exchange();
+        MvcTestResult result = get(ACCOUNTS + "/{id}/ledger-entries", customer.id().value()).exchange();
 
         assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(result).bodyJson().extractingPath("$.entries[0].direction").isEqualTo("CREDIT");
@@ -217,9 +227,8 @@ class AccountControllerTest {
 
     @Test
     void getLedgerEntries_withPageSizeAboveLimit_isBadRequest() {
-        MvcTestResult result = mvc.get()
-                .uri(ACCOUNTS + "/{id}/ledger-entries?size={size}", UUID.randomUUID(),
-                        AccountController.MAX_PAGE_SIZE + 1)
+        MvcTestResult result = get(ACCOUNTS + "/{id}/ledger-entries?size={size}", UUID.randomUUID(),
+                AccountController.MAX_PAGE_SIZE + 1)
                 .exchange();
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
@@ -230,20 +239,47 @@ class AccountControllerTest {
     void correlationId_isEchoedWhenValidAndGeneratedOtherwise() {
         AccountId accountId = AccountId.newId();
         Account account = TestAccounts.customerAccount("1.00");
-        given(accountQueryService.getAccount(accountId)).willReturn(new AccountDetails(account, account.balance()));
+        given(accountQueryService.getAccount(eq(accountId), any()))
+                .willReturn(new AccountDetails(account, account.balance()));
 
-        assertThat(mvc.get().uri(ACCOUNTS + "/{id}", accountId.value())
+        assertThat(get(ACCOUNTS + "/{id}", accountId.value())
                 .header("X-Correlation-Id", "trace-123").exchange())
                 .hasHeader("X-Correlation-Id", "trace-123");
-        MvcTestResult generated = mvc.get().uri(ACCOUNTS + "/{id}", accountId.value())
-                .header("X-Correlation-Id", "bad value\nwith newline").exchange();
+        MvcTestResult generated = get(ACCOUNTS + "/{id}", accountId.value())
+                .header("X-Correlation-Id", "bad value <script>").exchange();
         assertThat(generated.getResponse().getHeader("X-Correlation-Id"))
-                .isNotEqualTo("bad value\nwith newline")
+                .isNotEqualTo("bad value <script>")
                 .matches("[0-9a-f-]{36}");
     }
 
+    @Test
+    void requester_comesFromTheTokenAndIgnoresTheActorHeader() {
+        Account account = TestAccounts.customerAccount("1.00");
+        UUID customerId = UUID.randomUUID();
+        given(accountQueryService.getAccount(eq(account.id()), any()))
+                .willReturn(new AccountDetails(account, account.balance()));
+
+        mvc.get().uri(ACCOUNTS + "/{id}", account.id().value())
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.customer(customerId)))
+                .header("X-Actor-User-Id", "someone-else")
+                .exchange();
+
+        ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
+        Mockito.verify(accountQueryService).getAccount(eq(account.id()), requester.capture());
+        assertThat(requester.getValue().actorUserId()).isEqualTo(TestTokens.CUSTOMER_USER);
+        assertThat(requester.getValue().customerId().value()).isEqualTo(customerId);
+        assertThat(requester.getValue().accountAdministrator()).isFalse();
+    }
+
+    private MockMvcTester.MockMvcRequestBuilder get(String uriTemplate, Object... uriVariables) {
+        return mvc.get().uri(uriTemplate, uriVariables)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.accountAdministrator()));
+    }
+
     private MvcTestResult postAccount(String json) {
-        return mvc.post().uri(ACCOUNTS).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+        return mvc.post().uri(ACCOUNTS)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.accountAdministrator()))
+                .contentType(MediaType.APPLICATION_JSON).content(json).exchange();
     }
 
     private static String requestJson(String tckn, String currency, String deposit) {
