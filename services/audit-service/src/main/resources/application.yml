@@ -40,6 +40,15 @@ springdoc:
     path: /swagger-ui.html
 
 corebank:
+  security:
+    # Access tokens from the corebank realm (ADR-0012); keys are fetched from jwk-set-uri, which may name another host
+    # than the issuer inside a container network.
+    token:
+      issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/corebank}
+      jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/certs}
+      audience: audit-service
+    # Swagger UI without a token; only for a developer machine.
+    public-api-documentation: ${AUDIT_PUBLIC_API_DOCUMENTATION:false}
   audit:
     consumer:
       dead-letter-topic: banking.dlt.audit-service

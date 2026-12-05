@@ -209,3 +209,17 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   that tokens carry no name or e-mail, that the service account cannot use the password grant, and that login and
   admin events (with the representation) are stored. Giving a customer `TRANSFER_APPROVE` and putting a literal
   password in the file turns three `RealmExportE2EIT` tests red (checked by mutation).
+- **JWT in account-service and audit-service (PR 2, ADR-0012):** **Wrong:** the renamed header filter was called
+  `RequestContextFilter`. **Caught by:** every `@WebMvcTest` failed to start; Spring Boot already registers a bean
+  with that name. **Fixed:** `LoggingContextFilter`. **Wrong:** a test still expected the correlation-id filter to
+  replace a header containing a newline. **Caught by:** the test; Spring Security's firewall now rejects such a header
+  before any filter of ours runs, which is the stronger behaviour, so the test uses a value the firewall lets through
+  but the filter's pattern does not. **Wrong:** audit-service's test expected 405 for `POST /audit/verify`.
+  **Caught by:** the test got 403; the deny-by-default rule answers before Spring MVC, as intended. The handler's 4xx
+  branch is now tested directly; a first attempt through `Accept: application/xml` produced a 500, because the problem
+  body cannot be written as XML. **Wrong:** the e2e check that a refused verification leaks no result looked for a
+  missing `status` field, which every problem detail has. **Caught by:** review before the first run; it now checks
+  `verifiedRecords`. **Checked rather than assumed:** tests sign tokens with their own key but decode them with the
+  production issuer and audience validators; wrong audience, wrong issuer, expired, foreign key and `system:` subject
+  each answer 401, and the e2e run gets real tokens from the repository's realm and finds the token's subject as the
+  actor in the audit trail.

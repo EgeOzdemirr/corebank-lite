@@ -7,6 +7,8 @@ import io.github.egeozdemirr.corebank.audit.application.RecordAuditEventService;
 import io.github.egeozdemirr.corebank.audit.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.audit.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.audit.support.TestEvents;
+import io.github.egeozdemirr.corebank.audit.support.TestTokenConfiguration;
+import io.github.egeozdemirr.corebank.audit.support.TestTokens;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,9 +20,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -31,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest
 @AutoConfigureMockMvc
 @DirtiesContext
-@Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
+@Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class, TestTokenConfiguration.class})
 class AuditChainTamperIT {
 
     private static final String VERIFY = "/audit/verify";
@@ -118,12 +122,12 @@ class AuditChainTamperIT {
     }
 
     private void assertVerification(String status) {
-        assertThat(mvc.get().uri(VERIFY).exchange()).hasStatusOk().bodyJson()
+        assertThat(verifyChain()).hasStatusOk().bodyJson()
                 .extractingPath("$.status").isEqualTo(status);
     }
 
     private void assertVerification(String status, long firstBrokenSequenceNumber, String reason) {
-        assertThat(mvc.get().uri(VERIFY).exchange()).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+        assertThat(verifyChain()).hasStatusOk().bodyJson().isLenientlyEqualTo("""
                 {"status":"%s","firstBrokenSequenceNumber":%d,"breakReason":"%s"}"""
                 .formatted(status, firstBrokenSequenceNumber, reason));
     }
@@ -160,5 +164,10 @@ class AuditChainTamperIT {
                         + ":sequence_number, :event_id, :event_type, :schema_version, :topic, :occurred_at, "
                         + ":correlation_id, :actor_user_id, :payload, :recorded_at, :previous_hash, :record_hash)")
                 .params(row).update());
+    }
+
+    private MvcTestResult verifyChain() {
+        return mvc.get().uri(VERIFY).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.auditor()))
+                .exchange();
     }
 }

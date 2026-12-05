@@ -13,7 +13,11 @@ import java.util.function.Consumer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The public HTTP APIs as a client uses them: account-service, transfer-service and audit-service. */
+/**
+ * The public HTTP APIs as a client uses them: account-service, transfer-service and audit-service. Calls to
+ * account-service and audit-service carry an access token of the realm user whose role the endpoint needs
+ * (ADR-0012); transfer-service still takes the actor header until it validates tokens too.
+ */
 public final class CorebankClient {
 
     /** Longer than transfer-service's posting budget (5 s), so an unknown outcome arrives as an answer. */
@@ -23,13 +27,18 @@ public final class CorebankClient {
     private static final String ACTOR_HEADER = "X-Actor-User-Id";
     private static final String CORRELATION_HEADER = "X-Correlation-Id";
     private static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
+    private static final String AUTHORIZATION_HEADER = "Authorization";
+    private static final String ACCOUNT_ADMINISTRATOR = "accountadmin1";
+    private static final String AUDITOR = "auditor1";
 
     private final CorebankEnvironment environment;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build();
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
+    private final RealmTokens tokens;
 
     public CorebankClient(CorebankEnvironment environment) {
         this.environment = environment;
+        this.tokens = new RealmTokens(environment, http, jsonMapper);
     }
 
     /** An HTTP status and the JSON body. */
@@ -50,11 +59,22 @@ public final class CorebankClient {
             request.put("openingDeposit", openingDeposit);
         }
         return post(CorebankEnvironment.ACCOUNT_SERVICE, "/api/v1/accounts", request,
-                Map.of(ACTOR_HEADER, "e2e-operator"));
+                bearer(ACCOUNT_ADMINISTRATOR));
+    }
+
+    /** The realm user id ({@code sub}) of the account administrator who opens the accounts. */
+    public String accountAdministratorId() {
+        return tokens.subjectOf(ACCOUNT_ADMINISTRATOR);
     }
 
     public Response balance(String accountId) {
-        return get(CorebankEnvironment.ACCOUNT_SERVICE, "/api/v1/accounts/" + accountId + "/balance");
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, "/api/v1/accounts/" + accountId + "/balance",
+                bearer(ACCOUNT_ADMINISTRATOR));
+    }
+
+    /** As {@link #balance(String)}, but without any token. */
+    public Response balanceWithoutToken(String accountId) {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, "/api/v1/accounts/" + accountId + "/balance", Map.of());
     }
 
     public Response createTransfer(String makerUserId, String sourceAccountId, String targetIban,
@@ -72,15 +92,24 @@ public final class CorebankClient {
     }
 
     public Response transfer(String transferId) {
-        return get(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers/" + transferId);
+        return get(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers/" + transferId, Map.of());
     }
 
     public Response verifyAuditTrail() {
-        return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/verify");
+        return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/verify", bearer(AUDITOR));
     }
 
-    private Response get(String service, String path) {
-        return send(service, path, HttpRequest.Builder::GET, Map.of());
+    /** Verification asked for by a user without {@code AUDIT_READ}. */
+    public Response verifyAuditTrailAsAccountAdministrator() {
+        return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/verify", bearer(ACCOUNT_ADMINISTRATOR));
+    }
+
+    private Map<String, String> bearer(String username) {
+        return Map.of(AUTHORIZATION_HEADER, "Bearer " + tokens.accessToken(username));
+    }
+
+    private Response get(String service, String path, Map<String, String> headers) {
+        return send(service, path, HttpRequest.Builder::GET, headers);
     }
 
     private Response post(String service, String path, Object body, Map<String, String> headers) {

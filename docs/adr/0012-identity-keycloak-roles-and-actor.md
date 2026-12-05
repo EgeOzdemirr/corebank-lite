@@ -59,6 +59,14 @@ cannot create transfers; staff acting for a customer is not part of P1.
 | `GET /audit/verify` | `AUDIT_READ` |
 | gRPC `corebank.ledger.v1.LedgerService/*` | `LEDGER_POSTING` |
 
+Anything a service does not list is denied (403). A missing or invalid token answers 401 with the RFC 6750
+`WWW-Authenticate` header, a missing role 403; both are problem details with the `errorCode` `UNAUTHENTICATED` or
+`FORBIDDEN`, like every other error, and never repeat what the token contained. Access is decided before a request
+body is read, so a refused request leaves no trace. The API document and Swagger UI need a token as well, except on a
+developer machine (a setting that is off by default). Services fetch the realm's signing keys on first use and cache
+them, so a service starts while Keycloak is down; `KEYCLOAK_JWK_SET_URI` names the key endpoint when it is not under
+the issuer URL.
+
 **Segregation of duties in the realm.** Each synthetic person holds exactly one business role; in particular no one
 holds `TRANSFER_CREATE` with `TRANSFER_APPROVE`, or `TRANSFER_REVERSE` with `TRANSFER_APPROVE`. Users that break
 these rules on purpose arrive with P4, to prove its controls find them. `RealmExportE2EIT` checks the file for these

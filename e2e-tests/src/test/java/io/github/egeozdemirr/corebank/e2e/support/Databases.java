@@ -28,7 +28,7 @@ public final class Databases {
     /** The audit trail's records whose message mentions {@code text} (an account or transfer id), in chain order. */
     public List<Map<String, Object>> auditRecordsMentioning(String text) {
         return query(CorebankEnvironment.AUDIT_DATABASE, """
-                SELECT sequence_number, event_type, payload FROM audit_record
+                SELECT sequence_number, event_type, actor_user_id, payload FROM audit_record
                 WHERE strpos(payload, ?) > 0 ORDER BY sequence_number""", text);
     }
 
