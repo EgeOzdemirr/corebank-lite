@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.transfer.application.CustomerAccount;
 import io.github.egeozdemirr.corebank.transfer.application.port.AccountDirectory;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountReference;
+import io.github.egeozdemirr.corebank.transfer.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.AccountNotFoundException;
 import io.github.egeozdemirr.corebank.transfer.domain.identity.Iban;
 import java.util.ArrayList;
@@ -18,8 +19,13 @@ public final class FakeAccountDirectory implements AccountDirectory {
     private boolean unavailable;
     private int lookups;
 
+    /** An account of {@link TestTransfers#CUSTOMER}. */
     public void add(AccountReference account, boolean active) {
-        accounts.add(new CustomerAccount(account, active));
+        add(account, TestTransfers.CUSTOMER, active);
+    }
+
+    public void add(AccountReference account, CustomerId owner, boolean active) {
+        accounts.add(new CustomerAccount(account, owner, active));
     }
 
     public void makeUnavailable() {

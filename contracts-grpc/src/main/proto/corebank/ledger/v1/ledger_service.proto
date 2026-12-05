@@ -68,6 +68,9 @@ message CustomerAccount {
   string iban = 2;
   string currency = 3;
   AccountStatus status = 4;
+  // UUID of the customer who owns the account; transfer-service lets only that customer debit it (ADR-0012).
+  // Empty from an account-service older than this field, which transfer-service treats as "owner unknown".
+  string customer_id = 5;
 }
 
 message PostTransferRequest {

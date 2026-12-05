@@ -9,6 +9,7 @@ import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.TRY;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.account;
 
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountReference;
+import io.github.egeozdemirr.corebank.transfer.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.BeneficiaryName;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferChannel;
@@ -65,8 +66,14 @@ final class TransferServicesFixture {
     }
 
     CreateTransferCommand command(Money amount, UserId maker, IdempotencyKey idempotencyKey) {
-        return new CreateTransferCommand(source.accountId(), target.iban(), new BeneficiaryName("Mehmet Demir"),
-                amount, TransferChannel.MOBILE, maker, idempotencyKey);
+        return commandFrom(source, TestTransfers.CUSTOMER, amount, maker, idempotencyKey);
+    }
+
+    /** As a login acting for {@code customer} (or for no customer) asking to debit {@code sourceAccount}. */
+    CreateTransferCommand commandFrom(AccountReference sourceAccount, CustomerId customer, Money amount, UserId maker,
+                                      IdempotencyKey idempotencyKey) {
+        return new CreateTransferCommand(sourceAccount.accountId(), target.iban(), new BeneficiaryName("Mehmet Demir"),
+                amount, TransferChannel.MOBILE, maker, customer, idempotencyKey);
     }
 
     Money usedToday() {

@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -143,7 +144,8 @@ class TransferIdempotencyIT extends TransferApiIntegrationTest {
     }
 
     private MvcTestResult approveWithKey(String transferId, String key) {
-        return mvc.post().uri(TRANSFERS + "/{id}/approval", transferId).header(ACTOR_HEADER, CHECKER)
+        return mvc.post().uri(TRANSFERS + "/{id}/approval", transferId)
+                .header(HttpHeaders.AUTHORIZATION, asChecker(CHECKER))
                 .header(IDEMPOTENCY_KEY_HEADER, key).exchange();
     }
 

@@ -42,7 +42,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             ErrorCategory.INVALID_INPUT, HttpStatus.BAD_REQUEST,
             ErrorCategory.NOT_FOUND, HttpStatus.NOT_FOUND,
             ErrorCategory.RULE_VIOLATION, HttpStatus.UNPROCESSABLE_CONTENT,
-            ErrorCategory.CONFLICT, HttpStatus.CONFLICT);
+            ErrorCategory.CONFLICT, HttpStatus.CONFLICT,
+            ErrorCategory.FORBIDDEN, HttpStatus.FORBIDDEN);
 
     private static final Map<IdempotencyRejectedException.Reason, HttpStatus> STATUS_BY_IDEMPOTENCY_REASON = Map.of(
             IdempotencyRejectedException.Reason.KEY_REQUIRED, HttpStatus.BAD_REQUEST,

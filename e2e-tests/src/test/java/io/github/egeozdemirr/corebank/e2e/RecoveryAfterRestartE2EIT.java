@@ -36,7 +36,7 @@ class RecoveryAfterRestartE2EIT {
         Response source = client.openAccount("Mert Sentetik Kurtarma", SyntheticTckn.next(), "100000.00");
         Response target = client.openAccount("Selin Sentetik Kurtarma", SyntheticTckn.next(), null);
         // Above the approval threshold (50 000 TRY), so the posting happens on approval, after recording.
-        Response requested = client.createTransfer("maker-e2e", source.text("accountId"), target.text("iban"),
+        Response requested = client.createTransfer(source.text("accountId"), target.text("iban"),
                 "Selin Sentetik Kurtarma", "60000.00");
         assertThat(requested.status()).isEqualTo(202);
         assertThat(requested.text("status")).isEqualTo("PENDING_APPROVAL");
@@ -45,7 +45,7 @@ class RecoveryAfterRestartE2EIT {
         environment.pause(CorebankEnvironment.ACCOUNT_SERVICE);
         Response approved;
         try {
-            approved = client.approveTransfer("checker-e2e", transferId);
+            approved = client.approveTransfer(transferId);
             environment.kill(CorebankEnvironment.TRANSFER_SERVICE);
         } finally {
             environment.resume(CorebankEnvironment.ACCOUNT_SERVICE);

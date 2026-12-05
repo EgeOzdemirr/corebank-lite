@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.transfer.application.CustomerAccount;
 import io.github.egeozdemirr.corebank.transfer.application.port.AccountDirectory;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountReference;
+import io.github.egeozdemirr.corebank.transfer.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.AccountNotFoundException;
 import io.github.egeozdemirr.corebank.transfer.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Currencies;
@@ -71,7 +72,13 @@ class GrpcAccountDirectory implements AccountDirectory {
             io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.CustomerAccount account) {
         AccountReference reference = new AccountReference(new AccountId(UUID.fromString(account.getAccountId())),
                 new Iban(account.getIban()), Currencies.fromCode(account.getCurrency()));
-        return new CustomerAccount(reference,
+        return new CustomerAccount(reference, ownerOf(account),
                 account.getStatus() == AccountStatus.ACCOUNT_STATUS_ACTIVE);
+    }
+
+    /** An account-service older than the field sends none; such an account then has no owner anyone can prove. */
+    private static CustomerId ownerOf(
+            io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.CustomerAccount account) {
+        return account.getCustomerId().isEmpty() ? null : new CustomerId(UUID.fromString(account.getCustomerId()));
     }
 }

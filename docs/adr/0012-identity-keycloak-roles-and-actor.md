@@ -43,7 +43,10 @@ token issued for one service cannot be replayed at another that does not expect 
 **A customer is a login with a `customer_id` claim,** taken from a user profile attribute that only administrators
 can see or edit. A customer may start a transfer only from an account whose owner is that customer id; reading
 someone else's account or transfer answers 404, so ids cannot be probed. Staff logins have no `customer_id`, so they
-cannot create transfers; staff acting for a customer is not part of P1.
+cannot create transfers; staff acting for a customer is not part of P1. transfer-service learns the owner from
+account-service's `CustomerAccount.customer_id` (a backward-compatible field of `ledger/v1`); an empty value, from an
+account-service that predates the field or for a bank-owned account, is treated as "not this customer's", so the
+check fails closed. Ownership is checked before the account's state, and before any limit is reserved.
 
 **Endpoint rules** (introduced service by service in the following pull requests):
 

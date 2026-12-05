@@ -5,8 +5,8 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * A user acting on a transfer (maker or checker). Until authentication arrives (roadmap week 4) it comes from the
- * {@code X-Actor-User-Id} header; the same format is accepted then for the subject of the token.
+ * A user acting on a transfer (maker or checker): the subject of the validated access token, the Keycloak user id
+ * (ADR-0012).
  *
  * <p>Ids starting with {@link #SYSTEM_PREFIX} name the system itself (scheduled jobs) and are never a user: a request
  * claiming one would make its events look like the system's work (ADR-0008).

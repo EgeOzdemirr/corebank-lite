@@ -6,6 +6,8 @@ import io.github.egeozdemirr.corebank.transfer.support.MutableClock;
 import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.transfer.support.RedisContainerConfiguration;
 import io.github.egeozdemirr.corebank.transfer.support.TestClockConfiguration;
+import io.github.egeozdemirr.corebank.transfer.support.TestTokenConfiguration;
+import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -15,6 +17,7 @@ import org.springframework.boot.grpc.test.autoconfigure.AutoConfigureTestGrpcTra
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -25,25 +28,30 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Base of the end-to-end tests: HTTP, the services, PostgreSQL and a scripted account-service on the in-process gRPC
  * transport, with a clock fixed at {@link TestTransfers#NOW}. The posting budget is shortened so that the
- * time-related cases stay fast; every test uses fresh accounts, because the context and database are shared.
+ * time-related cases stay fast; every test uses fresh accounts, because the context and database are shared. The
+ * API documentation is opened here so that its content can be checked; that it is closed by default is covered by
+ * {@code TransferSecurityTest}.
  */
 @SpringBootTest(properties = {
     "corebank.transfer.account-service.call-deadline=300ms",
     "corebank.transfer.account-service.posting-budget=800ms",
     "corebank.transfer.account-service.retry.initial-delay=20ms",
-    "corebank.transfer.account-service.retry.max-delay=100ms"
+    "corebank.transfer.account-service.retry.max-delay=100ms",
+    "corebank.security.public-api-documentation=true"
 })
 @AutoConfigureMockMvc
 @AutoConfigureTestGrpcTransport
 @Import({PostgresContainerConfiguration.class, RedisContainerConfiguration.class, FakeAccountServiceConfiguration.class,
-    TestClockConfiguration.class})
+    TestClockConfiguration.class, TestTokenConfiguration.class})
 abstract class TransferApiIntegrationTest {
 
     static final String TRANSFERS = "/api/v1/transfers";
-    static final String ACTOR_HEADER = "X-Actor-User-Id";
     static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
     static final String MAKER = "maker-1";
     static final String CHECKER = "checker-1";
+    /** Sent with every write: the recorded maker and checker must still be the token's subject (ADR-0012). */
+    static final String RETIRED_ACTOR_HEADER = "X-Actor-User-Id";
+    static final String SPOOFED_ACTOR = "spoofed-actor";
     private static final String CREATE_BODY = """
             {"sourceAccountId": "%s", "targetIban": "%s", "beneficiaryName": "Mehmet Demir",
              "amount": {"amount": "%s", "currency": "TRY"}, "channel": "INTERNET_BANKING"}
@@ -86,7 +94,8 @@ abstract class TransferApiIntegrationTest {
     }
 
     MvcTestResult create(String actor, String body, String idempotencyKey) {
-        return mvc.post().uri(TRANSFERS).header(ACTOR_HEADER, actor).header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
+        return mvc.post().uri(TRANSFERS).header(HttpHeaders.AUTHORIZATION, asMaker(actor))
+                .header(RETIRED_ACTOR_HEADER, SPOOFED_ACTOR).header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
                 .contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
@@ -95,13 +104,29 @@ abstract class TransferApiIntegrationTest {
     }
 
     MvcTestResult approve(String transferId, String actor) {
-        return mvc.post().uri(TRANSFERS + "/{id}/approval", transferId).header(ACTOR_HEADER, actor)
+        return mvc.post().uri(TRANSFERS + "/{id}/approval", transferId)
+                .header(HttpHeaders.AUTHORIZATION, asChecker(actor)).header(RETIRED_ACTOR_HEADER, SPOOFED_ACTOR)
                 .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString()).exchange();
     }
 
     MvcTestResult reject(String transferId, String actor) {
-        return mvc.post().uri(TRANSFERS + "/{id}/rejection", transferId).header(ACTOR_HEADER, actor)
+        return mvc.post().uri(TRANSFERS + "/{id}/rejection", transferId)
+                .header(HttpHeaders.AUTHORIZATION, asChecker(actor)).header(RETIRED_ACTOR_HEADER, SPOOFED_ACTOR)
                 .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString()).exchange();
+    }
+
+    MvcTestResult read(String transferId, String authorization) {
+        return mvc.get().uri(TRANSFERS + "/{id}", transferId).header(HttpHeaders.AUTHORIZATION, authorization)
+                .exchange();
+    }
+
+    /** A customer login of the customer who owns the test's source account. */
+    static String asMaker(String user) {
+        return TestTokens.bearer(TestTokens.maker(user));
+    }
+
+    static String asChecker(String user) {
+        return TestTokens.bearer(TestTokens.checker(user));
     }
 
     String transferIdOf(MvcTestResult result) {

@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.account.application.OpenAccountCommand;
 import io.github.egeozdemirr.corebank.account.application.OpenAccountService;
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.CustomerId;
+import io.github.egeozdemirr.corebank.account.domain.account.CustomerOwner;
 import io.github.egeozdemirr.corebank.account.domain.account.HolderName;
 import io.github.egeozdemirr.corebank.account.domain.identity.Tckn;
 import io.github.egeozdemirr.corebank.account.infrastructure.context.AuthenticatedActorExtension;
@@ -101,6 +102,8 @@ class LedgerGrpcServiceIT {
         assertThat(byId.getIban()).isEqualTo(payer.iban().value());
         assertThat(byId.getCurrency()).isEqualTo("TRY");
         assertThat(byId.getStatus()).isEqualTo(AccountStatus.ACCOUNT_STATUS_ACTIVE);
+        assertThat(byId.getCustomerId())
+                .isEqualTo(((CustomerOwner) payer.owner()).customerId().value().toString());
     }
 
     @Test

@@ -8,39 +8,50 @@ import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.mone
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import io.github.egeozdemirr.corebank.transfer.application.AccountServiceUnavailableException;
 import io.github.egeozdemirr.corebank.transfer.application.ApproveTransferService;
+import io.github.egeozdemirr.corebank.transfer.application.CreateTransferCommand;
 import io.github.egeozdemirr.corebank.transfer.application.CreateTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKeyAlreadyUsedException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyRejectedException;
 import io.github.egeozdemirr.corebank.transfer.application.RejectTransferService;
+import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import io.github.egeozdemirr.corebank.transfer.application.TransferQueryService;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.AccountNotFoundException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.ApprovalExpiredException;
+import io.github.egeozdemirr.corebank.transfer.domain.exception.CustomerIdentityRequiredException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.DailyLimitExceededException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.DomainException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.InvalidStateTransitionException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.MakerCannotApproveException;
+import io.github.egeozdemirr.corebank.transfer.domain.exception.SourceAccountNotOwnedException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.TransferNotFoundException;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency.InMemoryIdempotencyStoreConfiguration;
+import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
+import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
+import io.github.egeozdemirr.corebank.transfer.support.WebSecurityTestConfiguration;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -48,7 +59,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @WebMvcTest(TransferController.class)
-@Import(InMemoryIdempotencyStoreConfiguration.class)
+@Import({InMemoryIdempotencyStoreConfiguration.class, WebSecurityTestConfiguration.class})
 class TransferControllerTest {
 
     private static final String TRANSFERS = TransferController.BASE_PATH;
@@ -115,29 +126,21 @@ class TransferControllerTest {
                 .bodyJson().extractingPath("$.status").isEqualTo("APPROVED");
     }
 
+    /** The command carries the token's subject and customer, whatever headers the request has. */
     @Test
-    void missingActorHeader_isBadRequestAndNothingHappens() {
-        MvcTestResult result = mvc.post().uri(TRANSFERS).contentType(MediaType.APPLICATION_JSON)
+    void makerAndCustomer_comeFromTheToken() {
+        Transfer posted = Transfer.request(TransferId.newId(), order("100.00"), POLICY, NOW);
+        given(createTransferService.create(any())).willReturn(posted);
+
+        mvc.post().uri(TRANSFERS).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.maker("maker-1")))
+                .header("X-Actor-User-Id", "someone-else")
                 .header(TransferController.IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
-                .content(body("100.00")).exchange();
+                .contentType(MediaType.APPLICATION_JSON).content(body("100.00")).exchange();
 
-        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST)
-                .bodyJson().extractingPath("$.errorCode").isEqualTo("INVALID_REQUEST");
-        verifyNoInteractions(createTransferService);
-    }
-
-    @Test
-    void unsafeActorHeader_isInvalidUserId() {
-        assertThat(create("maker 1", body("100.00"))).hasStatus(HttpStatus.BAD_REQUEST)
-                .bodyJson().extractingPath("$.errorCode").isEqualTo("INVALID_USER_ID");
-        verifyNoInteractions(createTransferService);
-    }
-
-    @Test
-    void systemActorHeader_isInvalidUserId() {
-        assertThat(create("system:approval-expiry", body("100.00"))).hasStatus(HttpStatus.BAD_REQUEST)
-                .bodyJson().extractingPath("$.errorCode").isEqualTo("INVALID_USER_ID");
-        verifyNoInteractions(createTransferService);
+        ArgumentCaptor<CreateTransferCommand> command = ArgumentCaptor.forClass(CreateTransferCommand.class);
+        verify(createTransferService).create(command.capture());
+        assertThat(command.getValue().maker().value()).isEqualTo("maker-1");
+        assertThat(command.getValue().makerCustomerId()).isEqualTo(TestTransfers.CUSTOMER);
     }
 
     @Test
@@ -162,7 +165,10 @@ class TransferControllerTest {
                 Arguments.of(new ApprovalExpiredException(transferId), HttpStatus.CONFLICT),
                 Arguments.of(new InvalidStateTransitionException(transferId, TransferStatus.POSTED,
                         TransferStatus.APPROVED), HttpStatus.CONFLICT),
-                Arguments.of(new TransferNotFoundException(transferId), HttpStatus.NOT_FOUND));
+                Arguments.of(new TransferNotFoundException(transferId), HttpStatus.NOT_FOUND),
+                Arguments.of(new SourceAccountNotOwnedException(new AccountId(UUID.randomUUID())),
+                        HttpStatus.FORBIDDEN),
+                Arguments.of(new CustomerIdentityRequiredException(), HttpStatus.FORBIDDEN));
     }
 
     @ParameterizedTest
@@ -176,7 +182,8 @@ class TransferControllerTest {
 
     @Test
     void malformedIdempotencyKey_isBadRequestAndNothingHappens() {
-        MvcTestResult result = mvc.post().uri(TRANSFERS).header(TransferController.ACTOR_HEADER, "maker-1")
+        MvcTestResult result = mvc.post().uri(TRANSFERS)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.maker("maker-1")))
                 .header(TransferController.IDEMPOTENCY_KEY_HEADER, "not valid: spaces and colons")
                 .contentType(MediaType.APPLICATION_JSON).content(body("100.00")).exchange();
 
@@ -258,31 +265,37 @@ class TransferControllerTest {
         given(rejectTransferService.reject(any())).willReturn(rejected);
 
         assertThat(mvc.post().uri(TRANSFERS + "/{id}/rejection", rejected.id().value())
-                .header(TransferController.ACTOR_HEADER, CHECKER.value())
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value())))
                 .header(TransferController.IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString()).exchange())
                 .hasStatus(HttpStatus.OK)
                 .bodyJson().extractingPath("$.failureCode").isEqualTo("REJECTED_BY_CHECKER");
     }
 
     @Test
-    void getTransfer_needsNoActor() {
+    void getTransfer_asksTheUseCaseOnBehalfOfTheRequester() {
         Transfer transfer = Transfer.request(TransferId.newId(), order("10.00"), POLICY, NOW);
-        given(transferQueryService.getTransfer(transfer.id())).willReturn(transfer);
+        given(transferQueryService.getTransfer(eq(transfer.id()), any())).willReturn(transfer);
 
-        assertThat(mvc.get().uri(TRANSFERS + "/{id}", transfer.id().value()).exchange())
+        assertThat(mvc.get().uri(TRANSFERS + "/{id}", transfer.id().value())
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value())))
+                .exchange())
                 .hasStatus(HttpStatus.OK)
                 .bodyJson().extractingPath("$.source.iban").isEqualTo("TR809999900000000000000001");
+        ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
+        verify(transferQueryService).getTransfer(eq(transfer.id()), requester.capture());
+        assertThat(requester.getValue().user()).isEqualTo(CHECKER);
+        assertThat(requester.getValue().reviewer()).isTrue();
     }
 
     private MvcTestResult create(String actor, String body) {
-        return mvc.post().uri(TRANSFERS).header(TransferController.ACTOR_HEADER, actor)
+        return mvc.post().uri(TRANSFERS).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.maker(actor)))
                 .header(TransferController.IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
     private MvcTestResult approve(UUID transferId) {
         return mvc.post().uri(TRANSFERS + "/{id}/approval", transferId)
-                .header(TransferController.ACTOR_HEADER, CHECKER.value())
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value())))
                 .header(TransferController.IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString()).exchange();
     }
 

@@ -91,4 +91,6 @@ event's actor is the user whose request triggered the expiry.
 - ~~**No automatic recovery yet**~~ Resolved in week 3: the posting recovery job (see Recovery above).
 - **`RECOVERY_EXHAUSTED` has a log line and a table row, but no metric or alarm** until observability (week 5).
 - **`POSTING_ID_CONFLICT` has a log line and a table row, but no metric or alarm** until observability (week 5).
-- The acting user comes from `X-Actor-User-Id` (required on writes) until JWT authentication (week 4).
+- ~~The acting user comes from `X-Actor-User-Id` (required on writes) until JWT authentication (week 4).~~
+  Resolved in week 4: the maker and the checker are the subject of the validated access token, and the header is
+  ignored (ADR-0012).

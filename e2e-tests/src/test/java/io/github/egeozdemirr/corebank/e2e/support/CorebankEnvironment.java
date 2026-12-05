@@ -136,7 +136,8 @@ public final class CorebankEnvironment {
                 "TRANSFER_DB_PASSWORD", databasePassword,
                 "REDIS_HOST", "redis",
                 "ACCOUNT_SERVICE_GRPC_TARGET", "static://" + ACCOUNT_SERVICE + ":9090",
-                "SPRING_APPLICATION_JSON", FAST_POSTING_RECOVERY));
+                "SPRING_APPLICATION_JSON", FAST_POSTING_RECOVERY,
+                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER));
         auditService = service(AUDIT_SERVICE, AUDIT_HTTP_PORT, Map.of(
                 "AUDIT_DB_URL", jdbcUrlInNetwork(AUDIT_DATABASE),
                 "AUDIT_DB_USERNAME", DATABASE_USER,

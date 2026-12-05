@@ -7,6 +7,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Reads transfers for a requester; one they may not see answers exactly like an unknown one (ADR-0012). */
 @Service
 @Transactional(readOnly = true)
 public class TransferQueryService {
@@ -17,7 +18,9 @@ public class TransferQueryService {
         this.transferReader = transferReader;
     }
 
-    public Transfer getTransfer(TransferId transferId) {
-        return transferReader.findById(transferId).orElseThrow(() -> new TransferNotFoundException(transferId));
+    public Transfer getTransfer(TransferId transferId, Requester requester) {
+        return transferReader.findById(transferId)
+                .filter(requester::maySee)
+                .orElseThrow(() -> new TransferNotFoundException(transferId));
     }
 }

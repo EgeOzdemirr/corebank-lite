@@ -1,12 +1,15 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.config;
 
+import io.github.egeozdemirr.corebank.transfer.api.TransferController;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Currencies;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
 import io.github.egeozdemirr.corebank.transfer.domain.policy.BusinessCalendar;
 import io.github.egeozdemirr.corebank.transfer.domain.policy.CurrencyPolicy;
 import io.github.egeozdemirr.corebank.transfer.domain.policy.TransferPolicy;
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -53,7 +56,9 @@ class ApplicationConfig {
                 .description("Transfers with maker-checker approval, limits and an idempotent posting in "
                         + "account-service. A 201 response means the transfer was recorded, not that it succeeded: "
                         + "read its status. All data is synthetic.")
-                .version("v1"));
+                .version("v1"))
+                .components(new Components().addSecuritySchemes(TransferController.BEARER_TOKEN, new SecurityScheme()
+                        .type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")));
     }
 
     private static CurrencyPolicy currencyPolicy(Map.Entry<String, TransferPolicyProperties.CurrencyLimits> entry) {

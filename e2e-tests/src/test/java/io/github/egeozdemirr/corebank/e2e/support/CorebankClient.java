@@ -14,9 +14,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The public HTTP APIs as a client uses them: account-service, transfer-service and audit-service. Calls to
- * account-service and audit-service carry an access token of the realm user whose role the endpoint needs
- * (ADR-0012); transfer-service still takes the actor header until it validates tokens too.
+ * The public HTTP APIs as a client uses them: account-service, transfer-service and audit-service. Every call
+ * carries an access token of the realm user whose role the endpoint needs (ADR-0012): accounts are opened by an
+ * account administrator for customer1 unless a test asks otherwise, customer1 makes the transfers and checker1
+ * approves and reads them.
  */
 public final class CorebankClient {
 
@@ -24,12 +25,14 @@ public final class CorebankClient {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final String JSON = "application/json";
     private static final String CURRENCY = "TRY";
-    private static final String ACTOR_HEADER = "X-Actor-User-Id";
     private static final String CORRELATION_HEADER = "X-Correlation-Id";
     private static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String ACCOUNT_ADMINISTRATOR = "accountadmin1";
     private static final String AUDITOR = "auditor1";
+    private static final String CUSTOMER = "customer1";
+    private static final String OTHER_CUSTOMER = "customer2";
+    private static final String CHECKER = "checker1";
 
     private final CorebankEnvironment environment;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build();
@@ -49,9 +52,19 @@ public final class CorebankClient {
         }
     }
 
+    /** An account of customer1, whose login makes the transfers. */
     public Response openAccount(String holderName, String tckn, String openingDeposit) {
+        return openAccountOf(CUSTOMER, holderName, tckn, openingDeposit);
+    }
+
+    /** An account of customer2, which customer1 may not debit. */
+    public Response openAccountOfAnotherCustomer(String holderName, String tckn, String openingDeposit) {
+        return openAccountOf(OTHER_CUSTOMER, holderName, tckn, openingDeposit);
+    }
+
+    private Response openAccountOf(String customerLogin, String holderName, String tckn, String openingDeposit) {
         Map<String, Object> request = new LinkedHashMap<>();
-        request.put("customerId", UUID.randomUUID());
+        request.put("customerId", tokens.customerIdOf(customerLogin));
         request.put("holderName", holderName);
         request.put("holderTckn", tckn);
         request.put("currency", CURRENCY);
@@ -67,6 +80,16 @@ public final class CorebankClient {
         return tokens.subjectOf(ACCOUNT_ADMINISTRATOR);
     }
 
+    /** The realm user id of customer1, the maker of every transfer. */
+    public String makerId() {
+        return tokens.subjectOf(CUSTOMER);
+    }
+
+    /** The realm user id of checker1, who approves transfers above the threshold. */
+    public String checkerId() {
+        return tokens.subjectOf(CHECKER);
+    }
+
     public Response balance(String accountId) {
         return get(CorebankEnvironment.ACCOUNT_SERVICE, "/api/v1/accounts/" + accountId + "/balance",
                 bearer(ACCOUNT_ADMINISTRATOR));
@@ -77,22 +100,23 @@ public final class CorebankClient {
         return get(CorebankEnvironment.ACCOUNT_SERVICE, "/api/v1/accounts/" + accountId + "/balance", Map.of());
     }
 
-    public Response createTransfer(String makerUserId, String sourceAccountId, String targetIban,
-                                   String beneficiaryName, String amount) {
+    /** Made by customer1, who must own the source account. */
+    public Response createTransfer(String sourceAccountId, String targetIban, String beneficiaryName, String amount) {
         Map<String, Object> request = Map.of("sourceAccountId", sourceAccountId, "targetIban", targetIban,
                 "beneficiaryName", beneficiaryName, "amount", Map.of("amount", amount, "currency", CURRENCY),
                 "channel", "INTERNET_BANKING");
         return post(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers", request,
-                Map.of(ACTOR_HEADER, makerUserId, IDEMPOTENCY_HEADER, UUID.randomUUID().toString()));
+                withIdempotencyKey(bearer(CUSTOMER)));
     }
 
-    public Response approveTransfer(String checkerUserId, String transferId) {
+    public Response approveTransfer(String transferId) {
         return post(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers/" + transferId + "/approval", null,
-                Map.of(ACTOR_HEADER, checkerUserId, IDEMPOTENCY_HEADER, UUID.randomUUID().toString()));
+                withIdempotencyKey(bearer(CHECKER)));
     }
 
+    /** Read by checker1, who as a reviewer sees every transfer. */
     public Response transfer(String transferId) {
-        return get(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers/" + transferId, Map.of());
+        return get(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers/" + transferId, bearer(CHECKER));
     }
 
     public Response verifyAuditTrail() {
@@ -102,6 +126,12 @@ public final class CorebankClient {
     /** Verification asked for by a user without {@code AUDIT_READ}. */
     public Response verifyAuditTrailAsAccountAdministrator() {
         return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/verify", bearer(ACCOUNT_ADMINISTRATOR));
+    }
+
+    private static Map<String, String> withIdempotencyKey(Map<String, String> headers) {
+        Map<String, String> withKey = new LinkedHashMap<>(headers);
+        withKey.put(IDEMPOTENCY_HEADER, UUID.randomUUID().toString());
+        return withKey;
     }
 
     private Map<String, String> bearer(String username) {

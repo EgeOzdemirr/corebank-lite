@@ -5,6 +5,8 @@ import static io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService.
 import static io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService.slow;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
+import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import io.grpc.Status;
 import java.time.Duration;
 import java.util.UUID;
@@ -22,6 +24,7 @@ class TransferFlowIT extends TransferApiIntegrationTest {
         assertThat(result).hasStatus(HttpStatus.CREATED);
         String transferId = transferIdOf(result);
         assertThat(json(result).get("status").asString()).isEqualTo("POSTED");
+        assertThat(json(result).get("makerUserId").asString()).isEqualTo(MAKER);
         assertThat(result.getResponse().getHeader("Location")).isEqualTo(TRANSFERS + "/" + transferId);
         assertThat(storedStatus(transferId)).isEqualTo("POSTED");
         assertThat(accountService.postingRequests()).singleElement()
@@ -175,14 +178,35 @@ class TransferFlowIT extends TransferApiIntegrationTest {
         assertThat(reservedToday()).isEqualByComparingTo("250000.00");
     }
 
+    /** ADR-0012: only the source account's owner may debit it, and a refusal records nothing. */
     @Test
-    void transfer_canBeReadBack() {
+    void transferFromAnotherCustomersAccount_is403AndLeavesNoTrace() {
+        accountService.addAccount(sourceAccountId, TestTransfers.SOURCE_IBAN, "TRY", true,
+                TestTokens.OTHER_CUSTOMER.toString());
+        long outboxBefore = jdbcClient.sql("SELECT COUNT(*) FROM outbox_event").query(Long.class).single();
+
+        assertThat(create("10.00")).hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("SOURCE_ACCOUNT_NOT_OWNED");
+
+        assertThat(transfersOfSource()).isZero();
+        assertThat(reservedToday()).isEqualByComparingTo("0.00");
+        assertThat(accountService.postingRequests()).isEmpty();
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM outbox_event").query(Long.class).single())
+                .isEqualTo(outboxBefore);
+    }
+
+    /** ADR-0012: the maker and the reviewers see a transfer; for anyone else it does not exist. */
+    @Test
+    void transfer_isVisibleToItsMakerAndToReviewersOnly() {
         String transferId = transferIdOf(create("10.00"));
 
-        assertThat(mvc.get().uri(TRANSFERS + "/{id}", transferId).exchange()).hasStatus(HttpStatus.OK)
+        assertThat(read(transferId, asMaker(MAKER))).hasStatus(HttpStatus.OK)
                 .bodyJson().extractingPath("$.status").isEqualTo("POSTED");
-        assertThat(mvc.get().uri(TRANSFERS + "/{id}", UUID.randomUUID()).exchange())
-                .hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(read(transferId, asChecker(CHECKER))).hasStatus(HttpStatus.OK);
+        assertThat(read(transferId, asMaker("maker-2"))).hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("TRANSFER_NOT_FOUND");
+        assertThat(read(UUID.randomUUID().toString(), asChecker(CHECKER))).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(mvc.get().uri(TRANSFERS + "/{id}", transferId).exchange()).hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
     @Test

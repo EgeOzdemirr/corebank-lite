@@ -50,7 +50,7 @@ class TransferAuditNotificationE2EIT {
         Response target = openAccount("Baran Sentetik Alıcı", null);
         String beneficiary = remember("Baran Sentetik Alıcı");
 
-        Response transfer = client.createTransfer("maker-e2e", source.text("accountId"), target.text("iban"),
+        Response transfer = client.createTransfer(source.text("accountId"), target.text("iban"),
                 beneficiary, "1500.00");
 
         assertThat(transfer.status()).isEqualTo(201);
@@ -82,7 +82,7 @@ class TransferAuditNotificationE2EIT {
         Response source = openAccount("Ada Sentetik Yetersiz", "100.00");
         Response target = openAccount("Can Sentetik Hedef", null);
 
-        Response transfer = client.createTransfer("maker-e2e", source.text("accountId"), target.text("iban"),
+        Response transfer = client.createTransfer(source.text("accountId"), target.text("iban"),
                 remember("Can Sentetik Hedef"), "500.00");
 
         assertThat(transfer.status()).isEqualTo(201);

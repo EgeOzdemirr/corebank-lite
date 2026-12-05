@@ -110,5 +110,6 @@ instead of the original 201).
 - Local Redis runs without AUTH, TLS or persistence. After a Redis restart, replays are gone: a repeated create gets
   the database guard's 409 with the transfer's `Location`, a repeated approval gets the state machine's 409.
 - One Redis instance, no replication; Redis down means no transfer writes (fail closed, by decision).
-- The acting user comes from `X-Actor-User-Id` until JWT authentication (week 4), so the key scope is only as
-  trustworthy as that header.
+- ~~The acting user comes from `X-Actor-User-Id` until JWT authentication (week 4), so the key scope is only as
+  trustworthy as that header.~~ Resolved in week 4: the key is scoped to the subject of the validated access token
+  (ADR-0012), and a request refused for its token or role claims no key.

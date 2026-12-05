@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
-/** Reads the values {@link RequestContextHeaderFilter} put into the logging context. */
+/** Reads the values {@link LoggingContextFilter} and {@link MdcActorContext} put into the logging context. */
 @Component
 class MdcRequestContext implements RequestContext {
 
@@ -14,8 +14,9 @@ class MdcRequestContext implements RequestContext {
     static final String ACTOR_USER_ID_KEY = "actorUserId";
 
     /**
-     * Work that neither starts from an HTTP request nor runs as a named {@code SystemActor} (tests, a job that forgot
-     * to name itself) is attributed to the system without a name, under the reserved prefix (ADR-0008).
+     * Work that neither starts from an authenticated request nor runs as a named {@code SystemActor} (a job that
+     * forgot to name itself) is attributed to the system without a name, under the reserved prefix (ADR-0008); a
+     * token can never claim that prefix (ADR-0012).
      */
     static final String SYSTEM_ACTOR = UserId.SYSTEM_PREFIX + "unattributed";
 
