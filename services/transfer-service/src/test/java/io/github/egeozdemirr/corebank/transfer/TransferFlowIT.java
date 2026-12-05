@@ -5,17 +5,26 @@ import static io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService.
 import static io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService.slow;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.transfer.support.FakeTokenEndpoint;
 import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import io.grpc.Status;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /** The transfer lifecycle end to end, including every way a posting can end. */
 class TransferFlowIT extends TransferApiIntegrationTest {
+
+    @Autowired
+    FakeTokenEndpoint tokenEndpoint;
+
+    @Autowired
+    OAuth2AuthorizedClientService serviceAccountTokens;
 
     @Test
     void transferUpToTheThreshold_isPostedAtOnceWithTheTransferIdAsPostingId() {
@@ -165,6 +174,21 @@ class TransferFlowIT extends TransferApiIntegrationTest {
         assertThat(reservedToday()).isEqualByComparingTo("0.00");
         assertThat(jdbcClient.sql("SELECT COUNT(*) FROM outbox_event").query(Long.class).single())
                 .isEqualTo(outboxBefore);
+    }
+
+    /** ADR-0013: without a service account token the lookups cannot run; 503 and nothing recorded. */
+    @Test
+    void keycloakUnreachable_createIsUnavailableAndLeavesNoTrace() {
+        serviceAccountTokens.removeAuthorizedClient("account-service", "transfer-service");
+        tokenEndpoint.switchOff();
+        try {
+            assertThat(create("10.00")).hasStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                    .bodyJson().extractingPath("$.errorCode").isEqualTo("ACCOUNT_SERVICE_UNAVAILABLE");
+        } finally {
+            tokenEndpoint.reset();
+        }
+        assertThat(transfersOfSource()).isZero();
+        assertThat(reservedToday()).isEqualByComparingTo("0.00");
     }
 
     @Test

@@ -93,8 +93,13 @@ class GrpcLedgerPostingGateway implements LedgerPostingGateway {
                     .orElseThrow()));
             case ID_CONFLICT -> new PostingOutcome.IdConflict();
             case RETRYABLE, UNKNOWN -> {
-                LOG.warn("Posting outcome unknown: transferId={} postingId={} grpcStatus={} errorCode={}", transferId,
-                        transferId, statusCode, classification.errorCode().orElse(NO_ERROR_CODE));
+                if (GrpcOutcomeClassifier.refusesOurCredentials(rejection)) {
+                    LOG.error("account-service refused the service account token, posting outcome unknown: "
+                            + "transferId={} postingId={} grpcStatus={}", transferId, transferId, statusCode);
+                } else {
+                    LOG.warn("Posting outcome unknown: transferId={} postingId={} grpcStatus={} errorCode={}",
+                            transferId, transferId, statusCode, classification.errorCode().orElse(NO_ERROR_CODE));
+                }
                 yield new PostingOutcome.Unknown(statusCode);
             }
         };

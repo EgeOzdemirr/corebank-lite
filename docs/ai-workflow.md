@@ -235,3 +235,26 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   row, no limit reservation, no outbox event and no posting request; the e2e run logs in as `customer1` and
   `checker1` through the repository's realm and finds their ids as the actors in the audit trail, and `customer1`
   cannot debit `customer2`'s account.
+- **TLS and service account token on the internal gRPC API (PR 4, ADR-0013):** **Wrong:** the plan used Spring gRPC's
+  `ClientCredentialsTokenSupplier`. **Caught by:** reading its source before writing the token test the owner asked
+  for: it requests a new token on every call. **Fixed:** a supplier on Spring Security's authorized client manager
+  that caches the token until 60 s before expiry, with 1 s connect and read timeouts that Spring Security's default
+  token client lacks. **Wrong:** a `GrpcChannelBuilderCustomizer` meant to add the token interceptor to the
+  `account-service` channel was never applied. **Caught by:** `AccountServiceClientIT` counted zero token requests.
+  **Fixed:** the stub's channel is built with the interceptor explicitly. **Wrong:** our `GrpcExceptionTranslator`
+  shadowed Spring's security exception handler, so a missing token answered `INTERNAL`. **Caught by:** the first
+  `GrpcSecurityIT` run. **Fixed:** the translator maps the security exceptions itself; Keycloak's keys being
+  unreachable is `UNAVAILABLE`, not `UNAUTHENTICATED`. **Wrong:** the test `spring.factories` that installs the
+  in-memory certificates landed in `src/test/java/resources`. **Caught by:** every TLS call failing with
+  `UNAVAILABLE`; moved to `src/test/resources`. **Wrong:** a loop guard `getCause() != root`, which
+  `Throwable.getCause()` already guarantees. **Caught by:** PMD in the e2e build. **Wrong:** the e2e run copied the server key
+  into the account-service container with mode `0440` from a host file, which keeps the host owner, so the service
+  user (group root) could not read it. **Caught by:** account-service failing to start in every e2e test. **Fixed:**
+  the files are copied as root:root. **Wrong:** the token supplier got its own `Clock.systemUTC()`.
+  **Caught by:** `ArchitectureTest.ONLY_CONFIGURATION_CREATES_THE_SYSTEM_CLOCK` in the full verify. **Fixed:** it uses
+  the application clock, which is the system clock in production. **Checked rather than assumed:**
+  the generated keys are ignored (`git add infra/tls/generated/server.key` is refused) and gitleaks' `private-key`
+  rule rejects a throwaway key staged outside that directory (shown, then deleted); with Keycloak unreachable a
+  transfer stays `APPROVED` with 202 and recovery keeps its attempt limit and backoff; requiring any
+  valid token instead of `LEDGER_POSTING` turns `tokenWithoutLedgerPosting_isPermissionDenied` red, and a refresh
+  window longer than the token's life turns both cache tests red (checked by mutation).

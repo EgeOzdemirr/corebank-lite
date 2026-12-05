@@ -25,10 +25,23 @@ spring:
           time_zone: UTC
   flyway:
     locations: classpath:db/migration
+  ssl:
+    bundle:
+      pem:
+        # Server certificate of the internal gRPC API (ADR-0013). The defaults are the development files of
+        # infra/tls/generate-dev-certs.sh (docker compose's certs-init) for a run from this module's directory.
+        grpc-server:
+          keystore:
+            certificate: ${GRPC_TLS_CERTIFICATE:file:../../infra/tls/generated/server.crt}
+            private-key: ${GRPC_TLS_PRIVATE_KEY:file:../../infra/tls/generated/server.key}
   grpc:
     server:
-      # Internal API for transfer-service (ADR-0004); not routed through the gateway.
+      # Internal API for transfer-service (ADR-0004); not routed through the gateway. TLS only: a plaintext client
+      # fails the handshake. Every call needs transfer-service's service account token (ADR-0013).
       port: ${ACCOUNT_SERVICE_GRPC_PORT:9090}
+      ssl:
+        enabled: true
+        bundle: grpc-server
       # Reflection lists every service and message to anyone who can reach the port; only the local profile needs it.
       reflection:
         enabled: false

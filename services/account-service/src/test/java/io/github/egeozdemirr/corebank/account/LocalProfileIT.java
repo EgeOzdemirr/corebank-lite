@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.account.support.GrpcReflectionProbe;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.account.support.ServiceAccountTokenConfiguration;
+import io.github.egeozdemirr.corebank.account.support.TestTokenConfiguration;
 import io.grpc.reflection.v1.ServerReflectionGrpc;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +28,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 @AutoConfigureTestGrpcTransport
 @AutoConfigureMockMvc
 @ImportGrpcClients(types = ServerReflectionGrpc.ServerReflectionStub.class)
-@Import(PostgresContainerConfiguration.class)
+@Import({PostgresContainerConfiguration.class, ServiceAccountTokenConfiguration.class,
+    TestTokenConfiguration.class})
 class LocalProfileIT {
 
     @Autowired

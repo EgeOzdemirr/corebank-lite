@@ -3,6 +3,8 @@ docs/private/
 
 # Secrets
 .env
+# Development certificates and private keys of the internal gRPC API (infra/tls/generate-dev-certs.sh, ADR-0013)
+infra/tls/generated/
 
 # Build output
 target/

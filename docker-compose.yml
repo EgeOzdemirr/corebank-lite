@@ -121,5 +121,16 @@ services:
         for topic in $$DEAD_LETTER_TOPICS; do create "$$topic" "$$DEAD_LETTER_RETENTION_MS"; done
     restart: "no"
 
+  # Development certificates of account-service's internal gRPC API (ADR-0013), written to infra/tls/generated
+  # (ignored by git) for the services run with spring-boot:run. Kept while valid; replaced when they expire within
+  # 14 days. Reuses the Kafka image only because it ships OpenSSL.
+  certs-init:
+    image: apache/kafka:4.3.1
+    user: "0"
+    entrypoint: ["/bin/sh", "/tls/generate-dev-certs.sh", "/tls/generated"]
+    volumes:
+      - ./infra/tls:/tls
+    restart: "no"
+
 volumes:
   postgres-data:

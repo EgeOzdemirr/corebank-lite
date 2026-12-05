@@ -1,0 +1,54 @@
+package io.github.egeozdemirr.corebank.e2e.support;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.testcontainers.containers.Container;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
+
+/**
+ * Runs infra/tls/generate-dev-certs.sh in the Kafka image, as docker compose's certs-init does, so the run uses the
+ * repository's own development PKI (ADR-0013): the CA for transfer-service, the certificate and key for
+ * account-service. The CA key never leaves the throwaway container; the other files go to a temporary directory.
+ */
+final class DevelopmentCertificates {
+
+    static final String CA_CERTIFICATE = "ca.crt";
+    static final String SERVER_CERTIFICATE = "server.crt";
+    static final String SERVER_PRIVATE_KEY = "server.key";
+
+    private static final String SCRIPT = "infra/tls/generate-dev-certs.sh";
+    private static final String SCRIPT_IN_CONTAINER = "/opt/generate-dev-certs.sh";
+    private static final String OUTPUT_IN_CONTAINER = "/tmp/tls";
+    private static final String KEEP_RUNNING_SECONDS = "600";
+
+    private DevelopmentCertificates() {
+    }
+
+    static Path generate(Path repository, String opensslImage) {
+        try (GenericContainer<?> openssl = new GenericContainer<>(DockerImageName.parse(opensslImage))
+                .withCreateContainerCmdModifier(command -> command.withEntrypoint("sleep"))
+                .withCommand(KEEP_RUNNING_SECONDS)
+                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve(SCRIPT)), SCRIPT_IN_CONTAINER)) {
+            openssl.start();
+            Container.ExecResult result = openssl.execInContainer("sh", SCRIPT_IN_CONTAINER, OUTPUT_IN_CONTAINER);
+            if (result.getExitCode() != 0) {
+                throw new IllegalStateException("generate-dev-certs.sh failed: " + result.getStderr());
+            }
+            Path directory = Files.createTempDirectory("corebank-e2e-tls");
+            for (String file : List.of(CA_CERTIFICATE, SERVER_CERTIFICATE, SERVER_PRIVATE_KEY)) {
+                openssl.copyFileFromContainer(OUTPUT_IN_CONTAINER + "/" + file, directory.resolve(file).toString());
+            }
+            return directory;
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while generating certificates", exception);
+        }
+    }
+}

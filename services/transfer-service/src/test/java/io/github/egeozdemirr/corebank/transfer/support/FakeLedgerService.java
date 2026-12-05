@@ -35,6 +35,7 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
     private final Map<String, CustomerAccount> accountsById = new ConcurrentHashMap<>();
     private final ConcurrentLinkedDeque<PostingAnswer> postingScript = new ConcurrentLinkedDeque<>();
     private final List<PostTransferRequest> postingRequests = new CopyOnWriteArrayList<>();
+    private final List<String> authorizations = new CopyOnWriteArrayList<>();
     private final Map<String, ConcurrentLinkedDeque<PostingAnswer>> postingScriptById = new ConcurrentHashMap<>();
     private volatile boolean lookupsUnavailable;
 
@@ -49,6 +50,7 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
         postingScript.clear();
         postingScriptById.clear();
         postingRequests.clear();
+        authorizations.clear();
         lookupsUnavailable = false;
     }
 
@@ -83,6 +85,15 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
      */
     public void scriptPostingsFor(String postingId, PostingAnswer... answers) {
         postingScriptById.computeIfAbsent(postingId, id -> new ConcurrentLinkedDeque<>()).addAll(List.of(answers));
+    }
+
+    /** The {@code authorization} header of every call that reached the fake, in order; empty when none was sent. */
+    public List<String> authorizations() {
+        return List.copyOf(authorizations);
+    }
+
+    void recordAuthorization(String authorization) {
+        authorizations.add(authorization == null ? "" : authorization);
     }
 
     public List<PostTransferRequest> postingRequests() {

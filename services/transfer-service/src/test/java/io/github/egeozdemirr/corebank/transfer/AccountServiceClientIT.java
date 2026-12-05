@@ -23,6 +23,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferOrder;
 import io.github.egeozdemirr.corebank.transfer.support.FakeAccountServiceConfiguration;
 import io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService;
+import io.github.egeozdemirr.corebank.transfer.support.FakeTokenEndpoint;
 import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfiguration;
 import io.grpc.Status;
 import java.time.Duration;
@@ -36,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 
 /**
  * The gRPC client against a scripted account-service on the in-process transport. Budget and delays are shortened
@@ -54,6 +56,8 @@ import org.springframework.context.annotation.Import;
 @ExtendWith(OutputCaptureExtension.class)
 class AccountServiceClientIT {
 
+    private static final String SERVICE_TOKEN_REGISTRATION = "account-service";
+    private static final String SERVICE_TOKEN_PRINCIPAL = "transfer-service";
     private static final Duration POSTING_BUDGET = Duration.ofMillis(800);
     /** Time for the in-process call and the scheduler on a busy CI machine, beyond the budget itself. */
     private static final Duration SCHEDULING_ALLOWANCE = Duration.ofMillis(700);
@@ -67,9 +71,59 @@ class AccountServiceClientIT {
     @Autowired
     private LedgerPostingGateway postingGateway;
 
+    @Autowired
+    private FakeTokenEndpoint tokenEndpoint;
+
+    @Autowired
+    private OAuth2AuthorizedClientService serviceAccountTokens;
+
+    /** Starts every test without a cached service account token and with a working token endpoint. */
     @BeforeEach
-    void resetFake() {
+    void resetFakes() {
         accountService.reset();
+        tokenEndpoint.reset();
+        serviceAccountTokens.removeAuthorizedClient(SERVICE_TOKEN_REGISTRATION, SERVICE_TOKEN_PRINCIPAL);
+    }
+
+    /** ADR-0013: the token travels with every call, and Keycloak is asked once, not once per call. */
+    @Test
+    void everyCall_carriesTheServiceAccountTokenFromOneTokenRequest() {
+        String accountId = UUID.randomUUID().toString();
+        accountService.addAccount(accountId, SOURCE_IBAN, "TRY", true);
+
+        accountDirectory.findById(new AccountId(UUID.fromString(accountId)));
+        accountDirectory.findByIban(new Iban(SOURCE_IBAN));
+        postingGateway.post(TransferId.newId(), order("10.00"));
+
+        assertThat(tokenEndpoint.requestCount()).isOne();
+        assertThat(accountService.authorizations()).hasSize(3)
+                .containsOnly("Bearer " + tokenEndpoint.lastIssuedToken());
+    }
+
+    /** Without a token nothing is sent: a posting's outcome stays unknown, a lookup is unavailable (ADR-0013). */
+    @Test
+    void noServiceAccountToken_sendsNothingAndLeavesThePostingUnknown(CapturedOutput output) {
+        tokenEndpoint.switchOff();
+
+        PostingOutcome outcome = postingGateway.post(TransferId.newId(), order("10.00"));
+
+        assertThat(outcome).isEqualTo(new PostingOutcome.Unknown("UNAVAILABLE"));
+        assertThatThrownBy(() -> accountDirectory.findById(new AccountId(UUID.randomUUID())))
+                .isInstanceOf(AccountServiceUnavailableException.class);
+        assertThat(accountService.authorizations()).isEmpty();
+        assertThat(accountService.postingRequests()).isEmpty();
+        assertThat(output).contains("ERROR").contains("Service account token unavailable, account-service not called");
+    }
+
+    @Test
+    void tokenRefusedByAccountService_leavesThePostingUnknownWithAnErrorLine(CapturedOutput output) {
+        accountService.scriptPostings(failWith(Status.Code.PERMISSION_DENIED, "FORBIDDEN"));
+        TransferId transferId = TransferId.newId();
+
+        assertThat(postingGateway.post(transferId, order("10.00")))
+                .isEqualTo(new PostingOutcome.Unknown("PERMISSION_DENIED"));
+        assertThat(output).contains("account-service refused the service account token, posting outcome unknown: "
+                + "transferId=" + transferId);
     }
 
     @Test
