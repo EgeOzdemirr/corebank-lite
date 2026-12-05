@@ -223,3 +223,15 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   production issuer and audience validators; wrong audience, wrong issuer, expired, foreign key and `system:` subject
   each answer 401, and the e2e run gets real tokens from the repository's realm and finds the token's subject as the
   actor in the audit trail.
+- **JWT and source account ownership in transfer-service (PR 3, ADR-0012):** No wrong turn reached a test run; two
+  breakages were found by reading before the first run (Docker was paused). Existing ITs read transfers and the API
+  document without a token; reads now go through the maker's or a checker's token, and the integration context opens
+  the API document explicitly while `TransferSecurityTest` keeps it closed by default. With a `JwtDecoder` in the
+  context, Spring Boot would also have required tokens on the in-process gRPC server that fakes account-service; the
+  fake opens itself with its own interceptor, and securing the real gRPC API stays with ADR-0013.
+  **Checked rather than assumed:** every IT write also sends `X-Actor-User-Id: spoofed-actor`, and the recorded maker
+  and checker are still the tokens' subjects; disabling the ownership check turns
+  `transferFromAnotherCustomersAccount_is403AndLeavesNoTrace` red (checked by mutation); a refused transfer leaves no
+  row, no limit reservation, no outbox event and no posting request; the e2e run logs in as `customer1` and
+  `checker1` through the repository's realm and finds their ids as the actors in the audit trail, and `customer1`
+  cannot debit `customer2`'s account.
