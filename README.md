@@ -91,14 +91,19 @@ It has one synthetic login per role, all with the password `COREBANK_DEMO_USER_P
 | `useradmin1` | `USER_ADMIN` | manages members of `customers` only; cannot grant roles |
 | `auditor1` | `AUDIT_READ` | |
 
-The services start requiring these tokens over the next pull requests of week 4. A token for scripts (development
-only; the password grant is disabled in production):
+account-service and audit-service accept only these tokens; transfer-service follows in the next pull request of
+week 4 and takes the `X-Actor-User-Id` header until then. A token for scripts (development only; the password grant
+is disabled in production; tokens live 5 minutes; needs `jq`):
 
 ```bash
-curl -s -d client_id=corebank-cli -d grant_type=password -d username=customer1 \
-  -d password="$COREBANK_DEMO_USER_PASSWORD" \
-  http://localhost:8180/realms/corebank/protocol/openid-connect/token
+token() { curl -s -d client_id=corebank-cli -d grant_type=password -d username="$1" \
+  --data-urlencode password="$COREBANK_DEMO_USER_PASSWORD" \
+  http://localhost:8180/realms/corebank/protocol/openid-connect/token | jq -r .access_token; }
 ```
+
+Without a token the APIs answer 401, without the role 403, both as problem details with an `errorCode`. Swagger UI
+needs a token too, except on a developer machine: account-service opens it with `SPRING_PROFILES_ACTIVE=local`,
+audit-service with `AUDIT_PUBLIC_API_DOCUMENTATION=true`.
 
 Ports can be changed in `.env` (`ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`, `TRANSFER_SERVICE_PORT`,
 `AUDIT_SERVICE_PORT`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the consumers where Kafka is (default
@@ -112,12 +117,14 @@ discover the internal API.
 
 ```bash
 curl -s -X POST localhost:8080/api/v1/accounts \
-  -H 'Content-Type: application/json' -H 'X-Correlation-Id: demo-1' -H 'X-Actor-User-Id: demo-user' \
-  -d '{"customerId":"7d0f5a3e-4c1b-4a8e-9d2c-1f3e5b7a9c01","holderName":"Zeynep Arslan",
+  -H "Authorization: Bearer $(token accountadmin1)" \
+  -H 'Content-Type: application/json' -H 'X-Correlation-Id: demo-1' \
+  -d '{"customerId":"c1000000-0000-4000-8000-000000000001","holderName":"Zeynep Arslan",
        "holderTckn":"10000000146","currency":"TRY","openingDeposit":"2500.00"}'
 ```
 
-Then `GET /api/v1/accounts/{id}/balance` and `GET /api/v1/accounts/{id}/ledger-entries`.
+Then `GET /api/v1/accounts/{id}/balance` and `GET /api/v1/accounts/{id}/ledger-entries`, with the token of
+`accountadmin1` or of `customer1`, whose `customer_id` owns this account; `customer2` gets 404.
 
 - Transfer money (the maker is the acting user; above the approval threshold a different user approves):
 
@@ -133,8 +140,8 @@ curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/approval \
   -H 'X-Actor-User-Id: checker-1' -H 'Idempotency-Key: demo-approval-1'
 ```
 
-- Check the audit trail: every event above is recorded once in a hash chain, and `curl -s localhost:8082/audit/verify`
-  answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
+- Check the audit trail: every event above is recorded once in a hash chain, and
+  `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8082/audit/verify` answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
 - Watch the notifications: notification-service logs one `Notification sent (simulated)` line per message, with
   identifiers only; the `notification` table in `corebank_notification` lists who was notified, how and of what.
 
@@ -286,8 +293,9 @@ Performance measurements (k6, p95 latency) will be added in week 6.
   someone with superuser rights who rewrites every record and the chain head is not detected (ADR-0011).
 - Transfers flagged for review (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`) have a log line and a table row but no
   metric, alarm or API before week 5.
-- Authentication is being introduced in week 4: Keycloak and its realm are in place (ADR-0012), but until each
-  service validates tokens the acting user still comes from the `X-Actor-User-Id` header. A user administrator can
+- Authentication is being introduced in week 4: account-service and audit-service validate Keycloak tokens
+  (ADR-0012), but transfer-service still takes the acting user from the `X-Actor-User-Id` header, and the internal
+  gRPC API has neither token nor TLS until ADR-0013. A user administrator can
   reset customer passwords and set a login's `customer_id`; both are recorded as admin events (ADR-0012).
 - Postings on one customer account are serialised by its row lock (a little under 500 per second per account in the
   ADR-0003 measurement). A funding account's balance is a sum over its ledger lines; periodic snapshots are the

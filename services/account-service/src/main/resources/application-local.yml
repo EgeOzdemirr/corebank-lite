@@ -1,6 +1,11 @@
-# Developer machine only: enables tools such as grpcurl to discover the internal gRPC API (ADR-0004).
+# Developer machine only: enables tools such as grpcurl to discover the internal gRPC API (ADR-0004), and Swagger UI
+# without a token (ADR-0012).
 spring:
   grpc:
     server:
       reflection:
         enabled: true
+
+corebank:
+  security:
+    public-api-documentation: true

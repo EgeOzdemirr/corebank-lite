@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -25,8 +26,8 @@ class MdcRequestContextTest {
     }
 
     @Test
-    void outsideARequest_attributesWorkToTheSystem() {
-        assertThat(context.actorUserId()).isEqualTo(MdcRequestContext.SYSTEM_ACTOR);
+    void outsideAnAuthenticatedRequest_noActorIsInvented() {
+        assertThatThrownBy(context::actorUserId).isInstanceOf(IllegalStateException.class);
         assertThat(context.correlationId()).isNotBlank();
     }
 }

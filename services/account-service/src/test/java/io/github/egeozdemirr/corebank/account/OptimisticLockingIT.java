@@ -18,11 +18,13 @@ import io.github.egeozdemirr.corebank.account.domain.ledger.LedgerEntryId;
 import io.github.egeozdemirr.corebank.account.domain.ledger.PostingId;
 import io.github.egeozdemirr.corebank.account.domain.ledger.PostingType;
 import io.github.egeozdemirr.corebank.account.domain.money.Money;
+import io.github.egeozdemirr.corebank.account.infrastructure.context.AuthenticatedActorExtension;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -33,6 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Two transactions that read the same balance cannot both write it: the later commit fails. */
 @SpringBootTest
+@ExtendWith(AuthenticatedActorExtension.class)
 @Import(PostgresContainerConfiguration.class)
 class OptimisticLockingIT {
 

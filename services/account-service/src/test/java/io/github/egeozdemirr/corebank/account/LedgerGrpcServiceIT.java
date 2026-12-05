@@ -11,6 +11,7 @@ import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.account.domain.account.HolderName;
 import io.github.egeozdemirr.corebank.account.domain.identity.Tckn;
+import io.github.egeozdemirr.corebank.account.infrastructure.context.AuthenticatedActorExtension;
 import io.github.egeozdemirr.corebank.account.support.GrpcReflectionProbe;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
@@ -38,6 +39,7 @@ import java.util.concurrent.Future;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.grpc.test.autoconfigure.AutoConfigureTestGrpcTransport;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -47,6 +49,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** The internal posting API end to end: generated stub, in-process transport, service layer and PostgreSQL. */
 @SpringBootTest
+@ExtendWith(AuthenticatedActorExtension.class)
 @AutoConfigureTestGrpcTransport
 @ImportGrpcClients(types = {LedgerServiceGrpc.LedgerServiceBlockingStub.class,
         ServerReflectionGrpc.ServerReflectionStub.class})

@@ -1,9 +1,6 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.context;
 
-/**
- * Who is acting and which request chain we are in. Kept behind an interface so that roadmap week 4 can take the
- * actor from the validated JWT instead of a header without touching any caller.
- */
+/** Who is acting (the subject of the validated access token, ADR-0012) and which request chain we are in. */
 public interface RequestContext {
 
     String correlationId();

@@ -1,11 +1,13 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay;
 
+import io.github.egeozdemirr.corebank.account.infrastructure.context.AuthenticatedActorExtension;
 import io.github.egeozdemirr.corebank.account.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 
@@ -22,5 +24,6 @@ import org.springframework.context.annotation.Import;
     "corebank.outbox.relay.send-timeout=6s"
 })
 @Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
+@ExtendWith(AuthenticatedActorExtension.class)
 @interface RelayIntegrationTest {
 }

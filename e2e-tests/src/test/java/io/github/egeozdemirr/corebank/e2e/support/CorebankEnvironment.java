@@ -27,8 +27,8 @@ import org.testcontainers.utility.MountableFile;
 
 /**
  * The whole system as containers, started once per test run and shared by all end-to-end tests: PostgreSQL with one
- * database per service, Redis, Kafka with the versioned topics, and the four services built from their jars with
- * their own Dockerfiles. Images and versions are those of docker-compose.yml.
+ * database per service, Redis, Kafka with the versioned topics, Keycloak with the repository's realm, and the four
+ * services built from their jars with their own Dockerfiles. Images and versions are those of docker-compose.yml.
  *
  * <p>The services only talk to each other over the container network, under the names docker-compose.yml uses. The
  * tests reach the HTTP APIs and the databases through mapped ports.
@@ -48,6 +48,11 @@ public final class CorebankEnvironment {
     private static final String POSTGRES_IMAGE = "postgres:18-alpine";
     private static final String REDIS_IMAGE = "redis:8-alpine";
     private static final String KAFKA_IMAGE = "apache/kafka:4.3.1";
+    private static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.8.2";
+    private static final int KEYCLOAK_HTTP_PORT = 8080;
+    private static final int KEYCLOAK_MANAGEMENT_PORT = 9000;
+    /** Tokens name this issuer however they were requested; it is the address the services reach Keycloak at. */
+    private static final String KEYCLOAK_ISSUER = "http://keycloak:" + KEYCLOAK_HTTP_PORT + "/realms/corebank";
     private static final String DATABASE_USER = "corebank";
     private static final String KAFKA_INTERNAL_LISTENER = "kafka:19092";
     private static final int ACCOUNT_HTTP_PORT = 8080;
@@ -74,10 +79,15 @@ public final class CorebankEnvironment {
     private final String version = System.getProperty("corebank.version", "0.1.0-SNAPSHOT");
     /** Generated per run: the databases live only as long as the test run. */
     private final String databasePassword = UUID.randomUUID().toString();
+    /** Generated per run like the database password: the realm's placeholders, never a committed value. */
+    private final String demoUserPassword = "e2e-" + UUID.randomUUID();
+    private final String keycloakAdminPassword = UUID.randomUUID().toString();
+    private final String transferServiceClientSecret = UUID.randomUUID().toString();
     private final Network network = Network.newNetwork();
     private final PostgreSQLContainer postgres;
     private final GenericContainer<?> redis;
     private final KafkaContainer kafka;
+    private final GenericContainer<?> keycloak;
     private final GenericContainer<?> accountService;
     private final GenericContainer<?> transferService;
     private final GenericContainer<?> auditService;
@@ -98,10 +108,28 @@ public final class CorebankEnvironment {
                 .withNetwork(network).withNetworkAliases("kafka").withListener(KAFKA_INTERNAL_LISTENER)
                 .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
 
+        keycloak = new GenericContainer<>(DockerImageName.parse(KEYCLOAK_IMAGE))
+                .withNetwork(network).withNetworkAliases("keycloak")
+                .withCommand("start-dev", "--import-realm")
+                .withEnv(Map.of(
+                        "KC_BOOTSTRAP_ADMIN_USERNAME", "e2e-admin",
+                        "KC_BOOTSTRAP_ADMIN_PASSWORD", keycloakAdminPassword,
+                        "KC_HOSTNAME", "http://keycloak:" + KEYCLOAK_HTTP_PORT,
+                        "KC_HEALTH_ENABLED", "true",
+                        "COREBANK_DEMO_USER_PASSWORD", demoUserPassword,
+                        "TRANSFER_SERVICE_CLIENT_SECRET", transferServiceClientSecret))
+                .withCopyFileToContainer(MountableFile.forHostPath(
+                        repository.resolve("infra/keycloak/realm-export.json")),
+                        "/opt/keycloak/data/import/realm-export.json")
+                .withExposedPorts(KEYCLOAK_HTTP_PORT, KEYCLOAK_MANAGEMENT_PORT)
+                .waitingFor(Wait.forHttp("/health/ready").forPort(KEYCLOAK_MANAGEMENT_PORT)
+                        .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
+
         accountService = service(ACCOUNT_SERVICE, ACCOUNT_HTTP_PORT, Map.of(
                 "ACCOUNT_DB_URL", jdbcUrlInNetwork(ACCOUNT_DATABASE),
                 "ACCOUNT_DB_USERNAME", DATABASE_USER,
-                "ACCOUNT_DB_PASSWORD", databasePassword));
+                "ACCOUNT_DB_PASSWORD", databasePassword,
+                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER));
         transferService = service(TRANSFER_SERVICE, TRANSFER_HTTP_PORT, Map.of(
                 "TRANSFER_DB_URL", jdbcUrlInNetwork(TRANSFER_DATABASE),
                 "TRANSFER_DB_USERNAME", DATABASE_USER,
@@ -112,13 +140,14 @@ public final class CorebankEnvironment {
         auditService = service(AUDIT_SERVICE, AUDIT_HTTP_PORT, Map.of(
                 "AUDIT_DB_URL", jdbcUrlInNetwork(AUDIT_DATABASE),
                 "AUDIT_DB_USERNAME", DATABASE_USER,
-                "AUDIT_DB_PASSWORD", databasePassword));
+                "AUDIT_DB_PASSWORD", databasePassword,
+                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER));
         notificationService = service(NOTIFICATION_SERVICE, 0, Map.of(
                 "NOTIFICATION_DB_URL", jdbcUrlInNetwork(NOTIFICATION_DATABASE),
                 "NOTIFICATION_DB_USERNAME", DATABASE_USER,
                 "NOTIFICATION_DB_PASSWORD", databasePassword));
 
-        Stream.of(postgres, redis, kafka).parallel().forEach(GenericContainer::start);
+        Stream.of(postgres, redis, kafka, keycloak).parallel().forEach(GenericContainer::start);
         createTopics();
         Stream.of(accountService, transferService, auditService, notificationService).parallel()
                 .forEach(GenericContainer::start);
@@ -131,6 +160,17 @@ public final class CorebankEnvironment {
     public String baseUrl(String service) {
         GenericContainer<?> container = container(service);
         return "http://" + container.getHost() + ":" + container.getFirstMappedPort();
+    }
+
+    /** The realm's token endpoint as the tests reach it; the tokens still name {@link #KEYCLOAK_ISSUER}. */
+    public String tokenEndpoint() {
+        return "http://" + keycloak.getHost() + ":" + keycloak.getMappedPort(KEYCLOAK_HTTP_PORT)
+                + "/realms/corebank/protocol/openid-connect/token";
+    }
+
+    /** The password every synthetic realm user got in this run. */
+    public String demoUserPassword() {
+        return demoUserPassword;
     }
 
     public Databases databases() {
