@@ -29,6 +29,8 @@ public final class TestTokens {
     public static final String CUSTOMER_USER = "a1000000-0000-4000-8000-000000000001";
     public static final String CHECKER_USER = "a1000000-0000-4000-8000-000000000003";
     public static final String ACCOUNT_ADMIN_USER = "a1000000-0000-4000-8000-000000000006";
+    /** transfer-service's service account in the realm export. */
+    public static final String SERVICE_ACCOUNT_USER = "a1000000-0000-4000-8000-000000000101";
 
     private static final int KEY_SIZE_BITS = 2048;
     private static final Duration LIFETIME = Duration.ofMinutes(5);
@@ -53,6 +55,11 @@ public final class TestTokens {
     /** A customer login: no role this service checks, but the {@code customer_id} claim. */
     public static String customer(UUID customerId) {
         return forUser(CUSTOMER_USER).roles("TRANSFER_CREATE").customerId(customerId.toString()).sign();
+    }
+
+    /** transfer-service's client credentials token: {@code LEDGER_POSTING}, the only role the gRPC API accepts. */
+    public static String serviceAccount() {
+        return forUser(SERVICE_ACCOUNT_USER).roles("LEDGER_POSTING").sign();
     }
 
     public static Builder forUser(String subject) {

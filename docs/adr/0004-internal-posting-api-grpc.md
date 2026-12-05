@@ -37,9 +37,10 @@ BSD-3 licences).
 - **Time precision:** the application `Clock` ticks in microseconds, the precision PostgreSQL stores, so the
   `posted_at` returned by the first call equals the one a retry reads back on every platform (the JDK clock has
   nanosecond digits on Linux). Production code takes time only from the injected `Clock`; ArchUnit enforces it.
-- **Ports:** account-service HTTP `8080`, gRPC `9090` (plaintext; internal network only), transfer-service HTTP `8081`.
+- **Ports:** account-service HTTP `8080`, gRPC `9090` (TLS and a service account token since ADR-0013), transfer-service HTTP `8081`.
 - **Reflection** (the gRPC service that lists every service and message) is off by default and on only in the `local`
-  profile, for tools such as `grpcurl`; health checking stays on.
+  profile, for tools such as `grpcurl`; health checking stays on. Since ADR-0013 both need the service account token
+  like every other method.
 
 ## Error translation
 
@@ -91,8 +92,6 @@ and a generated, versioned contract fits a call that both sides must agree on ex
 
 ## Limits
 
-- **No authentication and no TLS on the internal gRPC call yet.** Port `9090` speaks plaintext and accepts any
-  caller that can reach it, so it must only be reachable inside the service network. Both are addressed in roadmap
-  week 4 together with Keycloak: transfer-service will present a service identity (client-credentials token in the
-  call metadata, checked by account-service) and the channel will use TLS through a Spring Boot SSL bundle
-  (`spring.grpc.server.ssl.bundle`, `spring.grpc.client.channel.<name>.ssl.bundle`).
+- ~~No authentication and no TLS on the internal gRPC call yet.~~ Resolved by ADR-0013: the channel uses server-side
+  TLS and every call carries transfer-service's client credentials token with `LEDGER_POSTING`. A missing or refused
+  token is not a definite rejection: a posting stays an unknown outcome, a lookup answers 503.

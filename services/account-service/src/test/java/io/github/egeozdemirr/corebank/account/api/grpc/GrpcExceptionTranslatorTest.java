@@ -12,10 +12,14 @@ import io.github.egeozdemirr.corebank.account.domain.ledger.PostingId;
 import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.protobuf.StatusProto;
+import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 
 class GrpcExceptionTranslatorTest {
 
@@ -60,6 +64,35 @@ class GrpcExceptionTranslatorTest {
 
         assertThat(status.getStatus().getCode()).isEqualTo(Status.Code.ABORTED);
         assertThat(errorInfo(status).getReason()).isEqualTo(GrpcExceptionTranslator.CONCURRENT_MODIFICATION);
+    }
+
+    /** ADR-0013: none of these is a definite rejection for transfer-service, and none repeats the token's details. */
+    @Test
+    void invalidOrMissingToken_isUnauthenticatedWithAFixedDescription() {
+        StatusException status = translator.handleException(
+                new InvalidBearerTokenException("Jwt expired at 2026-12-05T10:00:00Z for subject a1000000"));
+
+        assertThat(status.getStatus().getCode()).isEqualTo(Status.Code.UNAUTHENTICATED);
+        assertThat(status.getStatus().getDescription()).doesNotContain("a1000000");
+        assertThat(errorInfo(status).getReason()).isEqualTo(GrpcExceptionTranslator.UNAUTHENTICATED);
+    }
+
+    @Test
+    void tokenWithoutTheRole_isPermissionDenied() {
+        StatusException status = translator.handleException(new AccessDeniedException("Access Denied"));
+
+        assertThat(status.getStatus().getCode()).isEqualTo(Status.Code.PERMISSION_DENIED);
+        assertThat(errorInfo(status).getReason()).isEqualTo(GrpcExceptionTranslator.FORBIDDEN);
+    }
+
+    /** The realm's keys were unreachable: the token may be fine, so the caller should try again later. */
+    @Test
+    void tokenThatCouldNotBeVerified_isUnavailable() {
+        StatusException status = translator.handleException(new AuthenticationServiceException(
+                "An error occurred while attempting to decode the Jwt", new IOException("connection refused")));
+
+        assertThat(status.getStatus().getCode()).isEqualTo(Status.Code.UNAVAILABLE);
+        assertThat(errorInfo(status).getReason()).isEqualTo(GrpcExceptionTranslator.TOKEN_VERIFICATION_UNAVAILABLE);
     }
 
     @Test

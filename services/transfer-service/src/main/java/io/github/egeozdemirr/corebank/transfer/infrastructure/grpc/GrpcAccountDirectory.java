@@ -18,11 +18,18 @@ import io.grpc.StatusRuntimeException;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** Account lookups over the internal gRPC API. Nothing is recorded yet when they run, so no retry is needed here. */
+/**
+ * Account lookups over the internal gRPC API. Nothing is recorded yet when they run, so no retry is needed here: any
+ * failure that is not a definite NOT_FOUND, including a missing or refused service account token, answers 503.
+ */
 @Component
 class GrpcAccountDirectory implements AccountDirectory {
+
+    private static final Logger LOG = LoggerFactory.getLogger(GrpcAccountDirectory.class);
 
     private final LedgerServiceGrpc.LedgerServiceBlockingStub ledger;
     private final AccountServiceProperties properties;
@@ -58,6 +65,10 @@ class GrpcAccountDirectory implements AccountDirectory {
                 AccountNotFoundException unknownAccount = notFound.get();
                 unknownAccount.initCause(failure);
                 throw unknownAccount;
+            }
+            if (GrpcOutcomeClassifier.refusesOurCredentials(failure)) {
+                LOG.error("account-service refused the service account token, account lookup failed: grpcStatus={}",
+                        failure.getStatus().getCode());
             }
             throw new AccountServiceUnavailableException("Account lookup failed: " + failure.getStatus().getCode(),
                     failure);

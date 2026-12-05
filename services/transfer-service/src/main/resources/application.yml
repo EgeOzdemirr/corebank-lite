@@ -45,12 +45,38 @@ spring:
         delivery.timeout.ms: 10000
         # How long send() may wait for broker metadata while Kafka is unreachable.
         max.block.ms: 5000
+  ssl:
+    bundle:
+      pem:
+        # The CA that signed account-service's gRPC certificate (ADR-0013); only this CA is trusted on that channel.
+        # The default is the development CA of infra/tls/generate-dev-certs.sh for a run from this module's directory.
+        grpc-account-service:
+          truststore:
+            certificate: ${GRPC_TLS_CA:file:../../infra/tls/generated/ca.crt}
+  security:
+    oauth2:
+      client:
+        # The service account of the realm's transfer-service client; its token carries LEDGER_POSTING and
+        # aud=account-service (ADR-0012, ADR-0013). The secret comes from .env or the environment, never from here.
+        registration:
+          account-service:
+            provider: corebank
+            client-id: transfer-service
+            client-secret: ${TRANSFER_SERVICE_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+        provider:
+          corebank:
+            token-uri: ${KEYCLOAK_TOKEN_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/token}
   grpc:
     client:
       channel:
         account-service:
-          # Internal ledger API of account-service (ADR-0004); plaintext until roadmap week 4 adds TLS.
+          # Internal ledger API of account-service (ADR-0004), over TLS with the service account token (ADR-0013).
+          # The host name must be one of the server certificate's names (account-service, localhost).
           target: ${ACCOUNT_SERVICE_GRPC_TARGET:static://localhost:9090}
+          ssl:
+            enabled: true
+            bundle: grpc-account-service
 
 server:
   port: ${TRANSFER_SERVICE_PORT:8081}
@@ -130,6 +156,12 @@ corebank:
       call-deadline: 2s
       # All attempts of one posting together; when it is spent the outcome is unknown (HTTP 202, ADR-0005).
       posting-budget: 5s
+      service-token:
+        registration-id: account-service
+        # The token is fetched inside a gRPC call, before it is sent; Keycloak gets this long to connect and to answer.
+        request-timeout: 1s
+        # Tokens live 5 minutes; one is replaced a minute before it runs out.
+        refresh-before-expiry: 60s
       retry:
         # Only CONCURRENT_MODIFICATION (ABORTED) is retried.
         max-retries: 3

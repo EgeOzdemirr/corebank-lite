@@ -15,6 +15,8 @@ import io.github.egeozdemirr.corebank.account.domain.identity.Tckn;
 import io.github.egeozdemirr.corebank.account.infrastructure.context.AuthenticatedActorExtension;
 import io.github.egeozdemirr.corebank.account.support.GrpcReflectionProbe;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.account.support.ServiceAccountTokenConfiguration;
+import io.github.egeozdemirr.corebank.account.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.AccountStatus;
@@ -54,7 +56,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @AutoConfigureTestGrpcTransport
 @ImportGrpcClients(types = {LedgerServiceGrpc.LedgerServiceBlockingStub.class,
         ServerReflectionGrpc.ServerReflectionStub.class})
-@Import(PostgresContainerConfiguration.class)
+@Import({PostgresContainerConfiguration.class, ServiceAccountTokenConfiguration.class,
+    TestTokenConfiguration.class})
 class LedgerGrpcServiceIT {
 
     private static final String TRY_FUNDING_ACCOUNT = "00000000-0000-4000-8000-000000000001";

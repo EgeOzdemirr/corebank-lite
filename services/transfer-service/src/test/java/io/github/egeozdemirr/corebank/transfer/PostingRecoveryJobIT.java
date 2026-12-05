@@ -4,6 +4,7 @@ import static io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService.
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.transfer.infrastructure.scheduling.PostingRecoveryJob;
+import io.github.egeozdemirr.corebank.transfer.support.FakeTokenEndpoint;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import io.grpc.Status;
 import java.sql.Timestamp;
@@ -12,12 +13,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
 
@@ -35,10 +38,21 @@ class PostingRecoveryJobIT extends TransferApiIntegrationTest {
     @Autowired
     PostingRecoveryJob job;
 
+    @Autowired
+    FakeTokenEndpoint tokenEndpoint;
+
+    @Autowired
+    OAuth2AuthorizedClientService serviceAccountTokens;
+
     /** Released, not deleted: ShedLock remembers that it inserted the row and from then on only updates it. */
     @BeforeEach
     void releaseTheJobLock() {
         holdLockUntil("2000-01-01 00:00:00", "earlier-run");
+    }
+
+    @AfterEach
+    void switchTheTokenEndpointBackOn() {
+        tokenEndpoint.reset();
     }
 
     @Test
@@ -107,6 +121,78 @@ class PostingRecoveryJobIT extends TransferApiIntegrationTest {
         assertThat(reviewReasonsOf(transferId)).containsExactly("RECOVERY_EXHAUSTED");
         assertThat(recoveryRowOf(transferId)).containsEntry("attempts", MAX_ATTEMPTS);
         assertThat(postingRequestsFor(transferId)).isEqualTo(2);
+    }
+
+    /**
+     * ADR-0013: with Keycloak unreachable the approval sends nothing to account-service and answers 202 APPROVED, and
+     * the recovery job treats every attempt without a token as one more unknown outcome, with the usual backoff.
+     */
+    @Test
+    void keycloakUnreachable_approvalStaysApprovedAndRecoveryKeepsItsBackoff() {
+        String transferId = transferIdOf(create("60000.00"));
+        withoutServiceAccountToken();
+
+        MvcTestResult approved = approve(transferId, CHECKER);
+
+        assertThat(approved).hasStatus(HttpStatus.ACCEPTED).bodyJson().extractingPath("$.status")
+                .isEqualTo("APPROVED");
+        assertThat(postingRequestsFor(transferId)).isZero();
+
+        clock.setInstant(AFTER_GRACE);
+        job.recoverDuePostings();
+        assertThat(recoveryRowOf(transferId)).containsEntry("attempts", 1);
+        assertThat(nextAttemptOf(transferId)).isEqualTo(AFTER_GRACE.plus(Duration.ofMinutes(1)));
+
+        int tokenRequestsBeforeTheBackoffEnds = tokenEndpoint.requestCount();
+        clock.setInstant(AFTER_GRACE.plusSeconds(59));
+        job.recoverDuePostings();
+        assertThat(tokenEndpoint.requestCount()).isEqualTo(tokenRequestsBeforeTheBackoffEnds);
+
+        Instant secondAttempt = AFTER_GRACE.plus(Duration.ofMinutes(1));
+        clock.setInstant(secondAttempt);
+        job.recoverDuePostings();
+        assertThat(recoveryRowOf(transferId)).containsEntry("attempts", 2);
+        assertThat(nextAttemptOf(transferId)).isEqualTo(secondAttempt.plus(Duration.ofMinutes(2)));
+        assertThat(postingRequestsFor(transferId)).isZero();
+        assertThat(storedStatus(transferId)).isEqualTo("APPROVED");
+
+        tokenEndpoint.switchOn();
+        clock.setInstant(secondAttempt.plus(Duration.ofMinutes(2)));
+        job.recoverDuePostings();
+        assertThat(storedStatus(transferId)).isEqualTo("POSTED");
+        assertThat(postingRequestsFor(transferId)).isOne();
+    }
+
+    @Test
+    void keycloakUnreachableUntilTheLastAttempt_flagsTheTransferForReview() {
+        String transferId = transferIdOf(create("60000.00"));
+        withoutServiceAccountToken();
+        assertThat(approve(transferId, CHECKER)).hasStatus(HttpStatus.ACCEPTED);
+        jdbcClient.sql("""
+                INSERT INTO transfer_posting_recovery (transfer_id, attempts, last_attempt_at, next_attempt_at)
+                VALUES (:id, :attempts, :at, :at)
+                """).param("id", UUID.fromString(transferId)).param("attempts", MAX_ATTEMPTS - 1)
+                .param("at", Timestamp.from(TestTransfers.NOW)).update();
+        clock.setInstant(AFTER_GRACE);
+
+        job.recoverDuePostings();
+        clock.setInstant(AFTER_GRACE.plus(Duration.ofDays(1)));
+        job.recoverDuePostings();
+
+        assertThat(storedStatus(transferId)).isEqualTo("APPROVED");
+        assertThat(reviewReasonsOf(transferId)).containsExactly("RECOVERY_EXHAUSTED");
+        assertThat(recoveryRowOf(transferId)).containsEntry("attempts", MAX_ATTEMPTS);
+        assertThat(postingRequestsFor(transferId)).isZero();
+    }
+
+    /** Drops the cached token, so the next call must ask the (switched off) token endpoint. */
+    private void withoutServiceAccountToken() {
+        serviceAccountTokens.removeAuthorizedClient("account-service", "transfer-service");
+        tokenEndpoint.switchOff();
+    }
+
+    private Instant nextAttemptOf(String transferId) {
+        return ((Timestamp) recoveryRowOf(transferId).get("next_attempt_at")).toInstant();
     }
 
     /** Another instance holds the lock: this instance skips the run instead of posting the same transfers. */

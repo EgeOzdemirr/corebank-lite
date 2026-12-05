@@ -96,4 +96,15 @@ class GrpcOutcomeClassifierTest {
                         .setDomain(GrpcOutcomeClassifier.ERROR_DOMAIN).build()))
                 .build());
     }
+
+    /** ADR-0013: account-service refusing our token is never definite, whatever ErrorInfo it carries. */
+    @ParameterizedTest
+    @EnumSource(value = Status.Code.class, names = {"UNAUTHENTICATED", "PERMISSION_DENIED"})
+    void refusedCredentials_areUnknownAndRecognised(Status.Code code) {
+        StatusRuntimeException refusal = fromAccountService(code, "UNAUTHENTICATED");
+
+        assertThat(GrpcOutcomeClassifier.classify(refusal).kind()).isEqualTo(GrpcOutcomeClassifier.Kind.UNKNOWN);
+        assertThat(GrpcOutcomeClassifier.refusesOurCredentials(refusal)).isTrue();
+        assertThat(GrpcOutcomeClassifier.refusesOurCredentials(Status.UNAVAILABLE.asRuntimeException())).isFalse();
+    }
 }

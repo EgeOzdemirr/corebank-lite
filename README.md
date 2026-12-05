@@ -60,7 +60,8 @@ Prerequisites: Docker, JDK 21.
 
 ```bash
 cp .env.example .env              # then change the password
-docker compose up -d              # PostgreSQL 18, Redis 8, Kafka 4 (KRaft), the versioned topics and Keycloak 26
+docker compose up -d              # PostgreSQL 18, Redis 8, Kafka 4 (KRaft), the versioned topics, Keycloak 26
+                                  # and the development gRPC certificates in infra/tls/generated/
 ./mvnw -q install -DskipTests     # builds contracts and the services
 ./mvnw -pl services/account-service spring-boot:run     # in one terminal
 ./mvnw -pl services/transfer-service spring-boot:run    # in another
@@ -72,9 +73,14 @@ PostgreSQL creates the transfer-service, audit-service and notification-service 
 `AUDIT_DB_NAME`, `NOTIFICATION_DB_NAME`) only on its first start. A data volume created before a service existed lacks its database: `docker compose down -v` recreates the
 volume, which deletes local data.
 
+The internal gRPC API uses TLS (ADR-0013). The one-shot service `certs-init` creates a development CA and the
+account-service certificate (90 days) in `infra/tls/generated/`, which git ignores; it keeps valid files and renews a
+certificate within 14 days of expiry, so run `docker compose up -d` (or `docker compose run --rm certs-init`) again
+and restart account-service when it is due. transfer-service gets its token with `TRANSFER_SERVICE_CLIENT_SECRET`.
+
 | Service | HTTP | gRPC |
 | --- | --- | --- |
-| account-service | `8080` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, ADR-0004) |
+| account-service | `8080` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, TLS + service token, ADR-0004, ADR-0013) |
 | transfer-service | `8081` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | - (client of account-service) |
 | audit-service | `8082` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
 | Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
@@ -111,8 +117,15 @@ Ports can be changed in `.env` (`ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PO
 `localhost:9092`). Published events can be
 watched with `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092
 --topic banking.accounts.opened.v1 --from-beginning --formatter-property print.key=true`. gRPC reflection is off by
-default; run with `SPRING_PROFILES_ACTIVE=local` to let tools such as `grpcurl -plaintext localhost:9090 list`
-discover the internal API.
+default; run with `SPRING_PROFILES_ACTIVE=local` to let tools such as `grpcurl` discover the internal API. Every gRPC
+call, reflection included, needs the CA and the service account's token:
+
+```bash
+SERVICE_TOKEN=$(curl -s -d client_id=transfer-service -d grant_type=client_credentials \
+  --data-urlencode client_secret="$TRANSFER_SERVICE_CLIENT_SECRET" \
+  http://localhost:8180/realms/corebank/protocol/openid-connect/token | jq -r .access_token)
+grpcurl -cacert infra/tls/generated/ca.crt -H "authorization: Bearer $SERVICE_TOKEN" localhost:9090 list
+```
 
 - Open an account with an opening deposit:
 
@@ -182,6 +195,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0010: Event consumers deduplicate on the event id, retry without skipping, and dead-letter only invalid events](docs/adr/0010-event-consumers-deduplication-retries-and-dead-letter-topics.md)
 - [ADR-0011: The audit trail is an append-only hash chain with a stored head](docs/adr/0011-hash-chained-audit-trail.md)
 - [ADR-0012: Identity comes from Keycloak; the actor is the token's subject, roles are fixed and separated](docs/adr/0012-identity-keycloak-roles-and-actor.md)
+- [ADR-0013: The internal gRPC API needs TLS and transfer-service's service account token](docs/adr/0013-internal-grpc-authentication-and-tls.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -300,16 +314,17 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 - Transfers flagged for review (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`) have a log line and a table row but no
   metric, alarm or API before week 5.
 - Authentication is being introduced in week 4: account-service, transfer-service and audit-service validate
-  Keycloak tokens (ADR-0012), but the internal gRPC API has neither token nor TLS until ADR-0013. A user administrator
-  can
-  reset customer passwords and set a login's `customer_id`; both are recorded as admin events (ADR-0012).
+  Keycloak tokens (ADR-0012), and the internal gRPC API needs TLS and the service account's token (ADR-0013). A user
+  administrator can reset customer passwords and set a login's `customer_id`; both are recorded as admin events (ADR-0012).
 - Postings on one customer account are serialised by its row lock (a little under 500 per second per account in the
   ADR-0003 measurement). A funding account's balance is a sum over its ledger lines; periodic snapshots are the
   planned answer if that read becomes slow.
 - Local Redis has no AUTH, TLS or persistence. The stored responses (24 h) hold IBANs and beneficiary names, a second
   copy of synthetic data the `transfer` table already has; they get the database's encryption and key management, and
   Redis gets AUTH and TLS, in week 4 (ADR-0006).
-- The internal gRPC port has no TLS and no authentication yet; it must only be reachable inside the service network.
+- The development gRPC certificates expire (server 90 days, CA 365 days) and are read only at startup: renewing them
+  needs `docker compose up -d` again and a restart, and nothing warns before expiry (ADR-0013). Production would use
+  cert-manager or a service mesh, with mTLS added below the token check.
 - Only PostgreSQL; the Oracle reporting profile comes later (the Oracle image needs extra care on Apple Silicon).
 
 ---
@@ -326,4 +341,5 @@ SHA-256 hash zincirine kaydedilir; `GET /audit/verify` zincirdeki ilk değiştir
 kaydı bildirir (ADR-0010, ADR-0011). notification-service, sonuçlanan ve başarısız olan havaleleri hesap sahiplerine
 maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
 token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
-atayamaz (ADR-0012). **Kişisel veri işlenmez;** tüm veriler sentetiktir.
+atayamaz (ADR-0012). İç gRPC çağrısı TLS ile şifrelenir ve transfer-service'in servis hesabı token'ını taşır
+(ADR-0013). **Kişisel veri işlenmez;** tüm veriler sentetiktir.

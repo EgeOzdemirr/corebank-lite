@@ -12,7 +12,8 @@ import java.util.Set;
  * The single implementation of the ADR-0004 rule. A failure is a definite rejection only if its status is
  * INVALID_ARGUMENT, NOT_FOUND or FAILED_PRECONDITION <em>and</em> it carries an ErrorInfo from account-service.
  * Everything else, explicitly including INTERNAL and UNKNOWN and any status produced by the gRPC library or a proxy
- * (no ErrorInfo), leaves the outcome unknown.
+ * (no ErrorInfo), leaves the outcome unknown. That includes every failure of transfer-service's own credentials
+ * (ADR-0013): no token could be had, or account-service refused it.
  */
 final class GrpcOutcomeClassifier {
 
@@ -21,6 +22,8 @@ final class GrpcOutcomeClassifier {
 
     private static final Set<Status.Code> DEFINITE_REJECTIONS =
             Set.of(Status.Code.INVALID_ARGUMENT, Status.Code.NOT_FOUND, Status.Code.FAILED_PRECONDITION);
+    private static final Set<Status.Code> CREDENTIAL_REJECTIONS =
+            Set.of(Status.Code.UNAUTHENTICATED, Status.Code.PERMISSION_DENIED);
 
     enum Kind {
         DEFINITE_REJECTION,
@@ -39,6 +42,11 @@ final class GrpcOutcomeClassifier {
     static Classification classify(Throwable failure) {
         Optional<String> errorCode = accountServiceErrorCode(failure);
         return new Classification(kindOf(Status.fromThrowable(failure).getCode(), errorCode), errorCode);
+    }
+
+    /** account-service refused the service account token: a configuration fault someone must look at (ERROR). */
+    static boolean refusesOurCredentials(Throwable failure) {
+        return CREDENTIAL_REJECTIONS.contains(Status.fromThrowable(failure).getCode());
     }
 
     static boolean isRetryable(Throwable failure) {

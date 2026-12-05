@@ -20,6 +20,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.ImageFromDockerfile;
+import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -29,6 +30,8 @@ import org.testcontainers.utility.MountableFile;
  * The whole system as containers, started once per test run and shared by all end-to-end tests: PostgreSQL with one
  * database per service, Redis, Kafka with the versioned topics, Keycloak with the repository's realm, and the four
  * services built from their jars with their own Dockerfiles. Images and versions are those of docker-compose.yml.
+ * account-service serves its gRPC API over TLS with certificates from the repository's development script, and
+ * transfer-service calls it with its service account token from Keycloak (ADR-0013).
  *
  * <p>The services only talk to each other over the container network, under the names docker-compose.yml uses. The
  * tests reach the HTTP APIs and the databases through mapped ports.
@@ -64,6 +67,14 @@ public final class CorebankEnvironment {
     private static final List<String> DEAD_LETTER_TOPICS = List.of("banking.dlt.audit-service",
             "banking.dlt.notification-service");
     private static final Duration SERVICE_STARTUP_TIMEOUT = Duration.ofMinutes(3);
+    /** Where the services find the development PKI (ADR-0013) inside their containers. */
+    private static final String TLS_DIRECTORY = "/etc/corebank/tls/";
+    /**
+     * Readable by the services' non-root user, whose group is root; certificates may be read by anyone. The files are
+     * copied as root:root: a host file would keep its owner, a group the service user is not in.
+     */
+    private static final int OWNER_AND_GROUP_READ = 0440;
+    private static final int EVERYONE_READ = 0444;
 
     /**
      * Posting recovery within seconds instead of minutes, so a recovery is seen in a test. The startup checks still
@@ -125,11 +136,18 @@ public final class CorebankEnvironment {
                 .waitingFor(Wait.forHttp("/health/ready").forPort(KEYCLOAK_MANAGEMENT_PORT)
                         .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
 
+        Path certificates = DevelopmentCertificates.generate(repository, KAFKA_IMAGE);
         accountService = service(ACCOUNT_SERVICE, ACCOUNT_HTTP_PORT, Map.of(
                 "ACCOUNT_DB_URL", jdbcUrlInNetwork(ACCOUNT_DATABASE),
                 "ACCOUNT_DB_USERNAME", DATABASE_USER,
                 "ACCOUNT_DB_PASSWORD", databasePassword,
-                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER));
+                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
+                "GRPC_TLS_CERTIFICATE", "file:" + TLS_DIRECTORY + DevelopmentCertificates.SERVER_CERTIFICATE,
+                "GRPC_TLS_PRIVATE_KEY", "file:" + TLS_DIRECTORY + DevelopmentCertificates.SERVER_PRIVATE_KEY))
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.SERVER_CERTIFICATE,
+                        EVERYONE_READ), TLS_DIRECTORY + DevelopmentCertificates.SERVER_CERTIFICATE)
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.SERVER_PRIVATE_KEY,
+                        OWNER_AND_GROUP_READ), TLS_DIRECTORY + DevelopmentCertificates.SERVER_PRIVATE_KEY);
         transferService = service(TRANSFER_SERVICE, TRANSFER_HTTP_PORT, Map.of(
                 "TRANSFER_DB_URL", jdbcUrlInNetwork(TRANSFER_DATABASE),
                 "TRANSFER_DB_USERNAME", DATABASE_USER,
@@ -137,7 +155,11 @@ public final class CorebankEnvironment {
                 "REDIS_HOST", "redis",
                 "ACCOUNT_SERVICE_GRPC_TARGET", "static://" + ACCOUNT_SERVICE + ":9090",
                 "SPRING_APPLICATION_JSON", FAST_POSTING_RECOVERY,
-                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER));
+                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
+                "TRANSFER_SERVICE_CLIENT_SECRET", transferServiceClientSecret,
+                "GRPC_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE))
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE,
+                        EVERYONE_READ), TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
         auditService = service(AUDIT_SERVICE, AUDIT_HTTP_PORT, Map.of(
                 "AUDIT_DB_URL", jdbcUrlInNetwork(AUDIT_DATABASE),
                 "AUDIT_DB_USERNAME", DATABASE_USER,
@@ -253,6 +275,14 @@ public final class CorebankEnvironment {
             container.withExposedPorts(httpPort);
         }
         return container;
+    }
+
+    private static Transferable readable(Path directory, String file, int mode) {
+        try {
+            return Transferable.of(Files.readAllBytes(directory.resolve(file)), mode);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Cannot read the development certificate " + file, exception);
+        }
     }
 
     private static String jdbcUrlInNetwork(String database) {
