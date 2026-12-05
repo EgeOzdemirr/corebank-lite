@@ -9,5 +9,7 @@ public enum ErrorCategory {
     NOT_FOUND,
     RULE_VIOLATION,
     /** The request contradicts the current state, for example approving a transfer that is already posted. */
-    CONFLICT
+    CONFLICT,
+    /** The caller is known but may not do this, for example debit an account of another customer. */
+    FORBIDDEN
 }

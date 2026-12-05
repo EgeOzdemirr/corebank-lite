@@ -40,8 +40,9 @@ outbox relay needs neither: its rows are claimed with `SKIP LOCKED` (ADR-0007).
 
 - `SystemActor.APPROVAL_EXPIRY` publishes as `system:approval-expiry`, `SystemActor.POSTING_RECOVERY` (ADR-0005,
   added in PR 4) as `system:posting-recovery`. Later jobs add their own entries.
-- `UserId` rejects `system:` ids (400 `INVALID_USER_ID` on the actor header), and the logging filter treats such a
-  header as anonymous, so a request can never make its events look like the system's work.
+- `UserId` rejects `system:` ids, so a request can never make its events look like the system's work. Since week 4
+  the acting user is the subject of the validated access token, and a token whose subject starts with `system:` is
+  refused with 401 (ADR-0012); the `X-Actor-User-Id` header this rule first guarded is ignored.
 - Work that runs neither in a request nor as a named system actor is attributed to `system:unattributed` (previously
   the bare `system`).
 - A system actor is never a checker: `checkerUserId` stays null for expiries.

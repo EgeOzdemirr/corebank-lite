@@ -1,8 +1,8 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.context;
 
 /**
- * Who is acting and which request chain we are in. Kept behind an interface so that roadmap week 4 can take the
- * actor from the validated JWT instead of a header without touching any caller.
+ * Who is acting and which request chain we are in: the subject of the validated access token (ADR-0012) or a named
+ * system actor (ADR-0008).
  */
 public interface RequestContext {
 

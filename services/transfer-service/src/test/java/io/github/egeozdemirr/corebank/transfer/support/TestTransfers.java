@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.transfer.support;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountReference;
+import io.github.egeozdemirr.corebank.transfer.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.transfer.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
 import io.github.egeozdemirr.corebank.transfer.domain.policy.BusinessCalendar;
@@ -28,6 +29,8 @@ public final class TestTransfers {
     public static final Instant NOW = Instant.parse("2026-10-07T09:30:00Z");
     public static final UserId MAKER = new UserId("maker-1");
     public static final UserId CHECKER = new UserId("checker-1");
+    /** The customer the maker's login acts for, and the owner of every test account unless a test says otherwise. */
+    public static final CustomerId CUSTOMER = new CustomerId(TestTokens.CUSTOMER);
     public static final BusinessCalendar ISTANBUL = new BusinessCalendar(ZoneId.of("Europe/Istanbul"));
     /** 21:00 UTC is midnight in Istanbul: the first instant of the business day after {@link #NOW}. */
     public static final Instant NEXT_BUSINESS_DAY = Instant.parse("2026-10-07T21:00:00Z");

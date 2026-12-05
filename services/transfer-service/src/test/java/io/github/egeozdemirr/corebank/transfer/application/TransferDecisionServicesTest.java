@@ -8,6 +8,7 @@ import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.mone
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.transfer.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.ApprovalExpiredException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.InvalidStateTransitionException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.MakerCannotApproveException;
@@ -20,10 +21,15 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferFailed;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferPosted;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
+import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
+import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
+import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import org.junit.jupiter.api.Test;
 
 /** Approval and rejection by a checker, and the expiry that replaces both after the business day. */
 class TransferDecisionServicesTest {
+
+    private static final Requester REVIEWER = new Requester(CHECKER, null, true);
 
     private final TransferServicesFixture fixture = new TransferServicesFixture();
 
@@ -124,15 +130,31 @@ class TransferDecisionServicesTest {
                 .isInstanceOf(TransferNotFoundException.class);
         assertThatThrownBy(() -> fixture.rejectService.reject(new TransferDecisionCommand(unknown, CHECKER)))
                 .isInstanceOf(TransferNotFoundException.class);
-        assertThatThrownBy(() -> fixture.queryService.getTransfer(unknown))
+        assertThatThrownBy(() -> fixture.queryService.getTransfer(unknown, REVIEWER))
                 .isInstanceOf(TransferNotFoundException.class);
     }
 
     @Test
-    void query_returnsTheStoredTransfer() {
+    void query_returnsTheStoredTransferToItsMakerAndToReviewers() {
         Transfer posted = fixture.createService.create(fixture.command("10.00"));
+        Requester maker = new Requester(MAKER, TestTransfers.CUSTOMER, false);
 
-        assertThat(fixture.queryService.getTransfer(posted.id()).snapshot()).isEqualTo(posted.snapshot());
+        assertThat(fixture.queryService.getTransfer(posted.id(), maker).snapshot()).isEqualTo(posted.snapshot());
+        assertThat(fixture.queryService.getTransfer(posted.id(), REVIEWER).snapshot()).isEqualTo(posted.snapshot());
+    }
+
+    /** Another customer, even of the same bank, cannot tell someone else's transfer from an unknown one. */
+    @Test
+    void query_hidesTransfersFromEveryoneElse() {
+        Transfer posted = fixture.createService.create(fixture.command("10.00"));
+        Requester otherCustomer = new Requester(new UserId("customer-2"), new CustomerId(TestTokens.OTHER_CUSTOMER),
+                false);
+        Requester staffWithoutReviewRole = new Requester(new UserId("auditor-1"), null, false);
+
+        assertThatThrownBy(() -> fixture.queryService.getTransfer(posted.id(), otherCustomer))
+                .isInstanceOf(TransferNotFoundException.class);
+        assertThatThrownBy(() -> fixture.queryService.getTransfer(posted.id(), staffWithoutReviewRole))
+                .isInstanceOf(TransferNotFoundException.class);
     }
 
     @Test

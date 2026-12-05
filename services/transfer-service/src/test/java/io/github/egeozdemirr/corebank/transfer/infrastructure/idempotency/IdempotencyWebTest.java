@@ -19,7 +19,9 @@ import io.github.egeozdemirr.corebank.transfer.api.TransferController;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.DailyLimitExceededException;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
+import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
+import io.github.egeozdemirr.corebank.transfer.support.WebSecurityTestConfiguration;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +32,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -39,7 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** The idempotency check in front of the controller, with an in-memory store (ADR-0006). */
 @WebMvcTest(TransferController.class)
-@Import(InMemoryIdempotencyStoreConfiguration.class)
+@Import({InMemoryIdempotencyStoreConfiguration.class, WebSecurityTestConfiguration.class})
 @ExtendWith(OutputCaptureExtension.class)
 class IdempotencyWebTest {
 
@@ -84,7 +87,7 @@ class IdempotencyWebTest {
 
     @Test
     void missingKey_isRefusedBeforeTheController() {
-        MvcTestResult result = mvc.post().uri(TRANSFERS).header("X-Actor-User-Id", MAKER)
+        MvcTestResult result = mvc.post().uri(TRANSFERS).header(HttpHeaders.AUTHORIZATION, bearer(MAKER))
                 .contentType(MediaType.APPLICATION_JSON).content(body("10.00")).exchange();
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST)
@@ -95,9 +98,9 @@ class IdempotencyWebTest {
     @Test
     void approvalAndRejection_needAKeyToo() {
         assertThat(mvc.post().uri(TRANSFERS + "/{id}/approval", UUID.randomUUID())
-                .header("X-Actor-User-Id", "checker-1").exchange()).hasStatus(HttpStatus.BAD_REQUEST);
+                .header(HttpHeaders.AUTHORIZATION, bearer("checker-1")).exchange()).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(mvc.post().uri(TRANSFERS + "/{id}/rejection", UUID.randomUUID())
-                .header("X-Actor-User-Id", "checker-1").exchange()).hasStatus(HttpStatus.BAD_REQUEST);
+                .header(HttpHeaders.AUTHORIZATION, bearer("checker-1")).exchange()).hasStatus(HttpStatus.BAD_REQUEST);
         verifyNoInteractions(approveTransferService, rejectTransferService);
     }
 
@@ -136,8 +139,9 @@ class IdempotencyWebTest {
         String key = UUID.randomUUID().toString();
         create(key, body("10.00"));
 
-        assertThat(mvc.post().uri(TRANSFERS + "/{id}/approval", UUID.randomUUID()).header("X-Actor-User-Id", MAKER)
-                .header("Idempotency-Key", key).exchange()).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(mvc.post().uri(TRANSFERS + "/{id}/approval", UUID.randomUUID())
+                .header(HttpHeaders.AUTHORIZATION, bearer(MAKER)).header("Idempotency-Key", key).exchange())
+                .hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         verifyNoInteractions(approveTransferService);
     }
 
@@ -147,7 +151,8 @@ class IdempotencyWebTest {
         String key = UUID.randomUUID().toString();
         create(key, body("10.00"));
 
-        assertThat(mvc.post().uri(TRANSFERS).header("X-Actor-User-Id", "maker-2").header("Idempotency-Key", key)
+        assertThat(mvc.post().uri(TRANSFERS).header(HttpHeaders.AUTHORIZATION, bearer("maker-2"))
+                .header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON).content(body("10.00")).exchange())
                 .hasStatus(HttpStatus.CREATED);
         verify(createTransferService, times(2)).create(any());
@@ -205,9 +210,10 @@ class IdempotencyWebTest {
 
     @Test
     void readsNeedNoKey() {
-        given(transferQueryService.getTransfer(any())).willReturn(posted());
+        given(transferQueryService.getTransfer(any(), any())).willReturn(posted());
 
-        assertThat(mvc.get().uri(TRANSFERS + "/{id}", UUID.randomUUID()).exchange()).hasStatus(HttpStatus.OK);
+        assertThat(mvc.get().uri(TRANSFERS + "/{id}", UUID.randomUUID())
+                .header(HttpHeaders.AUTHORIZATION, bearer(MAKER)).exchange()).hasStatus(HttpStatus.OK);
         assertThat(store.size()).isZero();
     }
 
@@ -240,7 +246,7 @@ class IdempotencyWebTest {
     }
 
     private MvcTestResult create(String key, String body) {
-        return mvc.post().uri(TRANSFERS).header("X-Actor-User-Id", MAKER).header("Idempotency-Key", key)
+        return mvc.post().uri(TRANSFERS).header(HttpHeaders.AUTHORIZATION, bearer(MAKER)).header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
@@ -252,5 +258,14 @@ class IdempotencyWebTest {
         Transfer transfer = Transfer.request(TransferId.newId(), order("10.00"), POLICY, NOW);
         transfer.markPosted(NOW.plusSeconds(1));
         return transfer;
+    }
+
+    /**
+     * A token allowed on every write endpoint, so these tests reach the idempotency check wherever they send it. The
+     * realm never gives one person both roles; the access rules have their own test.
+     */
+    private static String bearer(String user) {
+        return TestTokens.bearer(TestTokens.forUser(user).roles("TRANSFER_CREATE", "TRANSFER_APPROVE")
+                .customerId(TestTokens.CUSTOMER.toString()).sign());
     }
 }

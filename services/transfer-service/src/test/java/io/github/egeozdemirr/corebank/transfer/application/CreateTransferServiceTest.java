@@ -7,10 +7,14 @@ import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.mone
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.transfer.domain.account.AccountReference;
+import io.github.egeozdemirr.corebank.transfer.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.AccountNotActiveException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.AccountNotFoundException;
+import io.github.egeozdemirr.corebank.transfer.domain.exception.CustomerIdentityRequiredException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.DailyLimitExceededException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.SingleTransactionLimitExceededException;
+import io.github.egeozdemirr.corebank.transfer.domain.exception.SourceAccountNotOwnedException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.UnsupportedCurrencyException;
 import io.github.egeozdemirr.corebank.transfer.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
@@ -24,6 +28,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferPosted;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferRequested;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
 import io.github.egeozdemirr.corebank.transfer.support.ScriptedPostingGateway;
+import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import org.junit.jupiter.api.Test;
 
@@ -145,7 +150,7 @@ class CreateTransferServiceTest {
         CreateTransferCommand toClosed = new CreateTransferCommand(closedTarget.source.accountId(),
                 new Iban("TR269999900000000000000003"),
                 new BeneficiaryName("Ayşe Yılmaz"),
-                money("1.00"), TransferChannel.API, MAKER, TestTransfers.newKey());
+                money("1.00"), TransferChannel.API, MAKER, TestTransfers.CUSTOMER, TestTransfers.newKey());
 
         assertThatThrownBy(() -> closedTarget.createService.create(toClosed))
                 .isInstanceOf(AccountNotActiveException.class);
@@ -162,8 +167,56 @@ class CreateTransferServiceTest {
         CreateTransferCommand toUnknown = new CreateTransferCommand(fixture.source.accountId(),
                 new Iban("TR269999900000000000000003"),
                 new BeneficiaryName("Ayşe Yılmaz"),
-                money("1.00"), TransferChannel.API, MAKER, TestTransfers.newKey());
+                money("1.00"), TransferChannel.API, MAKER, TestTransfers.CUSTOMER, TestTransfers.newKey());
 
         assertThatThrownBy(() -> fixture.createService.create(toUnknown)).isInstanceOf(AccountNotFoundException.class);
+    }
+
+    @Test
+    void customer_debitingSomeoneElsesAccount_isRefusedBeforeAnythingIsRecorded() {
+        CustomerId otherCustomer = new CustomerId(TestTokens.OTHER_CUSTOMER);
+        CreateTransferCommand fromForeignAccount = fixture.commandFrom(fixture.source, otherCustomer,
+                money("10.00"), MAKER, TestTransfers.newKey());
+
+        assertThatThrownBy(() -> fixture.createService.create(fromForeignAccount))
+                .isInstanceOf(SourceAccountNotOwnedException.class)
+                .hasMessageNotContaining(TestTransfers.SOURCE_IBAN);
+        assertThat(fixture.accounts.lookups()).as("the target is not even looked up").isEqualTo(1);
+        assertThat(fixture.store.storedCount()).isZero();
+        assertThat(fixture.store.publishedEvents()).isEmpty();
+        assertThat(fixture.usedToday()).isEqualTo(Money.zero(TRY));
+    }
+
+    /** Ownership is checked first, so a customer cannot learn that someone else's account is closed. */
+    @Test
+    void ownershipIsCheckedBeforeTheAccountsState() {
+        AccountReference foreignClosed = TestTransfers.account("TR269999900000000000000003", TRY);
+        fixture.accounts.add(foreignClosed, new CustomerId(TestTokens.OTHER_CUSTOMER), false);
+
+        assertThatThrownBy(() -> fixture.createService.create(fixture.commandFrom(foreignClosed,
+                TestTransfers.CUSTOMER, money("10.00"), MAKER, TestTransfers.newKey())))
+                .isInstanceOf(SourceAccountNotOwnedException.class);
+    }
+
+    @Test
+    void accountWithoutAKnownOwner_belongsToNobody() {
+        AccountReference ownerUnknown = TestTransfers.account("TR269999900000000000000003", TRY);
+        fixture.accounts.add(ownerUnknown, null, true);
+
+        assertThatThrownBy(() -> fixture.createService.create(fixture.commandFrom(ownerUnknown,
+                TestTransfers.CUSTOMER, money("10.00"), MAKER, TestTransfers.newKey())))
+                .isInstanceOf(SourceAccountNotOwnedException.class);
+        assertThat(fixture.store.storedCount()).isZero();
+    }
+
+    @Test
+    void loginWithoutCustomerId_cannotCreateTransfers_andNothingIsLookedUp() {
+        CreateTransferCommand fromStaff = fixture.commandFrom(fixture.source, null, money("10.00"), MAKER,
+                TestTransfers.newKey());
+
+        assertThatThrownBy(() -> fixture.createService.create(fromStaff))
+                .isInstanceOf(CustomerIdentityRequiredException.class);
+        assertThat(fixture.accounts.lookups()).isZero();
+        assertThat(fixture.store.storedCount()).isZero();
     }
 }

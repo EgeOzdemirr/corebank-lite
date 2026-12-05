@@ -59,7 +59,7 @@ class IdempotencyDatabaseGuardIT extends TransferApiIntegrationTest {
     private CreateTransferCommand command(String maker, IdempotencyKey key) {
         return new CreateTransferCommand(new AccountId(UUID.fromString(sourceAccountId)), new Iban(targetIban),
                 new BeneficiaryName("Mehmet Demir"), Money.of("100.00", TestTransfers.TRY), TransferChannel.API,
-                new UserId(maker), key);
+                new UserId(maker), TestTransfers.CUSTOMER, key);
     }
 
     private long outboxEventCount() {

@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import tools.jackson.databind.JsonNode;
 
@@ -99,7 +100,7 @@ class ApprovalExpiryJobIT extends TransferApiIntegrationTest {
     }
 
     private String createPending(String correlationId) {
-        String transferId = transferIdOf(mvc.post().uri(TRANSFERS).header(ACTOR_HEADER, MAKER)
+        String transferId = transferIdOf(mvc.post().uri(TRANSFERS).header(HttpHeaders.AUTHORIZATION, asMaker(MAKER))
                 .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
                 .header(CORRELATION_HEADER, correlationId)
                 .contentType(MediaType.APPLICATION_JSON).content(createBody("60000.00")).exchange());

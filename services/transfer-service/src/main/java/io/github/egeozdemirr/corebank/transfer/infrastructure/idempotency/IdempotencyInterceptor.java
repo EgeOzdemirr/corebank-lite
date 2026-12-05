@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyRejectedException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyRejectedException.Reason;
+import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -11,13 +12,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 import org.springframework.web.util.WebUtils;
@@ -33,9 +35,6 @@ class IdempotencyInterceptor implements HandlerInterceptor {
 
     static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
     static final String REPLAYED_HEADER = "Idempotent-Replayed";
-    private static final String ACTOR_HEADER = "X-Actor-User-Id";
-    /** Same rule as UserId; a request with another actor value is refused by the controller before any work. */
-    private static final Pattern SAFE_ACTOR = Pattern.compile("^[A-Za-z0-9._:-]{1,64}$");
     private static final String KEY_PREFIX = "corebank:transfer-service:idempotency:";
     private static final String CLAIM_ATTRIBUTE = IdempotencyInterceptor.class.getName() + ".claim";
     private static final List<String> REPLAYED_HEADERS = List.of(HttpHeaders.LOCATION, HttpHeaders.CONTENT_TYPE);
@@ -62,8 +61,7 @@ class IdempotencyInterceptor implements HandlerInterceptor {
         boolean proceed = true;
         if (endpoints.matches(request)) {
             IdempotencyKey key = idempotencyKeyOf(request);
-            Optional<String> actor = Optional.ofNullable(request.getHeader(ACTOR_HEADER))
-                    .filter(value -> SAFE_ACTOR.matcher(value).matches());
+            Optional<String> actor = authenticatedActor();
             if (actor.isPresent()) {
                 proceed = claimOrReplay(request, response, actor.get(), key);
             }
@@ -84,6 +82,18 @@ class IdempotencyInterceptor implements HandlerInterceptor {
                         resourceOf(request, response), response.getStatus(), unreachable.getClass().getSimpleName());
             }
         }
+    }
+
+    /**
+     * Keys are scoped to the authenticated user (ADR-0012), so one user cannot replay or block another's request.
+     * Security answers every unauthenticated request before this interceptor; without a user there is nothing to scope.
+     */
+    private static Optional<String> authenticatedActor() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof Requester requester) {
+            return Optional.of(requester.user().value());
+        }
+        return Optional.empty();
     }
 
     /** Returns true if this request claimed the key and goes on to the controller. */

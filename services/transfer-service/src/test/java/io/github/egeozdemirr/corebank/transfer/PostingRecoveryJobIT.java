@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -123,7 +124,7 @@ class PostingRecoveryJobIT extends TransferApiIntegrationTest {
 
     private String createWithUnknownOutcome(String correlationId) {
         accountService.scriptPostings(failWith(Status.Code.INTERNAL, "INTERNAL_ERROR"));
-        MvcTestResult result = mvc.post().uri(TRANSFERS).header(ACTOR_HEADER, MAKER)
+        MvcTestResult result = mvc.post().uri(TRANSFERS).header(HttpHeaders.AUTHORIZATION, asMaker(MAKER))
                 .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
                 .header(CORRELATION_HEADER, correlationId)
                 .contentType(MediaType.APPLICATION_JSON).content(createBody("100.00")).exchange();

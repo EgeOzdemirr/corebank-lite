@@ -91,8 +91,8 @@ It has one synthetic login per role, all with the password `COREBANK_DEMO_USER_P
 | `useradmin1` | `USER_ADMIN` | manages members of `customers` only; cannot grant roles |
 | `auditor1` | `AUDIT_READ` | |
 
-account-service and audit-service accept only these tokens; transfer-service follows in the next pull request of
-week 4 and takes the `X-Actor-User-Id` header until then. A token for scripts (development only; the password grant
+account-service, transfer-service and audit-service accept only these tokens; the acting user is always the token's
+subject, and an `X-Actor-User-Id` header is ignored. A token for scripts (development only; the password grant
 is disabled in production; tokens live 5 minutes; needs `jq`):
 
 ```bash
@@ -103,7 +103,8 @@ token() { curl -s -d client_id=corebank-cli -d grant_type=password -d username="
 
 Without a token the APIs answer 401, without the role 403, both as problem details with an `errorCode`. Swagger UI
 needs a token too, except on a developer machine: account-service opens it with `SPRING_PROFILES_ACTIVE=local`,
-audit-service with `AUDIT_PUBLIC_API_DOCUMENTATION=true`.
+transfer-service with `TRANSFER_PUBLIC_API_DOCUMENTATION=true`, audit-service with
+`AUDIT_PUBLIC_API_DOCUMENTATION=true`.
 
 Ports can be changed in `.env` (`ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`, `TRANSFER_SERVICE_PORT`,
 `AUDIT_SERVICE_PORT`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the consumers where Kafka is (default
@@ -126,19 +127,24 @@ curl -s -X POST localhost:8080/api/v1/accounts \
 Then `GET /api/v1/accounts/{id}/balance` and `GET /api/v1/accounts/{id}/ledger-entries`, with the token of
 `accountadmin1` or of `customer1`, whose `customer_id` owns this account; `customer2` gets 404.
 
-- Transfer money (the maker is the acting user; above the approval threshold a different user approves):
+- Transfer money: `customer1` may debit only an account of its `customer_id` (403 `SOURCE_ACCOUNT_NOT_OWNED`
+  otherwise, and nothing is recorded); above the approval threshold a checker approves:
 
 ```bash
 curl -s -X POST localhost:8081/api/v1/transfers \
-  -H 'Content-Type: application/json' -H 'X-Actor-User-Id: maker-1' -H 'Idempotency-Key: demo-transfer-1' \
+  -H "Authorization: Bearer $(token customer1)" -H 'Idempotency-Key: demo-transfer-1' \
+  -H 'Content-Type: application/json' \
   -d '{"sourceAccountId":"<accountId>","targetIban":"<IBAN of another account>","beneficiaryName":"Mehmet Demir",
        "amount":{"amount":"1500.00","currency":"TRY"},"channel":"INTERNET_BANKING"}'
 ```
 
 ```bash
 curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/approval \
-  -H 'X-Actor-User-Id: checker-1' -H 'Idempotency-Key: demo-approval-1'
+  -H "Authorization: Bearer $(token checker1)" -H 'Idempotency-Key: demo-approval-1'
 ```
+
+`GET /api/v1/transfers/{id}` answers the maker and users with `TRANSFER_APPROVE` or `TRANSFER_REVERSE`; anyone else
+gets 404.
 
 - Check the audit trail: every event above is recorded once in a hash chain, and
   `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8082/audit/verify` answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
@@ -293,9 +299,9 @@ Performance measurements (k6, p95 latency) will be added in week 6.
   someone with superuser rights who rewrites every record and the chain head is not detected (ADR-0011).
 - Transfers flagged for review (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`) have a log line and a table row but no
   metric, alarm or API before week 5.
-- Authentication is being introduced in week 4: account-service and audit-service validate Keycloak tokens
-  (ADR-0012), but transfer-service still takes the acting user from the `X-Actor-User-Id` header, and the internal
-  gRPC API has neither token nor TLS until ADR-0013. A user administrator can
+- Authentication is being introduced in week 4: account-service, transfer-service and audit-service validate
+  Keycloak tokens (ADR-0012), but the internal gRPC API has neither token nor TLS until ADR-0013. A user administrator
+  can
   reset customer passwords and set a login's `customer_id`; both are recorded as admin events (ADR-0012).
 - Postings on one customer account are serialised by its row lock (a little under 500 per second per account in the
   ADR-0003 measurement). A funding account's balance is a sum over its ledger lines; periodic snapshots are the

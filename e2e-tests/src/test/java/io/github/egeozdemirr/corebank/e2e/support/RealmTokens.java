@@ -45,9 +45,18 @@ final class RealmTokens {
 
     /** The token's subject: the realm user id the services record as the actor. */
     String subjectOf(String username) {
+        return claimOf(username, "sub");
+    }
+
+    /** The customer a customer login acts for, from the {@code customer_id} claim. */
+    String customerIdOf(String username) {
+        return claimOf(username, "customer_id");
+    }
+
+    private String claimOf(String username, String claim) {
         String payload = accessToken(username).split("\\.")[1];
         JsonNode claims = jsonMapper.readTree(Base64.getUrlDecoder().decode(payload));
-        return claims.path("sub").asString();
+        return claims.path(claim).asString();
     }
 
     private IssuedToken login(String username) {

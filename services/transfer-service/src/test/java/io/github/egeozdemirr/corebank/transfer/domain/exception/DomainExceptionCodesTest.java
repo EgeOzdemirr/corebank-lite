@@ -53,6 +53,10 @@ class DomainExceptionCodesTest {
                 Arguments.of(new AccountNotFoundException(accountId), ErrorCategory.NOT_FOUND, "ACCOUNT_NOT_FOUND"),
                 Arguments.of(new AccountNotFoundException(new Iban(SOURCE_IBAN)), ErrorCategory.NOT_FOUND,
                         "ACCOUNT_NOT_FOUND"),
+                Arguments.of(new SourceAccountNotOwnedException(accountId), ErrorCategory.FORBIDDEN,
+                        "SOURCE_ACCOUNT_NOT_OWNED"),
+                Arguments.of(new CustomerIdentityRequiredException(), ErrorCategory.FORBIDDEN,
+                        "CUSTOMER_IDENTITY_REQUIRED"),
                 Arguments.of(new AccountNotActiveException(accountId), ErrorCategory.RULE_VIOLATION,
                         "ACCOUNT_NOT_ACTIVE"));
     }

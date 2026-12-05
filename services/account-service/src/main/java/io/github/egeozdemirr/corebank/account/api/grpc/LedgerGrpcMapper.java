@@ -7,6 +7,7 @@ import io.github.egeozdemirr.corebank.account.application.ReverseTransferCommand
 import io.github.egeozdemirr.corebank.account.application.ReverseTransferResult;
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.AccountId;
+import io.github.egeozdemirr.corebank.account.domain.account.CustomerOwner;
 import io.github.egeozdemirr.corebank.account.domain.ledger.PostingId;
 import io.github.egeozdemirr.corebank.account.domain.money.Currencies;
 import io.github.egeozdemirr.corebank.account.domain.money.Money;
@@ -49,13 +50,17 @@ final class LedgerGrpcMapper {
                 new PostingId(uuid(request.getOriginalPostingId(), "original_posting_id")));
     }
 
+    /** The owner lets transfer-service check that a customer debits only their own account (ADR-0012). */
     static CustomerAccount toMessage(Account account) {
-        return CustomerAccount.newBuilder()
+        CustomerAccount.Builder message = CustomerAccount.newBuilder()
                 .setAccountId(account.id().value().toString())
                 .setIban(account.iban().value())
                 .setCurrency(account.currency().getCurrencyCode())
-                .setStatus(status(account))
-                .build();
+                .setStatus(status(account));
+        if (account.owner() instanceof CustomerOwner owner) {
+            message.setCustomerId(owner.customerId().value().toString());
+        }
+        return message.build();
     }
 
     static PostTransferResponse toMessage(PostTransferResult result) {

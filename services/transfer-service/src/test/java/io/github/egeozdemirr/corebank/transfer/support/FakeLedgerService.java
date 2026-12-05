@@ -52,9 +52,15 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
         lookupsUnavailable = false;
     }
 
+    /** An account of {@link TestTokens#CUSTOMER}, the customer of the maker's test token. */
     public void addAccount(String accountId, String iban, String currency, boolean active) {
+        addAccount(accountId, iban, currency, active, TestTokens.CUSTOMER.toString());
+    }
+
+    /** {@code customerId} empty: an account-service older than the field, which names no owner. */
+    public void addAccount(String accountId, String iban, String currency, boolean active, String customerId) {
         accountsById.put(accountId, CustomerAccount.newBuilder().setAccountId(accountId).setIban(iban)
-                .setCurrency(currency)
+                .setCurrency(currency).setCustomerId(customerId)
                 .setStatus(active ? AccountStatus.ACCOUNT_STATUS_ACTIVE : AccountStatus.ACCOUNT_STATUS_CLOSED)
                 .build());
     }

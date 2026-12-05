@@ -15,14 +15,18 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * Keycloak, account-service and audit-service together (ADR-0012): a token from the repository's realm is accepted,
- * its subject is the actor all the way into the audit trail, and a missing token or role is refused.
+ * Keycloak and the services together (ADR-0012): a token from the repository's realm is accepted, its subject is the
+ * actor all the way into the audit trail, a missing token or role is refused, and a customer may debit only an
+ * account of their own.
  */
 class AuthenticationE2EIT {
 
     private static final Duration EVENTUAL = Duration.ofSeconds(60);
     /** accountadmin1's fixed id in infra/keycloak/realm-export.json. */
     private static final String ACCOUNT_ADMINISTRATOR_ID = "a1000000-0000-4000-8000-000000000006";
+    /** customer1's and checker1's fixed ids in the same file. */
+    private static final String CUSTOMER_ID = "a1000000-0000-4000-8000-000000000001";
+    private static final String CHECKER_ID = "a1000000-0000-4000-8000-000000000003";
     private static final int UNAUTHORIZED = 401;
     private static final int FORBIDDEN = 403;
 
@@ -45,6 +49,44 @@ class AuthenticationE2EIT {
                 databases.auditRecordsMentioning(account.text("accountId")))
                 .extracting(record -> record.get("event_type"), record -> record.get("actor_user_id"))
                 .containsExactly(Tuple.tuple("AccountOpened", ACCOUNT_ADMINISTRATOR_ID)));
+    }
+
+    /** Above the approval threshold, so the maker and the checker are two different logins. */
+    @Test
+    void transferMakerAndChecker_areTheTokenSubjects() {
+        Response source = client.openAccount("Derya Sentetik Onay", SyntheticTckn.next(), "70000.00");
+        Response target = client.openAccount("Kaan Sentetik Onay", SyntheticTckn.next(), null);
+        assertThat(client.makerId()).isEqualTo(CUSTOMER_ID);
+        assertThat(client.checkerId()).isEqualTo(CHECKER_ID);
+
+        Response requested = client.createTransfer(source.text("accountId"), target.text("iban"),
+                "Kaan Sentetik Onay", "60000.00");
+        assertThat(requested.status()).as(requested.body().toString()).isEqualTo(202);
+        String transferId = requested.text("transferId");
+        Response approved = client.approveTransfer(transferId);
+
+        assertThat(approved.status()).as(approved.body().toString()).isEqualTo(200);
+        assertThat(approved.text("makerUserId")).isEqualTo(CUSTOMER_ID);
+        assertThat(approved.text("checkerUserId")).isEqualTo(CHECKER_ID);
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsMentioning(transferId))
+                .extracting(record -> record.get("event_type"), record -> record.get("actor_user_id"))
+                .containsExactly(Tuple.tuple("TransferRequested", CUSTOMER_ID),
+                        Tuple.tuple("TransferApproved", CHECKER_ID), Tuple.tuple("TransferPosted", CHECKER_ID)));
+    }
+
+    @Test
+    void transferFromAnotherCustomersAccount_isForbiddenAndMovesNothing() {
+        Response source = client.openAccountOfAnotherCustomer("Sena Sentetik Başkası", SyntheticTckn.next(),
+                "1000.00");
+        Response target = client.openAccount("Onur Sentetik Hedef", SyntheticTckn.next(), null);
+
+        Response refused = client.createTransfer(source.text("accountId"), target.text("iban"),
+                "Onur Sentetik Hedef", "10.00");
+
+        assertThat(refused.status()).isEqualTo(FORBIDDEN);
+        assertThat(refused.text("errorCode")).isEqualTo("SOURCE_ACCOUNT_NOT_OWNED");
+        assertThat(client.balance(source.text("accountId")).body().path("balance").path("amount").asString())
+                .isEqualTo("1000.00");
     }
 
     @Test
