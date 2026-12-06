@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-io.github.egeozdemirr.corebank.transfer.support.TestTlsEnvironmentPostProcessor
+io.github.egeozdemirr.corebank.transfer.support.TestSecretsEnvironmentPostProcessor

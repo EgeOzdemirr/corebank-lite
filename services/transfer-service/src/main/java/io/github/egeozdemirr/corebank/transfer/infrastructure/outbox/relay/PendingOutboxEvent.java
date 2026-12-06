@@ -5,7 +5,8 @@ import java.util.UUID;
 
 /**
  * An outbox row the relay has claimed but not yet published. {@code payload} is the complete event message (envelope
- * and payload) as the outbox adapter wrote it; the relay forwards it unchanged.
+ * and payload) as the outbox adapter wrote it, decrypted; the relay forwards it unchanged. It holds personal data, so
+ * {@link #toString()} leaves it out.
  */
 record PendingOutboxEvent(UUID id, long sequenceNumber, String topic, String partitionKey, String eventType,
                           int schemaVersion, String payload) {
@@ -16,5 +17,11 @@ record PendingOutboxEvent(UUID id, long sequenceNumber, String topic, String par
         Objects.requireNonNull(partitionKey, "partitionKey");
         Objects.requireNonNull(eventType, "eventType");
         Objects.requireNonNull(payload, "payload");
+    }
+
+    @Override
+    public String toString() {
+        return "PendingOutboxEvent[id=" + id + ", sequenceNumber=" + sequenceNumber + ", topic=" + topic
+                + ", eventType=" + eventType + ", schemaVersion=" + schemaVersion + "]";
     }
 }

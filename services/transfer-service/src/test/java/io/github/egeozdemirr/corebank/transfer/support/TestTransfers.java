@@ -26,6 +26,7 @@ public final class TestTransfers {
     public static final Currency USD = Currency.getInstance("USD");
     public static final String SOURCE_IBAN = "TR809999900000000000000001";
     public static final String TARGET_IBAN = "TR539999900000000000000002";
+    public static final String BENEFICIARY_NAME = "Mehmet Demir";
     public static final Instant NOW = Instant.parse("2026-10-07T09:30:00Z");
     public static final UserId MAKER = new UserId("maker-1");
     public static final UserId CHECKER = new UserId("checker-1");
@@ -57,6 +58,6 @@ public final class TestTransfers {
 
     public static TransferOrder order(String amount) {
         return new TransferOrder(account(SOURCE_IBAN, TRY), account(TARGET_IBAN, TRY),
-                new BeneficiaryName("Mehmet Demir"), money(amount), TransferChannel.INTERNET_BANKING, MAKER);
+                new BeneficiaryName(BENEFICIARY_NAME), money(amount), TransferChannel.INTERNET_BANKING, MAKER);
     }
 }

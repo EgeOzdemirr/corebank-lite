@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.dao.DataAccessResourceFailureException;
 
@@ -26,6 +27,11 @@ public final class InMemoryIdempotencyStore implements IdempotencyStore {
 
     public int size() {
         return records.size();
+    }
+
+    /** The store keys in use, as Redis would hold them. */
+    Set<String> storeKeys() {
+        return Set.copyOf(records.keySet());
     }
 
     /** Puts a request in progress under {@code storeKey}, as if another request were running with that key. */

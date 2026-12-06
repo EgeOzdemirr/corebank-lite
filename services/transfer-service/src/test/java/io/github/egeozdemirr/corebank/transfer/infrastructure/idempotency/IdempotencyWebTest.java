@@ -13,12 +13,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import io.github.egeozdemirr.corebank.transfer.application.AccountServiceUnavailableException;
 import io.github.egeozdemirr.corebank.transfer.application.ApproveTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.CreateTransferService;
+import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.application.RejectTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.TransferQueryService;
 import io.github.egeozdemirr.corebank.transfer.api.TransferController;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.DailyLimitExceededException;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.KeyedHash;
 import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import io.github.egeozdemirr.corebank.transfer.support.WebSecurityTestConfiguration;
@@ -61,6 +63,9 @@ class IdempotencyWebTest {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @Autowired
+    private KeyedHash idempotencyHash;
 
     @MockitoBean
     private CreateTransferService createTransferService;
@@ -161,9 +166,10 @@ class IdempotencyWebTest {
     @Test
     void requestStillRunning_is409WithRetryAfter() {
         String key = UUID.randomUUID().toString();
-        String fingerprint = RequestFingerprint.of("POST", TRANSFERS,
-                body("10.00").getBytes(StandardCharsets.UTF_8), jsonMapper);
-        store.holdInProgress("corebank:transfer-service:idempotency:" + MAKER + ":" + key, fingerprint);
+        String fingerprint = new RequestFingerprint(idempotencyHash, jsonMapper).of("POST", TRANSFERS,
+                body("10.00").getBytes(StandardCharsets.UTF_8));
+        store.holdInProgress(IdempotencyInterceptor.storeKeyOf(idempotencyHash, MAKER, new IdempotencyKey(key)),
+                fingerprint);
 
         assertThat(create(key, body("10.00"))).hasStatus(HttpStatus.CONFLICT)
                 .hasHeader("Retry-After", "1")
@@ -215,6 +221,19 @@ class IdempotencyWebTest {
         assertThat(mvc.get().uri(TRANSFERS + "/{id}", UUID.randomUUID())
                 .header(HttpHeaders.AUTHORIZATION, bearer(MAKER)).exchange()).hasStatus(HttpStatus.OK);
         assertThat(store.size()).isZero();
+    }
+
+    /** The store holds neither the user nor the client's key, only an HMAC of both (ADR-0014). */
+    @Test
+    void storeKey_holdsNeitherTheUserNorTheClientsKey() {
+        given(createTransferService.create(any())).willReturn(posted());
+
+        assertThat(create(IBAN_SHAPED_KEY, body("10.00"))).hasStatus(HttpStatus.CREATED);
+
+        assertThat(store.storeKeys()).singleElement().asString()
+                .startsWith(IdempotencyInterceptor.KEY_PREFIX)
+                .doesNotContain(IBAN_SHAPED_KEY, MAKER)
+                .hasSize(IdempotencyInterceptor.KEY_PREFIX.length() + KeyedHash.LENGTH_BYTES * 2);
     }
 
     @Test

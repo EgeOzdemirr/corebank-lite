@@ -1,6 +1,8 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.relay;
 
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
@@ -9,7 +11,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Writes outbox rows directly, so a test can choose partition keys and interleavings that the business code would
- * take long to produce. The relay forwards payloads unchanged, so a marker payload is enough here.
+ * take long to produce. The relay forwards payloads unchanged, so a marker payload is enough here; it is encrypted as
+ * the outbox adapter would (ADR-0014).
  */
 final class OutboxRows {
 
@@ -17,15 +20,17 @@ final class OutboxRows {
 
     private static final String INSERT = """
             INSERT INTO outbox_event (id, aggregate_type, aggregate_id, event_type, schema_version, topic,
-                                      partition_key, payload, occurred_at, published_at)
-            VALUES (:id, 'Transfer', :aggregateId, :eventType, 1, :topic, :partitionKey, CAST(:payload AS jsonb),
-                    :occurredAt, :publishedAt)
+                                      partition_key, payload_ciphertext, occurred_at, published_at)
+            VALUES (:id, 'Transfer', :aggregateId, :eventType, 1, :topic, :partitionKey, :payload, :occurredAt,
+                    :publishedAt)
             """;
 
     private final JdbcClient jdbcClient;
+    private final FieldCipher cipher;
 
-    OutboxRows(JdbcClient jdbcClient) {
+    OutboxRows(JdbcClient jdbcClient, FieldCipher cipher) {
         this.jdbcClient = jdbcClient;
+        this.cipher = cipher;
     }
 
     UUID addUnpublished(String partitionKey) {
@@ -34,6 +39,17 @@ final class OutboxRows {
 
     UUID addPublished(String partitionKey, Instant publishedAt) {
         return add(partitionKey, Timestamp.from(publishedAt));
+    }
+
+    /** An unpublished row whose ciphertext belongs to another row, as if it had been copied there. */
+    UUID addUnpublishedWithCiphertextOf(UUID otherRow, String partitionKey) {
+        UUID id = UUID.randomUUID();
+        insert(id, partitionKey, cipher.encrypt(marker(id), ProtectedColumn.OUTBOX_EVENT_PAYLOAD, otherRow), null);
+        return id;
+    }
+
+    void delete(UUID id) {
+        jdbcClient.sql("DELETE FROM outbox_event WHERE id = :id").param("id", id).update();
     }
 
     long countUnpublished(Collection<UUID> ids) {
@@ -52,16 +68,24 @@ final class OutboxRows {
 
     private UUID add(String partitionKey, Timestamp publishedAt) {
         UUID id = UUID.randomUUID();
+        insert(id, partitionKey, cipher.encrypt(marker(id), ProtectedColumn.OUTBOX_EVENT_PAYLOAD, id), publishedAt);
+        return id;
+    }
+
+    private void insert(UUID id, String partitionKey, byte[] payload, Timestamp publishedAt) {
         jdbcClient.sql(INSERT)
                 .param("id", id)
                 .param("aggregateId", UUID.randomUUID())
                 .param("eventType", EventCatalog.TRANSFER_REQUESTED_V1.eventType())
                 .param("topic", TOPIC)
                 .param("partitionKey", partitionKey)
-                .param("payload", "{\"marker\":\"" + id + "\"}")
+                .param("payload", payload)
                 .param("occurredAt", Timestamp.from(Instant.parse("2026-12-04T09:00:00Z")))
                 .param("publishedAt", publishedAt)
                 .update();
-        return id;
+    }
+
+    private static String marker(UUID id) {
+        return "{\"marker\":\"" + id + "\"}";
     }
 }

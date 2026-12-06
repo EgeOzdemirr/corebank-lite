@@ -272,3 +272,16 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   rewrite in `V10`, `EncryptExistingPersonalDataIT` finds the old names and TCKNs in the table files, and associated data
   without the row id lets a ciphertext copied to another row decrypt; both mutations turn tests red. Test keys are
   generated per run, so gitleaks has nothing to find.
+- **Field encryption in transfer-service, Redis TLS and ACL users (PR 6, ADR-0014, ADR-0006):** **Wrong:** the test
+  for a connection without a user expected Redis to accept the connection and refuse the first command. **Caught by:**
+  the first `RedisAccessControlIT` run: Lettuce sends `HELLO` (and, over RESP2, another command) while connecting, so
+  the connection itself fails with `NOAUTH`. **Fixed:** the test asserts that refusal. **Checked rather than
+  assumed:** the Redis ACL was tried by hand before the tests were written (a connection without a user, the `default`
+  user, the plaintext port, another key prefix, `FLUSHALL`, `KEYS`, `CONFIG`, a Lua script reading another key: all
+  refused; the ACL file holds only password hashes). The compose service was started in a separate project: healthy,
+  no password in its log, redis-cli checks the host name, and with an existing CA `certs-init` adds the Redis
+  certificate and keeps the CA. Mutations turn tests red: no table rewrite in `V8`
+  (`EncryptExistingPersonalDataIT`), a fixed associated data instead of the Redis key (`RedisIdempotencyStoreIT`),
+  `~*` for transfer-service's user and an enabled `default` user (`RedisAccessControlIT`, three tests), and a store
+  key that is not hashed (`IdempotencyWebTest`). No new dependency: Tink is the version account-service already uses,
+  Lettuce comes with Spring Data Redis.

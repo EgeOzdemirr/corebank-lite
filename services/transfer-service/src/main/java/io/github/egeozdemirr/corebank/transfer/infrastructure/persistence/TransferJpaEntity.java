@@ -7,6 +7,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferSnapshot;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -65,11 +66,11 @@ class TransferJpaEntity {
     }
 
     static TransferJpaEntity newFrom(Transfer transfer, LocalDate businessDay, IdempotencyKey idempotencyKey,
-                                     String correlationId) {
+                                     String correlationId, FieldCipher cipher) {
         TransferSnapshot state = transfer.snapshot();
         TransferJpaEntity entity = new TransferJpaEntity();
         entity.id = state.id().value();
-        entity.order = TransferOrderColumns.from(state.order());
+        entity.order = TransferOrderColumns.from(state.order(), entity.id, cipher);
         entity.approvalRequired = state.approvalRequired();
         entity.businessDay = businessDay;
         entity.idempotencyKey = idempotencyKey.value();
@@ -87,8 +88,9 @@ class TransferJpaEntity {
         timeline = TransferTimelineColumns.from(state.timeline());
     }
 
-    Transfer toDomain() {
-        return Transfer.restore(new TransferSnapshot(new TransferId(id), order.toDomain(), approvalRequired, status,
+    Transfer toDomain(FieldCipher cipher) {
+        return Transfer.restore(new TransferSnapshot(new TransferId(id), order.toDomain(id, cipher), approvalRequired,
+                status,
                 Optional.ofNullable(checkerUserId).map(UserId::new).orElse(null), timeline.toDomain(),
                 Optional.ofNullable(failureCode).map(FailureReason::new).orElse(null)));
     }

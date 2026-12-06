@@ -2,12 +2,14 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.relay;
 
 import static io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.relay.TopicReader.eventIdsByKey;
 import static io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.relay.TopicReader.header;
+import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.BENEFICIARY_NAME;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.NOW;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.POLICY;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.SOURCE_IBAN;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.TARGET_IBAN;
 import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.order;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
@@ -16,6 +18,8 @@ import io.github.egeozdemirr.corebank.transfer.application.port.TransferEventPub
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferEvent;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldProtectionException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -76,12 +80,15 @@ class OutboxRelayIT {
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private FieldCipher cipher;
+
     private OutboxRows rows;
     private TopicReader reader;
 
     @BeforeEach
     void setUp() {
-        rows = new OutboxRows(jdbcClient);
+        rows = new OutboxRows(jdbcClient, cipher);
         reader = new TopicReader(kafka.getBootstrapServers());
     }
 
@@ -184,12 +191,24 @@ class OutboxRelayIT {
                 .containsExactly(held, behindHeld);
     }
 
-    /** Each event goes to its own versioned topic, keyed by the source account and valid against its schema. */
+    /**
+     * Each event goes to its own versioned topic, keyed by the source account and valid against its schema. The
+     * outbox rows are encrypted (ADR-0014), the relay decrypts them, and the topics get the contract in plaintext: a
+     * known limit until Kafka is secured in week 6.
+     */
     @Test
-    void postedTransfer_reachesEveryTopicAsAValidContractKeyedByTheSourceAccount() {
+    void postedTransfer_isEncryptedInTheOutboxAndReachesEveryTopicAsAValidContractKeyedByTheSourceAccount() {
         Transfer transfer = Transfer.request(TransferId.newId(), order("100.00"), POLICY, NOW);
         transfer.markPosted(NOW.plusSeconds(1));
         publishAll(transfer);
+        assertThat(jdbcClient.sql("""
+                        SELECT COUNT(*) FROM outbox_event
+                         WHERE aggregate_id = :id
+                           AND position(convert_to(:name, 'UTF8') IN payload_ciphertext) = 0
+                           AND position(convert_to(:iban, 'UTF8') IN payload_ciphertext) = 0
+                        """)
+                .param("id", transfer.id().value()).param("name", BENEFICIARY_NAME).param("iban", TARGET_IBAN)
+                .query(Long.class).single()).isEqualTo(3L);
 
         relay.relayBacklog();
 
@@ -203,7 +222,29 @@ class OutboxRelayIT {
             assertThat(header(message, KafkaOrderedSender.SCHEMA_VERSION_HEADER)).isEqualTo("1");
             assertThat(jsonMapper.readTree(message.value()).get("eventId").asString())
                     .isEqualTo(header(message, KafkaOrderedSender.EVENT_ID_HEADER));
+            assertThat(jsonMapper.readTree(message.value()).get("payload").get("beneficiaryName").asString())
+                    .isEqualTo(BENEFICIARY_NAME);
         }
+    }
+
+    /**
+     * A row that cannot be decrypted is never skipped (ADR-0010): the round fails and rolls back, the row stays
+     * unpublished, and the error names the row, not its contents.
+     */
+    @Test
+    void rowWithAnotherRowsCiphertext_isNeitherPublishedNorSkipped() {
+        String partitionKey = newKey();
+        UUID moved = rows.addUnpublishedWithCiphertextOf(UUID.randomUUID(), partitionKey);
+        try {
+            assertThatThrownBy(relay::relayBacklog)
+                    .isInstanceOf(FieldProtectionException.class)
+                    .hasMessageContaining("outbox_event.payload of row " + moved)
+                    .hasMessageNotContaining("marker");
+            assertThat(rows.countUnpublished(List.of(moved))).isEqualTo(1);
+        } finally {
+            rows.delete(moved);
+        }
+        relay.relayBacklog();
     }
 
     @Test

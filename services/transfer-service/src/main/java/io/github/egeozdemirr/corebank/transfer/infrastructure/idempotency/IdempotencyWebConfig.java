@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency;
 
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.KeyedHash;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -16,17 +17,21 @@ class IdempotencyWebConfig implements WebMvcConfigurer {
     private final IdempotencyStore store;
     private final IdempotencyProperties properties;
     private final JsonMapper jsonMapper;
+    private final KeyedHash idempotencyHash;
     private final IdempotentEndpoints endpoints = new IdempotentEndpoints();
 
-    IdempotencyWebConfig(IdempotencyStore store, IdempotencyProperties properties, JsonMapper jsonMapper) {
+    IdempotencyWebConfig(IdempotencyStore store, IdempotencyProperties properties, JsonMapper jsonMapper,
+                         KeyedHash idempotencyHash) {
         this.store = store;
         this.properties = properties;
         this.jsonMapper = jsonMapper;
+        this.idempotencyHash = idempotencyHash;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new IdempotencyInterceptor(store, properties, jsonMapper, endpoints))
+        registry.addInterceptor(new IdempotencyInterceptor(store, properties, idempotencyHash,
+                        new RequestFingerprint(idempotencyHash, jsonMapper), endpoints))
                 .addPathPatterns(IdempotentEndpoints.PATTERNS);
     }
 
