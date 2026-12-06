@@ -65,6 +65,11 @@ server:
   port: ${ACCOUNT_SERVICE_PORT:8080}
 
 corebank:
+  # Personal data at rest (ADR-0014): the holder's name and TCKN and the outbox messages are stored encrypted, the TCKN
+  # also as a blind index. Without valid keys the service does not start; .env.example says how to generate them.
+  crypto:
+    field-keys: ${ACCOUNT_PII_KEYS:}
+    tckn-index-key: ${ACCOUNT_TCKN_INDEX_KEY:}
   security:
     # Keycloak access tokens (ADR-0012). The issuer is the realm URL as tokens name it (KC_HOSTNAME); the keys may be
     # fetched under another host name, for example inside a container network.

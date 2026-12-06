@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay;
 import static io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay.TopicReader.eventIdsByKey;
 import static io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay.TopicReader.header;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import io.github.egeozdemirr.corebank.account.application.OpenAccountCommand;
@@ -11,6 +12,8 @@ import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.account.domain.account.HolderName;
 import io.github.egeozdemirr.corebank.account.domain.identity.Tckn;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldProtectionException;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
 import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
@@ -75,12 +78,15 @@ class OutboxRelayIT {
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private FieldCipher cipher;
+
     private OutboxRows rows;
     private TopicReader reader;
 
     @BeforeEach
     void setUp() {
-        rows = new OutboxRows(jdbcClient);
+        rows = new OutboxRows(jdbcClient, cipher);
         reader = new TopicReader(kafka.getBootstrapServers());
     }
 
@@ -182,11 +188,22 @@ class OutboxRelayIT {
                 .containsExactly(held, behindHeld);
     }
 
+    /**
+     * The outbox row is encrypted (ADR-0014), the relay decrypts it, and the topic gets the contract in plaintext: a
+     * known limit until Kafka is secured in week 6.
+     */
     @Test
-    void openedAccount_reachesItsTopicAsAValidContractKeyedByTheAccount() {
+    void openedAccount_isEncryptedInTheOutboxAndReachesItsTopicAsAValidContractKeyedByTheAccount() {
+        String holderName = SyntheticData.fullName();
         Account account = openAccountService.open(new OpenAccountCommand(CustomerId.newId(),
-                new HolderName(SyntheticData.fullName()), new Tckn(SyntheticData.tckn()), TestAccounts.TRY,
+                new HolderName(holderName), new Tckn(SyntheticData.tckn()), TestAccounts.TRY,
                 TestAccounts.money("100.00")));
+        assertThat(jdbcClient.sql("""
+                        SELECT COUNT(*) FROM outbox_event
+                         WHERE aggregate_id = :id AND position(convert_to(:name, 'UTF8') IN payload_ciphertext) = 0
+                        """)
+                .param("id", account.id().value()).param("name", holderName).query(Long.class).single())
+                .isEqualTo(1L);
 
         relay.relayBacklog();
 
@@ -198,6 +215,28 @@ class OutboxRelayIT {
         assertThat(header(message, KafkaOrderedSender.SCHEMA_VERSION_HEADER)).isEqualTo("1");
         assertThat(jsonMapper.readTree(message.value()).get("eventId").asString())
                 .isEqualTo(header(message, KafkaOrderedSender.EVENT_ID_HEADER));
+        assertThat(jsonMapper.readTree(message.value()).get("payload").get("holderName").asString())
+                .isEqualTo(holderName);
+    }
+
+    /**
+     * A row that cannot be decrypted is never skipped (ADR-0010): the round fails and rolls back, the row stays
+     * unpublished, and the error names the row, not its contents.
+     */
+    @Test
+    void rowWithAnotherRowsCiphertext_isNeitherPublishedNorSkipped() {
+        String partitionKey = newKey();
+        UUID moved = rows.addUnpublishedWithCiphertextOf(UUID.randomUUID(), partitionKey);
+        try {
+            assertThatThrownBy(relay::relayBacklog)
+                    .isInstanceOf(FieldProtectionException.class)
+                    .hasMessageContaining("outbox_event.payload of row " + moved)
+                    .hasMessageNotContaining("marker");
+            assertThat(rows.countUnpublished(List.of(moved))).isEqualTo(1);
+        } finally {
+            rows.delete(moved);
+        }
+        relay.relayBacklog();
     }
 
     @Test

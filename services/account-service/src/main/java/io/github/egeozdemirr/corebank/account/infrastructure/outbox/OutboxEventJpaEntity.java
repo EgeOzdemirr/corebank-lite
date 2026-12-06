@@ -7,13 +7,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 /**
  * A row of the transactional outbox. It is written in the same transaction as the business change; the relay
  * ({@code outbox.relay}, ADR-0007) publishes unpublished rows to {@link #topic} and sets {@code published_at}. The
- * database assigns {@code sequence_number}, the publishing order, so it is not mapped here.
+ * database assigns {@code sequence_number}, the publishing order, so it is not mapped here. The event message is
+ * stored only as ciphertext bound to the row, because it carries the holder's name (ADR-0014).
  */
 @Entity
 @Table(name = "outbox_event")
@@ -41,9 +40,8 @@ class OutboxEventJpaEntity {
     @Column(name = "partition_key", nullable = false, length = 64)
     private String partitionKey;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false)
-    private String payload;
+    @Column(name = "payload_ciphertext", nullable = false)
+    private byte[] payloadCiphertext;
 
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
@@ -56,7 +54,7 @@ class OutboxEventJpaEntity {
     }
 
     OutboxEventJpaEntity(UUID eventId, EventCatalog definition, String aggregateType, UUID aggregateId,
-                         String partitionKey, String payload, Instant occurredAt) {
+                         String partitionKey, byte[] payloadCiphertext, Instant occurredAt) {
         this.id = eventId;
         this.eventType = definition.eventType();
         this.schemaVersion = definition.schemaVersion();
@@ -64,7 +62,7 @@ class OutboxEventJpaEntity {
         this.aggregateType = aggregateType;
         this.aggregateId = aggregateId;
         this.partitionKey = partitionKey;
-        this.payload = payload;
+        this.payloadCiphertext = payloadCiphertext.clone();
         this.occurredAt = occurredAt;
     }
 }

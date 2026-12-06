@@ -43,7 +43,7 @@ public final class TestCertificates {
     private static final Duration VALIDITY = Duration.ofDays(1);
     private static final AtomicLong SERIAL_NUMBERS = new AtomicLong(1);
 
-    /** The CA and server certificate the test application uses ({@link TestTlsEnvironmentPostProcessor}). */
+    /** The CA and server certificate the test application uses ({@link TestSecretsEnvironmentPostProcessor}). */
     public static final TestCertificates SERVICE = issue("corebank-lite test CA");
 
     private final String caCertificate;

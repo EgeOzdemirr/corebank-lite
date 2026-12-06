@@ -13,6 +13,9 @@ import io.github.egeozdemirr.corebank.account.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.account.domain.identity.Tckn;
 import io.github.egeozdemirr.corebank.account.domain.money.Currencies;
 import io.github.egeozdemirr.corebank.account.domain.money.Money;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.BlindIndex;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.ProtectedColumn;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -25,6 +28,10 @@ import java.time.Instant;
 import java.util.Currency;
 import java.util.UUID;
 
+/**
+ * An account row. The holder's name and TCKN are stored only as ciphertext bound to this row, and the TCKN also as a
+ * blind index for lookups (ADR-0014); the IBAN stays readable because it is the account's lookup and unique key.
+ */
 @Entity
 @Table(name = "account")
 class AccountJpaEntity {
@@ -42,11 +49,15 @@ class AccountJpaEntity {
     @Column(name = "customer_id")
     private UUID customerId;
 
-    @Column(name = "holder_name", nullable = false, length = HolderName.MAX_LENGTH)
-    private String holderName;
+    @Column(name = "holder_name_ciphertext", nullable = false)
+    private byte[] holderNameCiphertext;
 
-    @Column(name = "holder_tckn", length = 11)
-    private String holderTckn;
+    /** Null for funding accounts, which belong to the bank. */
+    @Column(name = "holder_tckn_ciphertext")
+    private byte[] holderTcknCiphertext;
+
+    @Column(name = "holder_tckn_index")
+    private byte[] holderTcknIndex;
 
     @Column(nullable = false, length = 3)
     private String currency;
@@ -70,15 +81,18 @@ class AccountJpaEntity {
         // required by JPA
     }
 
-    static AccountJpaEntity newFrom(Account account) {
+    static AccountJpaEntity newFrom(Account account, FieldCipher cipher, BlindIndex tcknIndex) {
         AccountJpaEntity entity = new AccountJpaEntity();
         entity.id = account.id().value();
         entity.iban = account.iban().value();
         entity.accountType = account.type();
-        entity.holderName = account.owner().holderName().value();
+        entity.holderNameCiphertext = cipher.encrypt(account.owner().holderName().value(),
+                ProtectedColumn.ACCOUNT_HOLDER_NAME, entity.id);
         if (account.owner() instanceof CustomerOwner customer) {
             entity.customerId = customer.customerId().value();
-            entity.holderTckn = customer.tckn().value();
+            entity.holderTcknCiphertext = cipher.encrypt(customer.tckn().value(), ProtectedColumn.ACCOUNT_HOLDER_TCKN,
+                    entity.id);
+            entity.holderTcknIndex = tcknIndex.of(customer.tckn().value());
         }
         entity.currency = account.currency().getCurrencyCode();
         entity.applyChangesFrom(account);
@@ -92,21 +106,22 @@ class AccountJpaEntity {
         this.status = account.status();
     }
 
-    Account toDomain() {
+    Account toDomain(FieldCipher cipher) {
         AccountId accountId = new AccountId(id);
         Currency accountCurrency = Currencies.fromCode(currency);
+        AccountOwner owner = toOwner(cipher);
         if (!accountType.materialisesBalance()) {
-            return Account.restoreWithLedgerBalance(accountId, new Iban(iban), toOwner(), accountCurrency, openedAt,
+            return Account.restoreWithLedgerBalance(accountId, new Iban(iban), owner, accountCurrency, openedAt,
                     status);
         }
-        return Account.restore(accountId, new Iban(iban), toOwner(), openedAt, status,
-                Money.of(balance, accountCurrency));
+        return Account.restore(accountId, new Iban(iban), owner, openedAt, status, Money.of(balance, accountCurrency));
     }
 
-    private AccountOwner toOwner() {
-        HolderName name = new HolderName(holderName);
+    private AccountOwner toOwner(FieldCipher cipher) {
+        HolderName name = new HolderName(cipher.decrypt(holderNameCiphertext, ProtectedColumn.ACCOUNT_HOLDER_NAME, id));
         return switch (accountType) {
-            case CUSTOMER -> new CustomerOwner(new CustomerId(customerId), name, new Tckn(holderTckn));
+            case CUSTOMER -> new CustomerOwner(new CustomerId(customerId), name,
+                    new Tckn(cipher.decrypt(holderTcknCiphertext, ProtectedColumn.ACCOUNT_HOLDER_TCKN, id)));
             case FUNDING -> new InstitutionOwner(name);
         };
     }

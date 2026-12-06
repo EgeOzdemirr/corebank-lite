@@ -42,6 +42,8 @@
         <datafaker.version>2.7.0</datafaker.version>
         <!-- 7.11.0 is built against Spring Framework 7.0.10 (Boot 4.1.3 has 7.0.11); 7.12.0 needs Spring 7.1. -->
         <shedlock.version>7.11.0</shedlock.version>
+        <!-- Field encryption and blind indexes (ADR-0014); Apache-2.0. -->
+        <tink.version>1.24.0</tink.version>
 
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>14.3.0</checkstyle.version>
@@ -107,6 +109,11 @@
                 <groupId>net.javacrumbs.shedlock</groupId>
                 <artifactId>shedlock-provider-jdbc-template</artifactId>
                 <version>${shedlock.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.crypto.tink</groupId>
+                <artifactId>tink</artifactId>
+                <version>${tink.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

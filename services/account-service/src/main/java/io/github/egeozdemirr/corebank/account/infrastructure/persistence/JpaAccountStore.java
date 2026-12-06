@@ -8,6 +8,8 @@ import io.github.egeozdemirr.corebank.account.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.account.domain.account.AccountType;
 import io.github.egeozdemirr.corebank.account.domain.exception.AccountNotFoundException;
 import io.github.egeozdemirr.corebank.account.domain.identity.Iban;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.BlindIndex;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.Currency;
@@ -19,32 +21,37 @@ class JpaAccountStore implements AccountReader, AccountWriter, AccountLocker {
 
     private final AccountJpaRepository repository;
     private final EntityManager entityManager;
+    private final FieldCipher cipher;
+    private final BlindIndex tcknIndex;
 
-    JpaAccountStore(AccountJpaRepository repository, EntityManager entityManager) {
+    JpaAccountStore(AccountJpaRepository repository, EntityManager entityManager, FieldCipher cipher,
+                    BlindIndex tcknIndex) {
         this.repository = repository;
         this.entityManager = entityManager;
+        this.cipher = cipher;
+        this.tcknIndex = tcknIndex;
     }
 
     @Override
     public Optional<Account> findById(AccountId accountId) {
-        return repository.findById(accountId.value()).map(AccountJpaEntity::toDomain);
+        return repository.findById(accountId.value()).map(this::toDomain);
     }
 
     @Override
     public Optional<Account> findByIban(Iban iban) {
-        return repository.findByIban(iban.value()).map(AccountJpaEntity::toDomain);
+        return repository.findByIban(iban.value()).map(this::toDomain);
     }
 
     @Override
     public Optional<Account> findFundingAccount(Currency currency) {
         return repository.findByAccountTypeAndCurrency(AccountType.FUNDING, currency.getCurrencyCode())
-                .map(AccountJpaEntity::toDomain);
+                .map(this::toDomain);
     }
 
     /** Flushed at once so that a posting later in the same transaction can lock the new row. */
     @Override
     public void add(Account account) {
-        repository.saveAndFlush(AccountJpaEntity.newFrom(account));
+        repository.saveAndFlush(AccountJpaEntity.newFrom(account, cipher, tcknIndex));
     }
 
     /**
@@ -67,6 +74,10 @@ class JpaAccountStore implements AccountReader, AccountWriter, AccountLocker {
         Optional<AccountJpaEntity> entity = repository.findById(accountId.value());
         entity.filter(candidate -> candidate.accountType().materialisesBalance())
                 .ifPresent(candidate -> entityManager.refresh(candidate, LockModeType.PESSIMISTIC_WRITE));
-        return entity.map(AccountJpaEntity::toDomain);
+        return entity.map(this::toDomain);
+    }
+
+    private Account toDomain(AccountJpaEntity entity) {
+        return entity.toDomain(cipher);
     }
 }

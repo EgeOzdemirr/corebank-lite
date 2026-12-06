@@ -258,3 +258,17 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   transfer stays `APPROVED` with 202 and recovery keeps its attempt limit and backoff; requiring any
   valid token instead of `LEDGER_POSTING` turns `tokenWithoutLedgerPosting_isPermissionDenied` red, and a refresh
   window longer than the token's life turns both cache tests red (checked by mutation).
+- **Field encryption in account-service (PR 5, ADR-0014):** **Wrong:** the cipher used Tink's
+  `AeadConfigurationV0` and `PrfConfigurationV0`. **Caught by:** the compiler; they are package-private in 1.24.0.
+  **Fixed:** the public `AeadConfig2026` and `PrfConfig2026`. **Wrong:** `FieldProtectionException` extended
+  `IllegalStateException`. **Caught by:** `PersonalDataAtRestIT`, which expected it and got Spring's
+  `InvalidDataAccessApiUsageException`: the JPA exception translation of the `@Repository` converts every
+  `IllegalStateException`. **Fixed:** it extends `RuntimeException`, so the cause stays visible. **Wrong:** the Java
+  migration kept Flyway's connection in a local variable and numbered JDBC parameters with literals. **Caught by:**
+  PMD (`CloseResource`) and Checkstyle (`MagicNumber`); the connection is Flyway's to close, and the positions are named
+  constants. SpotBugs reported the returned `KeysetHandle`s as exposed internals; they are immutable, so the exclusion
+  says so instead of copying them. **Checked rather than assumed:** Tink 1.24.0 is the newest release (Apache-2.0); its
+  protobuf resolves to the 4.36.2 that gRPC manages, and the optional HTTP client is not pulled in. Without the table
+  rewrite in `V10`, `EncryptExistingPersonalDataIT` finds the old names and TCKNs in the table files, and associated data
+  without the row id lets a ciphertext copied to another row decrypt; both mutations turn tests red. Test keys are
+  generated per run, so gitleaks has nothing to find.
