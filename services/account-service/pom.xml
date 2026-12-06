@@ -63,6 +63,11 @@
             <artifactId>spring-boot-starter-kafka</artifactId>
         </dependency>
 
+        <!-- Encrypts personal data at rest and computes the TCKN blind index (ADR-0014). -->
+        <dependency>
+            <groupId>com.google.crypto.tink</groupId>
+            <artifactId>tink</artifactId>
+        </dependency>
         <!-- Validates Keycloak access tokens (ADR-0012). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

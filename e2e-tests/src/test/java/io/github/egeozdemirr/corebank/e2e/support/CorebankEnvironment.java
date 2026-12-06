@@ -6,7 +6,9 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -75,6 +77,8 @@ public final class CorebankEnvironment {
      */
     private static final int OWNER_AND_GROUP_READ = 0440;
     private static final int EVERYONE_READ = 0444;
+    private static final int KEY_BYTES = 32;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     /**
      * Posting recovery within seconds instead of minutes, so a recovery is seen in a test. The startup checks still
@@ -94,6 +98,9 @@ public final class CorebankEnvironment {
     private final String demoUserPassword = "e2e-" + UUID.randomUUID();
     private final String keycloakAdminPassword = UUID.randomUUID().toString();
     private final String transferServiceClientSecret = UUID.randomUUID().toString();
+    /** account-service's field encryption and TCKN index keys (ADR-0014), new every run. */
+    private final String accountPiiKeys = "1:" + newKey();
+    private final String accountTcknIndexKey = newKey();
     private final Network network = Network.newNetwork();
     private final PostgreSQLContainer postgres;
     private final GenericContainer<?> redis;
@@ -143,7 +150,9 @@ public final class CorebankEnvironment {
                 "ACCOUNT_DB_PASSWORD", databasePassword,
                 "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
                 "GRPC_TLS_CERTIFICATE", "file:" + TLS_DIRECTORY + DevelopmentCertificates.SERVER_CERTIFICATE,
-                "GRPC_TLS_PRIVATE_KEY", "file:" + TLS_DIRECTORY + DevelopmentCertificates.SERVER_PRIVATE_KEY))
+                "GRPC_TLS_PRIVATE_KEY", "file:" + TLS_DIRECTORY + DevelopmentCertificates.SERVER_PRIVATE_KEY,
+                "ACCOUNT_PII_KEYS", accountPiiKeys,
+                "ACCOUNT_TCKN_INDEX_KEY", accountTcknIndexKey))
                 .withCopyToContainer(readable(certificates, DevelopmentCertificates.SERVER_CERTIFICATE,
                         EVERYONE_READ), TLS_DIRECTORY + DevelopmentCertificates.SERVER_CERTIFICATE)
                 .withCopyToContainer(readable(certificates, DevelopmentCertificates.SERVER_PRIVATE_KEY,
@@ -275,6 +284,13 @@ public final class CorebankEnvironment {
             container.withExposedPorts(httpPort);
         }
         return container;
+    }
+
+    /** A base64 256-bit key, as `openssl rand -base64 32` makes one. */
+    private static String newKey() {
+        byte[] key = new byte[KEY_BYTES];
+        RANDOM.nextBytes(key);
+        return Base64.getEncoder().encodeToString(key);
     }
 
     private static Transferable readable(Path directory, String file, int mode) {

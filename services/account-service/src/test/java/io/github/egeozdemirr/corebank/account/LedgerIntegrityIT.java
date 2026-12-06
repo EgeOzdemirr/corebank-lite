@@ -3,6 +3,9 @@ package io.github.egeozdemirr.corebank.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.BlindIndex;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.ProtectedColumn;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
 import java.sql.Timestamp;
 import java.sql.Types;
@@ -33,6 +36,12 @@ class LedgerIntegrityIT {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private FieldCipher cipher;
+
+    @Autowired
+    private BlindIndex tcknIndex;
 
     @Test
     void flyway_seedsOneFundingAccountPerSupportedCurrency() {
@@ -161,42 +170,59 @@ class LedgerIntegrityIT {
 
     @Test
     void customerAccount_cannotHaveNegativeBalanceEvenViaSql() {
+        assertThatThrownBy(() -> insertCustomerAccount(UUID.randomUUID(), "TR809999900000000000000999", "-1"))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("account_owner_matches_type_ck");
+    }
+
+    @Test
+    void customerAccount_cannotLackItsTcknEvenViaSql() {
+        UUID accountId = UUID.randomUUID();
         assertThatThrownBy(() -> jdbcClient.sql("""
-                        INSERT INTO account (id, iban, account_type, customer_id, holder_name, holder_tckn, currency,
+                        INSERT INTO account (id, iban, account_type, customer_id, holder_name_ciphertext, currency,
                                              balance, status, opened_at, version)
-                        VALUES (:id, 'TR809999900000000000000999', 'CUSTOMER', :customer, 'Test', '10000000146',
-                                'TRY', -1, 'ACTIVE', now(), 0)
+                        VALUES (:id, 'TR809999900000000000000999', 'CUSTOMER', :customer, :holder, 'TRY', 0,
+                                'ACTIVE', now(), 0)
                         """)
-                .param("id", UUID.randomUUID())
+                .param("id", accountId)
                 .param("customer", UUID.randomUUID())
+                .param("holder", cipher.encrypt(CUSTOMER_NAME, ProtectedColumn.ACCOUNT_HOLDER_NAME, accountId))
                 .update())
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("account_owner_matches_type_ck");
     }
 
     /**
      * PostgreSQL copies the whole failing row into a constraint error ("Failing row contains ..."); the account row
-     * holds the TCKN, the holder name and the IBAN, and the error ends up in logged stack traces (KVKK).
+     * holds the IBAN in plaintext (the holder's name and TCKN only encrypted, ADR-0014), and the error ends up in
+     * logged stack traces (KVKK).
      */
     @Test
     void constraintViolation_doesNotCarryTheAccountRowIntoTheException() {
         UUID accountId = UUID.randomUUID();
-        jdbcClient.sql("""
-                        INSERT INTO account (id, iban, account_type, customer_id, holder_name, holder_tckn, currency,
-                                             balance, status, opened_at, version)
-                        VALUES (:id, :iban, 'CUSTOMER', :customer, :holder, :tckn, 'TRY', 0, 'ACTIVE', now(), 0)
-                        """)
-                .param("id", accountId)
-                .param("iban", CUSTOMER_IBAN)
-                .param("customer", UUID.randomUUID())
-                .param("holder", CUSTOMER_NAME)
-                .param("tckn", CUSTOMER_TCKN)
-                .update();
+        insertCustomerAccount(accountId, CUSTOMER_IBAN, "0");
 
         assertThatThrownBy(() -> jdbcClient.sql("UPDATE account SET balance = -1 WHERE id = :id")
                 .param("id", accountId).update())
                 .satisfies(violation -> assertThat(fullText(violation))
                         .contains("account_owner_matches_type_ck")
                         .doesNotContain(CUSTOMER_TCKN, CUSTOMER_NAME, CUSTOMER_IBAN));
+    }
+
+    private void insertCustomerAccount(UUID accountId, String iban, String balance) {
+        jdbcClient.sql("""
+                        INSERT INTO account (id, iban, account_type, customer_id, holder_name_ciphertext,
+                                             holder_tckn_ciphertext, holder_tckn_index, currency, balance, status,
+                                             opened_at, version)
+                        VALUES (:id, :iban, 'CUSTOMER', :customer, :holder, :tckn, :tcknIndex, 'TRY',
+                                CAST(:balance AS NUMERIC), 'ACTIVE', now(), 0)
+                        """)
+                .param("id", accountId)
+                .param("iban", iban)
+                .param("customer", UUID.randomUUID())
+                .param("holder", cipher.encrypt(CUSTOMER_NAME, ProtectedColumn.ACCOUNT_HOLDER_NAME, accountId))
+                .param("tckn", cipher.encrypt(CUSTOMER_TCKN, ProtectedColumn.ACCOUNT_HOLDER_TCKN, accountId))
+                .param("tcknIndex", tcknIndex.of(CUSTOMER_TCKN))
+                .param("balance", balance)
+                .update();
     }
 
     private static String fullText(Throwable throwable) {

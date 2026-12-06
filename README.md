@@ -59,7 +59,7 @@ flowchart LR
 Prerequisites: Docker, JDK 21.
 
 ```bash
-cp .env.example .env              # then change the password
+cp .env.example .env              # then change the passwords and generate the keys (see the comments)
 docker compose up -d              # PostgreSQL 18, Redis 8, Kafka 4 (KRaft), the versioned topics, Keycloak 26
                                   # and the development gRPC certificates in infra/tls/generated/
 ./mvnw -q install -DskipTests     # builds contracts and the services
@@ -77,6 +77,17 @@ The internal gRPC API uses TLS (ADR-0013). The one-shot service `certs-init` cre
 account-service certificate (90 days) in `infra/tls/generated/`, which git ignores; it keeps valid files and renews a
 certificate within 14 days of expiry, so run `docker compose up -d` (or `docker compose run --rm certs-init`) again
 and restart account-service when it is due. transfer-service gets its token with `TRANSFER_SERVICE_CLIENT_SECRET`.
+
+account-service stores the holder's name and TCKN, and its outbox messages, encrypted (ADR-0014) and does not start
+without its keys in `.env`:
+
+```bash
+echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
+```
+
+The appended lines override the empty ones copied from `.env.example`. Keep these keys: data encrypted with a lost key
+cannot be read again. Rows written before ADR-0014 are encrypted by a migration on the next start.
 
 | Service | HTTP | gRPC |
 | --- | --- | --- |
@@ -196,6 +207,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0011: The audit trail is an append-only hash chain with a stored head](docs/adr/0011-hash-chained-audit-trail.md)
 - [ADR-0012: Identity comes from Keycloak; the actor is the token's subject, roles are fixed and separated](docs/adr/0012-identity-keycloak-roles-and-actor.md)
 - [ADR-0013: The internal gRPC API needs TLS and transfer-service's service account token](docs/adr/0013-internal-grpc-authentication-and-tls.md)
+- [ADR-0014: Personal data is encrypted per field, the TCKN is also stored as a keyed blind index](docs/adr/0014-pii-field-encryption-and-key-management.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -322,6 +334,10 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 - Local Redis has no AUTH, TLS or persistence. The stored responses (24 h) hold IBANs and beneficiary names, a second
   copy of synthetic data the `transfer` table already has; they get the database's encryption and key management, and
   Redis gets AUTH and TLS, in week 4 (ADR-0006).
+- Kafka still carries holder and beneficiary names and IBANs in plaintext (7 days, dead-letter topics 30 days); the
+  databases of account-service no longer do (ADR-0014). Kafka TLS, SASL and ACLs come in week 6. transfer-service, Redis and
+  the audit trail are encrypted in the next week-4 steps. Locally the keys sit in `.env`; production would unwrap them
+  with a KMS or HSM.
 - The development gRPC certificates expire (server 90 days, CA 365 days) and are read only at startup: renewing them
   needs `docker compose up -d` again and a restart, and nothing warns before expiry (ADR-0013). Production would use
   cert-manager or a service mesh, with mTLS added below the token check.
@@ -342,4 +358,5 @@ kaydı bildirir (ADR-0010, ADR-0011). notification-service, sonuçlanan ve başa
 maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
 token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
 atayamaz (ADR-0012). İç gRPC çağrısı TLS ile şifrelenir ve transfer-service'in servis hesabı token'ını taşır
-(ADR-0013). **Kişisel veri işlenmez;** tüm veriler sentetiktir.
+(ADR-0013). Hesap sahibinin adı ve TCKN'si veritabanında AES-256-GCM ile şifreli, TCKN ayrıca anahtarlı bir arama
+indeksiyle (HMAC-SHA256) tutulur (ADR-0014). **Kişisel veri işlenmez;** tüm veriler sentetiktir.

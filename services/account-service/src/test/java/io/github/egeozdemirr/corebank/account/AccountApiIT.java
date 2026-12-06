@@ -3,6 +3,8 @@ package io.github.egeozdemirr.corebank.account;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.account.domain.identity.Iban;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.ProtectedColumn;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestTokenConfiguration;
@@ -43,6 +45,9 @@ class AccountApiIT {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @Autowired
+    private FieldCipher cipher;
 
     private final ContractSchemaValidator contractValidator = new ContractSchemaValidator();
 
@@ -87,7 +92,7 @@ class AccountApiIT {
         String accountId = read(created).get("accountId").asString();
 
         Map<String, Object> row = jdbcClient.sql("""
-                        SELECT topic, partition_key, event_type, schema_version, payload::text AS payload
+                        SELECT id, topic, partition_key, event_type, schema_version, payload_ciphertext
                           FROM outbox_event WHERE aggregate_id = :id
                         """)
                 .param("id", UUID.fromString(accountId))
@@ -97,7 +102,8 @@ class AccountApiIT {
                 .containsEntry("partition_key", accountId)
                 .containsEntry("event_type", "AccountOpened")
                 .containsEntry("schema_version", 1);
-        String payload = (String) row.get("payload");
+        String payload = cipher.decrypt((byte[]) row.get("payload_ciphertext"), ProtectedColumn.OUTBOX_EVENT_PAYLOAD,
+                (UUID) row.get("id"));
         assertThat(contractValidator.validate(EventCatalog.ACCOUNT_OPENED_V1, payload)).isEmpty();
         JsonNode event = jsonMapper.readTree(payload);
         assertThat(event.get("correlationId").asString()).isEqualTo("trace-it-2");

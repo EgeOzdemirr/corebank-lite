@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay;
 import static io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay.TopicReader.eventIdsByKey;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -52,6 +53,9 @@ class OutboxRelayConcurrencyIT {
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private FieldCipher cipher;
+
     @Test
     void twoInstances_publishEveryEventExactlyOnceAndInOrderPerKey() throws Exception {
         OutboxRelayProperties smallBatches = new OutboxRelayProperties(true, SMALL_BATCH, Duration.ofSeconds(6),
@@ -59,7 +63,7 @@ class OutboxRelayConcurrencyIT {
         List<OutboxRelay> instances = List.of(
                 new OutboxRelay(store, sender, transactionTemplate, smallBatches, clock),
                 new OutboxRelay(store, sender, transactionTemplate, smallBatches, clock));
-        OutboxRows rows = new OutboxRows(jdbcClient);
+        OutboxRows rows = new OutboxRows(jdbcClient, cipher);
         List<String> keys = IntStream.range(0, KEYS).mapToObj(index -> UUID.randomUUID().toString()).toList();
         Map<String, List<UUID>> written = new LinkedHashMap<>();
         AtomicBoolean writing = new AtomicBoolean(true);
