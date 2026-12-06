@@ -25,13 +25,29 @@ services:
       timeout: 3s
       retries: 20
 
-  # Idempotency store of transfer-service (ADR-0006). Local only: no AUTH, TLS or persistence.
+  # Idempotency store of transfer-service (ADR-0006). TLS only, with a certificate from the development CA of
+  # certs-init; the default user is disabled and every user comes from .env (infra/redis/start-redis.sh). No
+  # persistence: a restart loses only idempotency records.
   redis:
     image: redis:8-alpine
+    entrypoint: ["/bin/sh", "/usr/local/bin/start-redis.sh"]
+    environment:
+      REDIS_TRANSFER_SERVICE_USERNAME: ${REDIS_TRANSFER_SERVICE_USERNAME:?set REDIS_TRANSFER_SERVICE_USERNAME in .env}
+      REDIS_TRANSFER_SERVICE_PASSWORD: ${REDIS_TRANSFER_SERVICE_PASSWORD:?set REDIS_TRANSFER_SERVICE_PASSWORD in .env}
+      # Optional read-only user for looking at keys and expiry times with redis-cli.
+      REDIS_INSPECTOR_USERNAME: ${REDIS_INSPECTOR_USERNAME:-}
+      REDIS_INSPECTOR_PASSWORD: ${REDIS_INSPECTOR_PASSWORD:-}
+    depends_on:
+      certs-init:
+        condition: service_completed_successfully
     ports:
       - "${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - ./infra/tls/generated:/tls:ro
+      - ./infra/redis/start-redis.sh:/usr/local/bin/start-redis.sh:ro
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # A user that may only PING, with a password the start script makes for this container.
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/redis/healthcheck.password)\" redis-cli --tls --cacert /run/redis/tls/ca.crt --user healthcheck ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -121,9 +137,9 @@ services:
         for topic in $$DEAD_LETTER_TOPICS; do create "$$topic" "$$DEAD_LETTER_RETENTION_MS"; done
     restart: "no"
 
-  # Development certificates of account-service's internal gRPC API (ADR-0013), written to infra/tls/generated
-  # (ignored by git) for the services run with spring-boot:run. Kept while valid; replaced when they expire within
-  # 14 days. Reuses the Kafka image only because it ships OpenSSL.
+  # Development certificates (ADR-0013), one CA for account-service's internal gRPC API and Redis, written to
+  # infra/tls/generated (ignored by git) for Redis and the services run with spring-boot:run. Kept while valid;
+  # replaced when they expire within 14 days. Reuses the Kafka image only because it ships OpenSSL.
   certs-init:
     image: apache/kafka:4.3.1
     user: "0"

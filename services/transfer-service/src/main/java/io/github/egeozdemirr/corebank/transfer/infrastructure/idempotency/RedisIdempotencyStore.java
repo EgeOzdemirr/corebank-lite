@@ -1,6 +1,9 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency;
 
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -12,6 +15,10 @@ import tools.jackson.databind.json.JsonMapper;
  * Redis-backed store. Each operation is one Lua script, so check and write cannot interleave with another request:
  * a claim either writes the in-progress record or returns the existing one, and completion and release compare the
  * owner token before they write (ADR-0006).
+ *
+ * <p>The scripts read only {@code state} and {@code ownerToken}, so those stay readable. The fingerprint and the
+ * stored response, which holds the transfer with both IBANs and the beneficiary's name, are sealed: encrypted and
+ * bound to the record's key, so a sealed part copied to another key does not decrypt (ADR-0014).
  */
 @Component
 class RedisIdempotencyStore implements IdempotencyStore {
@@ -55,21 +62,24 @@ class RedisIdempotencyStore implements IdempotencyStore {
 
     private final StringRedisTemplate redis;
     private final JsonMapper jsonMapper;
+    private final FieldCipher cipher;
 
-    RedisIdempotencyStore(StringRedisTemplate redis, JsonMapper jsonMapper) {
+    RedisIdempotencyStore(StringRedisTemplate redis, JsonMapper jsonMapper, FieldCipher cipher) {
         this.redis = redis;
         this.jsonMapper = jsonMapper;
+        this.cipher = cipher;
     }
 
     @Override
     public Optional<IdempotencyRecord> claim(String key, IdempotencyRecord inProgress, Duration lease) {
-        String current = redis.execute(CLAIM, List.of(key), json(inProgress), String.valueOf(lease.toMillis()));
-        return Optional.ofNullable(current).map(value -> jsonMapper.readValue(value, IdempotencyRecord.class));
+        String current = redis.execute(CLAIM, List.of(key), stored(key, inProgress),
+                String.valueOf(lease.toMillis()));
+        return Optional.ofNullable(current).map(value -> unsealed(key, value));
     }
 
     @Override
     public boolean complete(String key, IdempotencyRecord completed, Duration retention) {
-        Long result = redis.execute(COMPLETE, List.of(key), completed.ownerToken(), json(completed),
+        Long result = redis.execute(COMPLETE, List.of(key), completed.ownerToken(), stored(key, completed),
                 String.valueOf(retention.toMillis()));
         return Long.valueOf(DONE).equals(result);
     }
@@ -79,7 +89,27 @@ class RedisIdempotencyStore implements IdempotencyStore {
         return Long.valueOf(DONE).equals(redis.execute(RELEASE, List.of(key), ownerToken));
     }
 
-    private String json(IdempotencyRecord idempotencyRecord) {
-        return jsonMapper.writeValueAsString(idempotencyRecord);
+    private String stored(String key, IdempotencyRecord idempotencyRecord) {
+        String sealedPart = jsonMapper.writeValueAsString(
+                new SealedPart(idempotencyRecord.fingerprint(), idempotencyRecord.response()));
+        byte[] ciphertext = cipher.encrypt(sealedPart, ProtectedColumn.IDEMPOTENCY_RECORD, key);
+        return jsonMapper.writeValueAsString(new StoredRecord(idempotencyRecord.state(),
+                idempotencyRecord.ownerToken(), Base64.getEncoder().encodeToString(ciphertext)));
+    }
+
+    private IdempotencyRecord unsealed(String key, String value) {
+        StoredRecord stored = jsonMapper.readValue(value, StoredRecord.class);
+        SealedPart sealedPart = jsonMapper.readValue(cipher.decrypt(Base64.getDecoder().decode(stored.sealed()),
+                ProtectedColumn.IDEMPOTENCY_RECORD, key), SealedPart.class);
+        return new IdempotencyRecord(stored.state(), sealedPart.fingerprint(), stored.ownerToken(),
+                sealedPart.response());
+    }
+
+    /** The value in Redis: what the Lua scripts compare, readable, and the rest as base64 ciphertext. */
+    record StoredRecord(IdempotencyRecord.State state, String ownerToken, String sealed) {
+    }
+
+    /** The encrypted part of a record; {@code response} is null while the request is in progress. */
+    record SealedPart(String fingerprint, StoredResponse response) {
     }
 }

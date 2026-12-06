@@ -11,7 +11,7 @@ import io.github.egeozdemirr.corebank.transfer.support.FakeAccountServiceConfigu
 import io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService;
 import io.github.egeozdemirr.corebank.transfer.support.FakeTokenEndpoint;
 import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfiguration;
-import io.github.egeozdemirr.corebank.transfer.support.TestTlsEnvironmentPostProcessor;
+import io.github.egeozdemirr.corebank.transfer.support.TestSecretsEnvironmentPostProcessor;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
@@ -56,7 +56,7 @@ class AccountServiceTlsIT {
 
         @DynamicPropertySource
         static void properties(DynamicPropertyRegistry registry) {
-            serveFakeOverTls(registry, TestTlsEnvironmentPostProcessor.FAKE_SERVER_BUNDLE);
+            serveFakeOverTls(registry, TestSecretsEnvironmentPostProcessor.FAKE_SERVER_BUNDLE);
         }
 
         @Autowired
@@ -91,7 +91,7 @@ class AccountServiceTlsIT {
 
         @DynamicPropertySource
         static void properties(DynamicPropertyRegistry registry) {
-            serveFakeOverTls(registry, TestTlsEnvironmentPostProcessor.UNTRUSTED_FAKE_SERVER_BUNDLE);
+            serveFakeOverTls(registry, TestSecretsEnvironmentPostProcessor.UNTRUSTED_FAKE_SERVER_BUNDLE);
         }
 
         @Autowired

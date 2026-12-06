@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.transfer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.transfer.support.OutboxMessages;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -58,9 +59,7 @@ class ApprovalExpiryIT extends TransferApiIntegrationTest {
 
         approve(transferId, CHECKER);
 
-        String payload = jdbcClient.sql("SELECT payload::text FROM outbox_event WHERE aggregate_id = :id "
-                        + "AND event_type = 'TransferFailed'")
-                .param("id", UUID.fromString(transferId)).query(String.class).single();
+        String payload = new OutboxMessages(jdbcClient, cipher).single(UUID.fromString(transferId), "TransferFailed");
         JsonNode event = jsonMapper.readTree(payload);
         assertThat(event.get("actorUserId").asString()).isEqualTo(CHECKER);
         assertThat(event.get("payload").get("checkerUserId").isNull()).isTrue();

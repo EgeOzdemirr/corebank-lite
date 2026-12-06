@@ -33,7 +33,8 @@ import org.testcontainers.utility.MountableFile;
  * database per service, Redis, Kafka with the versioned topics, Keycloak with the repository's realm, and the four
  * services built from their jars with their own Dockerfiles. Images and versions are those of docker-compose.yml.
  * account-service serves its gRPC API over TLS with certificates from the repository's development script, and
- * transfer-service calls it with its service account token from Keycloak (ADR-0013).
+ * transfer-service calls it with its service account token from Keycloak (ADR-0013). Redis runs the repository's
+ * start script: TLS with a certificate from the same CA, the default user disabled, and transfer-service's ACL user.
  *
  * <p>The services only talk to each other over the container network, under the names docker-compose.yml uses. The
  * tests reach the HTTP APIs and the databases through mapped ports.
@@ -64,6 +65,12 @@ public final class CorebankEnvironment {
     private static final int TRANSFER_HTTP_PORT = 8081;
     private static final int AUDIT_HTTP_PORT = 8082;
     private static final int REDIS_PORT = 6379;
+    private static final String REDIS_START_SCRIPT = "/usr/local/bin/start-redis.sh";
+    /** Where infra/redis/start-redis.sh looks for the certificates, as docker-compose.yml mounts them. */
+    private static final String REDIS_TLS_DIRECTORY = "/tls/";
+    private static final String REDIS_USERNAME = "transfer-service";
+    /** Only root reads it in the Redis container; the start script hands Redis its own copy. */
+    private static final int OWNER_READ = 0400;
     private static final int PARTITIONS = 3;
     private static final short REPLICATION_FACTOR = 1;
     private static final List<String> DEAD_LETTER_TOPICS = List.of("banking.dlt.audit-service",
@@ -88,8 +95,6 @@ public final class CorebankEnvironment {
             {"corebank":{"transfer":{"jobs":{"posting-recovery":{"initial-delay":"1s","fixed-delay":"2s",\
             "grace":"6s","batch-size":2,"initial-backoff":"2s","max-backoff":"4s","lock-at-most-for":"15s"}}}}}""";
 
-    private static final CorebankEnvironment INSTANCE = new CorebankEnvironment();
-
     private final Path repository = Path.of(System.getProperty("corebank.repository.dir", ".."));
     private final String version = System.getProperty("corebank.version", "0.1.0-SNAPSHOT");
     /** Generated per run: the databases live only as long as the test run. */
@@ -101,6 +106,10 @@ public final class CorebankEnvironment {
     /** account-service's field encryption and TCKN index keys (ADR-0014), new every run. */
     private final String accountPiiKeys = "1:" + newKey();
     private final String accountTcknIndexKey = newKey();
+    /** transfer-service's field encryption and idempotency HMAC keys, and its Redis password, new every run. */
+    private final String transferPiiKeys = "1:" + newKey();
+    private final String transferIdempotencyHmacKey = newKey();
+    private final String redisPassword = newKey();
     private final Network network = Network.newNetwork();
     private final PostgreSQLContainer postgres;
     private final GenericContainer<?> redis;
@@ -120,8 +129,22 @@ public final class CorebankEnvironment {
                 .withCopyFileToContainer(MountableFile.forHostPath(
                                 repository.resolve("infra/postgres/init/10-create-service-databases.sh")),
                         "/docker-entrypoint-initdb.d/10-create-service-databases.sh");
+        Path certificates = DevelopmentCertificates.generate(repository, KAFKA_IMAGE);
         redis = new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE))
-                .withNetwork(network).withNetworkAliases("redis").withExposedPorts(REDIS_PORT);
+                .withNetwork(network).withNetworkAliases("redis").withExposedPorts(REDIS_PORT)
+                .withEnv(Map.of(
+                        "REDIS_TRANSFER_SERVICE_USERNAME", REDIS_USERNAME,
+                        "REDIS_TRANSFER_SERVICE_PASSWORD", redisPassword))
+                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/redis/start-redis.sh")),
+                        REDIS_START_SCRIPT)
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE, EVERYONE_READ),
+                        REDIS_TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE)
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.REDIS_CERTIFICATE, EVERYONE_READ),
+                        REDIS_TLS_DIRECTORY + DevelopmentCertificates.REDIS_CERTIFICATE)
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.REDIS_PRIVATE_KEY, OWNER_READ),
+                        REDIS_TLS_DIRECTORY + DevelopmentCertificates.REDIS_PRIVATE_KEY)
+                .withCreateContainerCmdModifier(command -> command.withEntrypoint("/bin/sh", REDIS_START_SCRIPT))
+                .waitingFor(Wait.forLogMessage(".*Ready to accept connections tls.*\\n", 1));
         kafka = new KafkaContainer(DockerImageName.parse(KAFKA_IMAGE))
                 .withNetwork(network).withNetworkAliases("kafka").withListener(KAFKA_INTERNAL_LISTENER)
                 .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
@@ -143,7 +166,6 @@ public final class CorebankEnvironment {
                 .waitingFor(Wait.forHttp("/health/ready").forPort(KEYCLOAK_MANAGEMENT_PORT)
                         .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
 
-        Path certificates = DevelopmentCertificates.generate(repository, KAFKA_IMAGE);
         accountService = service(ACCOUNT_SERVICE, ACCOUNT_HTTP_PORT, Map.of(
                 "ACCOUNT_DB_URL", jdbcUrlInNetwork(ACCOUNT_DATABASE),
                 "ACCOUNT_DB_USERNAME", DATABASE_USER,
@@ -157,16 +179,21 @@ public final class CorebankEnvironment {
                         EVERYONE_READ), TLS_DIRECTORY + DevelopmentCertificates.SERVER_CERTIFICATE)
                 .withCopyToContainer(readable(certificates, DevelopmentCertificates.SERVER_PRIVATE_KEY,
                         OWNER_AND_GROUP_READ), TLS_DIRECTORY + DevelopmentCertificates.SERVER_PRIVATE_KEY);
-        transferService = service(TRANSFER_SERVICE, TRANSFER_HTTP_PORT, Map.of(
-                "TRANSFER_DB_URL", jdbcUrlInNetwork(TRANSFER_DATABASE),
-                "TRANSFER_DB_USERNAME", DATABASE_USER,
-                "TRANSFER_DB_PASSWORD", databasePassword,
-                "REDIS_HOST", "redis",
-                "ACCOUNT_SERVICE_GRPC_TARGET", "static://" + ACCOUNT_SERVICE + ":9090",
-                "SPRING_APPLICATION_JSON", FAST_POSTING_RECOVERY,
-                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
-                "TRANSFER_SERVICE_CLIENT_SECRET", transferServiceClientSecret,
-                "GRPC_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE))
+        transferService = service(TRANSFER_SERVICE, TRANSFER_HTTP_PORT, Map.ofEntries(
+                Map.entry("TRANSFER_DB_URL", jdbcUrlInNetwork(TRANSFER_DATABASE)),
+                Map.entry("TRANSFER_DB_USERNAME", DATABASE_USER),
+                Map.entry("TRANSFER_DB_PASSWORD", databasePassword),
+                Map.entry("REDIS_HOST", "redis"),
+                Map.entry("REDIS_TRANSFER_SERVICE_USERNAME", REDIS_USERNAME),
+                Map.entry("REDIS_TRANSFER_SERVICE_PASSWORD", redisPassword),
+                Map.entry("REDIS_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE),
+                Map.entry("ACCOUNT_SERVICE_GRPC_TARGET", "static://" + ACCOUNT_SERVICE + ":9090"),
+                Map.entry("SPRING_APPLICATION_JSON", FAST_POSTING_RECOVERY),
+                Map.entry("KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER),
+                Map.entry("TRANSFER_SERVICE_CLIENT_SECRET", transferServiceClientSecret),
+                Map.entry("GRPC_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE),
+                Map.entry("TRANSFER_PII_KEYS", transferPiiKeys),
+                Map.entry("TRANSFER_IDEMPOTENCY_HMAC_KEY", transferIdempotencyHmacKey)))
                 .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE,
                         EVERYONE_READ), TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
         auditService = service(AUDIT_SERVICE, AUDIT_HTTP_PORT, Map.of(
@@ -186,7 +213,20 @@ public final class CorebankEnvironment {
     }
 
     public static CorebankEnvironment get() {
-        return INSTANCE;
+        return Holder.INSTANCE;
+    }
+
+    /**
+     * Builds the environment only after this class is fully initialised. The constructor starts containers on other
+     * threads, and a lambda of this class run there waits for this class's initialisation: built in this class's own
+     * static initialiser, the run deadlocked (docs/ai-workflow.md, week 4 step 6).
+     */
+    private static final class Holder {
+
+        private static final CorebankEnvironment INSTANCE = new CorebankEnvironment();
+
+        private Holder() {
+        }
     }
 
     public String baseUrl(String service) {

@@ -1,5 +1,7 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.relay;
 
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -13,7 +15,11 @@ import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** The relay's view of the outbox table: claim, find older rows held elsewhere, mark published, delete old rows. */
+/**
+ * The relay's view of the outbox table: claim, find older rows held elsewhere, mark published, delete old rows. A
+ * claimed message is decrypted here, so it reaches Kafka as the contract defines it (ADR-0014: Kafka still carries it
+ * in plaintext until the week 6 Kafka security work).
+ */
 @Repository
 class JdbcOutboxRelayStore {
 
@@ -22,7 +28,7 @@ class JdbcOutboxRelayStore {
      * locks last until the caller's transaction ends.
      */
     private static final String CLAIM = """
-            SELECT id, sequence_number, topic, partition_key, event_type, schema_version, payload::text AS payload
+            SELECT id, sequence_number, topic, partition_key, event_type, schema_version, payload_ciphertext
               FROM outbox_event
              WHERE published_at IS NULL
              ORDER BY sequence_number
@@ -52,9 +58,11 @@ class JdbcOutboxRelayStore {
             """;
 
     private final JdbcClient jdbcClient;
+    private final FieldCipher cipher;
 
-    JdbcOutboxRelayStore(JdbcClient jdbcClient) {
+    JdbcOutboxRelayStore(JdbcClient jdbcClient, FieldCipher cipher) {
         this.jdbcClient = jdbcClient;
+        this.cipher = cipher;
     }
 
     /** The oldest unpublished rows nobody else holds, in sequence order, locked until the transaction ends. */
@@ -103,9 +111,10 @@ class JdbcOutboxRelayStore {
                 .update();
     }
 
-    private static PendingOutboxEvent pendingEvent(ResultSet row) throws SQLException {
-        return new PendingOutboxEvent(row.getObject("id", UUID.class), row.getLong("sequence_number"),
-                row.getString("topic"), row.getString("partition_key"), row.getString("event_type"),
-                row.getInt("schema_version"), row.getString("payload"));
+    private PendingOutboxEvent pendingEvent(ResultSet row) throws SQLException {
+        UUID id = row.getObject("id", UUID.class);
+        String message = cipher.decrypt(row.getBytes("payload_ciphertext"), ProtectedColumn.OUTBOX_EVENT_PAYLOAD, id);
+        return new PendingOutboxEvent(id, row.getLong("sequence_number"), row.getString("topic"),
+                row.getString("partition_key"), row.getString("event_type"), row.getInt("schema_version"), message);
     }
 }

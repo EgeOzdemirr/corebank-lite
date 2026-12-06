@@ -27,6 +27,13 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      # Redis serves only TLS and only named ACL users (ADR-0006); the default user is disabled. The user may touch
+      # nothing but this service's idempotency keys. No defaults: the service does not start without them.
+      username: ${REDIS_TRANSFER_SERVICE_USERNAME}
+      password: ${REDIS_TRANSFER_SERVICE_PASSWORD}
+      ssl:
+        enabled: true
+        bundle: redis
       # Fail fast: without the idempotency store a write request is refused (503), not left waiting (ADR-0006).
       timeout: 1s
       connect-timeout: 1s
@@ -53,6 +60,10 @@ spring:
         grpc-account-service:
           truststore:
             certificate: ${GRPC_TLS_CA:file:../../infra/tls/generated/ca.crt}
+        # The same development CA signed Redis's certificate (infra/tls/generate-dev-certs.sh).
+        redis:
+          truststore:
+            certificate: ${REDIS_TLS_CA:file:../../infra/tls/generated/ca.crt}
   security:
     oauth2:
       client:
@@ -86,6 +97,11 @@ springdoc:
     path: /swagger-ui.html
 
 corebank:
+  # Personal data at rest (ADR-0014): field encryption keys, and the HMAC key of the idempotency store's record names
+  # and request fingerprints. Empty defaults so the service reports the missing setting by name.
+  crypto:
+    field-keys: ${TRANSFER_PII_KEYS:}
+    idempotency-hmac-key: ${TRANSFER_IDEMPOTENCY_HMAC_KEY:}
   security:
     # Access tokens from the corebank realm (ADR-0012); keys are fetched from jwk-set-uri, which may name another host
     # than the issuer inside a container network.

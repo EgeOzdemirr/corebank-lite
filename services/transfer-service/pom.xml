@@ -52,6 +52,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
+        <!-- Encrypts personal data at rest and keys the idempotency records' names and fingerprints (ADR-0014). -->
+        <dependency>
+            <groupId>com.google.crypto.tink</groupId>
+            <artifactId>tink</artifactId>
+        </dependency>
         <!-- Outbox relay (ADR-0007): publishes outbox rows to the versioned topics. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

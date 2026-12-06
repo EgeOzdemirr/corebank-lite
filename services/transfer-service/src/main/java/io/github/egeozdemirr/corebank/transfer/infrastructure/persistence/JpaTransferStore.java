@@ -10,6 +10,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.context.RequestContext;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
 import java.time.LocalDate;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
@@ -24,26 +25,28 @@ class JpaTransferStore implements TransferReader, TransferWriter, TransferLocker
 
     private final TransferJpaRepository repository;
     private final RequestContext requestContext;
+    private final FieldCipher cipher;
 
-    JpaTransferStore(TransferJpaRepository repository, RequestContext requestContext) {
+    JpaTransferStore(TransferJpaRepository repository, RequestContext requestContext, FieldCipher cipher) {
         this.repository = repository;
         this.requestContext = requestContext;
+        this.cipher = cipher;
     }
 
     @Override
     public Optional<Transfer> findById(TransferId transferId) {
-        return repository.findById(transferId.value()).map(TransferJpaEntity::toDomain);
+        return repository.findById(transferId.value()).map(this::toDomain);
     }
 
     @Override
     public Optional<Transfer> lockById(TransferId transferId) {
-        return repository.findAndLockById(transferId.value()).map(TransferJpaEntity::toDomain);
+        return repository.findAndLockById(transferId.value()).map(this::toDomain);
     }
 
     @Override
     public Optional<Transfer> findByIdempotencyKey(UserId maker, IdempotencyKey idempotencyKey) {
         return repository.findByMakerAndIdempotencyKey(maker.value(), idempotencyKey.value())
-                .map(TransferJpaEntity::toDomain);
+                .map(this::toDomain);
     }
 
     /**
@@ -55,7 +58,7 @@ class JpaTransferStore implements TransferReader, TransferWriter, TransferLocker
     public void add(Transfer transfer, LocalDate businessDay, IdempotencyKey idempotencyKey) {
         try {
             repository.saveAndFlush(TransferJpaEntity.newFrom(transfer, businessDay, idempotencyKey,
-                    requestContext.correlationId()));
+                    requestContext.correlationId(), cipher));
         } catch (DataIntegrityViolationException violation) {
             if (isDuplicateIdempotencyKey(violation)) {
                 throw new DuplicateIdempotencyKeyException(violation);
@@ -67,6 +70,10 @@ class JpaTransferStore implements TransferReader, TransferWriter, TransferLocker
     private static boolean isDuplicateIdempotencyKey(DataIntegrityViolationException violation) {
         return violation.getCause() instanceof ConstraintViolationException constraint
                 && IDEMPOTENCY_KEY_INDEX.equals(constraint.getConstraintName());
+    }
+
+    private Transfer toDomain(TransferJpaEntity entity) {
+        return entity.toDomain(cipher);
     }
 
     /** Changes the managed entity; Hibernate issues {@code UPDATE ... WHERE version = ?} at flush. */

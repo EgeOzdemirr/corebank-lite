@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyRejectedException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyRejectedException.Reason;
 import io.github.egeozdemirr.corebank.transfer.application.Requester;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.KeyedHash;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -23,7 +24,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.util.ContentCachingResponseWrapper;
 import org.springframework.web.util.WebUtils;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Makes the write endpoints idempotent (ADR-0006). Before the controller: claim the key for this request, replay a
@@ -35,7 +35,10 @@ class IdempotencyInterceptor implements HandlerInterceptor {
 
     static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
     static final String REPLAYED_HEADER = "Idempotent-Replayed";
-    private static final String KEY_PREFIX = "corebank:transfer-service:idempotency:";
+    /** The Redis ACL lets transfer-service's user touch only keys with this prefix (infra/redis/start-redis.sh). */
+    static final String KEY_PREFIX = "corebank:transfer-service:idempotency:";
+    /** Domain separation from the request fingerprints hashed with the same key. */
+    private static final String KEY_PURPOSE = "key" + RequestFingerprint.SEPARATOR;
     private static final String CLAIM_ATTRIBUTE = IdempotencyInterceptor.class.getName() + ".claim";
     private static final List<String> REPLAYED_HEADERS = List.of(HttpHeaders.LOCATION, HttpHeaders.CONTENT_TYPE);
     private static final int SERVER_ERROR = 500;
@@ -44,15 +47,25 @@ class IdempotencyInterceptor implements HandlerInterceptor {
 
     private final IdempotencyStore store;
     private final IdempotencyProperties properties;
-    private final JsonMapper jsonMapper;
+    private final KeyedHash keyHash;
+    private final RequestFingerprint fingerprint;
     private final IdempotentEndpoints endpoints;
 
-    IdempotencyInterceptor(IdempotencyStore store, IdempotencyProperties properties, JsonMapper jsonMapper,
-                           IdempotentEndpoints endpoints) {
+    IdempotencyInterceptor(IdempotencyStore store, IdempotencyProperties properties, KeyedHash keyHash,
+                           RequestFingerprint fingerprint, IdempotentEndpoints endpoints) {
         this.store = store;
         this.properties = properties;
-        this.jsonMapper = jsonMapper;
+        this.keyHash = keyHash;
+        this.fingerprint = fingerprint;
         this.endpoints = endpoints;
+    }
+
+    /**
+     * The store key of a user's idempotency key: an HMAC of both, so Redis holds neither the user id nor the key,
+     * which the client chooses and which may hold anything its pattern allows, an IBAN or a TCKN included (KVKK).
+     */
+    static String storeKeyOf(KeyedHash keyHash, String actor, IdempotencyKey key) {
+        return KEY_PREFIX + keyHash.hexOf(KEY_PURPOSE + actor + RequestFingerprint.SEPARATOR + key.value());
     }
 
     @Override
@@ -99,8 +112,8 @@ class IdempotencyInterceptor implements HandlerInterceptor {
     /** Returns true if this request claimed the key and goes on to the controller. */
     private boolean claimOrReplay(HttpServletRequest request, HttpServletResponse response, String actor,
                                   IdempotencyKey key) throws IOException {
-        Claim claim = new Claim(KEY_PREFIX + actor + ":" + key, IdempotencyRecord.inProgress(
-                RequestFingerprint.of(request.getMethod(), request.getRequestURI(), bodyOf(request), jsonMapper),
+        Claim claim = new Claim(storeKeyOf(keyHash, actor, key), IdempotencyRecord.inProgress(
+                fingerprint.of(request.getMethod(), request.getRequestURI(), bodyOf(request)),
                 UUID.randomUUID().toString()));
         Optional<IdempotencyRecord> existing = claimOrRefuse(claim);
         if (existing.isPresent()) {

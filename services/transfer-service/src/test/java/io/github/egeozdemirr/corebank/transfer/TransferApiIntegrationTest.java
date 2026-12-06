@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer;
 
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.support.FakeAccountServiceConfiguration;
 import io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService;
 import io.github.egeozdemirr.corebank.transfer.support.MutableClock;
@@ -71,6 +72,9 @@ abstract class TransferApiIntegrationTest {
 
     @Autowired
     JsonMapper jsonMapper;
+
+    @Autowired
+    FieldCipher cipher;
 
     String sourceAccountId;
     String targetIban;

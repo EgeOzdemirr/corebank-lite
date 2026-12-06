@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.transfer.infrastructure.scheduling.PostingRecoveryJob;
 import io.github.egeozdemirr.corebank.transfer.support.FakeTokenEndpoint;
+import io.github.egeozdemirr.corebank.transfer.support.OutboxMessages;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import io.grpc.Status;
 import java.sql.Timestamp;
@@ -224,9 +225,8 @@ class PostingRecoveryJobIT extends TransferApiIntegrationTest {
     }
 
     private JsonNode eventOf(String transferId, String eventType) {
-        return jsonMapper.readTree(jdbcClient.sql("SELECT payload::text FROM outbox_event WHERE aggregate_id = :id "
-                        + "AND event_type = :type")
-                .param("id", UUID.fromString(transferId)).param("type", eventType).query(String.class).single());
+        return jsonMapper.readTree(new OutboxMessages(jdbcClient, cipher).single(UUID.fromString(transferId),
+                eventType));
     }
 
     private Map<String, Object> recoveryRowOf(String transferId) {

@@ -15,6 +15,8 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferEvent;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.transfer.support.OutboxMessages;
 import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfiguration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -48,6 +50,9 @@ class TransferOutboxIT {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @Autowired
+    private FieldCipher cipher;
 
     private final ContractSchemaValidator validator = new ContractSchemaValidator();
 
@@ -124,11 +129,7 @@ class TransferOutboxIT {
     }
 
     private List<Map<String, Object>> outboxRowsOf(Transfer transfer) {
-        return new ArrayList<>(jdbcClient.sql("""
-                        SELECT event_type, topic, partition_key, payload::text AS payload
-                          FROM outbox_event WHERE aggregate_id = :id ORDER BY occurred_at, event_type DESC
-                        """)
-                .param("id", transfer.id().value()).query().listOfRows());
+        return new ArrayList<>(new OutboxMessages(jdbcClient, cipher).rowsOf(transfer.id().value()));
     }
 
     private void assertConforms(Map<String, Object> row) {

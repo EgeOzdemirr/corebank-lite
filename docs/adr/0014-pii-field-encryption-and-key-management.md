@@ -1,7 +1,7 @@
 # ADR-0014: Personal data is encrypted per field, the TCKN is also stored as a keyed blind index
 
-- **Status:** Accepted (account-service implemented; transfer-service, Redis and audit-service follow in the next
-  steps of roadmap week 4)
+- **Status:** Accepted (account-service, transfer-service and its Redis records implemented; audit-service follows in
+  the next step of roadmap week 4)
 - **Date:** 2026-12-07
 
 ## Context
@@ -18,7 +18,7 @@ sensitive value (KVKK), and the bank still has to search by it and produce it fo
 | Service | Encrypted | Readable | Step |
 | --- | --- | --- | --- |
 | account-service | `account.holder_name`, `account.holder_tckn` (+ blind index), `outbox_event.payload` | IBAN: the account's lookup and unique key | this ADR |
-| transfer-service | `beneficiary_name`, `source_iban`, `target_iban`, `outbox_event.payload`, Redis idempotency records | | next step |
+| transfer-service | `transfer.beneficiary_name`, `transfer.source_iban`, `transfer.target_iban`, `outbox_event.payload`; in Redis the fingerprint and stored response of each idempotency record | account ids, amount, currency, channel, user ids; in Redis the record's state and owner token (the Lua scripts compare them) | implemented |
 | audit-service | the event payload of every record | | after that |
 
 The outbox payload is encrypted because otherwise every event would keep the same data readable for seven days after
@@ -42,13 +42,19 @@ have equal tags; that is what makes the index work, and the only thing it reveal
   ciphertext starts with the id of the key that made it. The index uses Tink's HMAC-SHA256 PRF. No home-made crypto.
 - **Bound to the row.** The associated data of every value is `table.column:rowId`. A ciphertext copied to another
   row or column does not decrypt, so nobody with write access to the table can give one holder another holder's data
-  without the key.
+  without the key. An idempotency record in Redis is bound to its Redis key the same way (`redis.idempotency_record:
+  <key>`).
+- **Keyed hashes in Redis.** transfer-service names its idempotency records and fingerprints requests with
+  HMAC-SHA256 (`TRANSFER_IDEMPOTENCY_HMAC_KEY`), so Redis holds neither the user, nor the client's key, nor a hash of
+  the request that could be matched by trying candidate IBANs (ADR-0006).
 - **In the adapters only.** Entities and the outbox adapter encrypt on write and decrypt on read; the domain still sees
   `HolderName` and `Tckn`. All encrypted columns are listed in one place per service (`ProtectedColumn`). The crypto
   code is copied into each service, like the rest of the infrastructure (only contracts are shared).
 - **Existing data.** `V8` adds the ciphertext columns, the Java migration `V9` encrypts every existing row with the
   service's keys, `V10` drops the plaintext columns, makes the ciphertext mandatory and rewrites both tables: a dropped
-  column and the row versions V9 replaced stay in the table files until a rewrite.
+  column and the row versions V9 replaced stay in the table files until a rewrite. transfer-service does the same in
+  `V6`, `V7` and `V8`. Redis needs no migration: old records expire within 24 hours, and records written before this
+  change are under keys the service no longer looks up.
 - **Failures.** A value that does not decrypt (unknown key, changed or moved ciphertext) throws an exception that names
   the column and row, never the value. A read fails with a server error; an outbox row stays unpublished and stops
   the relay's round, because events are never skipped (ADR-0010). Both mean a key or data fault an operator must fix.
@@ -59,6 +65,8 @@ have equal tags; that is what makes the index work, and the only thing it reveal
 
 - `ACCOUNT_PII_KEYS`: comma-separated `id:base64` AES-256 keys. The first one encrypts, all of them decrypt.
 - `ACCOUNT_TCKN_INDEX_KEY`: a base64 HMAC-SHA256 key that differs from every encryption key.
+- `TRANSFER_PII_KEYS`, `TRANSFER_IDEMPOTENCY_HMAC_KEY`: the same for transfer-service. Its keys are its own; no key is
+  shared between services.
 - Generate keys with `openssl rand -base64 32`. `.env.example` leaves the values empty and documents the command.
 - The service does not start with a missing, malformed or short key, a duplicate id, or an index key reused as an
   encryption key. The message names the setting and never contains key material.
@@ -111,6 +119,8 @@ When audit-service encrypts payloads, the chain hash will be computed over the c
   `V10` rewrites the tables under an exclusive lock, which is short for this data; a large production table would need
   an online tool (for example `pg_repack`) and a maintenance window.
 - **The IBAN stays readable** in `account`; it is the account's key, needed for lookups and uniqueness.
+- **A transfer cannot be searched by IBAN or beneficiary name in SQL.** Nothing in P1 does; the transfers of an
+  account are found by `source_account_id`, which stays readable.
 - **Keys in environment variables** are readable by anyone who can inspect the process or the container definition.
   This is acceptable for development only; production uses the wrapped keysets above.
 - **One undecryptable outbox row stops the relay** until it is fixed (deleted or re-encrypted by hand). This is
@@ -138,4 +148,11 @@ When audit-service encrypts payloads, the chain hash will be computed over the c
   this test fails (checked by mutation).
 - `OutboxRelayIT`: the outbox row does not contain the holder's name, and the Kafka message does (the known limit). A
   row with another row's ciphertext is neither published nor skipped.
+- transfer-service has the same tests for its own crypto code (`FieldCipherTest`, `KeyedHashTest`,
+  `EnvironmentKeyMaterialSourceTest`, `CryptoConfigTest`, `RequestFingerprintTest`), plus:
+  - `PersonalDataAtRestIT`: the transfer row and its outbox rows hold neither IBAN nor name, the values decrypt with
+    their row, a ciphertext copied to another row cannot be read, and no Redis key or value holds personal data.
+  - `EncryptExistingPersonalDataIT`: a database at `V6` with plaintext transfers and outbox rows is migrated, and the
+    table files no longer contain the old values.
+  - `RedisIdempotencyStoreIT`, `OutboxRelayIT`: as in ADR-0006 and above.
 - End-to-end: every service runs with keys generated for the run.

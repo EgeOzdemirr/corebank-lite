@@ -1,6 +1,7 @@
 # ADR-0006: Idempotency keys in Redis, with the database as the second guard
 
-- **Status:** Accepted
+- **Status:** Accepted (updated 2026-12-07: records encrypted and keyed, Redis with TLS and ACL users, see "Redis
+  access" and ADR-0014)
 - **Date:** 2026-12-04
 
 ## Context
@@ -21,8 +22,8 @@ or probe each other's keys. Two independent layers enforce it.
 ### Layer 1: Redis, in front of the controller
 
 `IdempotencyInterceptor` runs before the controller and after the response. Each key has one record: state, a
-fingerprint of the request (SHA-256 of method, path and the body as canonical JSON, so whitespace and field order do
-not matter), an **owner token** (a random UUID per request) and, once finished, the stored response.
+fingerprint of the request (HMAC-SHA256 of method, path and the body as canonical JSON, so whitespace and field order
+do not matter), an **owner token** (a random UUID per request) and, once finished, the stored response.
 
 | Record found when the request arrives | Answer |
 | --- | --- |
@@ -85,6 +86,39 @@ thread), a repetition can claim the key and run. Then:
 The result is still one transfer and one posting; only the replayed answer differs (409 pointing to the transfer,
 instead of the original 201).
 
+### Redis access (week 4)
+
+What Redis holds, and who may read it:
+
+| | Before | Now |
+| --- | --- | --- |
+| Record key | `corebank:transfer-service:idempotency:<user>:<key>` | the same prefix + HMAC-SHA256 of user and key |
+| State, owner token | readable | readable: the Lua scripts compare them |
+| Fingerprint, stored response | readable, SHA-256 fingerprint | sealed: AES-256-GCM, bound to the record's key |
+| Connection | plaintext, no AUTH | TLS only, named ACL users, `default` user disabled |
+
+- **Keyed names and fingerprints.** The user id and the client's key, which may hold an IBAN or a TCKN, no longer
+  appear in Redis. A plain SHA-256 fingerprint could be matched by trying candidate IBANs and amounts; an HMAC cannot
+  without the key. One key (`TRANSFER_IDEMPOTENCY_HMAC_KEY`) does both, with a different prefix for each, and it is
+  separate from the encryption keys (ADR-0014).
+- **Sealed record.** The fingerprint and the response are encrypted with transfer-service's field keys, and the
+  associated data is the record's Redis key: a sealed part copied under another key does not decrypt. Such a record,
+  or one whose key was removed, fails the request with 500 and is never replayed.
+- **TLS.** Redis listens only on its TLS port, with a certificate from the development CA that also signs
+  account-service's gRPC certificate (ADR-0013, `infra/tls/generate-dev-certs.sh`). transfer-service trusts only that
+  CA and checks the host name.
+- **ACL users** (`infra/redis/start-redis.sh`), from `.env`. The ACL file holds SHA-256 hashes of the passwords, never
+  the passwords, and no password is printed or logged:
+  - `default`: disabled. A connection that does not log in can run nothing.
+  - transfer-service's user: only keys under `corebank:transfer-service:idempotency:`, only GET, SET, DEL, EVAL,
+    EVALSHA and the connection commands. No KEYS, SCAN, TTL, FLUSHALL, CONFIG, INFO or ACL. Commands inside a Lua
+    script are checked against the same rules.
+  - An optional read-only inspector (`REDIS_INSPECTOR_*`): read commands only, no writes and no dangerous commands.
+    It sees only sealed values.
+  - `healthcheck`: PING only, with a random password made at each container start.
+  - The gateway's user for its rate-limit keys comes with the gateway (roadmap week 4, step 8).
+- A missing user or password stops both Redis and transfer-service at startup, naming the variable.
+
 ## Consequences
 
 - Tests: `TransferIdempotencyIT` (replay with one transfer, posting and reservation; 422 on another body; the stored
@@ -92,7 +126,11 @@ instead of the original 201).
   a 5xx with a commit; concurrent identical requests, exactly one processed; repeated approval replayed),
   `IdempotencyLeaseExpiryIT` (lease forced to expire: one transfer, the late request cannot overwrite),
   `IdempotencyDatabaseGuardIT` (the service called twice without Redis), `IdempotencyStoreOutageIT` (Redis stopped:
-  503, nothing processed), `RedisIdempotencyStoreIT` (the Lua scripts against Redis 8) and `IdempotencyWebTest`.
+  503, nothing processed), `RedisIdempotencyStoreIT` (the Lua scripts against Redis 8; the raw value shows only state
+  and owner token, a record copied under another key cannot be read), `RedisAccessControlIT` (TLS only, default user
+  disabled, the user confined to its keys and commands, an untrusted CA refused, a wrong password in no error or log
+  line), `PersonalDataAtRestIT` (no Redis key or value holds the user, the client's key, an IBAN or the name) and
+  `IdempotencyWebTest`.
 - Mutation checks: releasing every 5xx regardless of commits fails the "5xx after a commit" test; dropping the
   state and owner check in the complete script fails the lease test, and dropping the owner check alone fails two
   `RedisIdempotencyStoreIT` tests.
@@ -102,14 +140,19 @@ instead of the original 201).
 
 ## Limits
 
-- **The stored response is the full transfer response** (IBANs, beneficiary name) and stays in Redis for 24 h, as a
-  second copy of data the `transfer` table already holds. Data is synthetic here. In roadmap week 4 these stored
-  responses come under the same encryption and key management as the TCKN and names in the database, and Redis gets
-  AUTH and TLS in that same work. Storing only the transfer id and status and reading the transfer back on replay was
-  rejected: a repeated request must get its first answer, not the transfer's current state.
-- Local Redis runs without AUTH, TLS or persistence. After a Redis restart, replays are gone: a repeated create gets
-  the database guard's 409 with the transfer's `Location`, a repeated approval gets the state machine's 409.
+- ~~**The stored response is the full transfer response** (IBANs, beneficiary name) and stays in Redis for 24 h in
+  plaintext, and Redis runs without AUTH or TLS.~~ Resolved in week 4 (below). The full response is still stored:
+  storing only the transfer id and status and reading the transfer back on replay was rejected, because a repeated
+  request must get its first answer, not the transfer's current state.
+- Redis has no persistence. After a Redis restart, replays are gone: a repeated create gets the database guard's 409
+  with the transfer's `Location`, a repeated approval gets the state machine's 409.
 - One Redis instance, no replication; Redis down means no transfer writes (fail closed, by decision).
+- The Redis passwords reach the Redis and transfer-service containers as environment variables, readable by anyone who
+  can inspect the containers. Acceptable for development only; production takes them from a secret store, like the
+  keys of ADR-0014. The client certificate is not checked (`tls-auth-clients no`): the password authenticates, TLS
+  protects it on the wire, as for gRPC (ADR-0013).
+- `transfer.idempotency_key`, the database guard's column, still holds the client's key in plaintext; its unique index
+  needs an equal value. Clients are told to use UUIDs.
 - ~~The acting user comes from `X-Actor-User-Id` until JWT authentication (week 4), so the key scope is only as
   trustworthy as that header.~~ Resolved in week 4: the key is scoped to the subject of the validated access token
   (ADR-0012), and a request refused for its token or role claims no key.
