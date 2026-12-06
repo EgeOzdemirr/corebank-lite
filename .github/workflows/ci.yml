@@ -130,6 +130,8 @@ jobs:
     name: End-to-end tests
     needs: dependencies
     runs-on: ubuntu-24.04
+    # Usually about 3 minutes; stops a hung run long before GitHub's default of 6 hours.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 

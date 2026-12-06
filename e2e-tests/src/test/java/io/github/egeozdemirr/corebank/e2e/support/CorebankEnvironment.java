@@ -95,8 +95,6 @@ public final class CorebankEnvironment {
             {"corebank":{"transfer":{"jobs":{"posting-recovery":{"initial-delay":"1s","fixed-delay":"2s",\
             "grace":"6s","batch-size":2,"initial-backoff":"2s","max-backoff":"4s","lock-at-most-for":"15s"}}}}}""";
 
-    private static final CorebankEnvironment INSTANCE = new CorebankEnvironment();
-
     private final Path repository = Path.of(System.getProperty("corebank.repository.dir", ".."));
     private final String version = System.getProperty("corebank.version", "0.1.0-SNAPSHOT");
     /** Generated per run: the databases live only as long as the test run. */
@@ -215,7 +213,20 @@ public final class CorebankEnvironment {
     }
 
     public static CorebankEnvironment get() {
-        return INSTANCE;
+        return Holder.INSTANCE;
+    }
+
+    /**
+     * Builds the environment only after this class is fully initialised. The constructor starts containers on other
+     * threads, and a lambda of this class run there waits for this class's initialisation: built in this class's own
+     * static initialiser, the run deadlocked (docs/ai-workflow.md, week 4 step 6).
+     */
+    private static final class Holder {
+
+        private static final CorebankEnvironment INSTANCE = new CorebankEnvironment();
+
+        private Holder() {
+        }
     }
 
     public String baseUrl(String service) {

@@ -285,3 +285,14 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   `~*` for transfer-service's user and an enabled `default` user (`RedisAccessControlIT`, three tests), and a store
   key that is not hashed (`IdempotencyWebTest`). No new dependency: Tink is the version account-service already uses,
   Lettuce comes with Spring Data Redis.
+  **Wrong:** the end-to-end environment started Redis with a lambda (`withCreateContainerCmdModifier`) of
+  `CorebankEnvironment`, whose single instance was built in the class's own static initialiser while the containers
+  start on parallel threads. A lambda of a class that is still being initialised blocks its caller on the class
+  initialisation lock, so the Redis thread waited for the static initialiser and the static initialiser waited for the
+  Redis thread. **Caught by:** the owner, after the local run had hung for 1 h 27 min with no error: there was no time
+  limit anywhere. A thread dump of the test JVM showed `main` in `CorebankEnvironment.<clinit>` and a ForkJoin worker
+  "waiting on the Class initialization monitor"; the log stopped at "Creating container for image: redis", and the
+  Redis container was never created. **Fixed:** the instance is built in a holder class, after `CorebankEnvironment`
+  is fully initialised; failsafe kills a hung end-to-end run after 15 minutes (`forkedProcessTimeoutInSeconds`) and the
+  CI job stops after 20 (`timeout-minutes`), where GitHub's default is 6 hours. Local end-to-end runs by the assistant
+  now have a 20-minute limit; when it is hit, the thread dump and `docker ps` are saved before the run is stopped.
