@@ -7,11 +7,11 @@ import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.Databases;
+import io.github.egeozdemirr.corebank.e2e.support.PersonalData;
 import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -30,8 +30,8 @@ class TransferAuditNotificationE2EIT {
     private static final Duration EVENTUAL = Duration.ofSeconds(60);
     private static final int LAST = Integer.MAX_VALUE;
 
-    /** Every name, TCKN and IBAN this class sends; none of them may appear in any service's log (KVKK). */
-    private static final List<String> PERSONAL_DATA = new ArrayList<>();
+    /** Every name, TCKN and IBAN this class sends. */
+    private static final PersonalData PERSONAL_DATA = new PersonalData();
 
     private final CorebankEnvironment environment = CorebankEnvironment.get();
     private final CorebankClient client = new CorebankClient(environment);
@@ -124,14 +124,8 @@ class TransferAuditNotificationE2EIT {
 
     @Test
     @Order(LAST)
-    void noServiceLogsPersonalData() {
-        assertThat(PERSONAL_DATA).isNotEmpty();
-        for (String service : List.of(CorebankEnvironment.ACCOUNT_SERVICE, CorebankEnvironment.TRANSFER_SERVICE,
-                CorebankEnvironment.AUDIT_SERVICE, CorebankEnvironment.NOTIFICATION_SERVICE)) {
-            String logs = environment.logs(service);
-            assertThat(logs).as(service + " log").isNotBlank();
-            PERSONAL_DATA.forEach(personalData -> assertThat(logs).as(service + " log").doesNotContain(personalData));
-        }
+    void noServiceOrGatewayLogsPersonalData() {
+        PERSONAL_DATA.assertNotLogged(environment);
     }
 
     private Response openAccount(String holderName, String openingDeposit) {
@@ -155,7 +149,7 @@ class TransferAuditNotificationE2EIT {
         assertThat(databases.auditRecordsOfCorrelations(request.correlationId())).isNotEmpty().allSatisfy(row -> {
             assertThat(row).containsEntry("hash_format", "corebank-audit-chain/v2").containsEntry("payload", null);
             String storedBytes = new String((byte[]) row.get("payload_ciphertext"), StandardCharsets.ISO_8859_1);
-            PERSONAL_DATA.forEach(personalData -> assertThat(storedBytes).doesNotContain(personalData));
+            PERSONAL_DATA.values().forEach(personalData -> assertThat(storedBytes).doesNotContain(personalData));
         });
     }
 
@@ -166,7 +160,6 @@ class TransferAuditNotificationE2EIT {
     }
 
     private static String remember(String personalData) {
-        PERSONAL_DATA.add(personalData);
-        return personalData;
+        return PERSONAL_DATA.remember(personalData);
     }
 }

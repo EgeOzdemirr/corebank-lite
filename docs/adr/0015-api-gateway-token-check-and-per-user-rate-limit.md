@@ -88,8 +88,9 @@ Redis is down they get 503 from transfer-service whatever the gateway lets throu
 - **Requests without a valid token are not rate limited.** They are refused with 401 before the limiter, as they must
   be (see above), but nothing limits how many of them arrive. Each one costs a signature check against cached keys
   and never reaches a service or the database. An IP-based limit in front of the token check is noted for week 6.
-- **The services can still be called directly, bypassing the gateway.** Their ports stay open for local runs and the
-  end-to-end tests do call them directly. Such a call is not rate limited, but it is still protected: every service
+- **The services can still be called directly, bypassing the gateway.** Their ports stay open for local runs. The
+  end-to-end tests go through the gateway, except one that calls a service directly without a token to show the
+  service's own check. Such a call is not rate limited, but it is still protected: every service
   validates the token, its own audience and the roles itself (ADR-0012), and the internal gRPC API needs TLS and
   transfer-service's token (ADR-0013). In production, network rules must ensure that only the gateway can reach the
   services' HTTP ports (noted for week 6).
@@ -105,4 +106,6 @@ Redis is down they get 503 from transfer-service whatever the gateway lets throu
 - Tests: `GatewayIT` (routing, headers, 401/403, 429, buckets per user and per limit, limit after the token check),
   `RedisUnavailableIT` (fail open with a WARN line naming no user), `GatewayRedisAccessControlIT` (the two Redis
   users cannot reach each other's keys), `ArchitectureTest`, `RealmExportE2EIT` (audiences) and `GatewayE2EIT` (all
-  three services through the gateway with realm tokens, 401, 429).
+  three services through the gateway with realm tokens, 401, 429). Every other end-to-end test also goes through a
+  gateway with the application's own limits, so a 429 there is a finding and is never retried; the limit test uses a
+  second gateway with small buckets and a Redis of its own, since one Redis would share the buckets.

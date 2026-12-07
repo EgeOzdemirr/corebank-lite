@@ -16,7 +16,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The gateway in front of the real services (ADR-0015): realm tokens name it in their audience, every route leads to
  * its service with the token passed on, a request without a token never gets past it, and a user over the limit gets
- * 429. The environment runs it with small buckets (standard 5, transfer writes 2, refilling one per second).
+ * 429. The limit test uses the environment's second gateway, which has small buckets (standard 5, transfer writes 2,
+ * refilling one per second) in a Redis of its own; the other tests use the gateway with the application's limits.
  */
 class GatewayE2EIT {
 
@@ -31,7 +32,9 @@ class GatewayE2EIT {
      */
     private static final int SECOND_BOUNDARY_REFILLS = 2;
 
-    private final CorebankClient gateway = CorebankClient.throughGateway(CorebankEnvironment.get());
+    private final CorebankClient gateway = new CorebankClient(CorebankEnvironment.get());
+    /** Only this test class's limit test uses it: its buckets are small and its Redis is its own. */
+    private final CorebankClient smallLimitGateway = CorebankClient.throughSmallLimitGateway(CorebankEnvironment.get());
 
     @AfterAll
     static void keepLogs() {
@@ -72,7 +75,7 @@ class GatewayE2EIT {
         List<Response> responses = new ArrayList<>();
         while (responses.size() <= STANDARD_BURST + SECOND_BOUNDARY_REFILLS
                 && (responses.isEmpty() || responses.getLast().status() != TOO_MANY_REQUESTS)) {
-            responses.add(gateway.transferSeenByAnotherCustomer(UUID.randomUUID().toString()));
+            responses.add(smallLimitGateway.transferSeenByAnotherCustomer(UUID.randomUUID().toString()));
         }
 
         assertThat(responses.subList(0, STANDARD_BURST)).extracting(Response::status)
