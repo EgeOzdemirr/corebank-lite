@@ -368,3 +368,21 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   (checked by mutation). **Not asserted:** that the scenarios really pass the gateway. The default client is
   pinned to it by construction, but a successful response carries no mark of the gateway, and its Redis keys
   expire within seconds. No new dependency.
+
+## Week 5: notes carried over from week 4
+
+Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
+
+- **Reversal notification:** when notification-service tells the holders about a reversal, the message carries no
+  reason code and no staff id, the same tipping-off rule as reading a reversal (ADR-0016, MASAK's disclosure ban).
+- **Long-pending reversal requests:** a pending request does not expire (ADR-0016); a metric of the oldest pending
+  request and an alarm once it waits too long.
+- **Certificate expiry:** an alarm before the development PKI's server certificates (gRPC, Redis) expire
+  (ADR-0013).
+- **Panel login:** the Angular panel gets its own Keycloak client using the authorization code flow with PKCE,
+  public, no client secret (ADR-0012).
+- **Audit viewer access:** a written rule for who may read audit records in the panel (`AUDIT_READ` only), and what
+  it shows of an encrypted record (ADR-0011, ADR-0014).
+- **Metrics and alarms:** events in a dead-letter topic (ADR-0010), entries on the transfer and reversal review
+  queues (`POSTING_ID_CONFLICT`, `POSTING_ALREADY_REVERSED`, `RECOVERY_EXHAUSTED`), and failing or skipped
+  scheduled jobs (ADR-0008).

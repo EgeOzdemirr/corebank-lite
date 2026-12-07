@@ -20,7 +20,7 @@ path and passes the path, the body and the `Authorization` header on unchanged:
 
 | Path | Service | Limit |
 | --- | --- | --- |
-| `POST /api/v1/transfers`, `POST /api/v1/transfers/**` (create, approve, reject) | transfer-service | transfer-write |
+| `POST /api/v1/transfers`, `POST /api/v1/transfers/**` (create, approve or reject a transfer; request, approve or reject a reversal) | transfer-service | transfer-write |
 | other `/api/v1/transfers`, `/api/v1/transfers/**` | transfer-service | standard |
 | `/api/v1/accounts`, `/api/v1/accounts/**` | account-service | standard |
 | `/audit/**` | audit-service | standard |
