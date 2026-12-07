@@ -138,7 +138,10 @@ public final class Transfer {
         pendingEvents.add(new TransferFailed(id, order, Optional.ofNullable(checker), reason, now));
     }
 
-    /** The step itself; the compensating posting and its event arrive with the saga (roadmap week 3). */
+    /**
+     * The step itself, once the reversal's compensating posting is in the ledger. The event (TransferReversed) and
+     * the reversal's maker-checker come from {@code TransferReversal} (ADR-0016).
+     */
     public void reverse(Instant now) {
         moveTo(TransferStatus.REVERSED);
         timeline = timeline.reversed(now);

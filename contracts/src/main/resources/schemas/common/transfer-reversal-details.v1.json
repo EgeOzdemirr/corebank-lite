@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/common/transfer-reversal-details.v1.json",
+  "title": "TransferReversalDetails v1",
+  "description": "Fields shared by every reversal event (ADR-0016): the reversed transfer's details, unchanged, including its own maker and checker, plus the reversal's id, reason and maker-checker pair. A reversal always moves the full amount back; there are no partial reversals.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1",
+  "type": "object",
+  "extends": {
+    "$ref": "transfer-details.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "transfer-details.v1.json"
+    }
+  ],
+  "properties": {
+    "reversalId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Id of the reversal. It is also the id of the compensating REVERSAL posting in the ledger (ADR-0009)."
+    },
+    "reasonCode": {
+      "type": "string",
+      "enum": [
+        "DUPLICATE_TRANSFER",
+        "WRONG_AMOUNT",
+        "WRONG_BENEFICIARY",
+        "FRAUD_SUSPECTED",
+        "CUSTOMER_REQUEST"
+      ],
+      "description": "Why the transfer is reversed. A fixed code, never free text, so no personal data can travel in it."
+    },
+    "reversalRequesterUserId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "User who requested the reversal (role TRANSFER_REVERSE)."
+    },
+    "reversalCheckerUserId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "User who decided on the reversal as checker: who approved or rejected it. Null only while nobody has decided. When not null it differs from reversalRequesterUserId and from the reversed transfer's checkerUserId."
+    }
+  },
+  "required": [
+    "reversalId",
+    "reasonCode",
+    "reversalRequesterUserId",
+    "reversalCheckerUserId"
+  ]
+}

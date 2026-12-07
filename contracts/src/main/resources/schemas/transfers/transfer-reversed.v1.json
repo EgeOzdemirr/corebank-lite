@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/transfers/transfer-reversed.v1.json",
+  "title": "TransferReversed v1",
+  "description": "Published to banking.transfers.reversed.v1 when the compensating posting of an approved reversal is in the ledger: the full amount went back from the target to the source account and the transfer is REVERSED. The daily limit used by the transfer is not given back. Partition key: payload.sourceAccountId, the reversed transfer's source account, so its reversal events follow its transfer events in order.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "TransferReversed"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedPayloadV1",
+      "type": "object",
+      "extends": {
+        "$ref": "../common/transfer-reversal-details.v1.json"
+      },
+      "allOf": [
+        {
+          "$ref": "../common/transfer-reversal-details.v1.json"
+        },
+        {
+          "properties": {
+            "reversalCheckerUserId": {
+              "type": "string",
+              "description": "The checker who approved the reversal; never null."
+            }
+          }
+        }
+      ],
+      "properties": {
+        "postingId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The compensating REVERSAL posting; equal to reversalId."
+        },
+        "reversedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "postingId",
+        "reversedAt"
+      ],
+      "unevaluatedProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

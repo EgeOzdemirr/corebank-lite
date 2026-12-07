@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/transfers/transfer-reversal-requested.v1.json",
+  "title": "TransferReversalRequested v1",
+  "description": "Published to banking.transfers.reversal-requested.v1 when a user with TRANSFER_REVERSE asks to reverse a POSTED transfer. Every reversal needs a checker; nothing moves until a TransferReversalApproved. Partition key: payload.sourceAccountId, the reversed transfer's source account, so its reversal events follow its transfer events in order.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalRequestedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "TransferReversalRequested"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalRequestedPayloadV1",
+      "type": "object",
+      "extends": {
+        "$ref": "../common/transfer-reversal-details.v1.json"
+      },
+      "allOf": [
+        {
+          "$ref": "../common/transfer-reversal-details.v1.json"
+        },
+        {
+          "properties": {
+            "reversalCheckerUserId": {
+              "type": "null",
+              "description": "Always null: nobody has decided on the reversal when it is requested."
+            }
+          }
+        }
+      ],
+      "properties": {
+        "requestedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requestedAt"
+      ],
+      "unevaluatedProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

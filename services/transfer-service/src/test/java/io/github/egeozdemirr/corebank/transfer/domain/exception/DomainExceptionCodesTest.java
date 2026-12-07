@@ -8,8 +8,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.transfer.domain.identity.Iban;
+import io.github.egeozdemirr.corebank.transfer.domain.reversal.ReversalId;
+import io.github.egeozdemirr.corebank.transfer.domain.reversal.ReversalStatus;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
+import java.time.Duration;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,6 +28,7 @@ class DomainExceptionCodesTest {
     static Stream<Arguments> everyTransferException() {
         TransferId transferId = TransferId.newId();
         AccountId accountId = new AccountId(UUID.randomUUID());
+        ReversalId reversalId = ReversalId.newId();
         return Stream.of(
                 Arguments.of(new InvalidAmountException("zero"), ErrorCategory.INVALID_INPUT, "INVALID_AMOUNT"),
                 Arguments.of(new CurrencyMismatchException(TRY, USD), ErrorCategory.INVALID_INPUT,
@@ -58,7 +62,17 @@ class DomainExceptionCodesTest {
                 Arguments.of(new CustomerIdentityRequiredException(), ErrorCategory.FORBIDDEN,
                         "CUSTOMER_IDENTITY_REQUIRED"),
                 Arguments.of(new AccountNotActiveException(accountId), ErrorCategory.RULE_VIOLATION,
-                        "ACCOUNT_NOT_ACTIVE"));
+                        "ACCOUNT_NOT_ACTIVE"),
+                Arguments.of(new TransferNotReversibleException(transferId, TransferStatus.REVERSED),
+                        ErrorCategory.CONFLICT, "TRANSFER_NOT_REVERSIBLE"),
+                Arguments.of(new ReversalWindowClosedException(transferId, Duration.ofDays(30)),
+                        ErrorCategory.RULE_VIOLATION, "REVERSAL_WINDOW_CLOSED"),
+                Arguments.of(new RequesterCannotDecideReversalException(reversalId), ErrorCategory.RULE_VIOLATION,
+                        "REQUESTER_CANNOT_DECIDE_REVERSAL"),
+                Arguments.of(new OriginalCheckerCannotDecideReversalException(reversalId),
+                        ErrorCategory.RULE_VIOLATION, "ORIGINAL_CHECKER_CANNOT_DECIDE_REVERSAL"),
+                Arguments.of(new InvalidReversalTransitionException(reversalId, ReversalStatus.POSTED,
+                        ReversalStatus.APPROVED), ErrorCategory.CONFLICT, "INVALID_REVERSAL_TRANSITION"));
     }
 
     @ParameterizedTest(name = "{2}")

@@ -236,6 +236,8 @@ _A demo GIF will be added in week 6._
 - [ADR-0012: Identity comes from Keycloak; the actor is the token's subject, roles are fixed and separated](docs/adr/0012-identity-keycloak-roles-and-actor.md)
 - [ADR-0013: The internal gRPC API needs TLS and transfer-service's service account token](docs/adr/0013-internal-grpc-authentication-and-tls.md)
 - [ADR-0014: Personal data is encrypted per field, the TCKN is also stored as a keyed blind index](docs/adr/0014-pii-field-encryption-and-key-management.md)
+- [ADR-0015: One API gateway checks the token first, then limits requests per user in Redis](docs/adr/0015-api-gateway-token-check-and-per-user-rate-limit.md)
+- [ADR-0016: A transfer is reversed only through a maker-checker request with a fixed reason code](docs/adr/0016-transfer-reversal-maker-checker.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -352,6 +354,9 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 - The gateway does not rate limit requests without a valid token (they get 401 before the limiter), and the services
   can still be called directly, without a limit; their own token checks still apply. An IP-based limit and network
   rules that let only the gateway reach the services come in week 6 (ADR-0015).
+- Reversals (ADR-0016) have their contracts, topics and domain rules, but no endpoint yet; the reversal API with
+  maker-checker, the compensating posting and its recovery come next. A pending reversal request does not expire, and
+  notification-service does not notify the holders of a reversal before week 5.
 - Notifications are simulated: there is no customer contact data in P1, so addresses are derived from the account
   id and nothing is delivered. A message can go out twice if a send fails after an earlier one succeeded (at least
   once); its notification id stays the same, so a real provider could drop the copy.
