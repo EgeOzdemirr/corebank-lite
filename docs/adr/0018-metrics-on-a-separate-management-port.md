@@ -59,8 +59,7 @@ groups, silences and routes them (on-call pager for `severity: critical`, a team
 out locally because there is nobody to page and its routing would be untested configuration.
 
 The first rule, `CorebankServiceDown`, fires when a service has not answered a scrape for two minutes. The alarms
-the earlier weeks asked for follow below, each with its metric and rule test; certificate expiry follows in the next
-pull request.
+the earlier weeks asked for follow below, each with its metric and rule test.
 
 ### Scheduled jobs, the outbox and the rate limiter
 
@@ -126,6 +125,27 @@ that fired for one evaluation would be gone before anyone looked at the Grafana 
 locally. Each of the two stays for 24 hours after its event; with Alertmanager in production a shorter window and
 delivery would replace that.
 
+### Certificates
+
+Spring Boot reports every SSL bundle a service loaded, key store and trust store, as `ssl_chain_expiry_seconds`
+(seconds left, negative once expired): account-service's gRPC server certificate, and the development CA in
+transfer-service's and the gateway's trust stores. It reads the certificate the service holds, not the file on disk,
+so after a renewal the alarm stays until the service is restarted, which is when the new certificate takes effect
+(ADR-0013). Redis's server certificate is in no bundle, so a blackbox exporter in compose opens a TLS connection to
+Redis for Prometheus, trusting only the development CA and the name `redis`, and reports the certificate's expiry from
+the handshake; it never authenticates and is reachable only inside the compose network. The recording rule
+`corebank:certificate_expiry_seconds` brings both into one series per service, bundle and source (key store, trust
+store, server).
+
+| Alarm | Fires when |
+| --- | --- |
+| `CorebankCertificateExpiring` (warning) | a certificate expires within 14 days, when `infra/tls/generate-dev-certs.sh` starts replacing it |
+| `CorebankCertificateExpiring` (critical) | within 3 days, or already expired |
+| `CorebankTlsProbeFailing` (critical, after 2 minutes) | the TLS handshake with Redis fails (down, certificate expired, another CA) or the exporter does not answer; the expiry is then unknown |
+
+Certificates are read at startup and from the handshake, so restarts change nothing. CI checks the exporter's
+configuration with its compose image next to the Prometheus rules.
+
 ## Options considered
 
 | Option | For | Against |
@@ -142,6 +162,6 @@ delivery would replace that.
   `infra/prometheus/prometheus.yml` too.
 - Grafana is licensed under AGPL-3.0. It runs as the unmodified official image and is not distributed with this
   project, so the licence asks nothing of it; a modified Grafana served to others would have to publish its source.
-  Prometheus is Apache-2.0.
+  Prometheus and the blackbox exporter are Apache-2.0.
 - Every new alarm comes with a rule test, and CI fails on a rule that does not parse or does not fire when it should.
 - Readiness and liveness exist but nothing uses them until the services run on a container platform (week 6).

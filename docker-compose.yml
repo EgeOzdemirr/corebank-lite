@@ -158,6 +158,18 @@ services:
       - ./infra/tls:/tls
     restart: "no"
 
+  # Probes Redis's TLS port for Prometheus and reports its certificate's expiry (ADR-0018). Reached only inside the
+  # compose network; it sees the development CA's certificate, never a key.
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.30.0
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    depends_on:
+      certs-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./infra/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+      - ./infra/tls/generated/ca.crt:/etc/blackbox/ca.crt:ro
+
   # Metrics and alert rules (ADR-0018). It scrapes the services' management ports on the host through
   # host.docker.internal (Docker Desktop provides the name; host-gateway adds it on Linux). Only the host's loopback
   # interface can reach its UI, at http://localhost:9095.

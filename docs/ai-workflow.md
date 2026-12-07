@@ -473,6 +473,16 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   restart test), a 1-hour window, `offset 1h` instead of the day's minimum for the queues, `>=` instead of `>` for the
   reversal limit, per-instance instead of per-service queues. The review queues and the oldest pending reversal are
   read from the database at every scrape (new partial index V10). No new dependency.
+- **Certificate expiry (PR 6, ADR-0018):** **Checked rather than assumed:** Spring Boot 4.1's `SslMeterBinder`
+  (read from the jar) reports key store and trust store chains of every SSL bundle, so the services needed no code;
+  Redis's certificate is in no bundle, so a blackbox exporter probes it (verified against a throwaway compose project:
+  TLS 1.3 handshake with CA verification, 89 days left, nothing in Redis's log; Prometheus recorded the expiry).
+  **Wrong:** the first rules file defined the recording rule twice (promtool lint: duplicate rule), the expected
+  `humanizeDuration` text was "1w 6d" where Prometheus writes "13d", and the probe test ran with a 1-day evaluation
+  interval, so a `for: 2m` could never pass. **Caught by:** `promtool check rules` and `test rules`. Mutations caught:
+  no `time()` for the probe, 13 instead of 14 days, 1 instead of 3 days, no `for`, no exporter-down branch.
+  **Dependency:** `prom/blackbox-exporter:v0.30.0` (Apache-2.0), compose and CI only. **Wrong:** a rewrite of the
+  dashboard JSON with one-space indentation turned a 68-line change into 1600; caught in the diff stat and redone.
 
 ## Week 6: notes
 

@@ -62,6 +62,21 @@ class ManagementEndpointsIT {
         assertThat(metrics.body()).contains("jvm_memory_used_bytes", "application=\"gateway\"");
     }
 
+    /**
+     * The certificates of every SSL bundle, key store and trust store, with the time left until they expire, for
+     * CorebankCertificateExpiring (ADR-0018). Positive: the test certificates are valid.
+     */
+    @Test
+    void prometheus_exportsTheExpiryOfEverySslBundle() throws Exception {
+        assertThat(get(managementPort, PROMETHEUS).body())
+                .containsPattern(certificateExpiry("redis", "truststore"));
+    }
+
+    private static String certificateExpiry(String bundle, String source) {
+        return "(?m)^ssl_chain_expiry_seconds\\{(?=[^}]*bundle=\"" + bundle + "\")(?=[^}]*source=\"" + source
+                + "\")[^}]*} [1-9]";
+    }
+
     /** The alarm's series exists from the start at zero, so the first request let through is an increase. */
     @Test
     void prometheus_exportsTheFailOpenCounterOfEachLimitAtZero() throws Exception {

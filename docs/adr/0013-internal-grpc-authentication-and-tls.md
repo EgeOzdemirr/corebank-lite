@@ -97,9 +97,10 @@ A token without TLS was rejected: anyone on the network could read the bearer to
 - **Certificate lifetime and renewal.** The development server certificate lives 90 days, the CA 365 days. Running the
   script again (or `docker compose up`) renews a certificate that expires within 14 days, but the services read the
   PEM files only at startup, so a renewed certificate takes effect after a restart of account-service (after a CA
-  renewal, of transfer-service too). Nothing warns before expiry: an expired certificate fails every call, so postings
-  become unknown outcomes and lookups answer 503. In production cert-manager or the mesh rotates certificates
-  automatically; an expiry alarm belongs to observability (week 5).
+  renewal, of transfer-service too). An expired certificate fails every call, so postings become unknown outcomes and
+  lookups answer 503; `CorebankCertificateExpiring` warns 14 days before, from the certificate a service has loaded,
+  not the file on disk, so it stays until the restart (ADR-0018). In production cert-manager or the mesh rotates
+  certificates automatically.
 - **No revocation** for the development certificates; a leaked development key is replaced by deleting
   `infra/tls/generated/` and running the script again.
 - **One cached token per transfer-service instance.** Calls that find it expiring at the same moment may each request

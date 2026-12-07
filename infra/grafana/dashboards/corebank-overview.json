@@ -802,6 +802,74 @@
           "sort": "desc"
         }
       }
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "Certificates",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 24,
+        "h": 6
+      },
+      "description": "Time left until the soonest-expiring certificate of every SSL bundle (key store and trust store) and of Redis (TLS probe). CorebankCertificateExpiring warns below 14 days and is critical below 3; CorebankTlsProbeFailing fires when the Redis handshake fails.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "corebank:certificate_expiry_seconds",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "Expires in"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Expires in"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Expires in",
+            "desc": false
+          }
+        ]
+      }
     }
   ],
   "description": "Health, HTTP traffic, resources, Kafka lag, scheduled jobs and the rate limiter of every service (ADR-0018). Provisioned from infra/grafana/dashboards; edits in the UI are not kept."

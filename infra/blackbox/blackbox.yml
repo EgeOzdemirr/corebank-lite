@@ -1,0 +1,13 @@
+# Blackbox exporter (ADR-0018): Prometheus asks it to open a TLS connection to Redis, whose server certificate no
+# service holds in an SSL bundle, and reads the certificate's expiry from the handshake. The connection trusts only the
+# development CA and the name the services dial (redis), like the services themselves; it never authenticates, so it
+# can run no Redis command.
+modules:
+  redis_tls:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      tls: true
+      tls_config:
+        ca_file: /etc/blackbox/ca.crt
+        server_name: redis

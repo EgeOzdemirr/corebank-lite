@@ -1,0 +1,46 @@
+# Alerts about TLS certificates (ADR-0013, ADR-0018). Tests in ../tests.
+groups:
+  - name: corebank-certificates
+    rules:
+      # Seconds until the soonest-expiring certificate of each place a certificate is loaded, on any instance:
+      # - every SSL bundle of a service, its key store (a server certificate) and its trust store (the CA), from Spring
+      #   Boot's ssl.chain.expiry;
+      # - Redis's server certificate, which no service holds, from the blackbox exporter's TLS handshake.
+      # The services read their certificates at startup, so a restart changes nothing here.
+      - record: corebank:certificate_expiry_seconds
+        expr: |
+          min by (service, bundle, source) (ssl_chain_expiry_seconds{job="corebank-services"})
+          or
+          label_replace(
+            label_replace(
+              min by (service) (probe_ssl_earliest_cert_expiry{job="corebank-tls-probes"}) - time(),
+              "bundle", "tls", "", ""),
+            "source", "server", "", "")
+
+      # Within 14 days, when infra/tls/generate-dev-certs.sh (certs-init) starts replacing development certificates.
+      - alert: CorebankCertificateExpiring
+        expr: corebank:certificate_expiry_seconds < 14 * 86400 and corebank:certificate_expiry_seconds >= 3 * 86400
+        labels:
+          severity: warning
+        annotations: &certificate_expiring
+          summary: "The {{ $labels.bundle }} {{ $labels.source }} certificate of {{ $labels.service }} expires in {{ $value | humanizeDuration }}"
+          description: "Once it expires, TLS connections that depend on it fail. Development: run docker compose up certs-init (it replaces certificates expiring within 14 days), then restart what loads it; a new CA needs every client restarted. Production: the platform's rotation has failed."
+      # Within 3 days, or already expired.
+      - alert: CorebankCertificateExpiring
+        expr: corebank:certificate_expiry_seconds < 3 * 86400
+        labels:
+          severity: critical
+        annotations: *certificate_expiring
+
+      # The TLS handshake with a probed server fails: the server is down, its certificate expired, or another CA signed
+      # it. The expiry above is then unknown, so this alert stands in for it. Also fires if the exporter is down.
+      - alert: CorebankTlsProbeFailing
+        expr: |
+          min by (service) (probe_success{job="corebank-tls-probes"}) == 0
+            or max by (service) (up{job="corebank-tls-probes"}) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No TLS connection to {{ $labels.service }} for 2 minutes"
+          description: "The blackbox exporter cannot complete a TLS handshake with {{ $labels.service }} that trusts the development CA. Check that it runs, that its certificate is valid, and that the exporter runs."
