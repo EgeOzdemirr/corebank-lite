@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.scheduling;
 
 import io.github.egeozdemirr.corebank.transfer.application.ExpireOverdueApprovalsService;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.monitoring.ScheduledJobMetrics;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,10 +21,14 @@ public class ApprovalExpiryJob {
 
     private final ExpireOverdueApprovalsService service;
     private final ApprovalExpiryProperties properties;
+    private final ScheduledJobMetrics jobMetrics;
 
-    ApprovalExpiryJob(ExpireOverdueApprovalsService service, ApprovalExpiryProperties properties) {
+    ApprovalExpiryJob(ExpireOverdueApprovalsService service, ApprovalExpiryProperties properties,
+                      ScheduledJobMetrics jobMetrics) {
         this.service = service;
         this.properties = properties;
+        this.jobMetrics = jobMetrics;
+        jobMetrics.requireMonitored(LOCK_NAME);
     }
 
     /**
@@ -35,7 +40,9 @@ public class ApprovalExpiryJob {
     @SchedulerLock(name = LOCK_NAME, lockAtMostFor = "${corebank.transfer.jobs.approval-expiry.lock-at-most-for}",
             lockAtLeastFor = "${corebank.transfer.jobs.approval-expiry.lock-at-least-for}")
     public void expireOverdueApprovals() {
-        int expired = service.expireOverdueApprovals(properties.batchSize());
-        LOG.info("Approval expiry finished: {} transfer(s) expired", expired);
+        jobMetrics.run(LOCK_NAME, () -> {
+            int expired = service.expireOverdueApprovals(properties.batchSize());
+            LOG.info("Approval expiry finished: {} transfer(s) expired", expired);
+        });
     }
 }

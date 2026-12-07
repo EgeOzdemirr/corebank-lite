@@ -436,6 +436,27 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   builds now run in a copy of the tree the editor does not watch. **Dependencies:** `spring-boot-starter-actuator` and
   `micrometer-registry-prometheus` (Apache-2.0, versions from Spring Boot's BOM); the images `prom/prometheus:v3.16.0`
   (Apache-2.0) and `grafana/grafana:13.2.7` (AGPL-3.0, run unmodified, see ADR-0018).
+- **Job metrics and alarms (PR 4, ADR-0018):** **Wrong:** a gateway test kept the counter value in a `double` and the
+  first job metrics caught `RuntimeException` to record a failure. **Caught by:** Checkstyle (`IllegalType`,
+  `IllegalCatch`); the run is now recorded in a `finally` block, which also covers errors. **Wrong:** SpotBugs flagged
+  the shared meter registry kept by `ScheduledJobMetrics` (excluded like the other injected collaborators) and the
+  backlog gauge's method reference in a non-final constructor (the class is final now). **Design corrected before
+  any code relied on it:** the plan said to alarm when the failure count rises; for the outbox relay, which runs every
+  500 ms, every Kafka hiccup would have fired it, and a short window would have missed the daily expiry's failure.
+  The alarm now fires while a job's newest failure is newer than its newest success, over all instances. **Checked
+  rather than assumed:** the relay handles Kafka errors itself, so its runs always looked successful; a run in which
+  Kafka left an event unacknowledged now counts as failed (`OutboxRelayIT` with Kafka paused), and the backlog age
+  promised in ADR-0007 is a gauge with its own alarm. Three mutations of the rules (no `for`, per-instance instead
+  of per-service, `min` instead of `max`) each turned `promtool test rules` red. A run ShedLock skipped is no run in
+  the metrics (`ApprovalExpiryJobIT`). No new dependency (Micrometer came with PR 3).
+  **Owner's review:** the failing alarm waits a minute (`for: 1m`), and the staleness alarm must not go quiet after a
+  restart. **Wrong:** the first version counted a service's start as the job's last success, so restarting a broken
+  daily job reset its 26-hour clock; nothing had checked restarts. **Fixed:** the clock comes from Prometheus's
+  7-day history (newest success, or the earliest start if none), with rule tests for a broken job restarted, a job
+  that never succeeds across restarts, and a healthy restart. Mutations: a 1-minute lookback (history lost) and
+  latest instead of earliest start each fail two restart tests. **Wrong:** the new test for alternating failures and
+  successes passed with `for: 0m` as well; its evaluation times all fell on samples where the success was newer.
+  **Caught by:** the mutation run; the test now also evaluates where the failure is newer.
 
 ## Week 6: notes
 

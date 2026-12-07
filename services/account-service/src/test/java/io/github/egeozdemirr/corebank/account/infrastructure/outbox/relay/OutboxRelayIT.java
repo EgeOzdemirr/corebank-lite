@@ -14,6 +14,7 @@ import io.github.egeozdemirr.corebank.account.domain.account.HolderName;
 import io.github.egeozdemirr.corebank.account.domain.identity.Tckn;
 import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldProtectionException;
+import io.github.egeozdemirr.corebank.account.infrastructure.monitoring.RunOutcome;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
 import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
@@ -50,6 +51,8 @@ import tools.jackson.databind.json.JsonMapper;
 class OutboxRelayIT {
 
     private static final int EVENTS_PER_KEY = 10;
+    /** Room for a slow test between reading the clock and the gauge reading it again. */
+    private static final long SLOW_TEST_SECONDS = 5;
 
     /** How Spring Kafka's logging producer listener prints message contents. */
     private static final String PAYLOAD_IN_LOG = "payload='";
@@ -59,6 +62,9 @@ class OutboxRelayIT {
 
     @Autowired
     private OutboxCleanup cleanup;
+
+    @Autowired
+    private OutboxBacklogMetrics backlog;
 
     @Autowired
     private OpenAccountService openAccountService;
@@ -90,6 +96,21 @@ class OutboxRelayIT {
         reader = new TopicReader(kafka.getBootstrapServers());
     }
 
+    /** The backlog age is that of the oldest waiting event, and zero once the relay has published everything. */
+    @Test
+    void backlogAge_isTheAgeOfTheOldestUnpublishedEvent() {
+        relay.relayBacklog();
+        assertThat(backlog.oldestUnpublishedAgeSeconds()).isZero();
+
+        rows.addUnpublished(newKey());
+        long expected = Duration.between(OutboxRows.OCCURRED_AT, clock.instant()).toSeconds();
+
+        assertThat(backlog.oldestUnpublishedAgeSeconds()).isBetween(expected, expected + SLOW_TEST_SECONDS);
+        relay.relayBacklog();
+        assertThat(backlog.oldestUnpublishedAgeSeconds()).isZero();
+    }
+
+    /** The runs while Kafka is down fail in the job metrics, although the relay itself handles the error (ADR-0018). */
     @Test
     void eventsWrittenWhileKafkaIsDown_accumulateAndArriveInOrderOnceItIsBack() {
         rows.addUnpublished(newKey());
@@ -103,7 +124,7 @@ class OutboxRelayIT {
                 keys.forEach(key -> written.computeIfAbsent(key, any -> new ArrayList<>())
                         .add(rows.addUnpublished(key)));
             }
-            relay.relayBacklog();
+            assertThat(relay.relayBacklog()).isEqualTo(RunOutcome.FAILED);
             assertThat(rows.countUnpublished(allOf(written))).isEqualTo(keys.size() * EVENTS_PER_KEY);
         } finally {
             unpause(kafka);
@@ -113,6 +134,7 @@ class OutboxRelayIT {
             relay.relayBacklog();
             assertThat(rows.countUnpublished(allOf(written))).isZero();
         });
+        assertThat(relay.relayBacklog()).isEqualTo(RunOutcome.SUCCEEDED);
         Map<String, List<UUID>> delivered = eventIdsByKey(
                 reader.readKeys(OutboxRows.TOPIC, Set.copyOf(keys), keys.size() * EVENTS_PER_KEY));
         // At least once: a duplicate may appear if an acknowledgement was lost, but never ahead of its predecessors.

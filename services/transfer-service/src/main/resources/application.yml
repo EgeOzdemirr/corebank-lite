@@ -97,6 +97,15 @@ springdoc:
     path: /swagger-ui.html
 
 corebank:
+  # How long each scheduled job may go without a successful run before the CorebankJobStale alarm fires (ADR-0018):
+  # its interval with room for slow runs and restarts. Startup fails for a job missing here.
+  jobs:
+    monitoring:
+      stale-after:
+        outbox-relay: 5m        # runs every 500 ms
+        outbox-cleanup: 3h      # hourly
+        posting-recovery: 10m   # every 30 s
+        approval-expiry: 26h    # daily at 00:05
   # Personal data at rest (ADR-0014): field encryption keys, and the HMAC key of the idempotency store's record names
   # and request fingerprints. Empty defaults so the service reports the missing setting by name.
   crypto:

@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -16,7 +17,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * The relay's view of the outbox table: claim, find older rows held elsewhere, mark published, delete old rows. A
+ * The relay's view of the outbox table: claim, find older rows held elsewhere, mark published, delete old rows, and
+ * when the oldest unpublished event happened. A
  * claimed message is decrypted here, so it reaches Kafka as the contract defines it (ADR-0014: Kafka still carries it
  * in plaintext until the week 6 Kafka security work).
  */
@@ -43,6 +45,15 @@ class JdbcOutboxRelayStore {
                AND partition_key IN (:partitionKeys)
                AND id NOT IN (:claimedIds)
              GROUP BY partition_key
+            """;
+
+    /** Read through the partial index of unpublished rows; locked rows are read too, they are still waiting. */
+    private static final String OLDEST_UNPUBLISHED_OCCURRED_AT = """
+            SELECT occurred_at
+              FROM outbox_event
+             WHERE published_at IS NULL
+             ORDER BY sequence_number
+             LIMIT 1
             """;
 
     private static final String MARK_PUBLISHED = """
@@ -101,6 +112,14 @@ class JdbcOutboxRelayStore {
                 .param("ids", ids)
                 .param("publishedAt", Timestamp.from(publishedAt))
                 .update();
+    }
+
+    /** When the oldest event still waiting to be published happened; empty if none is waiting. */
+    Optional<Instant> oldestUnpublishedOccurredAt() {
+        return jdbcClient.sql(OLDEST_UNPUBLISHED_OCCURRED_AT)
+                .query(Timestamp.class)
+                .optional()
+                .map(Timestamp::toInstant);
     }
 
     /** Deletes at most {@code limit} rows published before {@code cutoff}; returns how many it deleted. */

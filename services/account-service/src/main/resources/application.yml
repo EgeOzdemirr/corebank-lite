@@ -65,6 +65,13 @@ server:
   port: ${ACCOUNT_SERVICE_PORT:8080}
 
 corebank:
+  # How long each scheduled job may go without a successful run before the CorebankJobStale alarm fires (ADR-0018):
+  # its interval with room for slow runs and restarts. Startup fails for a job missing here.
+  jobs:
+    monitoring:
+      stale-after:
+        outbox-relay: 5m        # runs every 500 ms
+        outbox-cleanup: 3h      # hourly
   # Personal data at rest (ADR-0014): the holder's name and TCKN and the outbox messages are stored encrypted, the TCKN
   # also as a blind index. Without valid keys the service does not start; .env.example says how to generate them.
   crypto:

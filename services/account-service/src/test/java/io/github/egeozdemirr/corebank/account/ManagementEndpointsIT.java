@@ -62,7 +62,31 @@ class ManagementEndpointsIT {
         HttpResponse<String> metrics = get(managementPort, PROMETHEUS);
 
         assertThat(metrics.statusCode()).isEqualTo(OK);
-        assertThat(metrics.body()).contains("jvm_memory_used_bytes", "application=\"account-service\"");
+        assertThat(metrics.body()).contains("jvm_memory_used_bytes", "application=\"account-service\"",
+                "corebank_outbox_oldest_unpublished_age_seconds{");
+    }
+
+    /**
+     * The series the job alarms read exist from startup, under the names the rules use (ADR-0018): runs per outcome,
+     * last success, last failure, watched since and the staleness limit of every scheduled job.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"outbox-relay", "outbox-cleanup"})
+    void prometheus_exportsTheJobSeriesFromStartup(String job) throws Exception {
+        String metrics = get(managementPort, PROMETHEUS).body();
+
+        assertThat(metrics).containsPattern(jobSeries("corebank_jobs_run_seconds_count", job, "outcome=\"failure\""))
+                .containsPattern(jobSeries("corebank_jobs_run_seconds_count", job, "outcome=\"success\""))
+                .containsPattern(jobSeries("corebank_jobs_last_success_seconds", job, ""))
+                .containsPattern(jobSeries("corebank_jobs_last_failure_seconds", job, ""))
+                .containsPattern(jobSeries("corebank_jobs_monitored_since_seconds", job, ""))
+                .containsPattern(jobSeries("corebank_jobs_stale_after_seconds", job, ""));
+    }
+
+    /** A series of the job, with every label in any order. */
+    private static String jobSeries(String name, String job, String label) {
+        String labels = "\\{(?=[^}]*task=\"" + job + "\")(?=[^}]*" + label + ")[^}]*}";
+        return "(?m)^" + name + labels;
     }
 
     @ParameterizedTest

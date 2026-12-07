@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.gateway.infrastructure.ratelimit;
 
+import io.micrometer.core.instrument.Counter;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -12,9 +13,9 @@ import reactor.core.publisher.Mono;
  * One token bucket per user and limit, kept in Redis so every gateway instance shares it (ADR-0015). The bucket
  * arithmetic is Spring Cloud Gateway's own Lua script, run atomically in Redis with Redis's clock.
  *
- * <p>If Redis cannot answer, the request is let through and a WARN line says so (fail open). The limiter protects the
- * services from load; it is not what stops a payment twice: that is the idempotency store, which fails closed
- * (ADR-0006).
+ * <p>If Redis cannot answer, the request is let through, a WARN line says so and a counter counts it (fail open,
+ * alarmed in ADR-0018's rules). The limiter protects the services from load; it is not what stops a payment twice: that
+ * is the idempotency store, which fails closed (ADR-0006).
  */
 public final class UserRateLimiter {
 
@@ -31,13 +32,18 @@ public final class UserRateLimiter {
     private final RedisScript<List<Long>> script;
     private final String name;
     private final RateLimitProperties.Limit limit;
+    private final Counter requestsLetThrough;
 
+    /**
+     * @param requestsLetThrough counts the requests let through unchecked because Redis did not answer
+     */
     public UserRateLimiter(ReactiveStringRedisTemplate redis, RedisScript<List<Long>> script, String name,
-                           RateLimitProperties.Limit limit) {
+                           RateLimitProperties.Limit limit, Counter requestsLetThrough) {
         this.redis = Objects.requireNonNull(redis, "redis");
         this.script = Objects.requireNonNull(script, "script");
         this.name = Objects.requireNonNull(name, "name");
         this.limit = Objects.requireNonNull(limit, "limit");
+        this.requestsLetThrough = Objects.requireNonNull(requestsLetThrough, "requestsLetThrough");
     }
 
     /** Takes one request from the user's bucket; emits whether the request may pass. */
@@ -52,6 +58,7 @@ public final class UserRateLimiter {
                 .onErrorResume(failure -> {
                     LOG.warn("Rate limit not checked, request let through (fail open): limit={} errorType={}", name,
                             failure.getClass().getSimpleName());
+                    requestsLetThrough.increment();
                     return Mono.just(true);
                 });
     }

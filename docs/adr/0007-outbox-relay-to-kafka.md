@@ -65,4 +65,6 @@ in transfer-service by chance.
 - During a Kafka outage every round waits for the delivery timeout of its first wave and publishes nothing; the backlog
   grows in the outbox and drains in order afterwards (`OutboxRelayIT`).
 - A key whose oldest event keeps failing (for example a deleted topic) holds back that key only, and is logged on
-  every round. A metric and an alarm on the backlog age come with observability (week 5).
+  every round. The age of the oldest unpublished event is a metric, alarmed above 5 minutes
+  (`CorebankOutboxBacklogOld`); a relay run in which Kafka left an event unacknowledged counts as a failed run
+  (ADR-0018).

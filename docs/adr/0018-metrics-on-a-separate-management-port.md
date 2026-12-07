@@ -61,6 +61,40 @@ out locally because there is nobody to page and its routing would be untested co
 The first rule, `CorebankServiceDown`, fires when a service has not answered a scrape for two minutes. The alarms
 the earlier weeks asked for follow in the next pull requests, each with its metric and rule test.
 
+### Scheduled jobs, the outbox and the rate limiter
+
+Every scheduled job (the two outbox relays and cleanups, posting recovery, approval expiry) runs through
+`ScheduledJobMetrics`, which records the run's duration per outcome, the times of its last success and last failure
+(zero until there is one), since when the instance watches the job, and how long the job may go without a success
+(`corebank.jobs.monitoring.stale-after`; a job missing there, or a limit of 7 days or more, stops the startup). A run skipped because another instance holds the ShedLock lock never starts, so it is
+neither a success nor a failure. Two alarms read these series, always over all instances of a service:
+
+| Alarm | Fires when | Why not simpler |
+| --- | --- | --- |
+| `CorebankJobFailing` (warning, after 1 minute) | the newest failure is newer than the newest success | Alarming on any increase of the failure count would fire on every Kafka hiccup of the relay (it runs every 500 ms), and a short window would miss the daily expiry's failure; this alarm stays on until a run succeeds, and failures that alternate with successes never last the minute |
+| `CorebankJobStale` (critical) | no success within the job's limit, measured from Prometheus's history (below) | Catches what a failure alarm cannot: a job that never gets its lock, is not scheduled at all, or fails again only after a restart |
+
+Every series exists from startup (zero runs, no failure), so the first failure is a change Prometheus can see.
+
+**Restarts.** The times live in the service's memory and start again at zero after a restart. Measured from the
+current values, a restarted broken daily job would look fresh until its limit (26 hours) had passed again, and could
+be restarted into silence for ever. The staleness clock therefore comes from Prometheus's history: the recording
+rule `corebank:jobs_stale_since_seconds` takes the newest success of the last 7 days over all instances and restarts
+or, if there was none, the earliest start of an instance watching the job in those 7 days. That earliest start is the
+start-up tolerance: a new job has its full limit for a first success, counted from the first start, not from each
+restart. The rule tests cover the three cases: a broken job restarted after its last success (stale 30 minutes after
+that success, not after the restart), a job that never succeeds across two restarts (stale 30 minutes after the
+first start), and a healthy job restarted (quiet). The 7 days bind two settings: a stale-after limit must be shorter
+(the services check it at startup), and Prometheus must keep at least that much (`PROMETHEUS_RETENTION`, default 7
+days). `CorebankJobFailing` uses the current values only: after a restart a broken job fires again once it fails
+again, within seconds for the frequent jobs; until a daily job's next run, `CorebankJobStale` covers it. The
+outbox relay handles Kafka errors itself and retries; to make an outage visible, a relay run in which Kafka did not
+acknowledge an event it was sent counts as failed. The age of the oldest unpublished outbox event is read from the
+database at every scrape and alarmed above 5 minutes (`CorebankOutboxBacklogOld`), which also covers a relay that
+succeeds but cannot keep up. The gateway counts the requests its rate limiter let through without a check because
+Redis did not answer; `CorebankRateLimitFailingOpen` fires when that goes on for 2 minutes. The job tag is `task`,
+because Prometheus gives the label `job` to the scrape job.
+
 ## Options considered
 
 | Option | For | Against |

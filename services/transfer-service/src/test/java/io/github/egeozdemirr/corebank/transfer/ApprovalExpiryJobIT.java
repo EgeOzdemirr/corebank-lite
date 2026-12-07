@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.scheduling.ApprovalExpiryJob;
 import io.github.egeozdemirr.corebank.transfer.support.OutboxMessages;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
@@ -28,6 +29,9 @@ class ApprovalExpiryJobIT extends TransferApiIntegrationTest {
     @Autowired
     ApprovalExpiryJob job;
 
+    @Autowired
+    MeterRegistry meters;
+
     /**
      * lockAtLeastFor keeps a finished run's lock for a minute; each test starts as on a new day. The row is released,
      * not deleted: ShedLock remembers that it inserted the row and from then on only updates it.
@@ -42,9 +46,12 @@ class ApprovalExpiryJobIT extends TransferApiIntegrationTest {
         String correlationId = "trace-" + UUID.randomUUID();
         String transferId = createPending(correlationId);
         clock.setInstant(TestTransfers.NEXT_BUSINESS_DAY);
+        long successesBefore = runs("success");
 
         job.expireOverdueApprovals();
 
+        assertThat(runs("success")).isEqualTo(successesBefore + 1);
+        assertThat(lastSuccess()).isEqualTo(TestTransfers.NEXT_BUSINESS_DAY.getEpochSecond());
         Map<String, Object> stored = jdbcClient.sql(
                         "SELECT status, failure_code, checker_user_id FROM transfer WHERE id = :id")
                 .param("id", UUID.fromString(transferId)).query().singleRow();
@@ -68,17 +75,24 @@ class ApprovalExpiryJobIT extends TransferApiIntegrationTest {
         assertThat(reservedOnRequestDay()).isEqualByComparingTo("60000.00");
     }
 
-    /** Another instance holds the lock: this instance skips the run instead of expiring the same transfers. */
+    /**
+     * Another instance holds the lock: this instance skips the run instead of expiring the same transfers. The skip is
+     * no run at all in the job metrics, neither a success nor a failure (ADR-0018).
+     */
     @Test
     void runWhileAnotherInstanceHoldsTheLock_doesNothing() {
         String transferId = createPending("trace-" + UUID.randomUUID());
         clock.setInstant(TestTransfers.NEXT_BUSINESS_DAY);
         holdLockUntil("2999-01-01 00:00:00", "other-instance");
+        long successesBefore = runs("success");
+        long failuresBefore = runs("failure");
 
         job.expireOverdueApprovals();
 
         assertThat(storedStatus(transferId)).isEqualTo("PENDING_APPROVAL");
         assertThat(outboxEventsOf(transferId, "TransferFailed")).isZero();
+        assertThat(runs("success")).isEqualTo(successesBefore);
+        assertThat(runs("failure")).isEqualTo(failuresBefore);
     }
 
     @Test
@@ -89,6 +103,14 @@ class ApprovalExpiryJobIT extends TransferApiIntegrationTest {
                         + "FROM shedlock WHERE name = 'approval-expiry'")
                 .query(Boolean.class).single();
         assertThat(heldForAMinute).isTrue();
+    }
+
+    private long runs(String outcome) {
+        return meters.get("corebank.jobs.run").tag("task", "approval-expiry").tag("outcome", outcome).timer().count();
+    }
+
+    private long lastSuccess() {
+        return (long) meters.get("corebank.jobs.last.success").tag("task", "approval-expiry").gauge().value();
     }
 
     private void holdLockUntil(String lockUntil, String lockedBy) {

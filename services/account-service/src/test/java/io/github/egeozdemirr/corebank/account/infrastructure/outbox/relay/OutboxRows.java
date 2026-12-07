@@ -18,6 +18,9 @@ final class OutboxRows {
 
     static final String TOPIC = EventCatalog.ACCOUNT_OPENED_V1.topic();
 
+    /** When every row's event happened. */
+    static final Instant OCCURRED_AT = Instant.parse("2026-12-04T09:00:00Z");
+
     private static final String INSERT = """
             INSERT INTO outbox_event (id, aggregate_type, aggregate_id, event_type, schema_version, topic,
                                       partition_key, payload_ciphertext, occurred_at, published_at)
@@ -80,7 +83,7 @@ final class OutboxRows {
                 .param("topic", TOPIC)
                 .param("partitionKey", partitionKey)
                 .param("payload", payload)
-                .param("occurredAt", Timestamp.from(Instant.parse("2026-12-04T09:00:00Z")))
+                .param("occurredAt", Timestamp.from(OCCURRED_AT))
                 .param("publishedAt", publishedAt)
                 .update();
     }

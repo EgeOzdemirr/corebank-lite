@@ -64,8 +64,8 @@ account-service the duplicate load.
 - A missed run (every instance down at 00:05) is caught up by the next one, which expires everything older than
   today; a request-triggered expiry still covers the gap.
 - An unexpected error on one transfer ends the run; Spring's scheduler logs it at ERROR (ids only, no personal data)
-  and the remaining transfers wait for the next run or a checker's request. A metric and an alarm for failed runs come
-  with observability (week 5).
+  and the remaining transfers wait for the next run or a checker's request. Every run is a metric; a job whose latest
+  run failed, or that has not succeeded within its limit, raises an alarm (ADR-0018).
 - If the stored `business_day` and the calendar ever disagree (for example after a business zone change), a full batch
   that expires nothing ends the run instead of looping.
 - account-service still uses the bare `system` fallback; it has no work outside requests yet and adopts the prefix when

@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay;
 
+import io.github.egeozdemirr.corebank.account.infrastructure.monitoring.ScheduledJobMetrics;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -13,20 +14,26 @@ import org.springframework.stereotype.Component;
 @Component
 class OutboxCleanup {
 
+    static final String JOB_NAME = "outbox-cleanup";
+
     private final JdbcOutboxRelayStore store;
     private final OutboxRelayProperties properties;
     private final Clock clock;
+    private final ScheduledJobMetrics jobMetrics;
 
-    OutboxCleanup(JdbcOutboxRelayStore store, OutboxRelayProperties properties, Clock clock) {
+    OutboxCleanup(JdbcOutboxRelayStore store, OutboxRelayProperties properties, Clock clock,
+                  ScheduledJobMetrics jobMetrics) {
         this.store = store;
         this.properties = properties;
         this.clock = clock;
+        this.jobMetrics = jobMetrics;
+        jobMetrics.requireMonitored(JOB_NAME);
     }
 
     @Scheduled(fixedDelayString = "${corebank.outbox.relay.cleanup-interval}")
     void cleanUpOnSchedule() {
         if (properties.enabled()) {
-            deleteExpired();
+            jobMetrics.run(JOB_NAME, this::deleteExpired);
         }
     }
 
