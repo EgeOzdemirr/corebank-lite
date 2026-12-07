@@ -1,0 +1,74 @@
+# promtool test rules infra/prometheus/tests/*.yml (CI job "Monitoring rules"). Times in the series are minutes of the
+# test's own clock, which starts at 0; "_" is a missed scrape (the service restarting).
+rule_files:
+  - ../rules/corebank-consumers.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a dead letter alerts at once and for a day
+    interval: 1m
+    input_series:
+      # The first dead letter is counted between the scrapes at 2 and 3 minutes.
+      - series: 'corebank_consumer_dead_lettered_total{service="audit-service", instance="a"}'
+        values: "0 0 0 1+0x1450"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: CorebankEventDeadLettered
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: CorebankEventDeadLettered
+        exp_alerts: &audit_dead_lettered
+          - exp_labels:
+              severity: critical
+              service: audit-service
+            exp_annotations:
+              summary: "audit-service sent events to its dead-letter topic"
+              description: "audit-service could not process at least one event in the last 24 hours and sent it to banking.dlt.audit-service. Its ERROR log line names each event id; fix the cause, then reprocess them."
+      - eval_time: 24h1m
+        alertname: CorebankEventDeadLettered
+        exp_alerts: *audit_dead_lettered
+      - eval_time: 24h3m
+        alertname: CorebankEventDeadLettered
+        exp_alerts: []
+
+  - name: a restart does not end the alert, although the counter starts again at zero
+    interval: 1m
+    input_series:
+      - series: 'corebank_consumer_dead_lettered_total{service="audit-service", instance="a"}'
+        values: "0 0 1 1 _ 0 0 0"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: CorebankEventDeadLettered
+        exp_alerts: *audit_dead_lettered
+
+  - name: a restart alone is no dead letter, and the next dead letter after it alerts
+    interval: 1m
+    input_series:
+      # Older dead letters, out of the alert's day; the service restarts at 24h1m and dead-letters again at 24h4m.
+      - series: 'corebank_consumer_dead_lettered_total{service="notification-service", instance="a"}'
+        values: "2+0x1440 _ 0 0 1"
+    alert_rule_test:
+      - eval_time: 24h3m
+        alertname: CorebankEventDeadLettered
+        exp_alerts: []
+      - eval_time: 24h4m
+        alertname: CorebankEventDeadLettered
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: notification-service
+            exp_annotations:
+              summary: "notification-service sent events to its dead-letter topic"
+              description: "notification-service could not process at least one event in the last 24 hours and sent it to banking.dlt.notification-service. Its ERROR log line names each event id; fix the cause, then reprocess them."
+
+  - name: a dead letter between the restart and the first scrape still alerts
+    interval: 1m
+    input_series:
+      # Three before the restart, out of the alert's day; one more before Prometheus reads the restarted service.
+      - series: 'corebank_consumer_dead_lettered_total{service="audit-service", instance="a"}'
+        values: "3+0x1440 _ 1"
+    alert_rule_test:
+      - eval_time: 24h2m
+        alertname: CorebankEventDeadLettered
+        exp_alerts: *audit_dead_lettered

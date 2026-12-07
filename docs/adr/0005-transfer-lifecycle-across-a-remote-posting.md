@@ -89,8 +89,9 @@ event's actor is the user whose request triggered the expiry.
 - ~~**Expiry runs only when somebody acts on the transfer.**~~ Resolved in week 3: a daily job expires waiting
   transfers as the system actor `system:approval-expiry` (ADR-0008); the request-triggered expiry stays.
 - ~~**No automatic recovery yet**~~ Resolved in week 3: the posting recovery job (see Recovery above).
-- **`RECOVERY_EXHAUSTED` has a log line and a table row, but no metric or alarm** until observability (week 5).
-- **`POSTING_ID_CONFLICT` has a log line and a table row, but no metric or alarm** until observability (week 5).
+- ~~**`RECOVERY_EXHAUSTED` and `POSTING_ID_CONFLICT` have a log line and a table row, but no metric or alarm.**~~
+  Resolved in week 5: the review queues are a metric per reason, alarmed when they grow
+  (`CorebankReviewQueueGrowing`, ADR-0018).
 - ~~The acting user comes from `X-Actor-User-Id` (required on writes) until JWT authentication (week 4).~~
   Resolved in week 4: the maker and the checker are the subject of the validated access token, and the header is
   ignored (ADR-0012).

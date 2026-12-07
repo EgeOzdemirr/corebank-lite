@@ -7,6 +7,8 @@ import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import io.github.egeozdemirr.corebank.notification.domain.transfer.InvalidTransferOutcomeException;
 import io.github.egeozdemirr.corebank.notification.domain.transfer.InvalidTransferOutcomeException.Violation;
 import io.github.egeozdemirr.corebank.notification.support.TestEvents;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,8 +27,9 @@ class FailedMessageLoggingTest {
     private static final String TOPIC = EventCatalog.TRANSFER_POSTED_V1.topic();
 
     private final List<ConsumerRecord<?, ?>> published = new ArrayList<>();
+    private final Counter deadLettered = KafkaConsumerConfig.deadLetteredCounter(new SimpleMeterRegistry());
     private final DeadLetterLoggingRecoverer recoverer = new DeadLetterLoggingRecoverer(
-            (message, exception) -> published.add(message));
+            (message, exception) -> published.add(message), deadLettered);
 
     @Test
     void deadLetteredEvent_isLoggedWithIdTopicAndErrorTypeOnly(CapturedOutput output) {
@@ -38,6 +41,7 @@ class FailedMessageLoggingTest {
         recoverer.accept(message, failure);
 
         assertThat(published).containsExactly(message);
+        assertThat(deadLettered.count()).isOne();
         assertThat(output.getOut()).contains("ERROR", "its holders are not notified until it is reprocessed",
                 "eventId=" + eventId, "topic=" + TOPIC,
                 "errorType=InvalidTransferOutcomeException/EVENT_TYPE_MISMATCH");
@@ -45,14 +49,15 @@ class FailedMessageLoggingTest {
     }
 
     @Test
-    void failedPublication_isNotLoggedAsDeadLettered(CapturedOutput output) {
+    void failedPublication_isNeitherLoggedNorCountedAsDeadLettered(CapturedOutput output) {
         DeadLetterLoggingRecoverer failing = new DeadLetterLoggingRecoverer((message, exception) -> {
             throw new IllegalStateException("broker unavailable");
-        });
+        }, deadLettered);
 
         assertThatThrownBy(() -> failing.accept(message(UUID.randomUUID().toString()), new RuntimeException()))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(output.getOut()).doesNotContain("dead-letter topic");
+        assertThat(deadLettered.count()).isZero();
     }
 
     /** The header is producer input: anything but a UUID could be message content and is not logged. */

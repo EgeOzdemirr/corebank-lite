@@ -29,6 +29,7 @@ class ManagementEndpointsIT {
     private static final int OK = 200;
     private static final int NOT_FOUND = 404;
     private static final String HEALTH = "/actuator/health";
+    private static final String PROMETHEUS = "/actuator/prometheus";
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -51,10 +52,17 @@ class ManagementEndpointsIT {
 
     @Test
     void prometheus_namesTheService() throws Exception {
-        HttpResponse<String> metrics = get("/actuator/prometheus");
+        HttpResponse<String> metrics = get(PROMETHEUS);
 
         assertThat(metrics.statusCode()).isEqualTo(OK);
         assertThat(metrics.body()).contains("jvm_memory_used_bytes", "application=\"notification-service\"");
+    }
+
+    /** Registered at zero on startup, so Prometheus sees the first dead letter as an increase (ADR-0018). */
+    @Test
+    void prometheus_exportsTheDeadLetterCounterFromStartup() throws Exception {
+        assertThat(get(PROMETHEUS).body())
+                .containsPattern("(?m)^corebank_consumer_dead_lettered_total\\{[^}]*} 0\\.0$");
     }
 
     @ParameterizedTest

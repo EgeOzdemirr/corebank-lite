@@ -12,6 +12,7 @@ import io.github.egeozdemirr.corebank.notification.support.KafkaContainerConfigu
 import io.github.egeozdemirr.corebank.notification.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.notification.support.TestEvents;
 import io.github.egeozdemirr.corebank.notification.support.TopicReader;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -40,6 +41,7 @@ class NotificationIT {
     private static final Duration PROCESSING_TIMEOUT = Duration.ofSeconds(60);
     private static final String EVENT_ID_HEADER = "eventId";
     private static final String DEAD_LETTER_LINE = "Event sent to the dead-letter topic";
+    private static final String DEAD_LETTERED_METER = "corebank.consumer.dead.lettered";
     private static final String POSTED_TOPIC = EventCatalog.TRANSFER_POSTED_V1.topic();
     private static final String FAILED_TOPIC = EventCatalog.TRANSFER_FAILED_V1.topic();
     private static final String REVERSED_TOPIC = EventCatalog.TRANSFER_REVERSED_V1.topic();
@@ -49,6 +51,9 @@ class NotificationIT {
 
     @Autowired
     private KafkaContainer kafkaContainer;
+
+    @Autowired
+    private MeterRegistry meters;
 
     @Autowired
     private JdbcClient jdbcClient;
@@ -145,6 +150,7 @@ class NotificationIT {
     void invalidEvent_goesToTheDeadLetterTopicWithAnErrorLogWithoutPersonalData(CapturedOutput output) {
         UUID eventId = UUID.randomUUID();
         String failedOnPostedTopic = TestEvents.message(EventCatalog.TRANSFER_FAILED_V1, eventId, source, target);
+        long deadLetteredBefore = deadLettered();
 
         publish(POSTED_TOPIC, eventId, failedOnPostedTopic);
 
@@ -157,6 +163,7 @@ class NotificationIT {
         await().atMost(PROCESSING_TIMEOUT).untilAsserted(() -> assertThat(output.getOut()).contains(DEAD_LETTER_LINE
                 + "; its holders are not notified until it is reprocessed: eventId=" + eventId + " topic="
                 + POSTED_TOPIC + " errorType=InvalidTransferOutcomeException/EVENT_TYPE_MISMATCH"));
+        assertThat(deadLettered()).isEqualTo(deadLetteredBefore + 1);
         assertNoPersonalData(output);
     }
 
@@ -198,5 +205,10 @@ class NotificationIT {
 
     private static void assertNoPersonalData(CapturedOutput output) {
         TestEvents.PERSONAL_DATA.forEach(personalData -> assertThat(output.getAll()).doesNotContain(personalData));
+    }
+
+    /** Whole events: the counter only ever moves in steps of one. */
+    private long deadLettered() {
+        return (long) meters.get(DEAD_LETTERED_METER).counter().count();
     }
 }

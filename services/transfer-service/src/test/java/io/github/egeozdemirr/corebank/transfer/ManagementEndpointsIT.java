@@ -84,6 +84,23 @@ class ManagementEndpointsIT {
                 .containsPattern(jobSeries("corebank_jobs_stale_after_seconds", job, ""));
     }
 
+    /** The series the review queue and reversal approval alarms read, under the names the rules use (ADR-0018). */
+    @ParameterizedTest
+    @ValueSource(strings = {"POSTING_ID_CONFLICT", "RECOVERY_EXHAUSTED", "POSTING_ALREADY_REVERSED"})
+    void prometheus_exportsTheManualWorkSeries(String reason) throws Exception {
+        String metrics = get(managementPort, PROMETHEUS).body();
+
+        assertThat(metrics).containsPattern(reviewQueueSeries("transfer", reason))
+                .containsPattern(reviewQueueSeries("reversal", reason))
+                .containsPattern("(?m)^corebank_reversals_awaiting_approval_oldest_age_seconds\\{")
+                .containsPattern("(?m)^corebank_reversals_awaiting_approval_alert_after_seconds\\{[^}]*} 86400\\.0$");
+    }
+
+    private static String reviewQueueSeries(String queue, String reason) {
+        return "(?m)^corebank_review_queue_size\\{(?=[^}]*queue=\"" + queue + "\")(?=[^}]*reason=\"" + reason
+                + "\")[^}]*}";
+    }
+
     /** A series of the job, with every label in any order. */
     private static String jobSeries(String name, String job, String label) {
         String labels = "\\{(?=[^}]*task=\"" + job + "\")(?=[^}]*" + label + ")[^}]*}";

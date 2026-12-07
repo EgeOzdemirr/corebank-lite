@@ -79,8 +79,9 @@ in error messages (`logServerErrorDetail=false`).
 ## The audit gap and how to close it (audit-service)
 
 **A dead-lettered event is missing from the audit trail.** The hash chain stays valid, because it never contained the
-event: `/audit/verify` (ADR-0011) cannot show this gap. The ERROR line above is the signal until week 5 adds a metric
-and an alarm on dead-lettered messages. The gap lasts until the event is reprocessed.
+event: `/audit/verify` (ADR-0011) cannot show this gap. The ERROR line above names the event; the counter
+`corebank_consumer_dead_lettered_total` and the alarm `CorebankEventDeadLettered` report it (ADR-0018). The gap lasts
+until the event is reprocessed.
 
 **Reprocessing a dead-lettered message:**
 
@@ -111,8 +112,8 @@ and an alarm on dead-lettered messages. The gap lasts until the event is reproce
    audit-service records it with today's `recorded_at` and the original `occurredAt`. Other consumer groups receive it again too and skip it, because they deduplicate on the
    event id.
 5. **Check:** the event id is in `audit_record`, and `GET /audit/verify` answers `VALID`.
-6. **Record** who reprocessed which event ids, when and why, in the incident record. A reprocessing command and the
-   alarm come with operations tooling (week 5).
+6. **Record** who reprocessed which event ids, when and why, in the incident record. The alarm is `CorebankEventDeadLettered`
+   (ADR-0018); a reprocessing command is still to come.
 
 ## Consequences
 
@@ -123,8 +124,8 @@ and an alarm on dead-lettered messages. The gap lasts until the event is reproce
 - One invalid event does not block its partition; it goes to the dead-letter topic and the next event is processed.
 - The dead-letter topic holds the same personal data as the source topics, and its exception headers may quote the
   message. Access to it must be restricted like access to the event topics (week 4: Kafka ACLs and encryption).
-- No metric or alarm yet for dead-lettered events, failed attempts or consumer lag; they come with observability
-  (week 5).
+- Dead-lettered events are counted and alarmed (`CorebankEventDeadLettered`, ADR-0018). Failed attempts are WARN
+  lines only, and consumer lag has no metric yet.
 
 ## Alternatives considered
 

@@ -59,15 +59,16 @@ groups, silences and routes them (on-call pager for `severity: critical`, a team
 out locally because there is nobody to page and its routing would be untested configuration.
 
 The first rule, `CorebankServiceDown`, fires when a service has not answered a scrape for two minutes. The alarms
-the earlier weeks asked for follow in the next pull requests, each with its metric and rule test.
+the earlier weeks asked for follow below, each with its metric and rule test; certificate expiry follows in the next
+pull request.
 
 ### Scheduled jobs, the outbox and the rate limiter
 
 Every scheduled job (the two outbox relays and cleanups, posting recovery, approval expiry) runs through
 `ScheduledJobMetrics`, which records the run's duration per outcome, the times of its last success and last failure
 (zero until there is one), since when the instance watches the job, and how long the job may go without a success
-(`corebank.jobs.monitoring.stale-after`; a job missing there, or a limit of 7 days or more, stops the startup). A run skipped because another instance holds the ShedLock lock never starts, so it is
-neither a success nor a failure. Two alarms read these series, always over all instances of a service:
+(`corebank.jobs.monitoring.stale-after`; a job missing there, or a limit of 7 days or more, stops the startup). A
+run skipped because another instance holds the ShedLock lock never starts, so it is neither a success nor a failure. Two alarms read these series, always over all instances of a service:
 
 | Alarm | Fires when | Why not simpler |
 | --- | --- | --- |
@@ -94,6 +95,36 @@ database at every scrape and alarmed above 5 minutes (`CorebankOutboxBacklogOld`
 succeeds but cannot keep up. The gateway counts the requests its rate limiter let through without a check because
 Redis did not answer; `CorebankRateLimitFailingOpen` fires when that goes on for 2 minutes. The job tag is `task`,
 because Prometheus gives the label `job` to the scrape job.
+
+### Dead letters and work waiting for a person
+
+| Alarm | Reads | Fires when |
+| --- | --- | --- |
+| `CorebankEventDeadLettered` (critical) | `corebank_consumer_dead_lettered_total` of audit- and notification-service | the counter rose in the last 24 hours |
+| `CorebankReviewQueueGrowing` (warning) | `corebank_review_queue_size{queue, reason}` of transfer-service | a queue is longer than at some point in the last 24 hours |
+| `CorebankReversalAwaitingApproval` (warning) | `corebank_reversals_awaiting_approval_oldest_age_seconds` | the oldest reversal request waits longer than `corebank.monitoring.reversal-approval-alert-after` (24 hours) |
+
+**Dead letters survive restarts.** The counter lives in memory and starts again at zero after a restart, so the alarm
+uses `increase`, which reads a fall to zero as a reset and counts on from there; comparing the current value, or
+`delta`, would end the alarm with every restart. Increase sees only changes between samples, so the counter is
+registered at zero on startup: a counter that appeared with the first dead letter would start at one, a step no
+sample shows. For the same reason it has no topic label (one series per topic would appear only with that topic's
+first dead letter); the topic and event id are in the ERROR line the consumer writes for each dead letter (ADR-0010).
+One case stays invisible: a restarted service that dead-letters exactly as many events before its first scrape as it
+had counted before the restart. The rule tests cover a dead letter, a restart during the alert, a restart alone,
+a dead letter after a restart, and one before the first scrape after a restart.
+
+**The queues and the pending reversal come from the database**, read at every scrape like the outbox backlog, so a
+restart changes nothing. Review queue rows are never removed today; a queue that only shrinks or stays as it is
+stays quiet, and settling cases later (the panel, roadmap) will not fire it. The pending reversal limit is exported
+next to the age, as the job limits are, so the rule needs no copy of it. A reversal request has no expiry (ADR-0016),
+so without this alarm a forgotten request would wait for ever. The 24 hours keep a request made late in the
+afternoon from firing overnight; over a weekend it fires on Saturday, which is meant.
+
+**Alarms on one-off events stay for a day.** A dead letter and a review queue addition are single events; an alarm
+that fired for one evaluation would be gone before anyone looked at the Grafana table, as nothing delivers alerts
+locally. Each of the two stays for 24 hours after its event; with Alertmanager in production a shorter window and
+delivery would replace that.
 
 ## Options considered
 

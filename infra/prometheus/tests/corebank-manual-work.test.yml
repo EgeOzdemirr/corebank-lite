@@ -1,0 +1,75 @@
+# promtool test rules infra/prometheus/tests/*.yml (CI job "Monitoring rules"). Times in the series are hours of the
+# test's own clock, which starts at 0; "_" is a missed scrape.
+rule_files:
+  - ../rules/corebank-manual-work.yml
+
+evaluation_interval: 1h
+
+tests:
+  - name: a transfer put on the review queue alerts once, for a day, over all instances
+    interval: 1h
+    input_series:
+      # Both instances read the same table; a transfer is flagged between the scrapes at 1 and 2 hours.
+      - series: 'corebank_review_queue_size{service="transfer-service", instance="a", queue="transfer", reason="RECOVERY_EXHAUSTED"}'
+        values: "0 0 1+0x30"
+      - series: 'corebank_review_queue_size{service="transfer-service", instance="b", queue="transfer", reason="RECOVERY_EXHAUSTED"}'
+        values: "0 0 1+0x30"
+      - series: 'corebank_review_queue_size{service="transfer-service", instance="a", queue="reversal", reason="RECOVERY_EXHAUSTED"}'
+        values: "0+0x31"
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: CorebankReviewQueueGrowing
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: CorebankReviewQueueGrowing
+        exp_alerts: &transfer_queue_grew
+          - exp_labels:
+              severity: warning
+              service: transfer-service
+              queue: transfer
+              reason: RECOVERY_EXHAUSTED
+            exp_annotations:
+              summary: "The transfer review queue of transfer-service grew (RECOVERY_EXHAUSTED)"
+              description: "The transfer review queue holds 1 with reason RECOVERY_EXHAUSTED, more than at some point in the last 24 hours. Check each new one against the ledger."
+      # The last sample before the addition leaves the day's window after 25 hours.
+      - eval_time: 24h
+        alertname: CorebankReviewQueueGrowing
+        exp_alerts: *transfer_queue_grew
+      - eval_time: 25h
+        alertname: CorebankReviewQueueGrowing
+        exp_alerts: []
+
+  - name: a queue that does not grow stays quiet, however long it is, across restarts and as cases are settled
+    interval: 1h
+    input_series:
+      - series: 'corebank_review_queue_size{service="transfer-service", instance="a", queue="reversal", reason="POSTING_ALREADY_REVERSED"}'
+        values: "3 3 _ _ 3 3 2 2 2"
+    alert_rule_test:
+      - eval_time: 8h
+        alertname: CorebankReviewQueueGrowing
+        exp_alerts: []
+
+  - name: a reversal request waiting longer than the limit alerts until a checker decides
+    interval: 1h
+    input_series:
+      # Requested at 0; a checker rejects it between 26 and 27 hours.
+      - series: 'corebank_reversals_awaiting_approval_oldest_age_seconds{service="transfer-service", instance="a"}'
+        values: "0+3600x26 0 0"
+      - series: 'corebank_reversals_awaiting_approval_alert_after_seconds{service="transfer-service", instance="a"}'
+        values: "86400+0x28"
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: CorebankReversalAwaitingApproval
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: CorebankReversalAwaitingApproval
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: transfer-service
+            exp_annotations:
+              summary: "A reversal request of transfer-service waits too long for a checker"
+              description: "The oldest reversal request has waited 1d 1h 0m 0s for a checker to approve or reject it."
+      - eval_time: 27h
+        alertname: CorebankReversalAwaitingApproval
+        exp_alerts: []
