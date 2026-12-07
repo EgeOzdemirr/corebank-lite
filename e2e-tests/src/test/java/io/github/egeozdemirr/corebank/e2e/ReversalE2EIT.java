@@ -203,6 +203,28 @@ class ReversalE2EIT {
         assertThat(client.transferSeenByMaker(posted.transferId()).text("status")).isEqualTo("POSTED");
     }
 
+    /** The lists the management panel reads, through the gateway (ADR-0015, ADR-0016). */
+    @Test
+    void pendingReversal_isQueuedForStaffAndTheListsShowEachCustomerOnlyTheirOwnTransfers() {
+        PostedTransfer posted = postedTransfer("Melis Sentetik Kuyruk", "Onur Sentetik Kuyruk");
+        Response requested = client.requestReversal(posted.transferId(), REASON);
+        assertThat(requested.status()).as(requested.body().toString()).isEqualTo(CREATED);
+        String reversalId = requested.text("reversalId");
+
+        Response pending = client.reversalQueue("PENDING_APPROVAL");
+        Response refused = client.reversalQueueSeenByCustomer();
+
+        assertThat(pending.status()).as(pending.body().toString()).isEqualTo(OK);
+        assertThat(pending.body().get("reversals").findValuesAsString("reversalId")).contains(reversalId);
+        assertThat(pending.body().get("reversals").findValuesAsString("status")).containsOnly("PENDING_APPROVAL");
+        assertThat(refused.status()).isEqualTo(FORBIDDEN);
+        assertThat(client.transfersOfMaker().body().get("transfers").findValuesAsString("transferId"))
+                .contains(posted.transferId());
+        assertThat(client.transfersOfAnotherCustomer().body().get("transfers").findValuesAsString("transferId"))
+                .doesNotContain(posted.transferId());
+        assertThat(client.rejectReversal(posted.transferId(), reversalId).status()).isEqualTo(OK);
+    }
+
     @Test
     @Order(LAST)
     void noServiceOrGatewayLogsThePersonalDataOfTheReversals() {

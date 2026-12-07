@@ -2,8 +2,11 @@ package io.github.egeozdemirr.corebank.transfer.support;
 
 import io.github.egeozdemirr.corebank.transfer.application.DuplicateIdempotencyKeyException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
+import io.github.egeozdemirr.corebank.transfer.application.PageQuery;
+import io.github.egeozdemirr.corebank.transfer.application.PageResult;
 import io.github.egeozdemirr.corebank.transfer.application.ReviewReason;
 import io.github.egeozdemirr.corebank.transfer.application.port.ReversalEventPublisher;
+import io.github.egeozdemirr.corebank.transfer.application.port.ReversalListing;
 import io.github.egeozdemirr.corebank.transfer.application.port.ReversalLocker;
 import io.github.egeozdemirr.corebank.transfer.application.port.ReversalReader;
 import io.github.egeozdemirr.corebank.transfer.application.port.ReversalRecoveryAttempts;
@@ -30,8 +33,8 @@ import java.util.Optional;
  * (changes count only after {@link #update}), one active reversal per transfer and one reversal per requester and
  * idempotency key, like the database's unique indexes.
  */
-public final class InMemoryReversals implements ReversalReader, ReversalWriter, ReversalLocker, ReversalEventPublisher,
-        ReversalReviewQueue, ReversalRecoveryCandidates, ReversalRecoveryAttempts {
+public final class InMemoryReversals implements ReversalReader, ReversalListing, ReversalWriter, ReversalLocker,
+        ReversalEventPublisher, ReversalReviewQueue, ReversalRecoveryCandidates, ReversalRecoveryAttempts {
 
     private final Map<ReversalId, TransferReversal> reversals = new HashMap<>();
     private final Map<String, ReversalId> idempotencyKeys = new HashMap<>();
@@ -47,6 +50,19 @@ public final class InMemoryReversals implements ReversalReader, ReversalWriter, 
     @Override
     public Optional<TransferReversal> lockById(ReversalId reversalId) {
         return findById(reversalId);
+    }
+
+    @Override
+    public PageResult<TransferReversal> list(Optional<ReversalStatus> status, PageQuery page) {
+        List<TransferReversal> matching = reversals.values().stream()
+                .filter(reversal -> status.map(reversal.status()::equals).orElse(true))
+                .sorted(Comparator.comparing(
+                                (TransferReversal reversal) -> reversal.snapshot().timeline().requestedAt())
+                        .thenComparing(reversal -> reversal.id().value()).reversed())
+                .toList();
+        List<TransferReversal> onPage = matching.stream().skip((long) page.page() * page.size()).limit(page.size())
+                .map(InMemoryReversals::copy).toList();
+        return new PageResult<>(onPage, page.page(), page.size(), matching.size());
     }
 
     @Override

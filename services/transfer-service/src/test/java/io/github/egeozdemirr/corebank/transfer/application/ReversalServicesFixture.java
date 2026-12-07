@@ -39,7 +39,7 @@ final class ReversalServicesFixture {
     final ApproveReversalService approveService = new ApproveReversalService(recorder, postingStep,
             transfers.clock);
     final RejectReversalService rejectService = new RejectReversalService(recorder, transfers.clock);
-    final ReversalQueryService queryService = new ReversalQueryService(store);
+    final ReversalQueryService queryService = new ReversalQueryService(store, store);
     final RecoverUnknownReversalsService recoveryService = new RecoverUnknownReversalsService(store,
             new ReversalRecoveryStep(store, postingStep, store, recorder, transfers.recoveryPolicy,
                     transfers.clock),

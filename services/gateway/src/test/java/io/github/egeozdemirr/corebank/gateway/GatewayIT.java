@@ -84,6 +84,25 @@ class GatewayIT {
         assertThat(services.lastReceived().body()).isEqualTo(TRANSFER_BODY);
     }
 
+    @Test
+    void routesTheListsWithTheirQueryUnchanged() {
+        String token = TestTokens.validFor(newUser());
+
+        assertServedBy(get("/api/v1/reversals?status=PENDING_APPROVAL&page=1&size=50", token),
+                FakeServices.TRANSFER_SERVICE, "/api/v1/reversals");
+        assertThat(services.lastReceived().query()).isEqualTo("status=PENDING_APPROVAL&page=1&size=50");
+        assertServedBy(get("/api/v1/transfers?status=POSTED", token), FakeServices.TRANSFER_SERVICE,
+                "/api/v1/transfers");
+        assertThat(services.lastReceived().query()).isEqualTo("status=POSTED");
+    }
+
+    @Test
+    void reversalQueueRoute_coversOnlyTheQueueItself() {
+        get("/api/v1/reversals/7", TestTokens.validFor(newUser())).expectStatus().isForbidden();
+
+        assertThat(services.received()).isEmpty();
+    }
+
     /** Each service validates the token again (ADR-0015), so the gateway passes it on unchanged. */
     @Test
     void passesTheAccessTokenOnUnchanged() {

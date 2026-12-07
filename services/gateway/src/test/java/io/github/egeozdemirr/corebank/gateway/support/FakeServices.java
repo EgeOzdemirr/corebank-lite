@@ -79,8 +79,9 @@ public final class FakeServices implements AutoCloseable {
 
     private void answer(String service, HttpExchange exchange) throws IOException {
         try (InputStream body = exchange.getRequestBody()) {
+            URI requested = exchange.getRequestURI();
             received.add(new ReceivedRequest(service, exchange.getRequestMethod(),
-                    exchange.getRequestURI().getPath(), Map.copyOf(exchange.getRequestHeaders()),
+                    requested.getPath(), requested.getRawQuery(), Map.copyOf(exchange.getRequestHeaders()),
                     new String(body.readAllBytes(), StandardCharsets.UTF_8)));
         }
         byte[] response = ("{\"service\":\"" + service + "\"}").getBytes(StandardCharsets.UTF_8);
@@ -95,8 +96,8 @@ public final class FakeServices implements AutoCloseable {
      * One request as a fake received it. Header names are as the JDK server normalises them: first letter upper
      * case, the rest lower case.
      */
-    public record ReceivedRequest(String service, String method, String path, Map<String, List<String>> headers,
-                                  String body) {
+    public record ReceivedRequest(String service, String method, String path, String query,
+                                  Map<String, List<String>> headers, String body) {
 
         public String header(String name) {
             return headers.entrySet().stream()

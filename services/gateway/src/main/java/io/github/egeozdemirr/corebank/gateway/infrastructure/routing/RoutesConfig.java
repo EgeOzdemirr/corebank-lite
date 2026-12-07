@@ -13,7 +13,8 @@ import org.springframework.http.HttpMethod;
 /**
  * The public API behind one entry point (ADR-0015). Paths are passed on unchanged, and so is the access token: each
  * service validates it again. Transfer writes (create, approve, reject: every POST under /api/v1/transfers) have a
- * stricter limit than everything else; their route is matched first.
+ * stricter limit than everything else; their route is matched first. The reversal queue (/api/v1/reversals, a list
+ * for staff) is served by the transfer service under the standard limit.
  */
 @Configuration
 @EnableConfigurationProperties(RouteProperties.class)
@@ -23,10 +24,12 @@ public class RoutesConfig {
     private static final String ACCOUNTS = ACCOUNT_ROOT + "/**";
     private static final String TRANSFER_ROOT = "/api/v1/transfers";
     private static final String TRANSFERS = TRANSFER_ROOT + "/**";
+    private static final String REVERSAL_QUEUE = "/api/v1/reversals";
     private static final String AUDIT = "/audit/**";
 
     /** Every path the gateway routes; the security configuration denies all others. */
-    public static final List<String> ROUTED_PATHS = List.of(ACCOUNT_ROOT, ACCOUNTS, TRANSFER_ROOT, TRANSFERS, AUDIT);
+    public static final List<String> ROUTED_PATHS = List.of(ACCOUNT_ROOT, ACCOUNTS, TRANSFER_ROOT, TRANSFERS,
+            REVERSAL_QUEUE, AUDIT);
 
     private static final int TRANSFER_WRITES_FIRST = -1;
 
@@ -40,6 +43,9 @@ public class RoutesConfig {
                         .filters(filters -> filters.filter(transferWrites))
                         .uri(destinations.transferService()))
                 .route("transfers", route -> route.path(TRANSFER_ROOT, TRANSFERS)
+                        .filters(filters -> filters.filter(standard))
+                        .uri(destinations.transferService()))
+                .route("reversal-queue", route -> route.path(REVERSAL_QUEUE)
                         .filters(filters -> filters.filter(standard))
                         .uri(destinations.transferService()))
                 .route("accounts", route -> route.path(ACCOUNT_ROOT, ACCOUNTS)

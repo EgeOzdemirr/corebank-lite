@@ -25,6 +25,8 @@ public class SecurityConfig {
 
     static final String TRANSFERS = "/api/v1/transfers";
     private static final String REVERSALS = TRANSFERS + "/*/reversals";
+    /** Reversals of all transfers: the reviewers' queue. */
+    private static final String REVERSAL_QUEUE = "/api/v1/reversals";
     private static final String[] DECISIONS = {TRANSFERS + "/*/approval", TRANSFERS + "/*/rejection",
         REVERSALS + "/*/approval", REVERSALS + "/*/rejection"};
     private static final String[] API_DOCUMENTATION = {"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"};
@@ -45,8 +47,12 @@ public class SecurityConfig {
                     requests.requestMatchers(HttpMethod.POST, TRANSFERS).hasAuthority(Roles.TRANSFER_CREATE)
                             .requestMatchers(HttpMethod.POST, REVERSALS).hasAuthority(Roles.TRANSFER_REVERSE)
                             .requestMatchers(HttpMethod.POST, DECISIONS).hasAuthority(Roles.TRANSFER_APPROVE)
-                            // Reversals are for reviewers only; the use case answers anyone else with 404.
-                            .requestMatchers(HttpMethod.GET, TRANSFERS + "/*", REVERSALS + "/*").authenticated()
+                            .requestMatchers(HttpMethod.GET, REVERSAL_QUEUE)
+                            .hasAnyAuthority(Roles.TRANSFER_APPROVE, Roles.TRANSFER_REVERSE)
+                            // The use cases limit a list or a read to what the requester may see: a single
+                            // reversal only to reviewers, answering anyone else with 404.
+                            .requestMatchers(HttpMethod.GET, TRANSFERS, TRANSFERS + "/*", REVERSALS + "/*")
+                            .authenticated()
                             .anyRequest().denyAll();
                 })
                 .oauth2ResourceServer(resourceServer -> resourceServer

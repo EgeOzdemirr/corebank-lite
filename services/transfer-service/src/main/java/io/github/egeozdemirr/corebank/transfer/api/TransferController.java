@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.transfer.api;
 import io.github.egeozdemirr.corebank.transfer.application.ApproveTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.CreateTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
+import io.github.egeozdemirr.corebank.transfer.application.PageQuery;
 import io.github.egeozdemirr.corebank.transfer.application.RejectTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import io.github.egeozdemirr.corebank.transfer.application.TransferDecisionCommand;
@@ -17,7 +18,11 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.PositiveOrZero;
 import java.net.URI;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +33,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -48,6 +54,10 @@ public class TransferController {
     static final String NOT_FOUND = "404";
     static final String CONFLICT = "409";
     static final String UNPROCESSABLE = "422";
+    static final String DEFAULT_PAGE_SIZE = "20";
+    static final int MAX_PAGE_SIZE = 100;
+    static final String PAGE_DESCRIPTION = "Zero-based page number";
+    static final String SIZE_DESCRIPTION = "Items per page, 1 to 100";
 
     /**
      * Shown on every write endpoint. Create reads the key itself (the database keeps it as a second guard); approval
@@ -127,6 +137,21 @@ public class TransferController {
     public TransferResponse rejectTransfer(@AuthenticationPrincipal Requester requester,
                                            @PathVariable UUID transferId) {
         return TransferResponse.from(rejectTransferService.reject(decision(transferId, requester)));
+    }
+
+    @GetMapping
+    @Operation(summary = "List transfers, newest first: every transfer for a reviewer (TRANSFER_APPROVE or "
+            + "TRANSFER_REVERSE), only one's own for anyone else; status=PENDING_APPROVAL is the approval queue")
+    @ApiResponse(responseCode = "400", description = "Unknown status, or page or size out of range")
+    public TransferPageResponse listTransfers(
+            @AuthenticationPrincipal Requester requester,
+            @Parameter(description = "Only transfers in this status") @RequestParam(required = false)
+            TransferStatus status,
+            @Parameter(description = PAGE_DESCRIPTION) @RequestParam(defaultValue = "0") @PositiveOrZero int page,
+            @Parameter(description = SIZE_DESCRIPTION) @RequestParam(defaultValue = DEFAULT_PAGE_SIZE)
+            @Min(1) @Max(MAX_PAGE_SIZE) int size) {
+        return TransferPageResponse.from(
+                transferQueryService.listTransfers(Optional.ofNullable(status), new PageQuery(page, size), requester));
     }
 
     @GetMapping("/{transferId}")

@@ -5,6 +5,8 @@ import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -16,6 +18,12 @@ interface TransferReversalJpaRepository extends JpaRepository<TransferReversalJp
             + "where reversal.requesterUserId = :requester and reversal.idempotencyKey = :key")
     Optional<TransferReversalJpaEntity> findByRequesterAndIdempotencyKey(@Param("requester") String requester,
                                                                          @Param("key") String key);
+
+    /** A null status does not restrict; indexes of V12 serve the order with and without a status. */
+    @Query("select reversal from TransferReversalJpaEntity reversal "
+            + "where (:status is null or reversal.status = :status) "
+            + "order by reversal.requestedAt desc, reversal.id desc")
+    Page<TransferReversalJpaEntity> findNewestFirst(@Param("status") ReversalStatus status, Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select reversal from TransferReversalJpaEntity reversal where reversal.id = :id")

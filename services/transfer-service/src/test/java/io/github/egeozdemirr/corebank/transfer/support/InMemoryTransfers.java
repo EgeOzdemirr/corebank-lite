@@ -2,12 +2,16 @@ package io.github.egeozdemirr.corebank.transfer.support;
 
 import io.github.egeozdemirr.corebank.transfer.application.DuplicateIdempotencyKeyException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
+import io.github.egeozdemirr.corebank.transfer.application.PageQuery;
+import io.github.egeozdemirr.corebank.transfer.application.PageResult;
 import io.github.egeozdemirr.corebank.transfer.application.ReviewReason;
+import io.github.egeozdemirr.corebank.transfer.application.TransferListFilter;
 import io.github.egeozdemirr.corebank.transfer.application.port.DailyUsageLedger;
 import io.github.egeozdemirr.corebank.transfer.application.port.OverdueApprovalReader;
 import io.github.egeozdemirr.corebank.transfer.application.port.RecoveryAttempts;
 import io.github.egeozdemirr.corebank.transfer.application.port.RecoveryCandidates;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferEventPublisher;
+import io.github.egeozdemirr.corebank.transfer.application.port.TransferListing;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferLocker;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferReader;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferReviewQueue;
@@ -35,7 +39,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * count only after {@link #update}), the daily total never exceeds its limit and a release goes to the reservation's
  * day. Tests read the recorded state back through the accessors.
  */
-public final class InMemoryTransfers implements TransferReader, TransferWriter, TransferLocker, DailyUsageLedger,
+public final class InMemoryTransfers implements TransferReader, TransferListing, TransferWriter, TransferLocker,
+        DailyUsageLedger,
         TransferEventPublisher, TransferReviewQueue, OverdueApprovalReader, RecoveryCandidates, RecoveryAttempts {
 
     private final Map<TransferId, Transfer> transfers = new HashMap<>();
@@ -50,6 +55,19 @@ public final class InMemoryTransfers implements TransferReader, TransferWriter, 
     @Override
     public Optional<Transfer> findById(TransferId transferId) {
         return Optional.ofNullable(transfers.get(transferId)).map(InMemoryTransfers::copy);
+    }
+
+    @Override
+    public PageResult<Transfer> list(TransferListFilter filter, PageQuery page) {
+        List<Transfer> matching = transfers.values().stream()
+                .filter(transfer -> filter.statusIfRestricted().map(transfer.status()::equals).orElse(true))
+                .filter(transfer -> filter.makerIfRestricted().map(transfer.order().maker()::equals).orElse(true))
+                .sorted(Comparator.comparing((Transfer transfer) -> transfer.snapshot().timeline().requestedAt())
+                        .thenComparing(transfer -> transfer.id().value()).reversed())
+                .toList();
+        List<Transfer> onPage = matching.stream().skip((long) page.page() * page.size()).limit(page.size())
+                .map(InMemoryTransfers::copy).toList();
+        return new PageResult<>(onPage, page.page(), page.size(), matching.size());
     }
 
     @Override

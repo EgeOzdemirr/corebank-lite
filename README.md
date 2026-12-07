@@ -174,12 +174,12 @@ transfer-service with `TRANSFER_PUBLIC_API_DOCUMENTATION=true`, audit-service wi
 `AUDIT_PUBLIC_API_DOCUMENTATION=true`.
 
 **Gateway (ADR-0015).** Clients call `http://localhost:8083` with the same paths as the services
-(`/api/v1/accounts/**`, `/api/v1/transfers/**`, `/audit/**`); any other path gets 403. The gateway validates the token
-first (`aud` must contain `gateway`; 401 otherwise), then limits requests per user (the token's subject) in Redis:
-20 per second with a burst of 40, transfer writes (every POST under `/api/v1/transfers`) 5 per second with a burst of
-10. Over the limit the answer is 429 `RATE_LIMITED` with `Retry-After: 1`. If Redis is down, requests pass and a WARN
-line says so; transfer writes are still refused with 503 by transfer-service's idempotency check. The services check
-the token again, so the gateway adds a layer and replaces none:
+(`/api/v1/accounts/**`, `/api/v1/transfers/**`, `/api/v1/reversals`, `/audit/**`); any other path gets 403. The
+gateway validates the token first (`aud` must contain `gateway`; 401 otherwise), then limits requests per user (the
+token's subject) in Redis: 20 per second with a burst of 40, transfer writes (every POST under `/api/v1/transfers`) 5
+per second with a burst of 10. Over the limit the answer is 429 `RATE_LIMITED` with `Retry-After: 1`. If Redis is
+down, requests pass and a WARN line says so; transfer writes are still refused with 503 by transfer-service's
+idempotency check. The services check the token again, so the gateway adds a layer and replaces none:
 
 ```bash
 curl -s -H "Authorization: Bearer $(token accountadmin1)" localhost:8083/api/v1/accounts/<id>/balance
@@ -233,6 +233,14 @@ curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/approval \
 `GET /api/v1/transfers/{id}` answers the maker and users with `TRANSFER_APPROVE` or `TRANSFER_REVERSE`; anyone else
 gets 404.
 
+`GET /api/v1/transfers` lists transfers newest first, optionally of one `status` (`?status=PENDING_APPROVAL` is the
+approval queue), one page at a time (`page` from 0, `size` 1-100, default 20; the answer carries `totalTransfers`).
+Users with `TRANSFER_APPROVE` or `TRANSFER_REVERSE` see every transfer; anyone else sees only the transfers they made:
+
+```bash
+curl -s "localhost:8083/api/v1/transfers?status=PENDING_APPROVAL&size=50" -H "Authorization: Bearer $(token checker1)"
+```
+
 A posted transfer can be reversed within 30 days, always with maker-checker (ADR-0016): `reverser1` asks with a fixed
 reason code, and a checker who neither asked nor approved the transfer decides. Above the approval threshold
 `checker1` approved the transfer, so `checker2` decides its reversal:
@@ -249,7 +257,9 @@ curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/reversals/<reversal
 ```
 
 The reversal is then `POSTED` and the transfer `REVERSED`. Reversals are readable by reviewers only: the reason code
-and the staff ids are never shown to the customer, who sees only the transfer's `REVERSED` status.
+and the staff ids are never shown to the customer, who sees only the transfer's `REVERSED` status. The reversal queue
+`GET /api/v1/reversals` lists them across all transfers with the same paging and `status` filter, for
+`TRANSFER_APPROVE` or `TRANSFER_REVERSE` only (403 for everyone else).
 
 - Check the audit trail: every event above is recorded once in a hash chain, and
   `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8082/audit/verify` answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
@@ -469,7 +479,9 @@ yazılır, müşteri bakiyeleri hesap id sırasıyla satır kilidiyle korunur, f
 düşünülerek tasarlanmıştır (ADR-0001). Yayınlanan her olay audit-service tarafından bir kez, değiştirilemeyen bir
 SHA-256 hash zincirine kaydedilir; `GET /audit/verify` zincirdeki ilk değiştirilmiş, silinmiş ya da sondan kesilmiş
 kaydı bildirir (ADR-0010, ADR-0011). notification-service, sonuçlanan, başarısız olan ve ters kayda alınan
-havaleleri hesap sahiplerine maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Sonuçlanmış bir havale
+havaleleri hesap sahiplerine maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Havaleler ve ters kayıt
+talepleri sayfalı listeler olarak okunur: personel her havaleyi ve ters kayıt kuyruğunu, müşteri yalnız kendi
+havalelerini görür. Sonuçlanmış bir havale
 30 gün içinde, her zaman maker-checker ile ve sabit bir gerekçe koduyla tam tutarı üzerinden ters kayda alınabilir;
 gerekçe ve personel kimlikleri müşteriye gösterilmez (ADR-0016). Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
 token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol

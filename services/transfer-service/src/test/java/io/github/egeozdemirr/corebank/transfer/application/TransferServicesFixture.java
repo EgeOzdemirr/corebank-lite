@@ -43,7 +43,7 @@ final class TransferServicesFixture {
     final ApproveTransferService approveService =
             new ApproveTransferService(recorder, postingStep, ISTANBUL, clock);
     final RejectTransferService rejectService = new RejectTransferService(recorder, ISTANBUL, clock);
-    final TransferQueryService queryService = new TransferQueryService(store);
+    final TransferQueryService queryService = new TransferQueryService(store, store);
     final PostingRecoveryPolicy recoveryPolicy = new PostingRecoveryPolicy(RECOVERY_GRACE, 50, 3,
             new RecoveryBackoff(Duration.ofMinutes(1), 2, Duration.ofHours(1)));
     final RecoverUnknownPostingsService recoveryService = new RecoverUnknownPostingsService(store,

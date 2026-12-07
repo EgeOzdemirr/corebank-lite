@@ -2,6 +2,10 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.persistence;
 
 import io.github.egeozdemirr.corebank.transfer.application.DuplicateIdempotencyKeyException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
+import io.github.egeozdemirr.corebank.transfer.application.PageQuery;
+import io.github.egeozdemirr.corebank.transfer.application.PageResult;
+import io.github.egeozdemirr.corebank.transfer.application.TransferListFilter;
+import io.github.egeozdemirr.corebank.transfer.application.port.TransferListing;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferLocker;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferReader;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferWriter;
@@ -15,10 +19,12 @@ import java.time.LocalDate;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class JpaTransferStore implements TransferReader, TransferWriter, TransferLocker {
+class JpaTransferStore implements TransferReader, TransferListing, TransferWriter, TransferLocker {
 
     /** Unique index of V2: one transfer per maker and idempotency key. */
     private static final String IDEMPOTENCY_KEY_INDEX = "transfer_maker_idempotency_key_ux";
@@ -36,6 +42,14 @@ class JpaTransferStore implements TransferReader, TransferWriter, TransferLocker
     @Override
     public Optional<Transfer> findById(TransferId transferId) {
         return repository.findById(transferId.value()).map(this::toDomain);
+    }
+
+    @Override
+    public PageResult<Transfer> list(TransferListFilter filter, PageQuery page) {
+        Page<TransferJpaEntity> found = repository.findNewestFirst(filter.statusIfRestricted().orElse(null),
+                filter.makerIfRestricted().map(UserId::value).orElse(null), PageRequest.of(page.page(), page.size()));
+        return new PageResult<>(found.map(this::toDomain).getContent(), page.page(), page.size(),
+                found.getTotalElements());
     }
 
     @Override

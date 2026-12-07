@@ -42,6 +42,9 @@ public final class CorebankClient {
     private static final String REVERSER = "reverser1";
     private static final String TRANSFERS = "/api/v1/transfers/";
     private static final String REVERSALS = "/reversals";
+    private static final String TRANSFER_LIST = "/api/v1/transfers?size=100";
+    /** The staff queue of reversals across all transfers (ADR-0016). */
+    private static final String REVERSAL_QUEUE = "/api/v1/reversals?size=100";
 
     private final CorebankEnvironment environment;
     /** The gateway every request is sent to, or empty to call each service directly. */
@@ -233,6 +236,27 @@ public final class CorebankClient {
     /** Read by customer1, whose transfer it reverses but who may not see it (ADR-0016). */
     public Response reversalSeenByCustomer(String transferId, String reversalId) {
         return get(CorebankEnvironment.TRANSFER_SERVICE, reversalPath(transferId, reversalId), bearer(CUSTOMER));
+    }
+
+    /** The newest transfers (up to 100) of customer1, the only ones a customer's list holds. */
+    public Response transfersOfMaker() {
+        return get(CorebankEnvironment.TRANSFER_SERVICE, TRANSFER_LIST, bearer(CUSTOMER));
+    }
+
+    /** The newest transfers (up to 100) listed by customer2, who made none of customer1's. */
+    public Response transfersOfAnotherCustomer() {
+        return get(CorebankEnvironment.TRANSFER_SERVICE, TRANSFER_LIST, bearer(OTHER_CUSTOMER));
+    }
+
+    /** The newest reversals (up to 100) in a status, as checker2 reviews them. */
+    public Response reversalQueue(String status) {
+        return get(CorebankEnvironment.TRANSFER_SERVICE, REVERSAL_QUEUE + "&status=" + status,
+                bearer(REVERSAL_CHECKER));
+    }
+
+    /** Asked for by customer1, who may see no reversal (ADR-0016). */
+    public Response reversalQueueSeenByCustomer() {
+        return get(CorebankEnvironment.TRANSFER_SERVICE, REVERSAL_QUEUE, bearer(CUSTOMER));
     }
 
     private static String reversalPath(String transferId, String reversalId) {
