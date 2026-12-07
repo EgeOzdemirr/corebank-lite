@@ -319,3 +319,8 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   test showing that the limit runs after the token check: `GatewayIT.rateLimit_appliesOnlyAfterTokenValidation`.
   Checked by mutation: a temporary limiter placed before the security chain, keyed by the unverified `sub` of the
   bearer token, turns it red (`expected 401 but was 429` after the third forged token).
+  **Wrong:** the rate limit tests expected exactly the (burst + 1)th request to get 429. **Caught by:** CI, not the
+  local run: on the runner the fourth request got 200 although the four took 0.17 s. Spring Cloud Gateway's script
+  reads `redis.call('TIME')[1]`, whole seconds, so requests that straddle a second boundary get a refill. **Fixed:**
+  the tests send until the first 429 and allow one boundary refill (two in the end-to-end test); ADR-0015 says the
+  bucket refills in whole seconds.

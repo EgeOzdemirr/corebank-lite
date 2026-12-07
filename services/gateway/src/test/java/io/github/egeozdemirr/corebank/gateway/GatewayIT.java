@@ -10,9 +10,13 @@ import io.github.egeozdemirr.corebank.gateway.support.RedisContainerConfiguratio
 import io.github.egeozdemirr.corebank.gateway.support.RedisTestContainer;
 import io.github.egeozdemirr.corebank.gateway.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.gateway.support.TestTokens;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +28,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -39,6 +44,8 @@ class GatewayIT {
 
     private static final int STANDARD_BURST = 3;
     private static final int TRANSFER_WRITE_BURST = 2;
+    /** Requests a bucket may gain when a test's requests cross one second of Redis's clock. */
+    private static final int ONE_SECOND_BOUNDARY_REFILL = 1;
     private static final String CORRELATION_ID = "X-Correlation-Id";
     private static final String ACTOR = "X-Actor-User-Id";
     private static final String TRANSFER_BODY = "{\"amount\":\"10.00\"}";
@@ -190,21 +197,21 @@ class GatewayIT {
     void userOverTheLimit_getsTooManyRequestsAndTheServiceIsSpared() {
         String token = TestTokens.validFor(newUser());
 
-        IntStream.range(0, STANDARD_BURST).forEach(request -> get("/api/v1/accounts/1", token).expectStatus().isOk());
-        get("/api/v1/accounts/1", token)
-                .expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
-                .expectHeader().valueEquals(HttpHeaders.RETRY_AFTER, "1")
-                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
-                .expectBody().jsonPath("$.errorCode").isEqualTo("RATE_LIMITED");
+        List<EntityExchangeResult<byte[]>> answers = untilLimited(() -> get("/api/v1/accounts/1", token),
+                STANDARD_BURST);
 
-        assertThat(services.received()).hasSize(STANDARD_BURST);
+        EntityExchangeResult<byte[]> limited = answers.getLast();
+        assertThat(limited.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
+        assertThat(limited.getResponseHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(new String(limited.getResponseBody(), StandardCharsets.UTF_8))
+                .contains("\"errorCode\":\"RATE_LIMITED\"");
+        assertThat(services.received()).hasSize(answers.size() - 1);
     }
 
     @Test
     void eachUserHasTheirOwnBucket() {
         String busyUser = TestTokens.validFor(newUser());
-        IntStream.range(0, STANDARD_BURST).forEach(request -> get("/api/v1/accounts/1", busyUser));
-        get("/api/v1/accounts/1", busyUser).expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        untilLimited(() -> get("/api/v1/accounts/1", busyUser), STANDARD_BURST);
 
         get("/api/v1/accounts/1", TestTokens.validFor(newUser())).expectStatus().isOk();
     }
@@ -213,21 +220,19 @@ class GatewayIT {
     @Test
     void aNewTokenOfTheSameUser_doesNotResetTheBucket() {
         String user = newUser();
-        IntStream.range(0, STANDARD_BURST).forEach(request ->
-                get("/api/v1/accounts/1", TestTokens.validFor(user)).expectStatus().isOk());
 
-        get("/api/v1/accounts/1", TestTokens.validFor(user)).expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        untilLimited(() -> get("/api/v1/accounts/1", TestTokens.validFor(user)), STANDARD_BURST);
     }
 
+    /** Creating and approving share the transfer-write bucket; reading counts against the standard one. */
     @Test
     void transferWrites_haveTheirOwnStricterLimit() {
         String user = newUser();
+        AtomicInteger writes = new AtomicInteger();
 
-        IntStream.range(0, TRANSFER_WRITE_BURST).forEach(request ->
-                postTransfer("/api/v1/transfers", user).expectStatus().isOk());
-        postTransfer("/api/v1/transfers/7/approve", user).expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        untilLimited(() -> postTransfer(writes.getAndIncrement() == 0 ? "/api/v1/transfers"
+                : "/api/v1/transfers/7/approval", user), TRANSFER_WRITE_BURST);
 
-        // Reading transfers counts against the standard bucket, which is still full.
         get("/api/v1/transfers/7", TestTokens.validFor(user)).expectStatus().isOk();
     }
 
@@ -256,6 +261,27 @@ class GatewayIT {
                 get("/api/v1/accounts/1", TestTokens.validFor(victim)).expectStatus().isOk());
         redis.asGateway(commands -> assertThat(commands.get(bucketTokensKey("standard", victim))).isNotNull());
         assertThat(services.received()).hasSize(STANDARD_BURST);
+    }
+
+    /**
+     * Sends the request until it is refused with 429 and returns every answer: the first {@code burst} pass, then the
+     * user is limited. The bucket script reads Redis's clock in whole seconds, so a run that crosses a second boundary
+     * gets one more request (the replenish rate is 1 here); a test run takes far less than two seconds.
+     */
+    private static List<EntityExchangeResult<byte[]>> untilLimited(Supplier<WebTestClient.ResponseSpec> request,
+                                                                   int burst) {
+        List<EntityExchangeResult<byte[]>> answers = new ArrayList<>();
+        while (answers.size() <= burst + ONE_SECOND_BOUNDARY_REFILL) {
+            EntityExchangeResult<byte[]> answer = request.get().expectBody().returnResult();
+            answers.add(answer);
+            if (answer.getStatus().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
+                break;
+            }
+        }
+        assertThat(answers.subList(0, burst)).allSatisfy(answer ->
+                assertThat(answer.getStatus().is2xxSuccessful()).as("within the burst").isTrue());
+        assertThat(answers.getLast().getStatus().value()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+        return answers;
     }
 
     private WebTestClient.ResponseSpec get(String path, String token) {

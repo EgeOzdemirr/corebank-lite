@@ -25,6 +25,11 @@ class GatewayE2EIT {
     private static final int UNAUTHORIZED = 401;
     private static final int TOO_MANY_REQUESTS = 429;
     private static final int STANDARD_BURST = 5;
+    /**
+     * The bucket script reads Redis's clock in whole seconds: each second boundary the requests cross refills one
+     * request. Two boundaries leave room for a slow CI runner.
+     */
+    private static final int SECOND_BOUNDARY_REFILLS = 2;
 
     private final CorebankClient gateway = CorebankClient.throughGateway(CorebankEnvironment.get());
 
@@ -65,14 +70,14 @@ class GatewayE2EIT {
     @Test
     void userOverTheLimit_getsTooManyRequests() {
         List<Response> responses = new ArrayList<>();
-        for (int request = 0; request <= STANDARD_BURST; request++) {
+        while (responses.size() <= STANDARD_BURST + SECOND_BOUNDARY_REFILLS
+                && (responses.isEmpty() || responses.getLast().status() != TOO_MANY_REQUESTS)) {
             responses.add(gateway.transferSeenByAnotherCustomer(UUID.randomUUID().toString()));
         }
 
-        assertThat(responses).extracting(Response::status).contains(TOO_MANY_REQUESTS);
-        Response limited = responses.stream().filter(response -> response.status() == TOO_MANY_REQUESTS)
-                .findFirst().orElseThrow();
-        assertThat(limited.text("errorCode")).isEqualTo("RATE_LIMITED");
-        assertThat(responses.getFirst().status()).isNotEqualTo(TOO_MANY_REQUESTS);
+        assertThat(responses.subList(0, STANDARD_BURST)).extracting(Response::status)
+                .doesNotContain(TOO_MANY_REQUESTS);
+        assertThat(responses.getLast().status()).isEqualTo(TOO_MANY_REQUESTS);
+        assertThat(responses.getLast().text("errorCode")).isEqualTo("RATE_LIMITED");
     }
 }

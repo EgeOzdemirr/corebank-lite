@@ -51,7 +51,9 @@ token again, with its own audience and roles (ADR-0012). The gateway is an extra
   `RedisRateLimiter` logs ERROR and has neither).
 - **Limits** (`corebank.gateway.rate-limit`): standard 20 requests per second with a burst of 40; transfer writes 5 per
   second with a burst of 10, in a bucket of their own. A refill below one per second is refused at startup, so one
-  second in `Retry-After` is always enough.
+  second in `Retry-After` is always enough. The script reads Redis's clock in whole seconds, so a bucket refills in
+  steps of one second: a user may get up to burst + rate requests through when the first ones fall just before a
+  second boundary. The tests allow for that step instead of expecting the exact request that is refused.
 - **Redis** is the one transfer-service uses (TLS, ACL, ADR-0006). The gateway logs in with its own ACL user
   (`REDIS_GATEWAY_USERNAME`), which may only run the script's commands (`EVAL`, `EVALSHA`, `GET`, `SETEX`, `TIME`) on
   keys under `corebank:gateway:rate-limit:*`. It can neither read nor change idempotency records, and
