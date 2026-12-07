@@ -72,6 +72,16 @@ class GrpcOutcomeClassifierTest {
         assertThat(GrpcOutcomeClassifier.isRetryable(conflict)).isFalse();
     }
 
+    /** ADR-0009: the posting was already reversed under another id; never retried, the caller flags it for review. */
+    @Test
+    void postingAlreadyReversed_isItsOwnKindAndNotRetryable() {
+        StatusRuntimeException reversed = fromAccountService(Status.Code.ALREADY_EXISTS, "POSTING_ALREADY_REVERSED");
+
+        assertThat(GrpcOutcomeClassifier.classify(reversed).kind())
+                .isEqualTo(GrpcOutcomeClassifier.Kind.ALREADY_REVERSED);
+        assertThat(GrpcOutcomeClassifier.isRetryable(reversed)).isFalse();
+    }
+
     @Test
     void otherAlreadyExists_isUnknown() {
         assertThat(GrpcOutcomeClassifier.classify(fromAccountService(Status.Code.ALREADY_EXISTS, "SOMETHING_ELSE"))

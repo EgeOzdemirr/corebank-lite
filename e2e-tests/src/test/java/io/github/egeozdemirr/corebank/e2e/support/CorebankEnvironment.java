@@ -93,11 +93,12 @@ public final class CorebankEnvironment {
 
     /**
      * Posting recovery within seconds instead of minutes, so a recovery is seen in a test. The startup checks still
-     * hold: grace (6 s) exceeds the posting budget (5 s), and the lock (15 s) a full batch of budgets (2 x 5 s).
+     * hold: grace (6 s) exceeds the posting budget (5 s), and the lock (25 s) a full run of budgets: a batch of
+     * transfers and a batch of reversals (2 x 2 x 5 s, ADR-0016).
      */
     private static final String FAST_POSTING_RECOVERY = """
             {"corebank":{"transfer":{"jobs":{"posting-recovery":{"initial-delay":"1s","fixed-delay":"2s",\
-            "grace":"6s","batch-size":2,"initial-backoff":"2s","max-backoff":"4s","lock-at-most-for":"15s"}}}}}""";
+            "grace":"6s","batch-size":2,"initial-backoff":"2s","max-backoff":"4s","lock-at-most-for":"25s"}}}}}""";
     /** Small buckets refilling one request per second, so a test reaches the limit in a few requests (ADR-0015). */
     private static final String SMALL_RATE_LIMITS = """
             {"corebank":{"gateway":{"rate-limit":{"standard":{"replenish-rate":1,"burst-capacity":5},\

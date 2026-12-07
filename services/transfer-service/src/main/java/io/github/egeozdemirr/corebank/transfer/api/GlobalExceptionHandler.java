@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.transfer.api;
 import io.github.egeozdemirr.corebank.transfer.application.AccountServiceUnavailableException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKeyAlreadyUsedException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyRejectedException;
+import io.github.egeozdemirr.corebank.transfer.application.ReversalIdempotencyKeyAlreadyUsedException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.DomainException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.ErrorCategory;
 import java.net.URI;
@@ -81,6 +82,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(problem(HttpStatus.CONFLICT, IDEMPOTENCY_KEY_ALREADY_USED, exception.getMessage()));
     }
 
+    /** The database's guard caught a key that already created a reversal; Location points to that reversal. */
+    @ExceptionHandler(ReversalIdempotencyKeyAlreadyUsedException.class)
+    ResponseEntity<ProblemDetail> handleReversalIdempotencyKeyAlreadyUsed(
+            ReversalIdempotencyKeyAlreadyUsedException exception) {
+        LOG.warn("Idempotency key already used: reversalId={} errorCode={}", exception.existingReversal(),
+                IDEMPOTENCY_KEY_ALREADY_USED);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .location(ReversalController.location(exception.transferId(), exception.existingReversal()))
+                .body(problem(HttpStatus.CONFLICT, IDEMPOTENCY_KEY_ALREADY_USED, exception.getMessage()));
+    }
+
     /** Raised only before anything was recorded, so the client can safely try again. */
     @ExceptionHandler(AccountServiceUnavailableException.class)
     ProblemDetail handleAccountServiceUnavailable(AccountServiceUnavailableException exception) {
@@ -93,7 +105,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleConcurrentModification(OptimisticLockingFailureException exception) {
         LOG.info("Concurrent modification detected: {}", exception.getMessage());
         return problem(HttpStatus.CONFLICT, CONCURRENT_MODIFICATION,
-                "The transfer was changed by another request; read it again.");
+                "The transfer or reversal was changed by another request; read it again.");
     }
 
     /** Last resort: details stay in the log, the client only learns that something went wrong. */

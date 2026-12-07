@@ -47,7 +47,7 @@ flowchart LR
 | `contracts` | done | Versioned event schemas (JSON Schema) and generated DTOs, shared with `aml-monitor` |
 | `contracts-grpc` | done | Versioned `.proto` of the internal ledger API and generated gRPC stubs |
 | `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox and its relay to Kafka, internal gRPC posting API |
-| `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry, recovery of unknown posting outcomes |
+| `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry, recovery of unknown posting outcomes, reversals with maker-checker |
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation |
 | `services/gateway` | done | Single entry point: routing, token check (`aud` gateway), per-user rate limit in Redis |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
@@ -198,6 +198,24 @@ curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/approval \
 `GET /api/v1/transfers/{id}` answers the maker and users with `TRANSFER_APPROVE` or `TRANSFER_REVERSE`; anyone else
 gets 404.
 
+A posted transfer can be reversed within 30 days, always with maker-checker (ADR-0016): `reverser1` asks with a fixed
+reason code, and a checker who neither asked nor approved the transfer decides. Above the approval threshold
+`checker1` approved the transfer, so `checker2` decides its reversal:
+
+```bash
+curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/reversals \
+  -H "Authorization: Bearer $(token reverser1)" -H 'Idempotency-Key: demo-reversal-1' \
+  -H 'Content-Type: application/json' -d '{"reasonCode":"DUPLICATE_TRANSFER"}'
+```
+
+```bash
+curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/reversals/<reversalId>/approval \
+  -H "Authorization: Bearer $(token checker2)" -H 'Idempotency-Key: demo-reversal-approval-1'
+```
+
+The reversal is then `POSTED` and the transfer `REVERSED`. Reversals are readable by reviewers only: the reason code
+and the staff ids are never shown to the customer, who sees only the transfer's `REVERSED` status.
+
 - Check the audit trail: every event above is recorded once in a hash chain, and
   `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8082/audit/verify` answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
 - Watch the notifications: notification-service logs one `Notification sent (simulated)` line per message, with
@@ -208,8 +226,8 @@ gets 404.
 `PENDING_APPROVAL` (waits for a checker) or `APPROVED` (the posting outcome is unknown; the transfer is completed later
 and its limit stays reserved). A request rejected before recording (4xx, 503) leaves nothing behind.
 
-**Every transfer write needs an `Idempotency-Key`** (create, approval, rejection; letters, digits, `-` and `_`, at most
-64). Sending the same request again with the same key returns the first answer with `Idempotent-Replayed: true`, also
+**Every transfer write needs an `Idempotency-Key`** (create, approval, rejection, and the request, approval and
+rejection of a reversal; letters, digits, `-` and `_`, at most 64). Sending the same request again with the same key returns the first answer with `Idempotent-Replayed: true`, also
 a 202; it never creates or posts a second transfer. The same key with another body gets 422, and a key whose first
 request is still running gets 409 with `Retry-After`. Use a new key for every new request (ADR-0006).
 
@@ -255,8 +273,8 @@ Further decisions in code, each enforced by a test:
   `LedgerService`. `PostTransfer` is idempotent on the caller's posting id, also for concurrent retries, so a timeout
   can be retried without moving money twice. Errors carry a stable code in `google.rpc.ErrorInfo`. `ReverseTransfer`
   moves a transfer's money back with a compensating `REVERSAL` posting, idempotent on its own id and at most once
-  per transfer (enforced by the database, ADR-0009); nothing triggers it automatically, the reversal API follows in
-  week 4.
+  per transfer (enforced by the database, ADR-0009); transfer-service calls it only for an approved reversal
+  (ADR-0016).
 - **Transactional outbox and relay (ADR-0007):** events are written in the same transaction as the business change
   (`AccountOpened` with the account, transfer events with the transfer). Every instance of both services runs a relay that claims outbox rows with `FOR UPDATE SKIP LOCKED` in insertion
   order and publishes them at least once; one partition key's events never overtake each other, also with several
@@ -286,6 +304,14 @@ Further decisions in code, each enforced by a test:
   error, 5 s budget spent) leaves it APPROVED with HTTP 202, because failing it could make the client pay twice.
   A recovery job posts such transfers again with the same posting id, 30 s after approval and then with growing waits
   (1 min up to 1 h); after 10 unknown outcomes the transfer goes to the review queue as `RECOVERY_EXHAUSTED`.
+- **Reversals (ADR-0016):** only a POSTED transfer, within 30 days of its posting, for its full amount, and never
+  twice. A user with `TRANSFER_REVERSE` asks with one of five reason codes (no free text); a checker with
+  `TRANSFER_APPROVE` who is neither the requester nor the transfer's checker approves or rejects. One reversal per
+  transfer may be pending or approved at a time (a partial unique index); after a rejection a new one may be asked
+  for. Approval posts the compensating posting with the reversal id as posting id: POSTED reverses the transfer, a
+  definite refusal (for example `INSUFFICIENT_FUNDS`) rejects the reversal, an unknown outcome answers 202 and the
+  recovery job posts it again with the same id. The daily limit is not given back. Four events
+  (`TransferReversalRequested`, `...Approved`, `...Rejected`, `TransferReversed`) carry both maker-checker pairs.
 - **Audit trail (ADR-0010, ADR-0011):** audit-service consumes every catalog topic as
   `corebank.audit-service.audit-trail` and records each event once (`processed_events`), with the message exactly as
   published, in a SHA-256 hash chain. The message is stored encrypted and the hash covers the ciphertext, so the chain
@@ -354,9 +380,8 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 - The gateway does not rate limit requests without a valid token (they get 401 before the limiter), and the services
   can still be called directly, without a limit; their own token checks still apply. An IP-based limit and network
   rules that let only the gateway reach the services come in week 6 (ADR-0015).
-- Reversals (ADR-0016) have their contracts, topics and domain rules, but no endpoint yet; the reversal API with
-  maker-checker, the compensating posting and its recovery come next. A pending reversal request does not expire, and
-  notification-service does not notify the holders of a reversal before week 5.
+- A pending reversal request does not expire (ADR-0016), and notification-service does not notify the holders of a
+  reversal before week 5.
 - Notifications are simulated: there is no customer contact data in P1, so addresses are derived from the account
   id and nothing is delivered. A message can go out twice if a send fails after an earlier one succeeded (at least
   once); its notification id stays the same, so a real provider could drop the copy.
@@ -393,7 +418,9 @@ yazılır, müşteri bakiyeleri hesap id sırasıyla satır kilidiyle korunur, f
 düşünülerek tasarlanmıştır (ADR-0001). Yayınlanan her olay audit-service tarafından bir kez, değiştirilemeyen bir
 SHA-256 hash zincirine kaydedilir; `GET /audit/verify` zincirdeki ilk değiştirilmiş, silinmiş ya da sondan kesilmiş
 kaydı bildirir (ADR-0010, ADR-0011). notification-service, sonuçlanan ve başarısız olan havaleleri hesap sahiplerine
-maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
+maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Sonuçlanmış bir havale 30 gün içinde, her zaman
+maker-checker ile ve sabit bir gerekçe koduyla tam tutarı üzerinden ters kayda alınabilir; gerekçe ve personel
+kimlikleri müşteriye gösterilmez (ADR-0016). Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
 token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
 atayamaz (ADR-0012). İç gRPC çağrısı TLS ile şifrelenir ve transfer-service'in servis hesabı token'ını taşır
 (ADR-0013). Hesap sahibinin adı ve TCKN'si veritabanında AES-256-GCM ile şifreli, TCKN ayrıca anahtarlı bir arama

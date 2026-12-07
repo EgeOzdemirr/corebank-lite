@@ -44,15 +44,16 @@ public class TransferController {
     public static final String BEARER_TOKEN = "bearerToken";
     static final String BASE_PATH = "/api/v1/transfers";
     static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
-    private static final String FORBIDDEN = "403";
-    private static final String CONFLICT = "409";
-    private static final String UNPROCESSABLE = "422";
+    static final String FORBIDDEN = "403";
+    static final String NOT_FOUND = "404";
+    static final String CONFLICT = "409";
+    static final String UNPROCESSABLE = "422";
 
     /**
      * Shown on every write endpoint. Create reads the key itself (the database keeps it as a second guard); approval
      * and rejection only need it for the idempotency check that runs before them.
      */
-    private static final String IDEMPOTENCY_KEY_DESCRIPTION = "Required. A repeated request with the same key and "
+    static final String IDEMPOTENCY_KEY_DESCRIPTION = "Required. A repeated request with the same key and "
             + "body within 24 hours gets the first response again (Idempotent-Replayed: true) instead of being "
             + "processed twice; a different body with the same key is refused (422). Use a new UUID per operation.";
 
@@ -81,7 +82,7 @@ public class TransferController {
     @ApiResponse(responseCode = "400", description = "Invalid request; nothing was recorded")
     @ApiResponse(responseCode = FORBIDDEN, description = "Not a customer login (CUSTOMER_IDENTITY_REQUIRED), or the "
             + "source account belongs to another customer (SOURCE_ACCOUNT_NOT_OWNED); nothing was recorded")
-    @ApiResponse(responseCode = "404", description = "Unknown source or target account; nothing was recorded")
+    @ApiResponse(responseCode = NOT_FOUND, description = "Unknown source or target account; nothing was recorded")
     @ApiResponse(responseCode = UNPROCESSABLE, description = "Limit exceeded or account closed; nothing was recorded")
     @ApiResponse(responseCode = "503", description = "account-service unreachable; nothing was recorded")
     @ApiResponse(responseCode = CONFLICT, description = "The Idempotency-Key is still in use by a running request, or "
@@ -130,7 +131,7 @@ public class TransferController {
 
     @GetMapping("/{transferId}")
     @Operation(summary = "Get a transfer: its maker, or a reviewer (TRANSFER_APPROVE or TRANSFER_REVERSE)")
-    @ApiResponse(responseCode = "404", description = "Unknown, or not visible to the requester")
+    @ApiResponse(responseCode = NOT_FOUND, description = "Unknown, or not visible to the requester")
     public TransferResponse getTransfer(@AuthenticationPrincipal Requester requester, @PathVariable UUID transferId) {
         return TransferResponse.from(transferQueryService.getTransfer(new TransferId(transferId), requester));
     }

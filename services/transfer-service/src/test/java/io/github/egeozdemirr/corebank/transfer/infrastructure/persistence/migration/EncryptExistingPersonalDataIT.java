@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfigur
 import io.github.egeozdemirr.corebank.transfer.support.TestKeys;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -108,7 +109,10 @@ class EncryptExistingPersonalDataIT {
 
     @Test
     void history_recordsTheJavaMigrationBetweenTheSqlOnes() {
-        assertThat(migrated.info().current().getVersion().getVersion()).isEqualTo("8");
+        List<String> appliedVersions = Arrays.stream(migrated.info().applied())
+                .map(applied -> applied.getVersion().getVersion())
+                .toList();
+        assertThat(appliedVersions).containsSubsequence("6", "7", "8");
         MigrationInfo encryption = Arrays.stream(migrated.info().applied())
                 .filter(applied -> "7".equals(applied.getVersion().getVersion()))
                 .findFirst().orElseThrow();

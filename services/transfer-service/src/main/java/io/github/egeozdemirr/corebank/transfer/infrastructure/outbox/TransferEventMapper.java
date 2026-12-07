@@ -1,7 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.outbox;
 
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
-import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferApprovedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferApprovedV1;
@@ -14,10 +13,8 @@ import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferRequest
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferApproved;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferEvent;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferFailed;
-import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferOrder;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferPosted;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferRequested;
-import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import java.util.UUID;
 
 /** Translates domain events into the published contracts; the only place that knows both. */
@@ -70,21 +67,7 @@ final class TransferEventMapper {
         };
     }
 
-    /** The fields every transfer event shares, as the monitoring rules need them (ADR-0001). */
     private static <T extends TransferDetailsV1> T details(T payload, TransferEvent event) {
-        TransferOrder order = event.order();
-        payload.setTransferId(event.transferId().value());
-        payload.setSourceAccountId(order.source().accountId().value());
-        payload.setSourceIban(order.source().iban().value());
-        payload.setTargetAccountId(order.target().accountId().value());
-        payload.setTargetIban(order.target().iban().value());
-        payload.setBeneficiaryName(order.beneficiaryName().value());
-        payload.setAmount(new MonetaryAmountV1()
-                .withAmount(order.amount().amount().toPlainString())
-                .withCurrency(order.amount().currency().getCurrencyCode()));
-        payload.setChannel(TransferDetailsV1.Channel.valueOf(order.channel().name()));
-        payload.setMakerUserId(order.maker().value());
-        payload.setCheckerUserId(event.checker().map(UserId::value).orElse(null));
-        return payload;
+        return TransferDetailsFields.fill(payload, event.transferId(), event.order(), event.checker());
     }
 }

@@ -72,7 +72,12 @@ class DomainExceptionCodesTest {
                 Arguments.of(new OriginalCheckerCannotDecideReversalException(reversalId),
                         ErrorCategory.RULE_VIOLATION, "ORIGINAL_CHECKER_CANNOT_DECIDE_REVERSAL"),
                 Arguments.of(new InvalidReversalTransitionException(reversalId, ReversalStatus.POSTED,
-                        ReversalStatus.APPROVED), ErrorCategory.CONFLICT, "INVALID_REVERSAL_TRANSITION"));
+                        ReversalStatus.APPROVED), ErrorCategory.CONFLICT, "INVALID_REVERSAL_TRANSITION"),
+                Arguments.of(new ReversalAlreadyActiveException(transferId), ErrorCategory.CONFLICT,
+                        "REVERSAL_ALREADY_ACTIVE"),
+                Arguments.of(new ReversalAlreadyActiveException(transferId, new IllegalStateException("index")),
+                        ErrorCategory.CONFLICT, "REVERSAL_ALREADY_ACTIVE"),
+                Arguments.of(new ReversalNotFoundException(reversalId), ErrorCategory.NOT_FOUND, "REVERSAL_NOT_FOUND"));
     }
 
     @ParameterizedTest(name = "{2}")

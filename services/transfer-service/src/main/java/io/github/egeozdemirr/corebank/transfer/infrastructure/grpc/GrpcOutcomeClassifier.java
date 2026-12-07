@@ -19,6 +19,7 @@ final class GrpcOutcomeClassifier {
 
     static final String ERROR_DOMAIN = "account-service";
     static final String POSTING_ID_CONFLICT = "POSTING_ID_CONFLICT";
+    static final String POSTING_ALREADY_REVERSED = "POSTING_ALREADY_REVERSED";
 
     private static final Set<Status.Code> DEFINITE_REJECTIONS =
             Set.of(Status.Code.INVALID_ARGUMENT, Status.Code.NOT_FOUND, Status.Code.FAILED_PRECONDITION);
@@ -28,6 +29,8 @@ final class GrpcOutcomeClassifier {
     enum Kind {
         DEFINITE_REJECTION,
         ID_CONFLICT,
+        /** The original posting was reversed under another reversal id (ADR-0009); only a reversal gets this. */
+        ALREADY_REVERSED,
         RETRYABLE,
         UNKNOWN
     }
@@ -61,8 +64,16 @@ final class GrpcOutcomeClassifier {
             return Kind.DEFINITE_REJECTION;
         }
         return switch (code) {
-            case ALREADY_EXISTS -> POSTING_ID_CONFLICT.equals(errorCode.get()) ? Kind.ID_CONFLICT : Kind.UNKNOWN;
+            case ALREADY_EXISTS -> alreadyExistsKind(errorCode.get());
             case ABORTED -> Kind.RETRYABLE;
+            default -> Kind.UNKNOWN;
+        };
+    }
+
+    private static Kind alreadyExistsKind(String errorCode) {
+        return switch (errorCode) {
+            case POSTING_ID_CONFLICT -> Kind.ID_CONFLICT;
+            case POSTING_ALREADY_REVERSED -> Kind.ALREADY_REVERSED;
             default -> Kind.UNKNOWN;
         };
     }

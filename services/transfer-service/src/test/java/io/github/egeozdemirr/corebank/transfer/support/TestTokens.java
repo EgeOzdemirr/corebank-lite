@@ -55,6 +55,11 @@ public final class TestTokens {
         return forUser(user).roles("TRANSFER_APPROVE").sign();
     }
 
+    /** A staff login that asks for reversals and decides nothing. */
+    public static String reverser(String user) {
+        return forUser(user).roles("TRANSFER_REVERSE").sign();
+    }
+
     public static Builder forUser(String subject) {
         return new Builder(subject);
     }

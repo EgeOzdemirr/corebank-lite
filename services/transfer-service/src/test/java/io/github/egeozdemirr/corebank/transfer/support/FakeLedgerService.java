@@ -10,6 +10,8 @@ import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.GetCustomerAccoun
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.LedgerServiceGrpc;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.PostTransferRequest;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.PostTransferResponse;
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.ReverseTransferRequest;
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.ReverseTransferResponse;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.protobuf.StatusProto;
@@ -30,6 +32,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
 
     public static final Instant POSTED_AT = Instant.parse("2026-10-07T09:30:05Z");
+    public static final Instant REVERSED_AT = Instant.parse("2026-10-08T10:00:05Z");
     private static final String ERROR_DOMAIN = "account-service";
 
     private final Map<String, CustomerAccount> accountsById = new ConcurrentHashMap<>();
@@ -37,6 +40,8 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
     private final List<PostTransferRequest> postingRequests = new CopyOnWriteArrayList<>();
     private final List<String> authorizations = new CopyOnWriteArrayList<>();
     private final Map<String, ConcurrentLinkedDeque<PostingAnswer>> postingScriptById = new ConcurrentHashMap<>();
+    private final Map<String, ConcurrentLinkedDeque<ReversalAnswer>> reversalScriptById = new ConcurrentHashMap<>();
+    private final List<ReverseTransferRequest> reversalRequests = new CopyOnWriteArrayList<>();
     private volatile boolean lookupsUnavailable;
 
     /** How the fake answers one PostTransfer call. */
@@ -45,12 +50,20 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
         void answer(PostTransferRequest request, StreamObserver<PostTransferResponse> response);
     }
 
+    /** How the fake answers one ReverseTransfer call. */
+    @FunctionalInterface
+    public interface ReversalAnswer {
+        void answer(ReverseTransferRequest request, StreamObserver<ReverseTransferResponse> response);
+    }
+
     public void reset() {
         accountsById.clear();
         postingScript.clear();
         postingScriptById.clear();
         postingRequests.clear();
         authorizations.clear();
+        reversalScriptById.clear();
+        reversalRequests.clear();
         lookupsUnavailable = false;
     }
 
@@ -87,6 +100,15 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
         postingScriptById.computeIfAbsent(postingId, id -> new ConcurrentLinkedDeque<>()).addAll(List.of(answers));
     }
 
+    /** Answers for one reversal id; once they are used up, every reversal is posted at {@link #REVERSED_AT}. */
+    public void scriptReversalsFor(String reversalId, ReversalAnswer... answers) {
+        reversalScriptById.computeIfAbsent(reversalId, id -> new ConcurrentLinkedDeque<>()).addAll(List.of(answers));
+    }
+
+    public List<ReverseTransferRequest> reversalRequests() {
+        return List.copyOf(reversalRequests);
+    }
+
     /** The {@code authorization} header of every call that reached the fake, in order; empty when none was sent. */
     public List<String> authorizations() {
         return List.copyOf(authorizations);
@@ -107,6 +129,26 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
                         .setSeconds(POSTED_AT.getEpochSecond())
                         .setNanos(POSTED_AT.getNano()))
                 .build());
+    }
+
+    public static ReversalAnswer reversed() {
+        return (request, response) -> complete(response, ReverseTransferResponse.newBuilder()
+                .setReversalPostingId(request.getReversalPostingId())
+                .setOriginalPostingId(request.getOriginalPostingId())
+                .setPostedAt(Timestamp.newBuilder()
+                        .setSeconds(REVERSED_AT.getEpochSecond())
+                        .setNanos(REVERSED_AT.getNano()))
+                .build());
+    }
+
+    /** A reversal refused as the real GrpcExceptionTranslator answers: a status code plus ErrorInfo. */
+    public static ReversalAnswer refuseReversalWith(Status.Code code, String errorCode) {
+        return (request, response) -> response.onError(withErrorInfo(code, errorCode));
+    }
+
+    /** As the gRPC library or a proxy answers a reversal: a status code without any ErrorInfo. */
+    public static ReversalAnswer failReversalWithoutErrorInfo(Status.Code code) {
+        return (request, response) -> response.onError(code.toStatus().asRuntimeException());
     }
 
     /** As the real GrpcExceptionTranslator answers: a status code plus ErrorInfo from account-service. */
@@ -156,6 +198,15 @@ public class FakeLedgerService extends LedgerServiceGrpc.LedgerServiceImplBase {
                 .or(() -> Optional.ofNullable(postingScript.pollFirst()))
                 .orElse(posted());
         answer.answer(request, response);
+    }
+
+    @Override
+    public void reverseTransfer(ReverseTransferRequest request, StreamObserver<ReverseTransferResponse> response) {
+        reversalRequests.add(request);
+        Optional.ofNullable(reversalScriptById.get(request.getReversalPostingId()))
+                .map(ConcurrentLinkedDeque::pollFirst)
+                .orElse(reversed())
+                .answer(request, response);
     }
 
     private void answerLookup(Optional<CustomerAccount> account, StreamObserver<CustomerAccount> response) {
