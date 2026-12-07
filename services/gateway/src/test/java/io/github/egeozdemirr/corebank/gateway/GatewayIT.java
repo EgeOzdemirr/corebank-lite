@@ -237,6 +237,29 @@ class GatewayIT {
     }
 
     /**
+     * Owner's requirement for the reversal endpoints (ADR-0016): requesting, approving and rejecting a reversal count
+     * against the transfer-write limit, like the transfer writes, and reach transfer-service. Only the transfer-write
+     * bucket fills; the standard one is never created, so the 429 cannot come from it.
+     */
+    @Test
+    void reversalWrites_countAgainstTheTransferWriteLimitOnly() {
+        String user = newUser();
+        String request = "/api/v1/transfers/7/reversals";
+        List<String> decisions = List.of(request + "/9/approval", request + "/9/rejection");
+        AtomicInteger writes = new AtomicInteger();
+
+        assertServedBy(postTransfer(request, user), FakeServices.TRANSFER_SERVICE, request);
+        untilLimited(() -> postTransfer(decisions.get(writes.getAndIncrement() % decisions.size()), user),
+                TRANSFER_WRITE_BURST - 1);
+
+        redis.asGateway(commands -> {
+            assertThat(commands.get(bucketTokensKey("transfer-write", user))).isNotNull();
+            assertThat(commands.get(bucketTokensKey("standard", user))).isNull();
+        });
+        get(request + "/9", TestTokens.validFor(user)).expectStatus().isOk();
+    }
+
+    /**
      * The owner's requirement for ADR-0015: the limit is applied after token validation, because its key is the
      * token's subject. Requests with invalid tokens naming a user are refused with 401 however many there are, never
      * with 429, and leave no bucket in Redis; so nobody can empty another user's bucket with forged tokens. That user

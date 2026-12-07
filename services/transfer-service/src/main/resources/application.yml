@@ -132,8 +132,9 @@ corebank:
         lock-at-most-for: 10m
         lock-at-least-for: 1m
       posting-recovery:
-        # Postings whose outcome stayed unknown are retried with the same posting id (ADR-0005). Startup fails unless
-        # grace > posting-budget and lock-at-most-for > batch-size x posting-budget.
+        # Transfer and reversal postings whose outcome stayed unknown are retried with the same posting id (ADR-0005,
+        # ADR-0016), one batch of each per run. Startup fails unless grace > posting-budget and
+        # lock-at-most-for > 2 x batch-size x posting-budget.
         initial-delay: 30s
         fixed-delay: 30s
         grace: 30s
@@ -143,7 +144,11 @@ corebank:
         initial-backoff: 1m
         backoff-multiplier: 2
         max-backoff: 1h
-        lock-at-most-for: 5m
+        lock-at-most-for: 10m
+    reversal:
+      # A posted transfer can be reversed up to this long after its posting (ADR-0016); later cases are a manual,
+      # legal process outside the system.
+      window: 30d
     policy:
       # Daily limits and approval expiry count per business day of this zone (UTC+3, no daylight saving).
       business-zone: Europe/Istanbul

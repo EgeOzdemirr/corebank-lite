@@ -57,8 +57,8 @@ Errors, added to the table in ADR-0004:
 
 - The ledger keeps the full history: transfer and reversal are both visible in an account's ledger entries, as
   `TRANSFER` and `REVERSAL` lines.
-- No event is published for a reversal yet. account-service publishes no posting events at all; transfer-service will
-  publish `TransferReversed` in week 4. Until then nothing calls `ReverseTransfer` outside tests.
+- account-service publishes no posting events at all. transfer-service calls `ReverseTransfer` for an approved
+  reversal and publishes `TransferReversed` and the other reversal events (ADR-0016).
 - A reversal reserves nothing back on transfer-service's daily limit; ADR-0005 already decided that REVERSED keeps its
   usage.
 

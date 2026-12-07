@@ -34,8 +34,8 @@ class SchedulingConfig {
     }
 
     /**
-     * Startup fails if the recovery could post while the request's own attempt is still running, or if a full batch
-     * of posting budgets could outlast the job's lock (ADR-0005).
+     * Startup fails if the recovery could post while the request's own attempt is still running, or if a full run (a
+     * batch of transfers, then a batch of reversals) of posting budgets could outlast the job's lock (ADR-0005).
      */
     @Bean
     PostingRecoveryPolicy postingRecoveryPolicy(PostingRecoveryProperties recovery,
@@ -45,9 +45,10 @@ class SchedulingConfig {
             throw new IllegalStateException("corebank.transfer.jobs.posting-recovery.grace must exceed the posting "
                     + "budget " + postingBudget);
         }
-        if (recovery.lockAtMostFor().compareTo(postingBudget.multipliedBy(recovery.batchSize())) <= 0) {
+        Duration fullRun = postingBudget.multipliedBy((long) recovery.batchSize() * PostingRecoveryJob.ROUNDS_PER_RUN);
+        if (recovery.lockAtMostFor().compareTo(fullRun) <= 0) {
             throw new IllegalStateException("corebank.transfer.jobs.posting-recovery.lock-at-most-for must exceed "
-                    + "batch-size times the posting budget " + postingBudget);
+                    + PostingRecoveryJob.ROUNDS_PER_RUN + " x batch-size times the posting budget " + postingBudget);
         }
         return new PostingRecoveryPolicy(recovery.grace(), recovery.batchSize(), recovery.maxAttempts(),
                 new RecoveryBackoff(recovery.initialBackoff(), recovery.backoffMultiplier(), recovery.maxBackoff()));

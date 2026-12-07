@@ -333,3 +333,22 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   asked for a test that a REVERSED transfer cannot get a new reversal request:
   `TransferReversalTest.request_ofAReversedTransfer_isRefused`; letting `request` accept a REVERSED transfer turns it
   red (checked by mutation). No new dependency.
+- **Reversal API, posting and recovery (PR 10, ADR-0016):** **Wrong:** the first gateway test for reversal writes only
+  checked that the request got through, which it would also do under the standard limit. **Caught by:** reading it
+  against a gateway route that leaves reversals out (checked by mutation: still green). **Fixed:**
+  `GatewayIT.reversalWrites_countAgainstTheTransferWriteLimitOnly` asserts that the transfer-write bucket exists in
+  Redis and the standard one does not; the same mutation now turns it red. **Wrong:** the recovery job got a second
+  round (reversals after transfers) and `SchedulingConfig` now demands a lock longer than both rounds, but the default
+  lock and the end-to-end environment's 15 s lock were left at their old values. **Caught by:** `SchedulingConfigTest`
+  for the defaults, and by reading `CorebankEnvironment` for the end-to-end one, which would have stopped the
+  transfer-service container at startup. **Fixed:** default 10 minutes, end-to-end 25 s. **Wrong:** a string `"404"`
+  repeated in the controller and a database violation rethrown as a domain exception without its cause. **Caught
+  by:** PMD; fixed with a named constant and a constructor that keeps the cause. **Wrong:** the V7 migration test
+  expected the latest migration to be V8. **Caught by:** the first full `verify` after V9 was added; it now checks that
+  V6, V7 and V8 were applied in that order, so a later migration does not break it again. **Checked rather than
+  assumed:** each owner addition is held by a test that a mutation turns red: 202 instead of 201 for the request,
+  REJECTED counted as active (in the domain and in the partial unique index:
+  `ReversalFlowIT.newRequestAfterARejectedOne_isAccepted`), and the RECOVERY_EXHAUSTED flag removed
+  (`RecoverUnknownReversalsServiceTest`). **Tooling:** the editor's Java language server wrote into `target/` while a
+  `clean` build ran, which gave missing-class errors that had nothing to do with the change; nothing is edited while a
+  full build runs. No new dependency.

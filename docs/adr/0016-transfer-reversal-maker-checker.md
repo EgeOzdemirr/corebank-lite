@@ -1,6 +1,6 @@
 # ADR-0016: A transfer is reversed only through a maker-checker request with a fixed reason code
 
-- **Status:** Accepted (contracts and domain; persistence, API, posting and recovery follow in the next step)
+- **Status:** Accepted
 - **Date:** 2026-12-07
 
 ## Context
@@ -22,8 +22,9 @@ reversal may and may not do.
   `REVERSAL_WINDOW_CLOSED`. Older cases are a manual, legal process, like money the beneficiary already spent
   (ADR-0009).
 - **One active reversal per transfer.** A transfer has at most one reversal in PENDING_APPROVAL or APPROVED at a time;
-  the aggregate cannot see the others, so the database enforces it (next step). A rejected reversal can be followed
-  by a new request. account-service still refuses a second reversal of the same posting (ADR-0009).
+  the aggregate cannot see the others, so the request locks the transfer's row and checks, and the partial unique
+  index `transfer_reversal_active_ux` stays the last guard. A rejected reversal (by a checker or by the ledger) can
+  be followed by a new request. account-service still refuses a second reversal of the same posting (ADR-0009).
 - **The daily limit is not given back.** A REVERSED transfer still counts against its source account's daily limit
   (ADR-0005), so reversing and repeating a transfer cannot be used to exceed the limit.
 
@@ -50,10 +51,43 @@ PENDING_APPROVAL --approve--> APPROVED --compensating posting--> POSTED      (tr
 
 - An **unknown posting outcome** leaves the reversal APPROVED: the client gets 202, and recovery posts it again with
   the same reversal id, which is also the posting id, so the ledger recognises a repeat (ADR-0005, ADR-0009).
+  Recovery is a second round of the existing `posting-recovery` job, under the same ShedLock lock, with the same
+  grace, backoff and attempt limit and the same system actor `system:posting-recovery`; its events carry the
+  correlation id of the reversal request. After the last attempt the reversal goes to the review queue
+  (`RECOVERY_EXHAUSTED`). The job's lock must now outlast a batch of transfers and a batch of reversals (checked at
+  startup).
+- **`POSTING_ALREADY_REVERSED`** (the ledger reversed the transfer's posting under another reversal id) cannot
+  happen while one reversal per transfer is active, so it points to a bug or a reversal made outside
+  transfer-service. Like `POSTING_ID_CONFLICT`, it is logged as ERROR, the reversal goes to the review queue
+  (`reversal_review`) and stays APPROVED, and it is never retried; the transfer stays POSTED until a person has
+  checked the ledger.
 - A **definite refusal** by account-service (for example `INSUFFICIENT_FUNDS` because the beneficiary no longer holds
   the money) rejects the reversal with that code; the checker who approved it stays recorded.
 - There is **no automatic expiry** of a pending reversal request; it waits until a checker decides (known limit
   below).
+
+### HTTP API
+
+All under `/api/v1/transfers/{transferId}/reversals`; the three writes need an `Idempotency-Key` with the same
+rules as the transfer writes (ADR-0006), and the gateway counts them in its transfer-write limit (ADR-0015).
+
+| Endpoint | Role | Answer |
+| --- | --- | --- |
+| `POST` with `{"reasonCode": ...}` | `TRANSFER_REVERSE` | 201 + Location, PENDING_APPROVAL (like the creation of a transfer) |
+| `POST /{reversalId}/approval` | `TRANSFER_APPROVE` | 200 when POSTED or REJECTED by the ledger; 202 while the posting outcome is unknown |
+| `POST /{reversalId}/rejection` | `TRANSFER_APPROVE` | 200, REJECTED with `REJECTED_BY_CHECKER` |
+| `GET /{reversalId}` | reviewers only | 200 for `TRANSFER_APPROVE` or `TRANSFER_REVERSE`; 404 for everyone else |
+
+A reversal of another transfer than the one in the path is not found (404). Like a transfer, the database guards the
+idempotency key a second time: a key that already created a reversal answers 409 with the Location of that reversal,
+before any other rule is checked.
+
+### Who may read a reversal
+
+Only reviewers. The reason code, `FRAUD_SUSPECTED` above all, and the staff ids of requester and checker are never
+shown to the customer: a customer must not be able to notice that the bank suspects fraud. This is the tipping-off
+principle, the same logic as MASAK's ban on telling a customer about a suspicious transaction report. The customer
+sees only that the transfer is REVERSED.
 
 ### Events
 
@@ -82,11 +116,13 @@ because it follows the event catalog (ADR-0010, ADR-0011).
 ## Consequences
 
 - transfer-service gains the `domain.reversal` package and the `REVERSAL_WINDOW_CLOSED`,
-  `TRANSFER_NOT_REVERSIBLE`, `REQUESTER_CANNOT_DECIDE_REVERSAL`, `ORIGINAL_CHECKER_CANNOT_DECIDE_REVERSAL` and
-  `INVALID_REVERSAL_TRANSITION` error codes.
-- The next step adds the reversal table (with the one-active-reversal constraint), the outbox mapping, the endpoints
-  (request, approve, reject; each needs an `Idempotency-Key` with the same rules as the transfer write endpoints, and
-  the gateway counts them in its transfer-write limit), the `ReverseTransfer` gRPC call and recovery.
+  `TRANSFER_NOT_REVERSIBLE`, `REQUESTER_CANNOT_DECIDE_REVERSAL`, `ORIGINAL_CHECKER_CANNOT_DECIDE_REVERSAL`,
+  `INVALID_REVERSAL_TRANSITION`, `REVERSAL_ALREADY_ACTIVE` and `REVERSAL_NOT_FOUND` error codes.
+- Migration V9 adds `transfer_reversal` (no personal data of its own: accounts, IBANs and beneficiary are read from
+  the transfer's encrypted row), `reversal_posting_recovery` and `reversal_review`. The window is
+  `corebank.transfer.reversal.window` (30 days).
+- transfer-service now calls `ReverseTransfer` (ADR-0009) with the reversal id as reversal posting id and the transfer
+  id as original posting id.
 - `kafka-init` creates the four topics; an existing local setup needs `docker compose up -d` once.
 
 ## Tests
@@ -98,3 +134,15 @@ because it follows the event catalog (ADR-0010, ADR-0011).
 - `DomainExceptionCodesTest`: the new error codes and categories.
 - `EventSchemaConformanceTest`: all four contracts, a checker on a request, a missing or unknown reason code, free
   text instead of a rejection code, a missing posting id, missing transfer details and unknown fields.
+- `ReversalServicesTest` (fakes): request rules (unknown, not posted, window, one active, a new request after a
+  checker's or the ledger's rejection, a reused key), every ledger outcome, both segregation-of-duties rules, a
+  reversal of another transfer, reviewers-only reads, the daily limit kept.
+- `RecoverUnknownReversalsServiceTest`: retry with the same id as `system:posting-recovery`, the grace, a refusal,
+  the backoff, and the review queue once the attempts are used up (`RECOVERY_EXHAUSTED`).
+- `ReversalControllerTest`: 201 + Location on request, 200/202 on approval, roles, reason code validation,
+  idempotency key and replay, error mapping, 409 with Location for a reused key.
+- `ReversalFlowIT` (PostgreSQL, gRPC): the full lifecycle, all events against their contracts, the one-active index
+  including a new request after a rejection, two parallel requests, ledger refusal, `POSTING_ALREADY_REVERSED`,
+  reviewers-only reads. `ReversalRecoveryJobIT`: the job's reversal round.
+- `GatewayIT.reversalWrites_countAgainstTheTransferWriteLimitOnly`: the three writes fill the transfer-write bucket
+  and never the standard one.

@@ -12,7 +12,7 @@ public enum SystemActor {
     /** Closes transfers whose approval was not given within the business day of the request. */
     APPROVAL_EXPIRY("approval-expiry"),
 
-    /** Repeats postings whose outcome was unknown, under the same posting id. */
+    /** Repeats transfer and reversal postings whose outcome was unknown, under the same posting id. */
     POSTING_RECOVERY("posting-recovery");
 
     private final String principal;

@@ -13,17 +13,20 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Who may call which HTTP endpoint (ADR-0012). Creating a transfer needs {@code TRANSFER_CREATE}, deciding one
- * {@code TRANSFER_APPROVE}; reading one needs any valid token, and the use case then hides transfers the caller may
- * not see. Which source account a customer may debit, and that a checker is not the maker, the use cases decide.
- * Anything not listed is denied. The rules run before the idempotency check, so a refused request claims no key.
+ * Who may call which HTTP endpoint (ADR-0012). Creating a transfer needs {@code TRANSFER_CREATE}, requesting its
+ * reversal {@code TRANSFER_REVERSE}, deciding either {@code TRANSFER_APPROVE}; reading one needs any valid token, and
+ * the use case then hides transfers and reversals the caller may not see. Which source account a customer may debit,
+ * and that a checker is not the maker, the use cases decide. Anything not listed is denied. The rules run before the
+ * idempotency check, so a refused request claims no key.
  */
 @Configuration
 @EnableConfigurationProperties(TokenProperties.class)
 public class SecurityConfig {
 
     static final String TRANSFERS = "/api/v1/transfers";
-    private static final String[] DECISIONS = {TRANSFERS + "/*/approval", TRANSFERS + "/*/rejection"};
+    private static final String REVERSALS = TRANSFERS + "/*/reversals";
+    private static final String[] DECISIONS = {TRANSFERS + "/*/approval", TRANSFERS + "/*/rejection",
+        REVERSALS + "/*/approval", REVERSALS + "/*/rejection"};
     private static final String[] API_DOCUMENTATION = {"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"};
 
     @Bean
@@ -40,8 +43,10 @@ public class SecurityConfig {
                         requests.requestMatchers(API_DOCUMENTATION).permitAll();
                     }
                     requests.requestMatchers(HttpMethod.POST, TRANSFERS).hasAuthority(Roles.TRANSFER_CREATE)
+                            .requestMatchers(HttpMethod.POST, REVERSALS).hasAuthority(Roles.TRANSFER_REVERSE)
                             .requestMatchers(HttpMethod.POST, DECISIONS).hasAuthority(Roles.TRANSFER_APPROVE)
-                            .requestMatchers(HttpMethod.GET, TRANSFERS + "/*").authenticated()
+                            // Reversals are for reviewers only; the use case answers anyone else with 404.
+                            .requestMatchers(HttpMethod.GET, TRANSFERS + "/*", REVERSALS + "/*").authenticated()
                             .anyRequest().denyAll();
                 })
                 .oauth2ResourceServer(resourceServer -> resourceServer

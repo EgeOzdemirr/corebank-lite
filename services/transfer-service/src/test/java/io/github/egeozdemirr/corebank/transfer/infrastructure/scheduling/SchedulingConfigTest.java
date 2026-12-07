@@ -19,14 +19,14 @@ class SchedulingConfigTest {
 
     @Test
     void defaultSettings_areAccepted() {
-        assertThat(config.postingRecoveryPolicy(recovery(Duration.ofSeconds(30), 50, Duration.ofMinutes(5)),
+        assertThat(config.postingRecoveryPolicy(recovery(Duration.ofSeconds(30), 50, Duration.ofMinutes(10)),
                 ACCOUNT_SERVICE).maxAttempts()).isEqualTo(10);
     }
 
     @Test
     void graceNotLongerThanThePostingBudget_stopsTheStartup() {
         assertThatThrownBy(() -> config.postingRecoveryPolicy(
-                recovery(Duration.ofSeconds(5), 50, Duration.ofMinutes(5)), ACCOUNT_SERVICE))
+                recovery(Duration.ofSeconds(5), 50, Duration.ofMinutes(10)), ACCOUNT_SERVICE))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("grace");
     }
 
@@ -34,6 +34,14 @@ class SchedulingConfigTest {
     void lockShorterThanAFullBatch_stopsTheStartup() {
         assertThatThrownBy(() -> config.postingRecoveryPolicy(
                 recovery(Duration.ofSeconds(30), 60, Duration.ofMinutes(5)), ACCOUNT_SERVICE))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("lock-at-most-for");
+    }
+
+    /** A run posts a batch of transfers and then a batch of reversals (ADR-0016): one batch's worth is too short. */
+    @Test
+    void lockCoveringOnlyOneRound_stopsTheStartup() {
+        assertThatThrownBy(() -> config.postingRecoveryPolicy(
+                recovery(Duration.ofSeconds(30), 50, Duration.ofMinutes(5)), ACCOUNT_SERVICE))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("lock-at-most-for");
     }
 
