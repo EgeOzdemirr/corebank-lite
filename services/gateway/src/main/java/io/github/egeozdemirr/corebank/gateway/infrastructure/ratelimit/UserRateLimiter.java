@@ -1,0 +1,66 @@
+package io.github.egeozdemirr.corebank.gateway.infrastructure.ratelimit;
+
+import java.util.List;
+import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
+import reactor.core.publisher.Mono;
+
+/**
+ * One token bucket per user and limit, kept in Redis so every gateway instance shares it (ADR-0015). The bucket
+ * arithmetic is Spring Cloud Gateway's own Lua script, run atomically in Redis with Redis's clock.
+ *
+ * <p>If Redis cannot answer, the request is let through and a WARN line says so (fail open). The limiter protects the
+ * services from load; it is not what stops a payment twice: that is the idempotency store, which fails closed
+ * (ADR-0006).
+ */
+public final class UserRateLimiter {
+
+    /** Every key of the gateway in Redis starts with this; the gateway's ACL user may touch nothing else. */
+    public static final String KEY_PREFIX = "corebank:gateway:rate-limit:";
+
+    private static final Logger LOG = LoggerFactory.getLogger(UserRateLimiter.class);
+    /** The script reads Redis's clock when no time is given, so all instances count with one clock. */
+    private static final String REDIS_TIME = "";
+    private static final String TOKENS_PER_REQUEST = "1";
+    private static final long ALLOWED = 1L;
+
+    private final ReactiveStringRedisTemplate redis;
+    private final RedisScript<List<Long>> script;
+    private final String name;
+    private final RateLimitProperties.Limit limit;
+
+    public UserRateLimiter(ReactiveStringRedisTemplate redis, RedisScript<List<Long>> script, String name,
+                           RateLimitProperties.Limit limit) {
+        this.redis = Objects.requireNonNull(redis, "redis");
+        this.script = Objects.requireNonNull(script, "script");
+        this.name = Objects.requireNonNull(name, "name");
+        this.limit = Objects.requireNonNull(limit, "limit");
+    }
+
+    /** Takes one request from the user's bucket; emits whether the request may pass. */
+    public Mono<Boolean> tryAcquire(String subject) {
+        // The braces make both keys of one user land in one Redis Cluster slot, which a script needs.
+        String bucket = KEY_PREFIX + "{" + name + ":" + subject + "}";
+        return redis.execute(script, List.of(bucket + ".tokens", bucket + ".timestamp"),
+                        List.of(Integer.toString(limit.replenishRate()), Integer.toString(limit.burstCapacity()),
+                                REDIS_TIME, TOKENS_PER_REQUEST))
+                .next()
+                .map(result -> result.getFirst() == ALLOWED)
+                .onErrorResume(failure -> {
+                    LOG.warn("Rate limit not checked, request let through (fail open): limit={} errorType={}", name,
+                            failure.getClass().getSimpleName());
+                    return Mono.just(true);
+                });
+    }
+
+    public String name() {
+        return name;
+    }
+
+    public RateLimitProperties.Limit limit() {
+        return limit;
+    }
+}

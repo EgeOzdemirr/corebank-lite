@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: gateway
+  config:
+    # Local runs read secrets from the repository's .env (never committed); containers get real env variables.
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # The gateway's own Redis ACL user (ADR-0015): only the rate limiter's keys, only the commands its script needs.
+      username: ${REDIS_GATEWAY_USERNAME}
+      password: ${REDIS_GATEWAY_PASSWORD}
+      ssl:
+        enabled: true
+        bundle: redis
+      # The limiter fails open: while Redis is unreachable each request waits at most this long, then passes.
+      timeout: 250ms
+      connect-timeout: 1s
+  ssl:
+    bundle:
+      pem:
+        # The development CA that signed Redis's certificate (infra/tls/generate-dev-certs.sh).
+        redis:
+          truststore:
+            certificate: ${REDIS_TLS_CA:file:../../infra/tls/generated/ca.crt}
+
+server:
+  port: ${GATEWAY_PORT:8083}
+
+corebank:
+  gateway:
+    # Where the routes lead; inside a container network these are the services' host names.
+    routes:
+      account-service: ${ACCOUNT_SERVICE_URI:http://localhost:8080}
+      transfer-service: ${TRANSFER_SERVICE_URI:http://localhost:8081}
+      audit-service: ${AUDIT_SERVICE_URI:http://localhost:8082}
+    # Token buckets per user (token subject), ADR-0015: a bucket holds burst-capacity requests and refills
+    # replenish-rate per second.
+    rate-limit:
+      standard:
+        replenish-rate: 20
+        burst-capacity: 40
+      # Creating, approving and rejecting transfers.
+      transfer-write:
+        replenish-rate: 5
+        burst-capacity: 10
+  security:
+    # Access tokens from the corebank realm (ADR-0012); keys are fetched from jwk-set-uri, which may name another host
+    # than the issuer inside a container network. Tokens must name the gateway in aud (ADR-0015).
+    token:
+      issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/corebank}
+      jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/certs}
+      audience: gateway

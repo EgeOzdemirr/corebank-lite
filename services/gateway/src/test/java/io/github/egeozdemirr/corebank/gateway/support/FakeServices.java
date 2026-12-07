@@ -1,0 +1,109 @@
+package io.github.egeozdemirr.corebank.gateway.support;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.BlockingDeque;
+import java.util.concurrent.LinkedBlockingDeque;
+
+/**
+ * Stand-ins for account-service, transfer-service and audit-service: each answers 200 with its own name and records
+ * what it received, so a test sees where the gateway routed a request and which headers arrived. They know nothing
+ * about tokens; the real services' checks are tested in their own modules.
+ */
+public final class FakeServices implements AutoCloseable {
+
+    public static final String ACCOUNT_SERVICE = "account-service";
+    public static final String TRANSFER_SERVICE = "transfer-service";
+    public static final String AUDIT_SERVICE = "audit-service";
+    /** The fakes answer with this header naming themselves. */
+    public static final String SERVED_BY = "X-Served-By";
+
+    private static final int ANY_PORT = 0;
+    private static final int OK = 200;
+    private static final int NO_BACKLOG_LIMIT = 0;
+    private static final int STOP_IMMEDIATELY = 0;
+
+    private final Map<String, HttpServer> servers;
+    private final BlockingDeque<ReceivedRequest> received = new LinkedBlockingDeque<>();
+
+    public FakeServices() {
+        servers = Map.of(
+                ACCOUNT_SERVICE, start(ACCOUNT_SERVICE),
+                TRANSFER_SERVICE, start(TRANSFER_SERVICE),
+                AUDIT_SERVICE, start(AUDIT_SERVICE));
+    }
+
+    public URI uri(String service) {
+        InetSocketAddress address = servers.get(service).getAddress();
+        return URI.create("http://localhost:" + address.getPort());
+    }
+
+    /** Requests the fakes received since the last {@link #clear()}, oldest first. */
+    public List<ReceivedRequest> received() {
+        return List.copyOf(received);
+    }
+
+    public ReceivedRequest lastReceived() {
+        return received.getLast();
+    }
+
+    public void clear() {
+        received.clear();
+    }
+
+    @Override
+    public void close() {
+        servers.values().forEach(server -> server.stop(STOP_IMMEDIATELY));
+    }
+
+    private HttpServer start(String service) {
+        try {
+            HttpServer server = HttpServer.create(
+                    new InetSocketAddress(InetAddress.getLoopbackAddress(), ANY_PORT), NO_BACKLOG_LIMIT);
+            server.createContext("/", exchange -> answer(service, exchange));
+            server.start();
+            return server;
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private void answer(String service, HttpExchange exchange) throws IOException {
+        try (InputStream body = exchange.getRequestBody()) {
+            received.add(new ReceivedRequest(service, exchange.getRequestMethod(),
+                    exchange.getRequestURI().getPath(), Map.copyOf(exchange.getRequestHeaders()),
+                    new String(body.readAllBytes(), StandardCharsets.UTF_8)));
+        }
+        byte[] response = ("{\"service\":\"" + service + "\"}").getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.getResponseHeaders().set(SERVED_BY, service);
+        exchange.sendResponseHeaders(OK, response.length);
+        exchange.getResponseBody().write(response);
+        exchange.close();
+    }
+
+    /**
+     * One request as a fake received it. Header names are as the JDK server normalises them: first letter upper
+     * case, the rest lower case.
+     */
+    public record ReceivedRequest(String service, String method, String path, Map<String, List<String>> headers,
+                                  String body) {
+
+        public String header(String name) {
+            return headers.entrySet().stream()
+                    .filter(header -> header.getKey().equalsIgnoreCase(name))
+                    .map(header -> header.getValue().getFirst())
+                    .findFirst()
+                    .orElse(null);
+        }
+    }
+}
