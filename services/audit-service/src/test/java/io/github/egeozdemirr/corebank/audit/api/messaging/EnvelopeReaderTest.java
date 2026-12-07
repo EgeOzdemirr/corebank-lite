@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
+import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
 import io.github.egeozdemirr.corebank.audit.domain.trail.InvalidAuditEventException;
 import io.github.egeozdemirr.corebank.audit.domain.trail.InvalidAuditEventException.Violation;
 import io.github.egeozdemirr.corebank.audit.support.TestEvents;
@@ -31,13 +32,9 @@ class EnvelopeReaderTest {
 
         AuditedEvent event = reader.read(definition.topic(), message);
 
-        assertThat(event.eventId()).isEqualTo(eventId);
-        assertThat(event.eventType()).isEqualTo(definition.eventType());
-        assertThat(event.schemaVersion()).isEqualTo(definition.schemaVersion());
-        assertThat(event.topic()).isEqualTo(definition.topic());
-        assertThat(event.occurredAt()).isEqualTo(TestEvents.OCCURRED_AT);
-        assertThat(event.correlationId()).isEqualTo(TestEvents.CORRELATION_ID);
-        assertThat(event.actorUserId()).isEqualTo(TestEvents.ACTOR);
+        assertThat(event.envelope()).isEqualTo(new EventEnvelope(eventId, definition.eventType(),
+                definition.schemaVersion(), definition.topic(), TestEvents.OCCURRED_AT, TestEvents.CORRELATION_ID,
+                TestEvents.ACTOR));
         assertThat(event.payload()).as("kept exactly as published").isEqualTo(message);
     }
 

@@ -1,40 +1,26 @@
 package io.github.egeozdemirr.corebank.audit.domain.trail;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.UUID;
-
 /**
- * One published event as the audit trail keeps it: the envelope fields for searching, and the whole message as it
- * was published.
+ * One published event as it was delivered: its envelope, and the whole message as it was published.
  *
- * <p>The payload is the exact message text, not parsed JSON: the hash is computed over these characters, and a
- * re-serialisation (key order, number format) would change them. {@code occurredAt} is cut to microseconds, the
- * precision PostgreSQL stores, so the hash of a stored record can be computed again from what was read back.
- *
- * <p>Only missing values are refused here. Whether a text field may be blank is decided where messages are read, so
- * that a stored record changed behind the service's back can still be loaded and reported as broken.
+ * <p>The payload is the exact message text, not parsed JSON: it is encrypted as it is and decrypts to these
+ * characters, while a re-serialisation (key order, number format) would change them. It holds personal data and is
+ * never stored like this (ADR-0014).
  */
-public record AuditedEvent(UUID eventId, String eventType, int schemaVersion, String topic, Instant occurredAt,
-                           String correlationId, String actorUserId, String payload) {
+public record AuditedEvent(EventEnvelope envelope, String payload) {
 
     public AuditedEvent {
-        require(eventId, "eventId");
-        require(eventType, "eventType");
-        require(topic, "topic");
-        require(occurredAt, "occurredAt");
-        require(correlationId, "correlationId");
-        require(actorUserId, "actorUserId");
-        require(payload, "payload");
-        if (schemaVersion <= 0) {
-            throw new InvalidAuditEventException(InvalidAuditEventException.Violation.INVALID_FIELD, "schemaVersion");
+        if (envelope == null) {
+            throw new InvalidAuditEventException(InvalidAuditEventException.Violation.MISSING_FIELD, "envelope");
         }
-        occurredAt = occurredAt.truncatedTo(ChronoUnit.MICROS);
+        if (payload == null) {
+            throw new InvalidAuditEventException(InvalidAuditEventException.Violation.MISSING_FIELD, "payload");
+        }
     }
 
-    private static void require(Object value, String field) {
-        if (value == null) {
-            throw new InvalidAuditEventException(InvalidAuditEventException.Violation.MISSING_FIELD, field);
-        }
+    /** Never the payload: records end up in logs and assertion messages. */
+    @Override
+    public String toString() {
+        return "AuditedEvent[" + envelope + ", payload withheld]";
     }
 }

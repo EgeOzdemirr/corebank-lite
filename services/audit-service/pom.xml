@@ -55,6 +55,12 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Encrypts the message of every audit record (ADR-0014). -->
+        <dependency>
+            <groupId>com.google.crypto.tink</groupId>
+            <artifactId>tink</artifactId>
+        </dependency>
+
         <!-- Validates Keycloak access tokens (ADR-0012). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

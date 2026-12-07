@@ -1,7 +1,6 @@
 # ADR-0014: Personal data is encrypted per field, the TCKN is also stored as a keyed blind index
 
-- **Status:** Accepted (account-service, transfer-service and its Redis records implemented; audit-service follows in
-  the next step of roadmap week 4)
+- **Status:** Accepted (account-service, transfer-service with its Redis records, and audit-service implemented)
 - **Date:** 2026-12-07
 
 ## Context
@@ -19,7 +18,7 @@ sensitive value (KVKK), and the bank still has to search by it and produce it fo
 | --- | --- | --- | --- |
 | account-service | `account.holder_name`, `account.holder_tckn` (+ blind index), `outbox_event.payload` | IBAN: the account's lookup and unique key | this ADR |
 | transfer-service | `transfer.beneficiary_name`, `transfer.source_iban`, `transfer.target_iban`, `outbox_event.payload`; in Redis the fingerprint and stored response of each idempotency record | account ids, amount, currency, channel, user ids; in Redis the record's state and owner token (the Lua scripts compare them) | implemented |
-| audit-service | the event payload of every record | | after that |
+| audit-service | the message of every new record (`audit_record.payload_ciphertext`) | the envelope (event id, type, schema version, topic, occurred at, correlation id, actor), recording time, hash format and chain hashes; records written before this step (see below) | implemented |
 
 The outbox payload is encrypted because otherwise every event would keep the same data readable for seven days after
 publication (ADR-0007). The relay decrypts it just before sending, so consumers still get the contract.
@@ -43,7 +42,7 @@ have equal tags; that is what makes the index work, and the only thing it reveal
 - **Bound to the row.** The associated data of every value is `table.column:rowId`. A ciphertext copied to another
   row or column does not decrypt, so nobody with write access to the table can give one holder another holder's data
   without the key. An idempotency record in Redis is bound to its Redis key the same way (`redis.idempotency_record:
-  <key>`).
+  <key>`), an audit record's message to its event id (`audit_record.payload:<eventId>`).
 - **Keyed hashes in Redis.** transfer-service names its idempotency records and fingerprints requests with
   HMAC-SHA256 (`TRANSFER_IDEMPOTENCY_HMAC_KEY`), so Redis holds neither the user, nor the client's key, nor a hash of
   the request that could be matched by trying candidate IBANs (ADR-0006).
@@ -54,7 +53,8 @@ have equal tags; that is what makes the index work, and the only thing it reveal
   service's keys, `V10` drops the plaintext columns, makes the ciphertext mandatory and rewrites both tables: a dropped
   column and the row versions V9 replaced stay in the table files until a rewrite. transfer-service does the same in
   `V6`, `V7` and `V8`. Redis needs no migration: old records expire within 24 hours, and records written before this
-  change are under keys the service no longer looks up.
+  change are under keys the service no longer looks up. Audit records are not migrated at all (see the audit trail
+  below).
 - **Failures.** A value that does not decrypt (unknown key, changed or moved ciphertext) throws an exception that names
   the column and row, never the value. A read fails with a server error; an outbox row stays unpublished and stops
   the relay's round, because events are never skipped (ADR-0010). Both mean a key or data fault an operator must fix.
@@ -67,6 +67,7 @@ have equal tags; that is what makes the index work, and the only thing it reveal
 - `ACCOUNT_TCKN_INDEX_KEY`: a base64 HMAC-SHA256 key that differs from every encryption key.
 - `TRANSFER_PII_KEYS`, `TRANSFER_IDEMPOTENCY_HMAC_KEY`: the same for transfer-service. Its keys are its own; no key is
   shared between services.
+- `AUDIT_PII_KEYS`: the same `id:base64` list for audit-service, which encrypts the audit records' messages.
 - Generate keys with `openssl rand -base64 32`. `.env.example` leaves the values empty and documents the command.
 - The service does not start with a missing, malformed or short key, a duplicate id, or an index key reused as an
   encryption key. The message names the setting and never contains key material.
@@ -89,17 +90,44 @@ have equal tags; that is what makes the index work, and the only thing it reveal
 
 ### Audit trail: the hash covers the ciphertext
 
-When audit-service encrypts payloads, the chain hash will be computed over the ciphertext:
+audit-service encrypts the message of every event before it is chained, and the chain hash is computed over the
+ciphertext:
 
 - `/audit/verify` keeps working with no key, so whoever checks integrity (an auditor, P4) never sees personal data.
+  Verification has no access to a cipher at all (an ArchUnit rule).
 - The chain stays verifiable after a key is destroyed (crypto-shredding).
 - A changed ciphertext breaks the chain directly.
 - The price is that records can never be re-encrypted, which matches an append-only table. The ciphertext is bound to
   the record's `eventId`.
 - Hashing the plaintext was rejected: verification would then need every key that was ever used and the decryption
   of the whole history, and one lost key would make the chain unverifiable.
-- Existing records cannot be changed, so they keep format `corebank-audit-chain/v1` and its verification rule. New
-  records use `v2`, and a `hash_format` column records which applies.
+
+**Format `corebank-audit-chain/v2`** is the layout of ADR-0011 with its own tag and one field changed: in place of
+the message text it hashes the ciphertext bytes as stored, with the same 4-byte length prefix. A test vector computed
+by a separate implementation (Python) pins it next to the v1 vector; its ciphertext is not valid UTF-8, so bytes
+turned into text on the way would not match.
+
+**Storage.** `V2` adds `hash_format` (existing rows get `v1`, new rows must name theirs) and `payload_ciphertext`,
+and makes `payload` nullable. A check constraint allows exactly one form of the message, the one the format hashes:
+v1 rows have `payload` and no ciphertext, v2 rows the ciphertext and no `payload`. Constraints hold even with the
+triggers switched off, so not even a superuser can give an encrypted record a plaintext message without dropping the
+constraint first. No statement of `V2` touches a row, so the append-only triggers are not involved.
+
+**Where it happens.** The application layer encrypts the message through a port (`PayloadEncryptor`) after the event
+is marked processed and before the chain head is locked, so appends of other events do not wait for it. The domain
+receives only the ciphertext: `AuditRecord.append` accepts nothing else, so a new plaintext record cannot be built.
+Nothing in P1 reads messages back yet; the audit viewer (roadmap week 5) will decrypt them with the same keys.
+
+**Records written before this step** cannot be changed, so they keep format `v1`, its verification rule and their
+plaintext message. A chain that started before this step goes on with `v2` records and verifies as one chain. Such
+records exist only on development machines: a production trail starts encrypted.
+
+**Erasure requests (KVKK).** Destroying a key makes every message it encrypted unreadable while the chain stays
+verifiable. Erasing one person's data alone would need a key per person; P1 has one key list for all records. Audit
+records are kept because the bank must be able to show what happened, so they are erased at the end of their
+retention period, not on request: rotating the primary key on a fixed schedule (for example once a year) and
+destroying each key when the newest record it encrypted is past retention erases a whole period at once. The
+retention period itself is a decision for the bank's legal and compliance functions, not for this ADR.
 
 ## Consequences
 
@@ -127,6 +155,11 @@ When audit-service encrypts payloads, the chain hash will be computed over the c
   deliberate: skipping it would lose an event (ADR-0010).
 - The index reveals that two accounts belong to the same TCKN. This is its purpose, and the account's `customer_id`
   already shows the same.
+- **Audit records written before this step keep their plaintext message** (format v1), because the trail is
+  append-only. Only development databases have them.
+- **The audit envelope stays readable:** event id, type, topic, times, correlation id and the acting user id. None of
+  them is personal data in P1 (user ids are Keycloak ids, not names), and verification and lookups need them.
+- **No per-person erasure of audit messages** (see above); erasure is by key and retention period.
 
 ## Tests
 
@@ -155,4 +188,18 @@ When audit-service encrypts payloads, the chain hash will be computed over the c
   - `EncryptExistingPersonalDataIT`: a database at `V6` with plaintext transfers and outbox rows is migrated, and the
     table files no longer contain the old values.
   - `RedisIdempotencyStoreIT`, `OutboxRelayIT`: as in ADR-0006 and above.
-- End-to-end: every service runs with keys generated for the run.
+- audit-service has its own copies of `FieldCipherTest`, `EnvironmentKeyMaterialSourceTest` and `CryptoConfigTest`,
+  plus:
+  - `AuditRecordHasherTest`: the fixed v1 and v2 test vectors; every envelope field and the message change the hash
+    under both formats; the same bytes hash differently under each format. Hashing the ciphertext as UTF-8 text turns
+    the v2 vector red (checked by mutation).
+  - `AuditTrailIT`: every catalog topic is stored as v2 with no plaintext column, the ciphertext holds no personal
+    data and decrypts, bound to its event id, to the message exactly as published.
+  - `AuditChainTamperIT`: one flipped ciphertext bit is `RECORD_HASH_MISMATCH` without any key; the check constraint
+    refuses a plaintext message, a missing ciphertext and a v1 tag on an encrypted record even with the triggers off.
+  - `PlaintextTrailMigrationIT`: a trail written at schema `V1` is migrated; its records keep v1 and their plaintext,
+    the chain goes on with v2 records and verifies as one.
+  - `ArchitectureTest`: only the crypto adapter knows Tink, and verification depends on no cipher.
+- End-to-end: every service runs with keys generated for the run. The audit records of a request are found by its
+  correlation id, stored as v2 without the request's names, TCKNs or IBANs, and a flipped ciphertext bit is reported
+  by `/audit/verify`.

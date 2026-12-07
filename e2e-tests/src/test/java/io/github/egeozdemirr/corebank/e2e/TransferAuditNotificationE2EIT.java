@@ -8,12 +8,11 @@ import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.Databases;
 import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -60,11 +59,13 @@ class TransferAuditNotificationE2EIT {
         assertThat(balanceOf(target)).isEqualTo("1500.00");
 
         await().atMost(EVENTUAL).untilAsserted(() -> {
-            assertThat(eventTypesMentioning(source.text("accountId"))).contains("AccountOpened");
-            assertThat(eventTypesMentioning(target.text("accountId"))).contains("AccountOpened");
-            assertThat(eventTypesMentioning(transferId))
+            assertThat(eventTypesOf(source)).containsExactly("AccountOpened");
+            assertThat(eventTypesOf(target)).containsExactly("AccountOpened");
+            assertThat(eventTypesOf(transfer))
                     .containsExactly("TransferRequested", "TransferApproved", "TransferPosted");
         });
+        assertStoredEncrypted(source);
+        assertStoredEncrypted(transfer);
         assertChainValid();
 
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.notificationsOfTransfer(transferId))
@@ -91,7 +92,7 @@ class TransferAuditNotificationE2EIT {
         String transferId = transfer.text("transferId");
         assertThat(balanceOf(source)).isEqualTo("100.00");
 
-        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(eventTypesMentioning(transferId))
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(eventTypesOf(transfer))
                 .containsExactly("TransferRequested", "TransferApproved", "TransferFailed"));
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.notificationsOfTransfer(transferId))
                 .extracting(row -> row.get("template") + "/" + row.get("recipient_account_id"))
@@ -103,16 +104,12 @@ class TransferAuditNotificationE2EIT {
     @Order(3)
     void changedAuditRecord_breaksTheChainAtThatRecord() {
         Response source = openAccount("Ela Sentetik Denetim", "900.00");
-        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsMentioning(
-                source.text("accountId"))).isNotEmpty());
-        Map<String, Object> record = databases.auditRecordsMentioning(source.text("accountId")).getFirst();
-        long sequenceNumber = (Long) record.get("sequence_number");
-        String original = (String) record.get("payload");
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsOfCorrelations(
+                source.correlationId())).isNotEmpty());
+        long sequenceNumber = (Long) databases.auditRecordsOfCorrelations(source.correlationId()).getFirst()
+                .get("sequence_number");
 
-        String tampered = original.replace(source.text("accountId"), UUID.randomUUID().toString());
-        assertThat(tampered).isNotEqualTo(original);
-
-        databases.rewriteAuditPayload(sequenceNumber, tampered);
+        databases.flipAuditCiphertextBit(sequenceNumber);
         try {
             Response verification = client.verifyAuditTrail();
             assertThat(verification.status()).isEqualTo(200);
@@ -120,7 +117,7 @@ class TransferAuditNotificationE2EIT {
             assertThat(verification.body().path("firstBrokenSequenceNumber").asLong()).isEqualTo(sequenceNumber);
             assertThat(verification.text("breakReason")).isEqualTo("RECORD_HASH_MISMATCH");
         } finally {
-            databases.rewriteAuditPayload(sequenceNumber, original);
+            databases.flipAuditCiphertextBit(sequenceNumber);
         }
         assertChainValid();
     }
@@ -148,8 +145,18 @@ class TransferAuditNotificationE2EIT {
         return client.balance(account.text("accountId")).body().path("balance").path("amount").asString();
     }
 
-    private List<String> eventTypesMentioning(String id) {
-        return databases.auditRecordsMentioning(id).stream().map(row -> (String) row.get("event_type")).toList();
+    private List<String> eventTypesOf(Response request) {
+        return databases.auditRecordsOfCorrelations(request.correlationId()).stream()
+                .map(row -> (String) row.get("event_type")).toList();
+    }
+
+    /** audit-service keeps each message only encrypted (ADR-0014): no plaintext column, no personal data in bytes. */
+    private void assertStoredEncrypted(Response request) {
+        assertThat(databases.auditRecordsOfCorrelations(request.correlationId())).isNotEmpty().allSatisfy(row -> {
+            assertThat(row).containsEntry("hash_format", "corebank-audit-chain/v2").containsEntry("payload", null);
+            String storedBytes = new String((byte[]) row.get("payload_ciphertext"), StandardCharsets.ISO_8859_1);
+            PERSONAL_DATA.forEach(personalData -> assertThat(storedBytes).doesNotContain(personalData));
+        });
     }
 
     private void assertChainValid() {

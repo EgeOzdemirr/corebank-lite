@@ -10,8 +10,8 @@ spring:
     password: ${AUDIT_DB_PASSWORD}
     hikari:
       data-source-properties:
-        # PostgreSQL copies the whole failing row ("Failing row contains ...") into constraint errors, and an audit
-        # record holds the event payload with IBANs and names; without this they would reach logged stack traces.
+        # PostgreSQL copies the whole failing row ("Failing row contains ...") into constraint errors; audit records
+        # written before ADR-0014 hold the message with IBANs and names in plaintext, and they must not reach logs.
         logServerErrorDetail: false
   flyway:
     locations: classpath:db/migration
@@ -40,6 +40,10 @@ springdoc:
     path: /swagger-ui.html
 
 corebank:
+  # Personal data at rest (ADR-0014): the keys that encrypt every audit record's message. Empty default so the service
+  # reports the missing setting by name.
+  crypto:
+    payload-keys: ${AUDIT_PII_KEYS:}
   security:
     # Access tokens from the corebank realm (ADR-0012); keys are fetched from jwk-set-uri, which may name another host
     # than the issuer inside a container network.

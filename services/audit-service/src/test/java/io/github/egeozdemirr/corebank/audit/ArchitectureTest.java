@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Guards the layer rules in CLAUDE.md: api -> application -> domain, infrastructure implements application ports,
  * the domain depends on nothing but the JDK, the application layer knows Spring only through its stereotype and
  * transaction annotations, the event contracts are known by the message reader only, Kafka by the messaging adapters
- * only, and time comes only from the Clock.
+ * only, Tink by the crypto adapter only, verification needs no key, and time comes only from the Clock.
  */
 @AnalyzeClasses(packages = "io.github.egeozdemirr.corebank.audit", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
@@ -79,6 +79,20 @@ class ArchitectureTest {
     static final ArchRule ONLY_THE_MESSAGING_ADAPTERS_KNOW_KAFKA = noClasses()
             .that().resideOutsideOfPackages(API_MESSAGING, INFRASTRUCTURE_MESSAGING)
             .should().dependOnClassesThat().resideInAnyPackage("org.apache.kafka..", "org.springframework.kafka..");
+
+    /** Keys and ciphers stay in one package (ADR-0014); everything else sees only the PayloadEncryptor port. */
+    @ArchTest
+    static final ArchRule ONLY_THE_CRYPTO_ADAPTER_KNOWS_TINK = noClasses()
+            .that().resideOutsideOfPackage("..audit.infrastructure.crypto..")
+            .should().dependOnClassesThat().resideInAnyPackage("com.google.crypto.tink..");
+
+    /** The chain hash covers the ciphertext, so verifying it needs no key and no cipher (ADR-0014). */
+    @ArchTest
+    static final ArchRule VERIFICATION_NEEDS_NO_KEY = noClasses()
+            .that().resideInAPackage("..audit.domain.verification..")
+            .or().haveSimpleName("VerifyAuditChainService")
+            .should().dependOnClassesThat().haveSimpleName("PayloadEncryptor")
+            .orShould().dependOnClassesThat().resideInAnyPackage("..audit.infrastructure.crypto..");
 
     /** The trail is written and read with SQL only; an ORM would hide when and how rows are touched. */
     @ArchTest

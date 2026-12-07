@@ -6,9 +6,13 @@ import static org.awaitility.Awaitility.await;
 import io.github.egeozdemirr.corebank.audit.application.RecordAuditEventService;
 import io.github.egeozdemirr.corebank.audit.application.VerifyAuditChainService;
 import io.github.egeozdemirr.corebank.audit.domain.verification.ChainVerification;
+import io.github.egeozdemirr.corebank.audit.infrastructure.crypto.CryptoFixtures;
+import io.github.egeozdemirr.corebank.audit.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.audit.infrastructure.crypto.ProtectedColumn;
 import io.github.egeozdemirr.corebank.audit.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.audit.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.audit.support.TestEvents;
+import io.github.egeozdemirr.corebank.audit.support.TestKeys;
 import io.github.egeozdemirr.corebank.audit.support.TopicReader;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +51,7 @@ class AuditTrailIT {
     private static final Duration RECORDING_TIMEOUT = Duration.ofSeconds(60);
     private static final String EVENT_ID_HEADER = "eventId";
     private static final String DEAD_LETTER_LINE = "Event sent to the dead-letter topic";
+    private static final FieldCipher CIPHER = CryptoFixtures.cipher(TestKeys.PAYLOAD_KEYS);
 
     @Autowired
     private KafkaTemplate<String, String> kafkaTemplate;
@@ -63,6 +68,7 @@ class AuditTrailIT {
     @Autowired
     private VerifyAuditChainService verifyAuditChainService;
 
+    /** Stored encrypted (ADR-0014), and the ciphertext decrypts, bound to its event, to the published characters. */
     @Test
     void everyCatalogTopic_isRecordedExactlyAsPublished() {
         Map<UUID, EventCatalog> published = Arrays.stream(EventCatalog.values())
@@ -77,9 +83,15 @@ class AuditTrailIT {
                     .param("eventId", eventId).query().singleRow();
             assertThat(row).containsEntry("topic", definition.topic())
                     .containsEntry("event_type", definition.eventType())
-                    .containsEntry("payload", TestEvents.message(eventId, definition))
                     .containsEntry("actor_user_id", TestEvents.ACTOR)
-                    .containsEntry("correlation_id", TestEvents.CORRELATION_ID);
+                    .containsEntry("correlation_id", TestEvents.CORRELATION_ID)
+                    .containsEntry("hash_format", "corebank-audit-chain/v2")
+                    .containsEntry("payload", null);
+            byte[] ciphertext = (byte[]) row.get("payload_ciphertext");
+            assertThat(new String(ciphertext, StandardCharsets.ISO_8859_1))
+                    .doesNotContain(TestEvents.PERSONAL_DATA_MARKER);
+            assertThat(CIPHER.decrypt(ciphertext, ProtectedColumn.AUDIT_RECORD_PAYLOAD, eventId))
+                    .isEqualTo(TestEvents.message(eventId, definition));
         });
         assertChainValid();
     }

@@ -7,6 +7,7 @@ import io.github.egeozdemirr.corebank.audit.domain.trail.ChainHash;
 import io.github.egeozdemirr.corebank.audit.domain.verification.BreakReason;
 import io.github.egeozdemirr.corebank.audit.domain.verification.ChainBreak;
 import io.github.egeozdemirr.corebank.audit.domain.verification.ChainVerification;
+import io.github.egeozdemirr.corebank.audit.support.FakePayloadEncryptor;
 import io.github.egeozdemirr.corebank.audit.support.InMemoryAuditTrail;
 import io.github.egeozdemirr.corebank.audit.support.TestEvents;
 import java.time.Clock;
@@ -22,7 +23,7 @@ class VerifyAuditChainServiceTest {
 
     private final InMemoryAuditTrail trail = new InMemoryAuditTrail();
     private final RecordAuditEventService recorder = new RecordAuditEventService(trail, trail, trail,
-            Clock.fixed(Instant.parse("2026-12-04T10:00:00Z"), ZoneOffset.UTC));
+            new FakePayloadEncryptor(), Clock.fixed(Instant.parse("2026-12-04T10:00:00Z"), ZoneOffset.UTC));
     private final VerifyAuditChainService service = new VerifyAuditChainService(trail, PAGE_SIZE);
 
     @Test
@@ -55,8 +56,8 @@ class VerifyAuditChainServiceTest {
     @Test
     void breakOnALaterPage_isFoundAndTheWalkStopsThere() {
         recordEvents(9);
-        trail.replace(5, record -> new AuditRecord(record.sequenceNumber(), record.event(), record.recordedAt(),
-                ChainHash.GENESIS, record.hash()));
+        trail.replace(5, record -> new AuditRecord(record.sequenceNumber(), record.envelope(), record.payload(),
+                record.recordedAt(), ChainHash.GENESIS, record.hash()));
 
         ChainVerification verification = service.verify();
 

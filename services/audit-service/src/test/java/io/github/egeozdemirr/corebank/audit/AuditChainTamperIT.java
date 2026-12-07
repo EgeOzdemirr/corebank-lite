@@ -42,7 +42,12 @@ class AuditChainTamperIT {
     private static final int RECORDS_PER_TEST = 4;
     private static final String RECORD_COLUMNS = """
             sequence_number, event_id, event_type, schema_version, topic, occurred_at, correlation_id, actor_user_id,
-            payload, recorded_at, previous_hash, record_hash""";
+            hash_format, payload, payload_ciphertext, recorded_at, previous_hash, record_hash""";
+    /** Flips the lowest bit of one ciphertext byte; doing it twice restores the record. */
+    private static final String FLIP_CIPHERTEXT_BIT = """
+            UPDATE audit_record
+               SET payload_ciphertext = set_byte(payload_ciphertext, 10, get_byte(payload_ciphertext, 10) # 1)
+             WHERE sequence_number = """;
 
     @Autowired
     private MockMvcTester mvc;
@@ -78,21 +83,28 @@ class AuditChainTamperIT {
         assertRefused("TRUNCATE audit_chain_head", "cannot be removed");
     }
 
+    /** The hash covers the ciphertext, so verification finds the change without any key (ADR-0014). */
     @Test
-    void changedPayload_isReportedAsBroken() {
+    void changedCiphertext_isReportedAsBroken() {
         long target = lastSequenceNumber() - 1;
-        String original = jdbcClient.sql("SELECT payload FROM audit_record WHERE sequence_number = :number")
-                .param("number", target).query(String.class).single();
 
-        bypassingTriggers("UPDATE audit_record SET payload = replace(payload, 'TR99', 'TR98') WHERE sequence_number = "
-                + target);
+        bypassingTriggers(FLIP_CIPHERTEXT_BIT + target);
         assertVerification("BROKEN", target, "RECORD_HASH_MISMATCH");
 
-        transactionTemplate.executeWithoutResult(status -> {
-            disableTriggers();
-            jdbcClient.sql("UPDATE audit_record SET payload = :payload WHERE sequence_number = :number")
-                    .param("payload", original).param("number", target).update();
-        });
+        bypassingTriggers(FLIP_CIPHERTEXT_BIT + target);
+        assertVerification("VALID");
+    }
+
+    /** Not even with the triggers off can an encrypted record get a plaintext message or lose its ciphertext. */
+    @Test
+    void database_keepsTheMessageInTheFormTheFormatNames() {
+        long target = lastSequenceNumber();
+
+        assertRefusedBypassingTriggers("UPDATE audit_record SET payload = '{}' WHERE sequence_number = " + target);
+        assertRefusedBypassingTriggers("UPDATE audit_record SET payload_ciphertext = NULL WHERE sequence_number = "
+                + target);
+        assertRefusedBypassingTriggers("UPDATE audit_record SET hash_format = 'corebank-audit-chain/v1' "
+                + "WHERE sequence_number = " + target);
         assertVerification("VALID");
     }
 
@@ -138,6 +150,12 @@ class AuditChainTamperIT {
                 .hasMessageContaining(reason);
     }
 
+    private void assertRefusedBypassingTriggers(String statement) {
+        assertThatThrownBy(() -> bypassingTriggers(statement))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("audit_record_payload_matches_format_ck");
+    }
+
     /** What an intruder with superuser rights can do: switch the triggers off for one transaction. */
     private void bypassingTriggers(String statement) {
         transactionTemplate.executeWithoutResult(status -> {
@@ -162,7 +180,8 @@ class AuditChainTamperIT {
     private void reinsert(List<Map<String, Object>> rows) {
         rows.forEach(row -> jdbcClient.sql("INSERT INTO audit_record (" + RECORD_COLUMNS + ") VALUES ("
                         + ":sequence_number, :event_id, :event_type, :schema_version, :topic, :occurred_at, "
-                        + ":correlation_id, :actor_user_id, :payload, :recorded_at, :previous_hash, :record_hash)")
+                        + ":correlation_id, :actor_user_id, :hash_format, :payload, :payload_ciphertext, "
+                        + ":recorded_at, :previous_hash, :record_hash)")
                 .params(row).update());
     }
 

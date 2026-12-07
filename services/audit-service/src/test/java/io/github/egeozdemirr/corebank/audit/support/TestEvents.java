@@ -1,6 +1,9 @@
 package io.github.egeozdemirr.corebank.audit.support;
 
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
+import io.github.egeozdemirr.corebank.audit.domain.trail.EncryptedPayload;
+import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
+import java.nio.charset.StandardCharsets;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.time.Instant;
 import java.util.UUID;
@@ -23,8 +26,21 @@ public final class TestEvents {
     }
 
     public static AuditedEvent event(UUID eventId, EventCatalog definition) {
-        return new AuditedEvent(eventId, definition.eventType(), definition.schemaVersion(), definition.topic(),
-                OCCURRED_AT, CORRELATION_ID, ACTOR, message(eventId, definition));
+        return new AuditedEvent(envelope(eventId, definition), message(eventId, definition));
+    }
+
+    public static EventEnvelope envelope(UUID eventId) {
+        return envelope(eventId, EventCatalog.TRANSFER_POSTED_V1);
+    }
+
+    public static EventEnvelope envelope(UUID eventId, EventCatalog definition) {
+        return new EventEnvelope(eventId, definition.eventType(), definition.schemaVersion(), definition.topic(),
+                OCCURRED_AT, CORRELATION_ID, ACTOR);
+    }
+
+    /** Stand-in ciphertext for domain tests, which only need bytes the hash covers. */
+    public static EncryptedPayload ciphertext(String marker) {
+        return new EncryptedPayload(("ciphertext:" + marker).getBytes(StandardCharsets.UTF_8));
     }
 
     /** A message as an outbox relay publishes it: the envelope, and a payload holding personal data. */
