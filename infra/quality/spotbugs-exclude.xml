@@ -30,6 +30,18 @@
         <Class name="~io\.github\.egeozdemirr\.corebank\.[a-z]+\.infrastructure\.security\.[A-Za-z]+Handler"/>
     </Match>
 
+    <!--
+        The gateway's problem writer receives the shared JSON mapper, and its rate limit filters the shared problem
+        writer (ADR-0015); as above, sharing injected collaborators is intended.
+    -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Or>
+            <Class name="io.github.egeozdemirr.corebank.gateway.infrastructure.context.ProblemResponses"/>
+            <Class name="io.github.egeozdemirr.corebank.gateway.infrastructure.ratelimit.UserRateLimitFilter"/>
+        </Or>
+    </Match>
+
     <!-- Key sources hand out Tink KeysetHandles, which are immutable; sharing them exposes nothing (ADR-0014). -->
     <Match>
         <Bug pattern="EI_EXPOSE_REP"/>

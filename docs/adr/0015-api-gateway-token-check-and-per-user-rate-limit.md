@@ -1,0 +1,106 @@
+# ADR-0015: One API gateway checks the token first, then limits requests per user in Redis
+
+- **Status:** Accepted
+- **Date:** 2026-12-07
+
+## Context
+
+Clients call account-service (`8080`), transfer-service (`8081`) and audit-service (`8082`) directly. Each service
+validates Keycloak access tokens itself (ADR-0012), but nothing limits how many requests a user sends: one client in a
+loop can keep a service and its database busy, and transfer writes can be repeated as fast as the network allows. The
+roadmap puts a gateway in front of the public APIs: a single address, token validation before routing, and a rate
+limit per user.
+
+## Decision
+
+### Routing
+
+`services/gateway` is Spring Cloud Gateway 5.0 (WebFlux, Apache-2.0) on port `8083` (`GATEWAY_PORT`). It routes by
+path and passes the path, the body and the `Authorization` header on unchanged:
+
+| Path | Service | Limit |
+| --- | --- | --- |
+| `POST /api/v1/transfers`, `POST /api/v1/transfers/**` (create, approve, reject) | transfer-service | transfer-write |
+| other `/api/v1/transfers`, `/api/v1/transfers/**` | transfer-service | standard |
+| `/api/v1/accounts`, `/api/v1/accounts/**` | account-service | standard |
+| `/audit/**` | audit-service | standard |
+
+Every other path is refused with 403 `FORBIDDEN`, even with a valid token, so a service's actuator or Swagger UI is
+never reachable through the gateway. The gateway also removes `X-Actor-User-Id` (the actor is the token's subject,
+ADR-0012) and sets `X-Correlation-Id`: a safe one from the client is kept, otherwise a new one is made, and the id is
+returned on every answer, refusals included.
+
+### Token check first
+
+Requests pass two filter stages in a fixed order: Spring Security's filter chain, then the route's filters. The
+security chain validates the token against the realm's keys, the issuer, the expiry and `aud` containing `gateway` (a
+new audience mapper on the `corebank-cli` client of the realm). A subject that is not a user id or starts with
+`system:` (ADR-0008) is refused like an invalid token. Any failure ends the request with 401 `UNAUTHENTICATED` before
+a route is chosen.
+
+The gateway does not check roles: what an endpoint needs is the service's business, and the service validates the
+token again, with its own audience and roles (ADR-0012). The gateway is an extra layer, not a replacement.
+
+### Rate limit per user
+
+- **Key: the token's subject.** Not the token, so a fresh login does not refill the bucket; not the client IP,
+  because many users can share one address (NAT, a branch office) and one user can have many.
+- **Token bucket** with Spring Cloud Gateway's own Lua script, run atomically in Redis on Redis's clock, so all
+  gateway instances share one bucket per user. The filter is our own (`UserRateLimitFilter`): it answers with 429
+  problem details and `Retry-After: 1`, uses our key prefix and logs a Redis failure as WARN (Spring Cloud Gateway's
+  `RedisRateLimiter` logs ERROR and has neither).
+- **Limits** (`corebank.gateway.rate-limit`): standard 20 requests per second with a burst of 40; transfer writes 5 per
+  second with a burst of 10, in a bucket of their own. A refill below one per second is refused at startup, so one
+  second in `Retry-After` is always enough.
+- **Redis** is the one transfer-service uses (TLS, ACL, ADR-0006). The gateway logs in with its own ACL user
+  (`REDIS_GATEWAY_USERNAME`), which may only run the script's commands (`EVAL`, `EVALSHA`, `GET`, `SETEX`, `TIME`) on
+  keys under `corebank:gateway:rate-limit:*`. It can neither read nor change idempotency records, and
+  transfer-service's user cannot touch the buckets. Buckets expire on their own and are not persisted.
+
+### Why the limit runs after the token check
+
+The key is the subject, and a subject can be trusted only after the token's signature is verified. A limiter in front
+of the token check would count requests under whatever subject a forged token names, so anyone could empty another
+user's bucket and lock them out. In this order a request with an invalid token never reaches the limiter and leaves
+no key in Redis. `GatewayIT.rateLimit_appliesOnlyAfterTokenValidation` shows this: many requests with forged and
+wrong-audience tokens naming one user get only 401, Redis has no bucket for that user, and the user's first valid
+requests still get the full burst.
+
+### Redis down: the limiter fails open, idempotency fails closed
+
+If Redis does not answer within 250 ms, the request is let through and one WARN line names the limit and the error
+type, never the user or the token. The two Redis uses protect different things:
+
+| | Rate limit (this ADR) | Idempotency store (ADR-0006) |
+| --- | --- | --- |
+| Protects against | load: too many requests from one user | a payment made twice |
+| Without Redis | the services run unprotected from load for a while | a replay would move money again |
+| So it | **fails open**: the request passes, WARN | **fails closed**: 503 `IDEMPOTENCY_STORE_UNAVAILABLE` |
+
+A Redis outage must not take the whole public API down with it: reads (balances, transfer status, audit verification)
+keep working. Money is not at risk, because transfer writes already need Redis for their idempotency check: while
+Redis is down they get 503 from transfer-service whatever the gateway lets through.
+
+## Known limits
+
+- **Requests without a valid token are not rate limited.** They are refused with 401 before the limiter, as they must
+  be (see above), but nothing limits how many of them arrive. Each one costs a signature check against cached keys
+  and never reaches a service or the database. An IP-based limit in front of the token check is noted for week 6.
+- **The services can still be called directly, bypassing the gateway.** Their ports stay open for local runs and the
+  end-to-end tests do call them directly. Such a call is not rate limited, but it is still protected: every service
+  validates the token, its own audience and the roles itself (ADR-0012), and the internal gRPC API needs TLS and
+  transfer-service's token (ADR-0013). In production, network rules must ensure that only the gateway can reach the
+  services' HTTP ports (noted for week 6).
+- The limits are per user and per gateway cluster, not per account or per amount; limits on money are
+  transfer-service's daily limits.
+
+## Consequences
+
+- One public address (`8083`) for clients; the service ports remain for local work and tests.
+- A new Redis user and password (`REDIS_GATEWAY_USERNAME`, `REDIS_GATEWAY_PASSWORD`) that `infra/redis/start-redis.sh`
+  requires; Redis must be recreated after adding them.
+- The realm export gains the `gateway` audience; Keycloak must be restarted to import it.
+- Tests: `GatewayIT` (routing, headers, 401/403, 429, buckets per user and per limit, limit after the token check),
+  `RedisUnavailableIT` (fail open with a WARN line naming no user), `GatewayRedisAccessControlIT` (the two Redis
+  users cannot reach each other's keys), `ArchitectureTest`, `RealmExportE2EIT` (audiences) and `GatewayE2EIT` (all
+  three services through the gateway with realm tokens, 401, 429).

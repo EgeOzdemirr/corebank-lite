@@ -39,6 +39,8 @@ public final class RedisTestContainer extends GenericContainer<RedisTestContaine
         withEnv(Map.of(
                 "REDIS_TRANSFER_SERVICE_USERNAME", TestKeys.REDIS_USERNAME,
                 "REDIS_TRANSFER_SERVICE_PASSWORD", TestKeys.REDIS_PASSWORD,
+                "REDIS_GATEWAY_USERNAME", TestKeys.REDIS_GATEWAY_USERNAME,
+                "REDIS_GATEWAY_PASSWORD", TestKeys.REDIS_GATEWAY_PASSWORD,
                 "REDIS_INSPECTOR_USERNAME", TestKeys.REDIS_INSPECTOR_USERNAME,
                 "REDIS_INSPECTOR_PASSWORD", TestKeys.REDIS_INSPECTOR_PASSWORD));
         withCreateContainerCmdModifier(command -> command.withEntrypoint("/bin/sh", START_SCRIPT));

@@ -31,10 +31,11 @@ import org.testcontainers.utility.MountableFile;
 /**
  * The whole system as containers, started once per test run and shared by all end-to-end tests: PostgreSQL with one
  * database per service, Redis, Kafka with the versioned topics, Keycloak with the repository's realm, and the four
- * services built from their jars with their own Dockerfiles. Images and versions are those of docker-compose.yml.
- * account-service serves its gRPC API over TLS with certificates from the repository's development script, and
- * transfer-service calls it with its service account token from Keycloak (ADR-0013). Redis runs the repository's
- * start script: TLS with a certificate from the same CA, the default user disabled, and transfer-service's ACL user.
+ * services and the gateway built from their jars with their own Dockerfiles. Images and versions are those of
+ * docker-compose.yml. account-service serves its gRPC API over TLS with certificates from the repository's development
+ * script, and transfer-service calls it with its service account token from Keycloak (ADR-0013). Redis runs the
+ * repository's start script: TLS with a certificate from the same CA, the default user disabled, and the ACL users of
+ * transfer-service and the gateway (ADR-0015).
  *
  * <p>The services only talk to each other over the container network, under the names docker-compose.yml uses. The
  * tests reach the HTTP APIs and the databases through mapped ports.
@@ -45,6 +46,7 @@ public final class CorebankEnvironment {
     public static final String TRANSFER_SERVICE = "transfer-service";
     public static final String AUDIT_SERVICE = "audit-service";
     public static final String NOTIFICATION_SERVICE = "notification-service";
+    public static final String GATEWAY = "gateway";
 
     static final String ACCOUNT_DATABASE = "corebank_account";
     static final String TRANSFER_DATABASE = "corebank_transfer";
@@ -64,11 +66,13 @@ public final class CorebankEnvironment {
     private static final int ACCOUNT_HTTP_PORT = 8080;
     private static final int TRANSFER_HTTP_PORT = 8081;
     private static final int AUDIT_HTTP_PORT = 8082;
+    private static final int GATEWAY_HTTP_PORT = 8083;
     private static final int REDIS_PORT = 6379;
     private static final String REDIS_START_SCRIPT = "/usr/local/bin/start-redis.sh";
     /** Where infra/redis/start-redis.sh looks for the certificates, as docker-compose.yml mounts them. */
     private static final String REDIS_TLS_DIRECTORY = "/tls/";
     private static final String REDIS_USERNAME = "transfer-service";
+    private static final String REDIS_GATEWAY_USERNAME = "gateway";
     /** Only root reads it in the Redis container; the start script hands Redis its own copy. */
     private static final int OWNER_READ = 0400;
     private static final int PARTITIONS = 3;
@@ -94,6 +98,10 @@ public final class CorebankEnvironment {
     private static final String FAST_POSTING_RECOVERY = """
             {"corebank":{"transfer":{"jobs":{"posting-recovery":{"initial-delay":"1s","fixed-delay":"2s",\
             "grace":"6s","batch-size":2,"initial-backoff":"2s","max-backoff":"4s","lock-at-most-for":"15s"}}}}}""";
+    /** Small buckets refilling one request per second, so a test reaches the limit in a few requests (ADR-0015). */
+    private static final String SMALL_RATE_LIMITS = """
+            {"corebank":{"gateway":{"rate-limit":{"standard":{"replenish-rate":1,"burst-capacity":5},\
+            "transfer-write":{"replenish-rate":1,"burst-capacity":2}}}}}""";
 
     private final Path repository = Path.of(System.getProperty("corebank.repository.dir", ".."));
     private final String version = System.getProperty("corebank.version", "0.1.0-SNAPSHOT");
@@ -111,6 +119,7 @@ public final class CorebankEnvironment {
     private final String auditPiiKeys = "1:" + newKey();
     private final String transferIdempotencyHmacKey = newKey();
     private final String redisPassword = newKey();
+    private final String redisGatewayPassword = newKey();
     private final Network network = Network.newNetwork();
     private final PostgreSQLContainer postgres;
     private final GenericContainer<?> redis;
@@ -120,6 +129,7 @@ public final class CorebankEnvironment {
     private final GenericContainer<?> transferService;
     private final GenericContainer<?> auditService;
     private final GenericContainer<?> notificationService;
+    private final GenericContainer<?> gateway;
 
     private CorebankEnvironment() {
         postgres = new PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
@@ -135,7 +145,9 @@ public final class CorebankEnvironment {
                 .withNetwork(network).withNetworkAliases("redis").withExposedPorts(REDIS_PORT)
                 .withEnv(Map.of(
                         "REDIS_TRANSFER_SERVICE_USERNAME", REDIS_USERNAME,
-                        "REDIS_TRANSFER_SERVICE_PASSWORD", redisPassword))
+                        "REDIS_TRANSFER_SERVICE_PASSWORD", redisPassword,
+                        "REDIS_GATEWAY_USERNAME", REDIS_GATEWAY_USERNAME,
+                        "REDIS_GATEWAY_PASSWORD", redisGatewayPassword))
                 .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/redis/start-redis.sh")),
                         REDIS_START_SCRIPT)
                 .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE, EVERYONE_READ),
@@ -207,10 +219,22 @@ public final class CorebankEnvironment {
                 "NOTIFICATION_DB_URL", jdbcUrlInNetwork(NOTIFICATION_DATABASE),
                 "NOTIFICATION_DB_USERNAME", DATABASE_USER,
                 "NOTIFICATION_DB_PASSWORD", databasePassword));
+        gateway = service(GATEWAY, GATEWAY_HTTP_PORT, Map.ofEntries(
+                Map.entry("REDIS_HOST", "redis"),
+                Map.entry("REDIS_GATEWAY_USERNAME", REDIS_GATEWAY_USERNAME),
+                Map.entry("REDIS_GATEWAY_PASSWORD", redisGatewayPassword),
+                Map.entry("REDIS_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE),
+                Map.entry("KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER),
+                Map.entry("ACCOUNT_SERVICE_URI", "http://" + ACCOUNT_SERVICE + ":" + ACCOUNT_HTTP_PORT),
+                Map.entry("TRANSFER_SERVICE_URI", "http://" + TRANSFER_SERVICE + ":" + TRANSFER_HTTP_PORT),
+                Map.entry("AUDIT_SERVICE_URI", "http://" + AUDIT_SERVICE + ":" + AUDIT_HTTP_PORT),
+                Map.entry("SPRING_APPLICATION_JSON", SMALL_RATE_LIMITS)))
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE,
+                        EVERYONE_READ), TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
 
         Stream.of(postgres, redis, kafka, keycloak).parallel().forEach(GenericContainer::start);
         createTopics();
-        Stream.of(accountService, transferService, auditService, notificationService).parallel()
+        Stream.of(accountService, transferService, auditService, notificationService, gateway).parallel()
                 .forEach(GenericContainer::start);
     }
 
@@ -286,7 +310,8 @@ public final class CorebankEnvironment {
     public void saveLogs(Path directory) {
         try {
             Files.createDirectories(directory);
-            for (String service : List.of(ACCOUNT_SERVICE, TRANSFER_SERVICE, AUDIT_SERVICE, NOTIFICATION_SERVICE)) {
+            for (String service : List.of(ACCOUNT_SERVICE, TRANSFER_SERVICE, AUDIT_SERVICE, NOTIFICATION_SERVICE,
+                    GATEWAY)) {
                 if (container(service).isRunning()) {
                     Files.writeString(directory.resolve(service + ".log"), logs(service), StandardCharsets.UTF_8);
                 }
@@ -302,6 +327,7 @@ public final class CorebankEnvironment {
             case TRANSFER_SERVICE -> transferService;
             case AUDIT_SERVICE -> auditService;
             case NOTIFICATION_SERVICE -> notificationService;
+            case GATEWAY -> gateway;
             default -> throw new IllegalArgumentException("Unknown service " + service);
         };
     }

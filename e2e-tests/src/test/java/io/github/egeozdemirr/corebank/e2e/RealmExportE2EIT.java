@@ -143,6 +143,24 @@ class RealmExportE2EIT {
                         .containsExactlyInAnyOrder("basic", "roles"));
     }
 
+    /**
+     * People's tokens name the gateway and the three services (ADR-0015, ADR-0012); transfer-service's own token names
+     * only account-service, so it is never accepted by the gateway or another service.
+     */
+    @Test
+    void audiencesNameTheGatewayForPeopleAndOnlyAccountServiceForTransferService() {
+        assertThat(audiencesOf("corebank-cli"))
+                .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service");
+        assertThat(audiencesOf("transfer-service")).containsExactly("account-service");
+    }
+
+    private Set<String> audiencesOf(String clientId) {
+        return list(element(realm.path("clients"), "clientId", clientId).path("protocolMappers")).stream()
+                .filter(mapper -> "oidc-audience-mapper".equals(mapper.path("protocolMapper").asString()))
+                .map(mapper -> mapper.path("config").path("included.custom.audience").asString())
+                .collect(Collectors.toSet());
+    }
+
     private List<JsonNode> persons() {
         return list(realm.path("users")).stream().filter(user -> !user.has("serviceAccountClientId")).toList();
     }

@@ -113,6 +113,9 @@ What Redis holds, and who may read it:
   - transfer-service's user: only keys under `corebank:transfer-service:idempotency:`, only GET, SET, DEL, EVAL,
     EVALSHA and the connection commands. No KEYS, SCAN, TTL, FLUSHALL, CONFIG, INFO or ACL. Commands inside a Lua
     script are checked against the same rules.
+  - The gateway's user (`REDIS_GATEWAY_*`, ADR-0015): only keys under `corebank:gateway:rate-limit:`, only the rate
+    limiter script's commands (EVAL, EVALSHA, GET, SETEX, TIME) and the connection commands. It cannot reach the
+    idempotency records, and transfer-service's user cannot reach its buckets.
   - An optional read-only inspector (`REDIS_INSPECTOR_*`): read commands only, no writes and no dangerous commands.
     It sees only sealed values.
   - `healthcheck`: PING only, with a random password made at each container start.

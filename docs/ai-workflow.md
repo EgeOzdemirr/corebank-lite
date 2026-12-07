@@ -307,3 +307,15 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   the old lookup was replaced in one end-to-end class only. **Caught by:** the compiler, in the first `-Pe2e` run; the
   two other classes that used it were changed the same way. No new dependency: Tink 1.24.0, as in the other two
   services.
+- **API gateway (PR 8, ADR-0015):** **Wrong:** the Redis ACL test expected every refusal to start with `NOPERM`.
+  **Caught by:** the first `GatewayRedisAccessControlIT` run: a command the user may not run, called inside a Lua
+  script, is reported as `ERR ACL failure in script` (a key outside the user's prefix inside a script is still
+  `NOPERM`). **Fixed:** that case asserts the script failure and names the command. **Wrong:** a constant `1` in the
+  limit's validation, and two classes holding shared injected beans; **caught by** PMD and SpotBugs, fixed with a named
+  constant and an exclusion in the style of the existing ones. **Checked rather than assumed:** Spring Cloud Gateway
+  5.0.5 comes from the Spring Cloud BOM already in the build (Apache-2.0); no other new library. Its `RedisRateLimiter`
+  logs a Redis failure as ERROR and answers 429 without problem details, so the gateway has its own filter that reuses
+  the gateway's token bucket script and therefore needs only the script's commands in the ACL. The owner asked for a
+  test showing that the limit runs after the token check: `GatewayIT.rateLimit_appliesOnlyAfterTokenValidation`.
+  Checked by mutation: a temporary limiter placed before the security chain, keyed by the unverified `sub` of the
+  bearer token, turns it red (`expected 401 but was 429` after the third forged token).

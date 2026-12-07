@@ -1,8 +1,10 @@
 #!/bin/sh
-# Starts Redis, the idempotency store of transfer-service (ADR-0006), with TLS only and named ACL users:
+# Starts Redis, the idempotency store of transfer-service (ADR-0006) and the gateway's rate limit store (ADR-0015),
+# with TLS only and named ACL users:
 # - The plaintext port is closed; the certificate comes from infra/tls/generate-dev-certs.sh (the development CA).
 # - The default user is disabled, so a connection without a user and password can do nothing.
 # - transfer-service's user may run only the commands its Lua scripts need, and only on its own key prefix.
+# - The gateway's user likewise: only the rate limiter's script and only the rate limiter's keys.
 # - An optional read-only inspector user (no writes, no admin commands) for looking at keys and expiry times.
 # - A healthcheck user that may only PING, with a random password made at every start for the container's healthcheck.
 # Users and passwords come from the environment (.env); the ACL file holds only SHA-256 hashes of the passwords, and no
@@ -15,6 +17,7 @@ RUN_DIR=/run/redis
 ACL_FILE="$RUN_DIR/users.acl"
 HEALTHCHECK_PASSWORD_FILE="$RUN_DIR/healthcheck.password"
 TRANSFER_SERVICE_KEYS="corebank:transfer-service:idempotency:*"
+GATEWAY_KEYS="corebank:gateway:rate-limit:*"
 MIN_PASSWORD_LENGTH=16
 
 fail() {
@@ -52,11 +55,17 @@ for file in ca.crt redis.crt redis.key; do
 done
 require_username REDIS_TRANSFER_SERVICE_USERNAME
 require_password REDIS_TRANSFER_SERVICE_PASSWORD
+require_username REDIS_GATEWAY_USERNAME
+require_password REDIS_GATEWAY_PASSWORD
+[ "$REDIS_GATEWAY_USERNAME" != "$REDIS_TRANSFER_SERVICE_USERNAME" ] \
+  || fail "REDIS_GATEWAY_USERNAME must differ from REDIS_TRANSFER_SERVICE_USERNAME"
 if [ -n "${REDIS_INSPECTOR_USERNAME:-}" ]; then
   require_username REDIS_INSPECTOR_USERNAME
   require_password REDIS_INSPECTOR_PASSWORD
   [ "$REDIS_INSPECTOR_USERNAME" != "$REDIS_TRANSFER_SERVICE_USERNAME" ] \
     || fail "REDIS_INSPECTOR_USERNAME must differ from REDIS_TRANSFER_SERVICE_USERNAME"
+  [ "$REDIS_INSPECTOR_USERNAME" != "$REDIS_GATEWAY_USERNAME" ] \
+    || fail "REDIS_INSPECTOR_USERNAME must differ from REDIS_GATEWAY_USERNAME"
 fi
 
 umask 077
@@ -74,6 +83,10 @@ head -c 32 /dev/urandom | od -A n -t x1 | tr -d ' \n' > "$HEALTHCHECK_PASSWORD_F
   echo "user $REDIS_TRANSFER_SERVICE_USERNAME on #$(password_hash REDIS_TRANSFER_SERVICE_PASSWORD) resetkeys" \
     "resetchannels ~$TRANSFER_SERVICE_KEYS -@all +get +set +del +eval +evalsha +ping +hello +auth" \
     "+client|setinfo +client|setname"
+  # Exactly what the gateway's rate limiter sends: EVALSHA/EVAL of Spring Cloud Gateway's token bucket script, which
+  # calls GET, SETEX and TIME inside.
+  echo "user $REDIS_GATEWAY_USERNAME on #$(password_hash REDIS_GATEWAY_PASSWORD) resetkeys resetchannels" \
+    "~$GATEWAY_KEYS -@all +get +setex +time +eval +evalsha +ping +hello +auth +client|setinfo +client|setname"
   if [ -n "${REDIS_INSPECTOR_USERNAME:-}" ]; then
     echo "user $REDIS_INSPECTOR_USERNAME on #$(password_hash REDIS_INSPECTOR_PASSWORD) resetkeys resetchannels" \
       "~* -@all +@read -@dangerous +scan +ping +hello +auth +client|setinfo +client|setname"
@@ -83,8 +96,9 @@ chown -R redis:redis "$RUN_DIR"
 # The healthcheck runs as root through docker exec; only it needs the password.
 chown root:root "$HEALTHCHECK_PASSWORD_FILE"
 
-unset REDIS_TRANSFER_SERVICE_PASSWORD REDIS_INSPECTOR_PASSWORD
-# No persistence: the store holds only idempotency records, which a restart may lose (ADR-0006).
+unset REDIS_TRANSFER_SERVICE_PASSWORD REDIS_GATEWAY_PASSWORD REDIS_INSPECTOR_PASSWORD
+# No persistence: the store holds only idempotency records and rate limit buckets, which a restart may lose
+# (ADR-0006, ADR-0015).
 exec docker-entrypoint.sh redis-server \
   --port 0 \
   --tls-port 6379 \

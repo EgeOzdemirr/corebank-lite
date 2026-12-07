@@ -20,6 +20,7 @@ flowchart LR
     gateway --> account[account-service]
     gateway --> transfer[transfer-service]
     gateway --> customer[customer-service]
+    gateway --> audit
     transfer -. gRPC .-> account
     keycloak[Keycloak<br/>realm corebank] -. JWT .-> gateway
 
@@ -48,7 +49,7 @@ flowchart LR
 | `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox and its relay to Kafka, internal gRPC posting API |
 | `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry, recovery of unknown posting outcomes |
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation |
-| `services/gateway` | skeleton | Routing, JWT validation, rate limiting |
+| `services/gateway` | done | Single entry point: routing, token check (`aud` gateway), per-user rate limit in Redis |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
 | `services/notification-service` | done | Notifies both account holders of posted and failed transfers by simulated e-mail and SMS; no HTTP API |
 | `services/aml-monitor` | reserved | Transaction monitoring and IT general controls (P4); added later, consumes `contracts` |
@@ -67,6 +68,7 @@ docker compose up -d              # PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (
 ./mvnw -pl services/transfer-service spring-boot:run    # in another
 ./mvnw -pl services/audit-service spring-boot:run       # and a third
 ./mvnw -pl services/notification-service spring-boot:run   # and a fourth (no HTTP port)
+./mvnw -pl services/gateway spring-boot:run             # and a fifth: the single entry point on 8083
 ```
 
 PostgreSQL creates the transfer-service, audit-service and notification-service databases (`TRANSFER_DB_NAME`,
@@ -81,7 +83,7 @@ when it is due. transfer-service gets its token with `TRANSFER_SERVICE_CLIENT_SE
 
 account-service stores the holder's name and TCKN, transfer-service both IBANs and the beneficiary name, both
 their outbox messages, and audit-service the message of every audit record, encrypted (ADR-0014). None of them starts
-without its keys in `.env`, and Redis and transfer-service need the Redis user's password:
+without its keys in `.env`, and Redis, transfer-service and the gateway need their Redis users' passwords:
 
 ```bash
 echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
@@ -90,6 +92,7 @@ echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
 echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -base64 24)" >> .env
+echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
 The appended lines override the empty ones copied from `.env.example`. Keep these keys: data encrypted with a lost key
@@ -102,6 +105,7 @@ TLS and named users; the `default` user is disabled (ADR-0006). To look inside, 
 
 | Service | HTTP | gRPC |
 | --- | --- | --- |
+| gateway | `8083`: the public entry point for the three APIs below (ADR-0015) | - |
 | account-service | `8080` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, TLS + service token, ADR-0004, ADR-0013) |
 | transfer-service | `8081` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | - (client of account-service) |
 | audit-service | `8082` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
@@ -134,8 +138,21 @@ needs a token too, except on a developer machine: account-service opens it with 
 transfer-service with `TRANSFER_PUBLIC_API_DOCUMENTATION=true`, audit-service with
 `AUDIT_PUBLIC_API_DOCUMENTATION=true`.
 
-Ports can be changed in `.env` (`ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`, `TRANSFER_SERVICE_PORT`,
-`AUDIT_SERVICE_PORT`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the consumers where Kafka is (default
+**Gateway (ADR-0015).** Clients call `http://localhost:8083` with the same paths as the services
+(`/api/v1/accounts/**`, `/api/v1/transfers/**`, `/audit/**`); any other path gets 403. The gateway validates the token
+first (`aud` must contain `gateway`; 401 otherwise), then limits requests per user (the token's subject) in Redis:
+20 per second with a burst of 40, transfer writes (every POST under `/api/v1/transfers`) 5 per second with a burst of
+10. Over the limit the answer is 429 `RATE_LIMITED` with `Retry-After: 1`. If Redis is down, requests pass and a WARN
+line says so; transfer writes are still refused with 503 by transfer-service's idempotency check. The services check
+the token again, so the gateway adds a layer and replaces none:
+
+```bash
+curl -s -H "Authorization: Bearer $(token accountadmin1)" localhost:8083/api/v1/accounts/<id>/balance
+```
+
+Ports can be changed in `.env` (`GATEWAY_PORT`, `ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`,
+`TRANSFER_SERVICE_PORT`, `AUDIT_SERVICE_PORT`; the gateway finds the services through `ACCOUNT_SERVICE_URI`,
+`TRANSFER_SERVICE_URI` and `AUDIT_SERVICE_URI`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the consumers where Kafka is (default
 `localhost:9092`). Published events can be
 watched with `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092
 --topic banking.accounts.opened.v1 --from-beginning --formatter-property print.key=true`. gRPC reflection is off by
@@ -310,6 +327,8 @@ and run the whole system with PostgreSQL, Redis and Kafka:
 - A transfer without funds: `FAILED` with `INSUFFICIENT_FUNDS`, audited, only the sender notified.
 - An audit record changed in the database: `/audit/verify` answers `BROKEN` at that record.
 - No service log contains a name, TCKN or IBAN that the tests sent.
+- The gateway in front of the services: realm tokens reach all three services through it, no token gets 401, a
+  user over the limit gets 429.
 - Recovery after a crash: account-service is frozen, so the approval answers 202 `APPROVED`; transfer-service is
   killed and started again, the recovery job posts the transfer, and the money moves exactly once.
 
@@ -328,8 +347,11 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 
 ## Known limitations
 
-- account-service, transfer-service, audit-service and notification-service are implemented; the gateway and
-  customer-service are skeletons.
+- account-service, transfer-service, audit-service, notification-service and the gateway are implemented;
+  customer-service is a skeleton.
+- The gateway does not rate limit requests without a valid token (they get 401 before the limiter), and the services
+  can still be called directly, without a limit; their own token checks still apply. An IP-based limit and network
+  rules that let only the gateway reach the services come in week 6 (ADR-0015).
 - Notifications are simulated: there is no customer contact data in P1, so addresses are derived from the account
   id and nothing is delivered. A message can go out twice if a send fails after an earlier one succeeded (at least
   once); its notification id stays the same, so a real provider could drop the copy.
@@ -370,4 +392,6 @@ maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Kimlik Keycloa
 token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
 atayamaz (ADR-0012). İç gRPC çağrısı TLS ile şifrelenir ve transfer-service'in servis hesabı token'ını taşır
 (ADR-0013). Hesap sahibinin adı ve TCKN'si veritabanında AES-256-GCM ile şifreli, TCKN ayrıca anahtarlı bir arama
-indeksiyle (HMAC-SHA256) tutulur; audit kayıtlarının mesajı da şifrelidir ve zincir anahtarsız doğrulanır (ADR-0014). **Kişisel veri işlenmez;** tüm veriler sentetiktir.
+indeksiyle (HMAC-SHA256) tutulur; audit kayıtlarının mesajı da şifrelidir ve zincir anahtarsız doğrulanır (ADR-0014).
+İstemciler tek giriş noktası olan gateway'i (`8083`) kullanır: gateway önce token'ı doğrular, sonra kullanıcı başına
+istek sayısını Redis'te sınırlar (aşımda 429); servisler token'ı yine kendileri de doğrular (ADR-0015). **Kişisel veri işlenmez;** tüm veriler sentetiktir.

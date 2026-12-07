@@ -1,0 +1,289 @@
+package io.github.egeozdemirr.corebank.gateway;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.egeozdemirr.corebank.gateway.infrastructure.ratelimit.UserRateLimiter;
+import io.github.egeozdemirr.corebank.gateway.support.FakeServices;
+import io.github.egeozdemirr.corebank.gateway.support.FakeServices.ReceivedRequest;
+import io.github.egeozdemirr.corebank.gateway.support.FakeServicesConfiguration;
+import io.github.egeozdemirr.corebank.gateway.support.RedisContainerConfiguration;
+import io.github.egeozdemirr.corebank.gateway.support.RedisTestContainer;
+import io.github.egeozdemirr.corebank.gateway.support.TestTokenConfiguration;
+import io.github.egeozdemirr.corebank.gateway.support.TestTokens;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+/**
+ * The gateway as it runs (ADR-0015): real routes, real token validation, real Redis with the ACL user of
+ * docker-compose.yml, and fake services behind it. The test properties make the buckets small: standard 3 requests,
+ * transfer writes 2, both refilling one per second. Every test uses users of its own, so no test sees another's
+ * bucket.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureWebTestClient
+@Import({TestTokenConfiguration.class, RedisContainerConfiguration.class, FakeServicesConfiguration.class})
+class GatewayIT {
+
+    private static final int STANDARD_BURST = 3;
+    private static final int TRANSFER_WRITE_BURST = 2;
+    private static final String CORRELATION_ID = "X-Correlation-Id";
+    private static final String ACTOR = "X-Actor-User-Id";
+    private static final String TRANSFER_BODY = "{\"amount\":\"10.00\"}";
+
+    @Autowired
+    private WebTestClient client;
+
+    @Autowired
+    private FakeServices services;
+
+    @Autowired
+    private RedisTestContainer redis;
+
+    @BeforeEach
+    void forgetEarlierRequests() {
+        services.clear();
+    }
+
+    @Test
+    void routesEachPathToItsService() {
+        String token = TestTokens.validFor(newUser());
+
+        assertServedBy(get("/api/v1/accounts/42", token), FakeServices.ACCOUNT_SERVICE, "/api/v1/accounts/42");
+        assertServedBy(get("/api/v1/transfers/7", token), FakeServices.TRANSFER_SERVICE, "/api/v1/transfers/7");
+        assertServedBy(get("/audit/verification", token), FakeServices.AUDIT_SERVICE, "/audit/verification");
+    }
+
+    @Test
+    void routesCollectionPathsAndTransferWrites() {
+        String user = newUser();
+
+        assertServedBy(get("/api/v1/accounts", TestTokens.validFor(user)), FakeServices.ACCOUNT_SERVICE,
+                "/api/v1/accounts");
+        assertServedBy(postTransfer("/api/v1/transfers", user), FakeServices.TRANSFER_SERVICE, "/api/v1/transfers");
+        assertThat(services.lastReceived().method()).isEqualTo("POST");
+        assertThat(services.lastReceived().body()).isEqualTo(TRANSFER_BODY);
+    }
+
+    /** Each service validates the token again (ADR-0015), so the gateway passes it on unchanged. */
+    @Test
+    void passesTheAccessTokenOnUnchanged() {
+        String token = TestTokens.validFor(newUser());
+
+        get("/api/v1/accounts/1", token);
+
+        assertThat(services.lastReceived().header(HttpHeaders.AUTHORIZATION)).isEqualTo(TestTokens.bearer(token));
+    }
+
+    /** The acting user is the token's subject; a header claiming another user is dropped. */
+    @Test
+    void removesTheActorHeader() {
+        client.get().uri("/api/v1/accounts/1")
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.validFor(newUser())))
+                .header(ACTOR, "someone-else")
+                .exchange()
+                .expectStatus().isOk();
+
+        assertThat(services.lastReceived().header(ACTOR)).isNull();
+    }
+
+    @Test
+    void keepsASafeCorrelationIdAndReturnsIt() {
+        client.get().uri("/api/v1/accounts/1")
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.validFor(newUser())))
+                .header(CORRELATION_ID, "client-chosen-id.1")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals(CORRELATION_ID, "client-chosen-id.1");
+
+        assertThat(services.lastReceived().header(CORRELATION_ID)).isEqualTo("client-chosen-id.1");
+    }
+
+    /** An id that could forge log lines or event fields is replaced, for the service and the caller alike. */
+    @Test
+    void replacesAnUnsafeCorrelationId() {
+        String returned = client.get().uri("/api/v1/accounts/1")
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.validFor(newUser())))
+                .header(CORRELATION_ID, "bad id\" injected=1")
+                .exchange()
+                .expectStatus().isOk()
+                .returnResult(String.class).getResponseHeaders().getFirst(CORRELATION_ID);
+
+        assertThat(UUID.fromString(returned)).isNotNull();
+        assertThat(services.lastReceived().header(CORRELATION_ID)).isEqualTo(returned);
+    }
+
+    @Test
+    void createsACorrelationIdWhenNoneIsSent_evenForARefusedRequest() {
+        String returned = client.get().uri("/api/v1/accounts/1").exchange()
+                .expectStatus().isUnauthorized()
+                .returnResult(String.class).getResponseHeaders().getFirst(CORRELATION_ID);
+
+        assertThat(UUID.fromString(returned)).isNotNull();
+    }
+
+    @Test
+    void requestWithoutAToken_isUnauthorizedAndNotRouted() {
+        client.get().uri("/api/v1/accounts/1").exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody().jsonPath("$.errorCode").isEqualTo("UNAUTHENTICATED");
+
+        assertThat(services.received()).isEmpty();
+    }
+
+    @Test
+    void invalidTokens_areUnauthorizedAndNotRouted() {
+        String user = newUser();
+        List<String> invalidTokens = List.of(
+                TestTokens.forUser(user).audience("transfer-service").sign(),
+                TestTokens.forUser(user).issuer("https://elsewhere.test/realms/corebank").sign(),
+                TestTokens.forUser(user).expiredAt(Instant.now().minusSeconds(60)).sign(),
+                TestTokens.forUser(user).signedByStranger().sign(),
+                "not-a-token");
+
+        invalidTokens.forEach(token -> client.get().uri("/api/v1/accounts/1")
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token))
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"")
+                .expectBody().jsonPath("$.errorCode").isEqualTo("UNAUTHENTICATED"));
+
+        assertThat(services.received()).isEmpty();
+    }
+
+    /** Work the server starts itself runs as system:<job> (ADR-0008); no token may claim such a principal. */
+    @Test
+    void tokenClaimingASystemPrincipal_isUnauthorized() {
+        get("/api/v1/accounts/1", TestTokens.validFor("system:posting-recovery"))
+                .expectStatus().isUnauthorized();
+        get("/api/v1/accounts/1", TestTokens.validFor("user with spaces"))
+                .expectStatus().isUnauthorized();
+
+        assertThat(services.received()).isEmpty();
+    }
+
+    @Test
+    void unroutedPath_isForbiddenEvenWithAValidToken() {
+        List.of("/actuator/env", "/api/v2/accounts", "/internal/anything").forEach(path ->
+                get(path, TestTokens.validFor(newUser()))
+                        .expectStatus().isForbidden()
+                        .expectBody().jsonPath("$.errorCode").isEqualTo("FORBIDDEN"));
+
+        assertThat(services.received()).isEmpty();
+    }
+
+    @Test
+    void userOverTheLimit_getsTooManyRequestsAndTheServiceIsSpared() {
+        String token = TestTokens.validFor(newUser());
+
+        IntStream.range(0, STANDARD_BURST).forEach(request -> get("/api/v1/accounts/1", token).expectStatus().isOk());
+        get("/api/v1/accounts/1", token)
+                .expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+                .expectHeader().valueEquals(HttpHeaders.RETRY_AFTER, "1")
+                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody().jsonPath("$.errorCode").isEqualTo("RATE_LIMITED");
+
+        assertThat(services.received()).hasSize(STANDARD_BURST);
+    }
+
+    @Test
+    void eachUserHasTheirOwnBucket() {
+        String busyUser = TestTokens.validFor(newUser());
+        IntStream.range(0, STANDARD_BURST).forEach(request -> get("/api/v1/accounts/1", busyUser));
+        get("/api/v1/accounts/1", busyUser).expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+
+        get("/api/v1/accounts/1", TestTokens.validFor(newUser())).expectStatus().isOk();
+    }
+
+    /** The buckets are counted per user, not per token: a fresh token of the same user does not refill it. */
+    @Test
+    void aNewTokenOfTheSameUser_doesNotResetTheBucket() {
+        String user = newUser();
+        IntStream.range(0, STANDARD_BURST).forEach(request ->
+                get("/api/v1/accounts/1", TestTokens.validFor(user)).expectStatus().isOk());
+
+        get("/api/v1/accounts/1", TestTokens.validFor(user)).expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    @Test
+    void transferWrites_haveTheirOwnStricterLimit() {
+        String user = newUser();
+
+        IntStream.range(0, TRANSFER_WRITE_BURST).forEach(request ->
+                postTransfer("/api/v1/transfers", user).expectStatus().isOk());
+        postTransfer("/api/v1/transfers/7/approve", user).expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+
+        // Reading transfers counts against the standard bucket, which is still full.
+        get("/api/v1/transfers/7", TestTokens.validFor(user)).expectStatus().isOk();
+    }
+
+    /**
+     * The owner's requirement for ADR-0015: the limit is applied after token validation, because its key is the
+     * token's subject. Requests with invalid tokens naming a user are refused with 401 however many there are, never
+     * with 429, and leave no bucket in Redis; so nobody can empty another user's bucket with forged tokens. That user
+     * then still gets the full burst with a valid token.
+     */
+    @Test
+    void rateLimit_appliesOnlyAfterTokenValidation() {
+        String victim = newUser();
+        String forged = TestTokens.forUser(victim).signedByStranger().sign();
+        String wrongAudience = TestTokens.forUser(victim).audience("account-service").sign();
+
+        IntStream.range(0, STANDARD_BURST * 3).forEach(request -> {
+            get("/api/v1/accounts/1", forged).expectStatus().isUnauthorized();
+            get("/api/v1/accounts/1", wrongAudience).expectStatus().isUnauthorized();
+        });
+
+        redis.asGateway(commands -> {
+            assertThat(commands.get(bucketTokensKey("standard", victim))).isNull();
+            assertThat(commands.get(bucketTokensKey("transfer-write", victim))).isNull();
+        });
+        IntStream.range(0, STANDARD_BURST).forEach(request ->
+                get("/api/v1/accounts/1", TestTokens.validFor(victim)).expectStatus().isOk());
+        redis.asGateway(commands -> assertThat(commands.get(bucketTokensKey("standard", victim))).isNotNull());
+        assertThat(services.received()).hasSize(STANDARD_BURST);
+    }
+
+    private WebTestClient.ResponseSpec get(String path, String token) {
+        return client.get().uri(path).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
+    }
+
+    private WebTestClient.ResponseSpec postTransfer(String path, String user) {
+        return client.method(HttpMethod.POST).uri(path)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.validFor(user)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(TRANSFER_BODY)
+                .exchange();
+    }
+
+    private void assertServedBy(WebTestClient.ResponseSpec response, String service, String path) {
+        response.expectStatus().isOk()
+                .expectHeader().valueEquals(FakeServices.SERVED_BY, service)
+                .expectBody().jsonPath("$.service").isEqualTo(service);
+        ReceivedRequest received = services.lastReceived();
+        assertThat(received.service()).isEqualTo(service);
+        assertThat(received.path()).isEqualTo(path);
+    }
+
+    private static String bucketTokensKey(String limit, String user) {
+        return UserRateLimiter.KEY_PREFIX + "{" + limit + ":" + user + "}.tokens";
+    }
+
+    private static String newUser() {
+        return UUID.randomUUID().toString();
+    }
+}

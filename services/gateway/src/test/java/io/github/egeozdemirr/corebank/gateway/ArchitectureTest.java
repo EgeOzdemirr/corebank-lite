@@ -1,0 +1,48 @@
+package io.github.egeozdemirr.corebank.gateway;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
+
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.junit.AnalyzeClasses;
+import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchRule;
+
+/**
+ * The gateway holds no business rules (ADR-0015): it is infrastructure only, with no domain, application or API
+ * layer of its own. Redis is known by the rate limiter only, the gateway never reads the services' contracts, and it
+ * runs on the reactive stack only.
+ */
+@AnalyzeClasses(packages = "io.github.egeozdemirr.corebank.gateway",
+        importOptions = ImportOption.DoNotIncludeTests.class)
+class ArchitectureTest {
+
+    private static final String ROOT = "io.github.egeozdemirr.corebank.gateway";
+    private static final String INFRASTRUCTURE = "..gateway.infrastructure..";
+    private static final String RATE_LIMIT = "..gateway.infrastructure.ratelimit..";
+
+    @ArchTest
+    static final ArchRule EVERYTHING_IS_INFRASTRUCTURE = classes()
+            .should().resideInAPackage(INFRASTRUCTURE).orShould().resideInAPackage(ROOT);
+
+    @ArchTest
+    static final ArchRule ONLY_THE_RATE_LIMITER_KNOWS_REDIS = noClasses()
+            .that().resideOutsideOfPackage(RATE_LIMIT)
+            .should().dependOnClassesThat().resideInAnyPackage("org.springframework.data.redis..", "io.lettuce..");
+
+    /** Routing and security never call the services' code or contracts: requests pass through as HTTP. */
+    @ArchTest
+    static final ArchRule KNOWS_NO_SERVICE_OR_CONTRACT = noClasses().should().dependOnClassesThat()
+            .resideInAnyPackage("io.github.egeozdemirr.corebank.contracts..",
+                    "io.github.egeozdemirr.corebank.account..", "io.github.egeozdemirr.corebank.transfer..",
+                    "io.github.egeozdemirr.corebank.audit..", "io.github.egeozdemirr.corebank.notification..");
+
+    /** Spring Cloud Gateway runs on WebFlux; a servlet type would block its event loop. */
+    @ArchTest
+    static final ArchRule REACTIVE_ONLY = noClasses().should().dependOnClassesThat()
+            .resideInAnyPackage("jakarta.servlet..", "org.springframework.web.servlet..");
+
+    @ArchTest
+    static final ArchRule DEPENDENCIES_ARE_CONSTRUCTOR_INJECTED = NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
+}

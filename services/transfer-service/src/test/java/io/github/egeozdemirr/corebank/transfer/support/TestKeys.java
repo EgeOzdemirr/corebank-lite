@@ -20,6 +20,9 @@ public final class TestKeys {
     /** The optional read-only Redis user; the tests inspect keys and expiry times with it. */
     public static final String REDIS_INSPECTOR_USERNAME = "inspector";
     public static final String REDIS_INSPECTOR_PASSWORD = newKey();
+    /** The gateway's Redis user; start-redis.sh requires it, transfer-service never logs in with it. */
+    public static final String REDIS_GATEWAY_USERNAME = "gateway";
+    public static final String REDIS_GATEWAY_PASSWORD = newKey();
 
     private TestKeys() {
     }

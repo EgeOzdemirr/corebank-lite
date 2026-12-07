@@ -35,13 +35,26 @@ public final class CorebankClient {
     private static final String CHECKER = "checker1";
 
     private final CorebankEnvironment environment;
+    /** Sends every request to the gateway instead of the service it is meant for (ADR-0015). */
+    private final boolean throughGateway;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build();
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final RealmTokens tokens;
 
+    /** Calls each service directly, as the services' own token checks still allow (ADR-0015). */
     public CorebankClient(CorebankEnvironment environment) {
+        this(environment, false);
+    }
+
+    private CorebankClient(CorebankEnvironment environment, boolean throughGateway) {
         this.environment = environment;
+        this.throughGateway = throughGateway;
         this.tokens = new RealmTokens(environment, http, jsonMapper);
+    }
+
+    /** A client of the single public entry point: the same calls, all sent to the gateway. */
+    public static CorebankClient throughGateway(CorebankEnvironment environment) {
+        return new CorebankClient(environment, true);
     }
 
     /**
@@ -117,6 +130,11 @@ public final class CorebankClient {
                 withIdempotencyKey(bearer(CHECKER)));
     }
 
+    /** Read by customer2, who neither made nor may review it: refused by transfer-service. */
+    public Response transferSeenByAnotherCustomer(String transferId) {
+        return get(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers/" + transferId, bearer(OTHER_CUSTOMER));
+    }
+
     /** Read by checker1, who as a reviewer sees every transfer. */
     public Response transfer(String transferId) {
         return get(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers/" + transferId, bearer(CHECKER));
@@ -155,7 +173,8 @@ public final class CorebankClient {
     private Response send(String service, String path, Consumer<HttpRequest.Builder> method,
                           Map<String, String> headers) {
         String correlationId = "e2e-" + UUID.randomUUID();
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(environment.baseUrl(service) + path))
+        String baseUrl = environment.baseUrl(throughGateway ? CorebankEnvironment.GATEWAY : service);
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("Accept", JSON)
                 .header(CORRELATION_HEADER, correlationId)
                 .timeout(REQUEST_TIMEOUT);
