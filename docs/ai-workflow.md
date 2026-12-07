@@ -504,6 +504,17 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   `micrometer-tracing-bridge-otel` 1.7.3, `opentelemetry-exporter-otlp` and `opentelemetry-exporter-sender-jdk` 1.62.0
   (all Apache-2.0, versions from Spring Boot's BOM; the OkHttp sender excluded), `jaegertracing/jaeger:2.23.0`
   (Apache-2.0, compose only).
+- **Management panel client (PR 8, ADR-0020):** **Checked rather than assumed:** the realm change was imported into a
+  throwaway Keycloak 26.8.2 and driven through the real login form by a script before any test was written: the four
+  staff logins got tokens with their own role only and the gateway's audiences, the password grant, a code without its
+  verifier, a foreign redirect URI and a reused refresh token were refused, and the command-line client still worked.
+  npm showed that keycloak-angular 22.0.0 declares Angular 22, so K4 needs no fallback. **Wrong:** the staff-only
+  condition was configured with `negateOutput` instead of Keycloak's `negate`; Keycloak imported it without a complaint
+  and let customer1 and useradmin1 in. **Caught by:** the throwaway login run; the key was read from the admin API's
+  description of the authenticator, and `PanelLoginE2EIT` now logs a customer in through the form. A first re-check
+  after the fix still let them in because the container was restarted rather than recreated, and the import skips an
+  existing realm. **Dependencies:** none in this PR; keycloak-angular (MIT) and keycloak-js (Apache-2.0) come with the
+  panel skeleton.
 
 ## Week 6: notes
 

@@ -13,6 +13,8 @@
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
   "bruteForceProtected": true,
   "permanentLockout": false,
   "failureFactor": 5,
@@ -103,7 +105,7 @@
     {
       "clientId": "corebank-cli",
       "name": "corebank-lite command line and end-to-end tests",
-      "description": "Development and test only: password grant for synthetic users. Disabled in production (ADR-0012); the week 5 panel gets its own authorization code + PKCE client.",
+      "description": "Development and test only: password grant for synthetic users. Disabled in production (ADR-0012); the panel has its own authorization code + PKCE client, corebank-panel (ADR-0020).",
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": false,
@@ -189,6 +191,97 @@
             "introspection.token.claim": "true",
             "lightweight.claim": "false",
             "multivalued": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "corebank-panel",
+      "name": "corebank-lite management panel",
+      "description": "Staff-only management panel in the browser (ADR-0020): authorization code with PKCE S256, public client, no password grant. Tokens carry only the staff roles; people without one are refused at login.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "consentRequired": false,
+      "frontchannelLogout": true,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "rootUrl": "${COREBANK_PANEL_URL}",
+      "baseUrl": "/",
+      "redirectUris": [
+        "${COREBANK_PANEL_URL}/*"
+      ],
+      "webOrigins": [
+        "${COREBANK_PANEL_URL}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${COREBANK_PANEL_URL}/*",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      },
+      "authenticationFlowBindingOverrides": {
+        "browser": "6b1f1c52-6c1e-4d7e-9a43-0c5e8f0a7d21"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience account-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "account-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience transfer-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "transfer-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience audit-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "audit-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience gateway",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "gateway",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
           }
         }
       ]
@@ -670,5 +763,150 @@
         }
       }
     ]
-  }
+  },
+  "scopeMappings": [
+    {
+      "client": "corebank-panel",
+      "roles": [
+        "TRANSFER_APPROVE",
+        "TRANSFER_REVERSE",
+        "ACCOUNT_ADMIN",
+        "AUDIT_READ"
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "panel staff only - not TRANSFER_APPROVE",
+      "config": {
+        "condUserRole": "TRANSFER_APPROVE",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "panel staff only - not TRANSFER_REVERSE",
+      "config": {
+        "condUserRole": "TRANSFER_REVERSE",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "panel staff only - not ACCOUNT_ADMIN",
+      "config": {
+        "condUserRole": "ACCOUNT_ADMIN",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "panel staff only - not AUDIT_READ",
+      "config": {
+        "condUserRole": "AUDIT_READ",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "panel staff only - refuse",
+      "config": {
+        "denyErrorMessage": "Only staff can sign in to the management panel."
+      }
+    }
+  ],
+  "authenticationFlows": [
+    {
+      "id": "6b1f1c52-6c1e-4d7e-9a43-0c5e8f0a7d21",
+      "alias": "panel browser",
+      "description": "Browser login for corebank-panel: staff only (ADR-0020).",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "flowAlias": "panel browser - identify",
+          "authenticatorFlow": true,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "flowAlias": "panel browser - staff only",
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "panel browser - identify",
+      "description": "An existing session, or user name and password.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "panel browser - staff only",
+      "description": "Refuses a person who holds none of the staff roles.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "panel staff only - not TRANSFER_APPROVE"
+        },
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "panel staff only - not TRANSFER_REVERSE"
+        },
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 30,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "panel staff only - not ACCOUNT_ADMIN"
+        },
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 40,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "panel staff only - not AUDIT_READ"
+        },
+        {
+          "authenticator": "deny-access-authenticator",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 100,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "panel staff only - refuse"
+        }
+      ]
+    }
+  ]
 }

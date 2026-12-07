@@ -163,6 +163,11 @@ token() { curl -s -d client_id=corebank-cli -d grant_type=password -d username="
   http://localhost:8180/realms/corebank/protocol/openid-connect/token | jq -r .access_token; }
 ```
 
+The management panel logs in through its own client, `corebank-panel` (ADR-0020): authorization code with PKCE, for
+staff only. Its tokens carry only `TRANSFER_APPROVE`, `TRANSFER_REVERSE`, `ACCOUNT_ADMIN` or `AUDIT_READ`; a customer
+or the user administrator is refused at the login form. Keycloak sends its logins back only to `COREBANK_PANEL_URL`
+(default `http://localhost:4200`). Refresh tokens work once.
+
 Without a token the APIs answer 401, without the role 403, both as problem details with an `errorCode`. Swagger UI
 needs a token too, except on a developer machine: account-service opens it with `SPRING_PROFILES_ACTIVE=local`,
 transfer-service with `TRANSFER_PUBLIC_API_DOCUMENTATION=true`, audit-service with
@@ -289,6 +294,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0017: CI resolves dependencies in one job and builds offline](docs/adr/0017-ci-resolves-dependencies-once-and-builds-offline.md)
 - [ADR-0018: Metrics on a separate management port, Prometheus rules and Grafana](docs/adr/0018-metrics-on-a-separate-management-port.md)
 - [ADR-0019: Distributed tracing with OpenTelemetry, across the outbox, and JSON logs](docs/adr/0019-distributed-tracing-and-json-logs.md)
+- [ADR-0020: The management panel logs staff in with its own public client, authorization code and PKCE](docs/adr/0020-management-panel-login-pkce-staff-only.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -467,7 +473,9 @@ havaleleri hesap sahiplerine maskeli IBAN ile simüle edilmiş e-posta ve SMS ol
 30 gün içinde, her zaman maker-checker ile ve sabit bir gerekçe koduyla tam tutarı üzerinden ters kayda alınabilir;
 gerekçe ve personel kimlikleri müşteriye gösterilmez (ADR-0016). Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
 token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
-atayamaz (ADR-0012). İç gRPC çağrısı TLS ile şifrelenir ve transfer-service'in servis hesabı token'ını taşır
+atayamaz (ADR-0012). Yönetim paneli yalnız personel içindir; PKCE'li yetkilendirme kodu akışıyla kendi
+istemcisinden giriş yapar ve token'ı yalnız personel rollerini taşır (ADR-0020). İç gRPC çağrısı TLS ile şifrelenir
+ve transfer-service'in servis hesabı token'ını taşır
 (ADR-0013). Hesap sahibinin adı ve TCKN'si veritabanında AES-256-GCM ile şifreli, TCKN ayrıca anahtarlı bir arama
 indeksiyle (HMAC-SHA256) tutulur; audit kayıtlarının mesajı da şifrelidir ve zincir anahtarsız doğrulanır (ADR-0014).
 İstemciler tek giriş noktası olan gateway'i (`8083`) kullanır: gateway önce token'ı doğrular, sonra kullanıcı başına

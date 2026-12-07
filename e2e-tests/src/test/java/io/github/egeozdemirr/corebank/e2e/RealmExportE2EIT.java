@@ -41,6 +41,12 @@ class RealmExportE2EIT {
             Set.of(TRANSFER_CREATE, TRANSFER_APPROVE),
             Set.of(TRANSFER_REVERSE, TRANSFER_APPROVE));
 
+    /** The roles that have work in the management panel (ADR-0020); USER_ADMIN works in Keycloak's console. */
+    private static final Set<String> PANEL_ROLES =
+            Set.of(TRANSFER_APPROVE, TRANSFER_REVERSE, ACCOUNT_ADMIN, AUDIT_READ);
+    private static final String PANEL_CLIENT = "corebank-panel";
+    private static final String PANEL_PLACEHOLDER = "${COREBANK_PANEL_URL}";
+
     private static final String CUSTOMERS_GROUP = "/customers";
     private static final String CUSTOMER_ID = "customer_id";
     private static final Pattern PLACEHOLDER = Pattern.compile("^\\$\\{[A-Z][A-Z0-9_]*}$");
@@ -151,7 +157,67 @@ class RealmExportE2EIT {
     void audiencesNameTheGatewayForPeopleAndOnlyAccountServiceForTransferService() {
         assertThat(audiencesOf("corebank-cli"))
                 .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service");
+        assertThat(audiencesOf(PANEL_CLIENT))
+                .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service");
         assertThat(audiencesOf("transfer-service")).containsExactly("account-service");
+    }
+
+    /** A browser cannot keep a secret: a public client, the code flow with S256 and nothing else (ADR-0020). */
+    @Test
+    void panelClientIsPublicAndUsesOnlyTheCodeFlowWithPkce() {
+        JsonNode panel = element(realm.path("clients"), "clientId", PANEL_CLIENT);
+
+        assertThat(panel.path("publicClient").asBoolean()).isTrue();
+        assertThat(panel.path("standardFlowEnabled").asBoolean()).isTrue();
+        assertThat(panel.path("implicitFlowEnabled").asBoolean()).isFalse();
+        assertThat(panel.path("directAccessGrantsEnabled").asBoolean()).isFalse();
+        assertThat(panel.path("serviceAccountsEnabled").asBoolean()).isFalse();
+        assertThat(panel.path("attributes").path("pkce.code.challenge.method").asString()).isEqualTo("S256");
+        assertThat(names(panel.path("redirectUris"))).containsExactly(PANEL_PLACEHOLDER + "/*");
+        assertThat(names(panel.path("webOrigins"))).containsExactly(PANEL_PLACEHOLDER);
+    }
+
+    /** Not every role of the person: a panel token never carries TRANSFER_CREATE, USER_ADMIN or LEDGER_POSTING. */
+    @Test
+    void panelTokensCarryTheStaffRolesOnly() {
+        assertThat(element(realm.path("clients"), "clientId", PANEL_CLIENT).path("fullScopeAllowed").asBoolean())
+                .isFalse();
+        assertThat(names(element(realm.path("scopeMappings"), "client", PANEL_CLIENT).path("roles")))
+                .isEqualTo(PANEL_ROLES);
+    }
+
+    /**
+     * The panel's browser login ends in "deny access" for a person who holds none of the panel roles: one negated
+     * role condition per panel role, so a role added to the token scope must be added here too.
+     */
+    @Test
+    void panelLoginRefusesEveryoneWithoutAPanelRole() {
+        String flowId = element(realm.path("clients"), "clientId", PANEL_CLIENT)
+                .path("authenticationFlowBindingOverrides").path("browser").asString();
+        JsonNode flow = element(realm.path("authenticationFlows"), "id", flowId);
+        JsonNode staffOnly = element(realm.path("authenticationFlows"), "alias",
+                element(flow.path("authenticationExecutions"), "requirement", "CONDITIONAL").path("flowAlias")
+                        .asString());
+        List<JsonNode> steps = list(staffOnly.path("authenticationExecutions"));
+
+        Set<String> negatedRoles = steps.stream()
+                .filter(step -> "conditional-user-role".equals(step.path("authenticator").asString()))
+                .map(step -> element(realm.path("authenticatorConfig"), "alias",
+                        step.path("authenticatorConfig").asString()).path("config"))
+                .filter(config -> config.path("negate").asBoolean())
+                .map(config -> config.path("condUserRole").asString())
+                .collect(Collectors.toSet());
+        assertThat(negatedRoles).isEqualTo(PANEL_ROLES);
+        assertThat(steps).hasSize(PANEL_ROLES.size() + 1).allSatisfy(step ->
+                assertThat(step.path("requirement").asString()).isEqualTo("REQUIRED"));
+        assertThat(steps.getLast().path("authenticator").asString()).isEqualTo("deny-access-authenticator");
+    }
+
+    /** A refresh token taken from a browser is useless once the panel has used it. */
+    @Test
+    void refreshTokensAreSingleUse() {
+        assertThat(realm.path("revokeRefreshToken").asBoolean()).isTrue();
+        assertThat(realm.path("refreshTokenMaxReuse").asInt()).isZero();
     }
 
     private Set<String> audiencesOf(String clientId) {

@@ -52,6 +52,11 @@ public final class CorebankEnvironment {
     public static final String NOTIFICATION_SERVICE = "notification-service";
     public static final String GATEWAY = "gateway";
     /**
+     * Where the management panel runs; the realm's panel client sends a login back only to this address (ADR-0020).
+     * No panel runs in this environment yet: the tests stop at the redirect and read the code from it.
+     */
+    public static final String PANEL_URL = "http://localhost:4200";
+    /**
      * A second gateway with small buckets, for the test that reaches the limit; everything else goes through
      * {@link #GATEWAY}, which runs the application's own limits (ADR-0015).
      */
@@ -68,8 +73,11 @@ public final class CorebankEnvironment {
     private static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.8.2";
     private static final int KEYCLOAK_HTTP_PORT = 8080;
     private static final int KEYCLOAK_MANAGEMENT_PORT = 9000;
+    private static final String REALM_PATH = "/realms/corebank";
+    /** Keycloak's address inside the network; its pages and redirects name it (KC_HOSTNAME). */
+    private static final String KEYCLOAK_IN_NETWORK = "http://keycloak:" + KEYCLOAK_HTTP_PORT;
     /** Tokens name this issuer however they were requested; it is the address the services reach Keycloak at. */
-    private static final String KEYCLOAK_ISSUER = "http://keycloak:" + KEYCLOAK_HTTP_PORT + "/realms/corebank";
+    private static final String KEYCLOAK_ISSUER = KEYCLOAK_IN_NETWORK + REALM_PATH;
     private static final String DATABASE_USER = "corebank";
     private static final String KAFKA_INTERNAL_LISTENER = "kafka:19092";
     private static final int ACCOUNT_HTTP_PORT = 8080;
@@ -183,10 +191,11 @@ public final class CorebankEnvironment {
                 .withEnv(Map.of(
                         "KC_BOOTSTRAP_ADMIN_USERNAME", "e2e-admin",
                         "KC_BOOTSTRAP_ADMIN_PASSWORD", keycloakAdminPassword,
-                        "KC_HOSTNAME", "http://keycloak:" + KEYCLOAK_HTTP_PORT,
+                        "KC_HOSTNAME", KEYCLOAK_IN_NETWORK,
                         "KC_HEALTH_ENABLED", "true",
                         "COREBANK_DEMO_USER_PASSWORD", demoUserPassword,
-                        "TRANSFER_SERVICE_CLIENT_SECRET", transferServiceClientSecret))
+                        "TRANSFER_SERVICE_CLIENT_SECRET", transferServiceClientSecret,
+                        "COREBANK_PANEL_URL", PANEL_URL))
                 .withCopyFileToContainer(MountableFile.forHostPath(
                         repository.resolve("infra/keycloak/realm-export.json")),
                         "/opt/keycloak/data/import/realm-export.json")
@@ -276,8 +285,24 @@ public final class CorebankEnvironment {
 
     /** The realm's token endpoint as the tests reach it; the tokens still name {@link #KEYCLOAK_ISSUER}. */
     public String tokenEndpoint() {
-        return "http://" + keycloak.getHost() + ":" + keycloak.getMappedPort(KEYCLOAK_HTTP_PORT)
-                + "/realms/corebank/protocol/openid-connect/token";
+        return openIdConnectEndpoint("token");
+    }
+
+    /** An OpenID Connect endpoint of the realm ({@code auth}, {@code token}, ...) as the tests reach it. */
+    public String openIdConnectEndpoint(String name) {
+        return keycloakAsReachedByTests() + REALM_PATH + "/protocol/openid-connect/" + name;
+    }
+
+    /**
+     * A URL taken from one of Keycloak's pages, such as a login form's action. Keycloak names itself by its address
+     * inside the network; the tests reach it through the mapped port instead.
+     */
+    public String reachableFromTests(String keycloakUrl) {
+        return keycloakUrl.replace(KEYCLOAK_IN_NETWORK, keycloakAsReachedByTests());
+    }
+
+    private String keycloakAsReachedByTests() {
+        return "http://" + keycloak.getHost() + ":" + keycloak.getMappedPort(KEYCLOAK_HTTP_PORT);
     }
 
     /** The password every synthetic realm user got in this run. */
