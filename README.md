@@ -72,6 +72,9 @@ docker compose up -d              # PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (
 ./mvnw -pl services/gateway spring-boot:run             # and a fifth: the single entry point on 8083
 ```
 
+Every port docker compose publishes (PostgreSQL, Redis, Kafka, Keycloak, Prometheus, Grafana) listens on 127.0.0.1
+only, so the local network cannot reach them; Kafka tells clients on the host to connect to `localhost`.
+
 PostgreSQL creates the transfer-service, audit-service and notification-service databases (`TRANSFER_DB_NAME`,
 `AUDIT_DB_NAME`, `NOTIFICATION_DB_NAME`) only on its first start. A data volume created before a service existed lacks its database: `docker compose down -v` recreates the
 volume, which deletes local data.
