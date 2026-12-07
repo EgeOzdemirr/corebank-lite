@@ -4,6 +4,7 @@ import static io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.rela
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.monitoring.ScheduledJobMetrics;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -54,6 +55,9 @@ class OutboxRelayConcurrencyIT {
     private Clock clock;
 
     @Autowired
+    private ScheduledJobMetrics jobMetrics;
+
+    @Autowired
     private FieldCipher cipher;
 
     @Test
@@ -61,8 +65,8 @@ class OutboxRelayConcurrencyIT {
         OutboxRelayProperties smallBatches = new OutboxRelayProperties(true, SMALL_BATCH, Duration.ofSeconds(6),
                 Duration.ofDays(7), 100);
         List<OutboxRelay> instances = List.of(
-                new OutboxRelay(store, sender, transactionTemplate, smallBatches, clock),
-                new OutboxRelay(store, sender, transactionTemplate, smallBatches, clock));
+                new OutboxRelay(store, sender, transactionTemplate, smallBatches, clock, jobMetrics),
+                new OutboxRelay(store, sender, transactionTemplate, smallBatches, clock, jobMetrics));
         OutboxRows rows = new OutboxRows(jdbcClient, cipher);
         List<String> keys = IntStream.range(0, KEYS).mapToObj(index -> UUID.randomUUID().toString()).toList();
         Map<String, List<UUID>> written = new LinkedHashMap<>();

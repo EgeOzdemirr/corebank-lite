@@ -42,6 +42,12 @@
         </Or>
     </Match>
 
+    <!-- The job metrics register their meters in the application's shared meter registry (ADR-0018). -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="~io\.github\.egeozdemirr\.corebank\.[a-z]+\.infrastructure\.monitoring\.ScheduledJobMetrics"/>
+    </Match>
+
     <!-- Key sources hand out Tink KeysetHandles, which are immutable; sharing them exposes nothing (ADR-0014). -->
     <Match>
         <Bug pattern="EI_EXPOSE_REP"/>

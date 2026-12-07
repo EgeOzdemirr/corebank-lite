@@ -62,6 +62,15 @@ class ManagementEndpointsIT {
         assertThat(metrics.body()).contains("jvm_memory_used_bytes", "application=\"gateway\"");
     }
 
+    /** The alarm's series exists from the start at zero, so the first request let through is an increase. */
+    @Test
+    void prometheus_exportsTheFailOpenCounterOfEachLimitAtZero() throws Exception {
+        String metrics = get(managementPort, PROMETHEUS).body();
+
+        assertThat(metrics).containsPattern(failOpenAtZero("standard"))
+                .containsPattern(failOpenAtZero("transfer-write"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/actuator", "/actuator/env", "/actuator/beans", "/actuator/heapdump",
         "/actuator/threaddump", "/actuator/metrics", "/actuator/loggers", "/actuator/configprops"})
@@ -81,6 +90,10 @@ class ManagementEndpointsIT {
 
         assertThat(response.statusCode()).isIn(401, 403, 404);
         assertThat(response.body()).doesNotContain("jvm_memory_used_bytes", "\"UP\"");
+    }
+
+    private static String failOpenAtZero(String limit) {
+        return "corebank_gateway_rate_limit_fail_open_total\\{[^}]*limit=\"" + limit + "\"[^}]*} 0\\.0";
     }
 
     private HttpResponse<String> get(int port, String path) throws IOException, InterruptedException {

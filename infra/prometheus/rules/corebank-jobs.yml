@@ -1,0 +1,57 @@
+# Alerts about scheduled jobs, the outbox backlog and the gateway's rate limiter (ADR-0018, ADR-0008, ADR-0007,
+# ADR-0015). Tests in ../tests.
+groups:
+  - name: corebank-jobs
+    rules:
+      # The job's latest run failed and no run has succeeded since, on any instance. A failure the next run repairs
+      # (a Kafka hiccup in the outbox relay, every 500 ms) ends before the alert; a daily job's failure stays until a
+      # run succeeds. A run another instance held the lock for is no run at all and changes nothing.
+      - alert: CorebankJobFailing
+        expr: |
+          max by (service, task) (corebank_jobs_last_failure_seconds)
+            > max by (service, task) (corebank_jobs_last_success_seconds)
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.task }} in {{ $labels.service }} keeps failing"
+          description: "The last run of {{ $labels.task }} failed and none has succeeded since. Its work waits; check the service's log for the error."
+
+      # No instance has finished the job successfully for longer than its configured limit
+      # (corebank.jobs.monitoring.stale-after): it fails every time, never gets its lock, or is not scheduled at all.
+      # A restarted service counts its start as the last success, so a job that never succeeds turns stale too.
+      - alert: CorebankJobStale
+        expr: |
+          time() - max by (service, task) (corebank_jobs_last_success_seconds)
+            > max by (service, task) (corebank_jobs_stale_after_seconds)
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.task }} in {{ $labels.service }} has not succeeded for too long"
+          description: "No instance of {{ $labels.service }} has finished {{ $labels.task }} successfully within its limit. Postings, events or expiries it handles are piling up."
+
+  - name: corebank-outbox
+    rules:
+      # An event has waited more than 5 minutes to reach Kafka (ADR-0007): the relay is stopped, failing or slower than
+      # the service writes events. Audit trail, notifications and later consumers do not see it yet.
+      - alert: CorebankOutboxBacklogOld
+        expr: max by (service) (corebank_outbox_oldest_unpublished_age_seconds) > 300
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Events of {{ $labels.service }} have waited more than 5 minutes for Kafka"
+          description: "The oldest unpublished outbox event of {{ $labels.service }} is {{ $value | humanizeDuration }} old. Check the outbox relay and Kafka."
+
+  - name: corebank-gateway
+    rules:
+      # Requests pass without a rate limit check because Redis does not answer (fail open, ADR-0015). A blip shorter
+      # than the 2 minutes is not reported; payments stay protected by transfer-service's idempotency store.
+      - alert: CorebankRateLimitFailingOpen
+        expr: sum by (service, limit) (increase(corebank_gateway_rate_limit_fail_open_total[1m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The gateway lets {{ $labels.limit }} requests through unlimited"
+          description: "The gateway cannot reach Redis, so per-user rate limits are not enforced. Check Redis and the gateway's connection to it."

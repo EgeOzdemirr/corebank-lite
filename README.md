@@ -120,8 +120,10 @@ TLS and named users; the `default` user is disabled (ADR-0006). To look inside, 
 notification-service `8094` (for example `curl localhost:8090/actuator/health`). Nothing else of Actuator is exposed,
 and the API ports and the gateway serve none of it. Prometheus scrapes these ports through `host.docker.internal`
 (on Linux, bind them to the Docker bridge, see `.env.example`) and evaluates the alert rules in
-`infra/prometheus/rules`; Grafana's dashboard "corebank-lite overview" shows the services, the firing alerts, HTTP
-traffic, latency and errors, memory, database connections and Kafka consumer lag. Locally no alert is delivered; in
+`infra/prometheus/rules`: a service down, a scheduled job failing or not succeeding within its limit, an outbox event
+waiting more than 5 minutes for Kafka, the gateway's rate limiter failing open. Grafana's dashboard "corebank-lite
+overview" shows the services, the firing alerts, HTTP traffic, latency and errors, memory, database connections, Kafka
+consumer lag, the scheduled jobs, the outbox backlog and the rate limiter. Locally no alert is delivered; in
 production Alertmanager would route them.
 
 **Identity (ADR-0012).** Keycloak imports the realm `corebank` from `infra/keycloak/realm-export.json` on every start.

@@ -71,7 +71,8 @@ requests still get the full burst.
 ### Redis down: the limiter fails open, idempotency fails closed
 
 If Redis does not answer within 250 ms, the request is let through and one WARN line names the limit and the error
-type, never the user or the token. The two Redis uses protect different things:
+type, never the user or the token. Each such request is counted per limit, and an alarm fires when it goes on for two
+minutes (`CorebankRateLimitFailingOpen`, ADR-0018). The two Redis uses protect different things:
 
 | | Rate limit (this ADR) | Idempotency store (ADR-0006) |
 | --- | --- | --- |

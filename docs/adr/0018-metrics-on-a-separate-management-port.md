@@ -61,6 +61,27 @@ out locally because there is nobody to page and its routing would be untested co
 The first rule, `CorebankServiceDown`, fires when a service has not answered a scrape for two minutes. The alarms
 the earlier weeks asked for follow in the next pull requests, each with its metric and rule test.
 
+### Scheduled jobs, the outbox and the rate limiter
+
+Every scheduled job (the two outbox relays and cleanups, posting recovery, approval expiry) runs through
+`ScheduledJobMetrics`, which records the run's duration per outcome and the times of its last success and last
+failure, and exports how long the job may go without a success (`corebank.jobs.monitoring.stale-after`; a job missing
+there stops the startup). A run skipped because another instance holds the ShedLock lock never starts, so it is
+neither a success nor a failure. Two alarms read these series, always over all instances of a service:
+
+| Alarm | Fires when | Why not simpler |
+| --- | --- | --- |
+| `CorebankJobFailing` (warning, after 2 minutes) | the newest failure is newer than the newest success | Alarming on any increase of the failure count would fire on every Kafka hiccup of the relay (it runs every 500 ms), and a short window would miss the daily expiry's failure; this alarm stays on until a run succeeds, and a failure the next run repairs never raises it |
+| `CorebankJobStale` (critical) | no success within the job's limit | Catches what a failure alarm cannot: a job that never gets its lock or is not scheduled at all. A started service counts its start as the last success, so a job that never succeeds turns stale too |
+
+Every series exists from startup (zero runs, no failure), so the first failure is a change Prometheus can see. The
+outbox relay handles Kafka errors itself and retries; to make an outage visible, a relay run in which Kafka did not
+acknowledge an event it was sent counts as failed. The age of the oldest unpublished outbox event is read from the
+database at every scrape and alarmed above 5 minutes (`CorebankOutboxBacklogOld`), which also covers a relay that
+succeeds but cannot keep up. The gateway counts the requests its rate limiter let through without a check because
+Redis did not answer; `CorebankRateLimitFailingOpen` fires when that goes on for 2 minutes. The job tag is `task`,
+because Prometheus gives the label `job` to the scrape job.
+
 ## Options considered
 
 | Option | For | Against |

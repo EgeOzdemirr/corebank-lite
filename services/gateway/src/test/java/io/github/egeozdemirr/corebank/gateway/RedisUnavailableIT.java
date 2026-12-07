@@ -6,6 +6,7 @@ import io.github.egeozdemirr.corebank.gateway.support.FakeServices;
 import io.github.egeozdemirr.corebank.gateway.support.FakeServicesConfiguration;
 import io.github.egeozdemirr.corebank.gateway.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.gateway.support.TestTokens;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
@@ -26,8 +27,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * Redis is down (ADR-0015): the limiter fails open. Requests pass to the services instead of being refused, and each
- * says so in one WARN line that names the limit and the error type, never the user or the token. Payments are still
- * protected: transfer-service's idempotency store fails closed (ADR-0006).
+ * says so in one WARN line that names the limit and the error type, never the user or the token, and is counted per
+ * limit for the fail-open alarm (ADR-0018). Payments are still protected: transfer-service's idempotency store fails
+ * closed (ADR-0006).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -42,6 +44,9 @@ class RedisUnavailableIT {
 
     @Autowired
     private FakeServices services;
+
+    @Autowired
+    private MeterRegistry meters;
 
     @DynamicPropertySource
     static void redisNobodyListensOn(DynamicPropertyRegistry registry) {
@@ -65,6 +70,12 @@ class RedisUnavailableIT {
                 .contains("Rate limit not checked, request let through (fail open): limit=standard errorType=")
                 .doesNotContain(user)
                 .doesNotContain(token);
+        assertThat(failOpenCount("standard")).isEqualTo(MORE_THAN_ANY_BURST);
+        assertThat(failOpenCount("transfer-write")).isZero();
+    }
+
+    private long failOpenCount(String limit) {
+        return (long) meters.get("corebank.gateway.rate.limit.fail.open").tag("limit", limit).counter().count();
     }
 
     /** A port that was free a moment ago: connecting to it is refused at once. */

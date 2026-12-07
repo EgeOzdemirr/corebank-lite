@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.scheduling;
 import io.github.egeozdemirr.corebank.transfer.application.RecoverUnknownPostingsService;
 import io.github.egeozdemirr.corebank.transfer.application.RecoverUnknownPostingsService.RecoveryRound;
 import io.github.egeozdemirr.corebank.transfer.application.RecoverUnknownReversalsService;
+import io.github.egeozdemirr.corebank.transfer.infrastructure.monitoring.ScheduledJobMetrics;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,18 +27,24 @@ public class PostingRecoveryJob {
 
     private final RecoverUnknownPostingsService postings;
     private final RecoverUnknownReversalsService reversals;
+    private final ScheduledJobMetrics jobMetrics;
 
-    PostingRecoveryJob(RecoverUnknownPostingsService postings, RecoverUnknownReversalsService reversals) {
+    PostingRecoveryJob(RecoverUnknownPostingsService postings, RecoverUnknownReversalsService reversals,
+                       ScheduledJobMetrics jobMetrics) {
         this.postings = postings;
         this.reversals = reversals;
+        this.jobMetrics = jobMetrics;
+        jobMetrics.requireMonitored(LOCK_NAME);
     }
 
     @Scheduled(fixedDelayString = "${corebank.transfer.jobs.posting-recovery.fixed-delay}",
             initialDelayString = "${corebank.transfer.jobs.posting-recovery.initial-delay}")
     @SchedulerLock(name = LOCK_NAME, lockAtMostFor = "${corebank.transfer.jobs.posting-recovery.lock-at-most-for}")
     public void recoverDuePostings() {
-        log("Posting recovery finished", postings.recoverDuePostings());
-        log("Reversal recovery finished", reversals.recoverDueReversals());
+        jobMetrics.run(LOCK_NAME, () -> {
+            log("Posting recovery finished", postings.recoverDuePostings());
+            log("Reversal recovery finished", reversals.recoverDueReversals());
+        });
     }
 
     private static void log(String message, RecoveryRound round) {
