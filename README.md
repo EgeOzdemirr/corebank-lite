@@ -256,6 +256,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0014: Personal data is encrypted per field, the TCKN is also stored as a keyed blind index](docs/adr/0014-pii-field-encryption-and-key-management.md)
 - [ADR-0015: One API gateway checks the token first, then limits requests per user in Redis](docs/adr/0015-api-gateway-token-check-and-per-user-rate-limit.md)
 - [ADR-0016: A transfer is reversed only through a maker-checker request with a fixed reason code](docs/adr/0016-transfer-reversal-maker-checker.md)
+- [ADR-0017: CI resolves dependencies in one job and builds offline](docs/adr/0017-ci-resolves-dependencies-once-and-builds-offline.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -342,6 +343,9 @@ Further decisions in code, each enforced by a test:
 | Event contract conformance | JSON Schema validation of the outbox payload |
 | Line coverage of at least 80% | JaCoCo |
 | Secrets | gitleaks (pre-commit hook and CI) |
+
+In CI only the job "Resolve dependencies" downloads from Maven Central, and only when a pom changed; the build and
+end-to-end jobs run Maven offline from its cache, so they cannot hit Maven Central's rate limit (ADR-0017).
 
 **End-to-end tests** (`e2e-tests`, only with `-Pe2e`; CI runs them in the parallel job "End-to-end tests") build an
 image of each service from its jar and its `Dockerfile` (Temurin 21 JRE, non-root UID 10001, OpenShift compatible)

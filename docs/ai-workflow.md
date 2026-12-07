@@ -386,3 +386,25 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 - **Metrics and alarms:** events in a dead-letter topic (ADR-0010), entries on the transfer and reversal review
   queues (`POSTING_ID_CONFLICT`, `POSTING_ALREADY_REVERSED`, `RECOVERY_EXHAUSTED`), and failing or skipped
   scheduled jobs (ADR-0008).
+
+## Week 5: CI, observability, admin panel
+
+- **Given:** the private project guide (week 5 scope), the week 5 notes above, the PR plan approved by the owner and
+  the owner's decisions on the CI fix, the panel, metrics, tracing and alarms.
+- **CI without Maven Central rate limits (PR 1, ADR-0017):** **Checked rather than assumed:** the 429s were read from
+  the logs of the failed runs instead of being blamed on load: two came from PMD looking up a site descriptor that
+  does not exist, in the build job, because the dependencies job skipped PMD; one came from the dependencies job
+  itself on a changed pom. The new resolution command was tried from an empty local repository in a separate
+  worktree, then the build was run offline: the first version filtered tests with `-Dtest=...`, and the offline test
+  run failed on `surefire-junit-platform` (Surefire stops before resolving its provider when no class matches).
+  **Fixed:** a JUnit tag no test carries, which lets Surefire and Failsafe resolve the provider and run nothing; then
+  `-o verify` (all tests) and the offline end-to-end run passed. **Tooling:** the first local attempt ran `clean` in
+  the working tree while the editor's Java language server was running; it rewrote `contracts-grpc/target/classes`
+  one second after the jar was packaged, so account-service failed to compile against a jar without
+  `AccountStatus`. Experiments that need `clean` now run in a separate worktree the editor does not watch.
+
+## Week 6: notes
+
+- **Nightly reconciliation first:** the nightly job that compares every account's balance with its ledger and the
+  audited endpoint `/ops/reconciliation-runs` (project guide) are week 6's first task, with a metric of the last run
+  and an alarm on any imbalance.
