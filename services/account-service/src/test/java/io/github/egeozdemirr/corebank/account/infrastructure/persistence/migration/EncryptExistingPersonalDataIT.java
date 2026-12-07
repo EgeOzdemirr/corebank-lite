@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -106,7 +107,7 @@ class EncryptExistingPersonalDataIT {
 
     @Test
     void history_recordsTheJavaMigrationBetweenTheSqlOnes() {
-        assertThat(migrated.info().current().getVersion().getVersion()).isEqualTo("10");
+        assertThat(migrated.info().current().getVersion()).isGreaterThan(MigrationVersion.fromVersion("9"));
         MigrationInfo encryption = Arrays.stream(migrated.info().applied())
                 .filter(applied -> "9".equals(applied.getVersion().getVersion()))
                 .findFirst().orElseThrow();

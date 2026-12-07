@@ -29,8 +29,10 @@ Context for AI assistants (and humans) working in this repository.
 - Infrastructure for local runs: `docker-compose.yml` (PostgreSQL with one database per service, Redis, Kafka in KRaft
   mode, topic and dead-letter topic creation).
 - Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081, audit-service HTTP 8082, gateway 8083;
-  management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8094; Prometheus 9095 and
-  Grafana 3000 in compose (all configurable through `.env`).
+  management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8094; Prometheus 9095,
+  Grafana 3000 and Jaeger 16686 (UI) and 4318 (OTLP) in compose (all configurable through `.env`).
+- Tracing (ADR-0019): the outbox stores each event's `traceparent` and the relay sends it as a Kafka header; logs are
+  ECS JSON with `traceId`. Never put personal data in span attributes.
 
 ### Layers inside a service
 

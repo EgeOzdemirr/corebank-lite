@@ -23,13 +23,16 @@ class OutboxTransferEventPublisher implements TransferEventPublisher {
     private final JsonMapper jsonMapper;
     private final RequestContext requestContext;
     private final FieldCipher cipher;
+    private final CurrentTraceParent traceParent;
 
     OutboxTransferEventPublisher(OutboxEventJpaRepository repository, JsonMapper jsonMapper,
-                                 RequestContext requestContext, FieldCipher cipher) {
+                                 RequestContext requestContext, FieldCipher cipher,
+                                 CurrentTraceParent traceParent) {
         this.repository = repository;
         this.jsonMapper = jsonMapper;
         this.requestContext = requestContext;
         this.cipher = cipher;
+        this.traceParent = traceParent;
     }
 
     /** MANDATORY: an outbox row written outside the business transaction would break the outbox guarantee. */
@@ -43,6 +46,6 @@ class OutboxTransferEventPublisher implements TransferEventPublisher {
                 eventId);
         repository.save(new OutboxEventJpaEntity(eventId, TransferEventMapper.definitionOf(event), TRANSFER_AGGREGATE,
                 event.transferId().value(), event.order().source().accountId().toString(), payload,
-                event.occurredAt()));
+                event.occurredAt(), traceParent.value().orElse(null)));
     }
 }

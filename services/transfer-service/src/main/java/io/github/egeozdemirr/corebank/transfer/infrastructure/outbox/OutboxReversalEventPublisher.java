@@ -24,13 +24,16 @@ class OutboxReversalEventPublisher implements ReversalEventPublisher {
     private final JsonMapper jsonMapper;
     private final RequestContext requestContext;
     private final FieldCipher cipher;
+    private final CurrentTraceParent traceParent;
 
     OutboxReversalEventPublisher(OutboxEventJpaRepository repository, JsonMapper jsonMapper,
-                                 RequestContext requestContext, FieldCipher cipher) {
+                                 RequestContext requestContext, FieldCipher cipher,
+                                 CurrentTraceParent traceParent) {
         this.repository = repository;
         this.jsonMapper = jsonMapper;
         this.requestContext = requestContext;
         this.cipher = cipher;
+        this.traceParent = traceParent;
     }
 
     /** MANDATORY: an outbox row written outside the business transaction would break the outbox guarantee. */
@@ -44,6 +47,6 @@ class OutboxReversalEventPublisher implements ReversalEventPublisher {
                 eventId);
         repository.save(new OutboxEventJpaEntity(eventId, ReversalEventMapper.definitionOf(event), REVERSAL_AGGREGATE,
                 event.details().reversalId().value(), event.details().order().source().accountId().toString(),
-                payload, event.occurredAt()));
+                payload, event.occurredAt(), traceParent.value().orElse(null)));
     }
 }

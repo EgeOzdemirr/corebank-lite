@@ -216,6 +216,15 @@ services:
       - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
 
+  # Traces (ADR-0019). The services send spans over OTLP/HTTP to http://localhost:4318; the UI is at
+  # http://localhost:16686. Both only on the host's loopback interface. Spans are kept in memory and lost on restart:
+  # a local debugging aid, not a store.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:${JAEGER_OTLP_HOST_PORT:-4318}:4318"
+      - "127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}:16686"
+
 volumes:
   postgres-data:
   prometheus-data:

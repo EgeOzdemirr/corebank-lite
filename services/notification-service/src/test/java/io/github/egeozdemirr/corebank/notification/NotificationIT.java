@@ -23,6 +23,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -33,7 +34,9 @@ import org.springframework.kafka.support.KafkaHeaders;
 import org.testcontainers.kafka.KafkaContainer;
 
 /** The notification consumer end to end: transfer outcome topics in, notification rows in PostgreSQL out. */
-@SpringBootTest
+// Spring Boot configures trace propagation only while export is on (ADR-0019); only the exporter is off.
+@SpringBootTest(properties = "management.tracing.export.otlp.enabled=false")
+@AutoConfigureTracing
 @Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationIT {
@@ -42,6 +45,9 @@ class NotificationIT {
     private static final String EVENT_ID_HEADER = "eventId";
     private static final String DEAD_LETTER_LINE = "Event sent to the dead-letter topic";
     private static final String DEAD_LETTERED_METER = "corebank.consumer.dead.lettered";
+    /** W3C trace context as the outbox relay sends it (ADR-0019). */
+    private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
+    private static final String TRACEPARENT = "00-" + TRACE_ID + "-00f067aa0ba902b7-01";
     private static final String POSTED_TOPIC = EventCatalog.TRANSFER_POSTED_V1.topic();
     private static final String FAILED_TOPIC = EventCatalog.TRANSFER_FAILED_V1.topic();
     private static final String REVERSED_TOPIC = EventCatalog.TRANSFER_REVERSED_V1.topic();
@@ -152,7 +158,7 @@ class NotificationIT {
         String failedOnPostedTopic = TestEvents.message(EventCatalog.TRANSFER_FAILED_V1, eventId, source, target);
         long deadLetteredBefore = deadLettered();
 
-        publish(POSTED_TOPIC, eventId, failedOnPostedTopic);
+        publish(POSTED_TOPIC, eventId, failedOnPostedTopic, TRACEPARENT);
 
         ConsumerRecord<String, String> deadLetter = new TopicReader(kafkaContainer.getBootstrapServers())
                 .readKey(KafkaContainerConfiguration.DEAD_LETTER_TOPIC, source.toString());
@@ -164,6 +170,9 @@ class NotificationIT {
                 + "; its holders are not notified until it is reprocessed: eventId=" + eventId + " topic="
                 + POSTED_TOPIC + " errorType=InvalidTransferOutcomeException/EVENT_TYPE_MISMATCH"));
         assertThat(deadLettered()).isEqualTo(deadLetteredBefore + 1);
+        // The ERROR line is a JSON object in the trace of the request that published the event.
+        assertThat(output.getOut()).containsPattern("\\{\"@timestamp\":.*\"message\":\"" + DEAD_LETTER_LINE
+                + "[^\"]*eventId=" + eventId + ".*\"traceId\":\"" + TRACE_ID + "\"");
         assertNoPersonalData(output);
     }
 
@@ -188,9 +197,19 @@ class NotificationIT {
 
     /** The partition key is the source account id, as the transfer-service relay publishes it. */
     private void publish(String topic, UUID eventId, String message) {
+        kafkaTemplate.send(record(topic, eventId, message)).join();
+    }
+
+    private void publish(String topic, UUID eventId, String message, String traceParent) {
+        ProducerRecord<String, String> record = record(topic, eventId, message);
+        record.headers().add("traceparent", traceParent.getBytes(StandardCharsets.UTF_8));
+        kafkaTemplate.send(record).join();
+    }
+
+    private ProducerRecord<String, String> record(String topic, UUID eventId, String message) {
         ProducerRecord<String, String> record = new ProducerRecord<>(topic, source.toString(), message);
         record.headers().add(EVENT_ID_HEADER, eventId.toString().getBytes(StandardCharsets.UTF_8));
-        kafkaTemplate.send(record).join();
+        return record;
     }
 
     private void awaitNotifications(UUID eventId, int expected) {

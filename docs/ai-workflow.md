@@ -483,6 +483,27 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   no `time()` for the probe, 13 instead of 14 days, 1 instead of 3 days, no `for`, no exporter-down branch.
   **Dependency:** `prom/blackbox-exporter:v0.30.0` (Apache-2.0), compose and CI only. **Wrong:** a rewrite of the
   dashboard JSON with one-space indentation turned a 68-line change into 1600; caught in the diff stat and redone.
+- **Traces and JSON logs (PR 7, ADR-0019):** **Checked rather than assumed:** `TracingIT` checks that the outbox rows
+  carry the caller's trace id with a new span id; `OutboxRelayIT` checks that the relay sends the stored value as the
+  `traceparent` header, and the consumers' dead-letter tests that the JSON ERROR line carries the trace id of the
+  record's header; together they cover the path from request to consumer. Spring Boot's JSON writer was run against
+  Turkish letters, a quote and a backslash: it escapes only the last two, so the substring checks for personal data in
+  logs stay valid. The end-to-end wait for "Started ... Application" still matches the JSON line. Jaeger 2.23.0 was
+  started on its own and accepted an OTLP/HTTP span that its query API then listed. Spring Kafka's producer observation
+  was left off in the relay: on, it would replace the stored `traceparent` with the relay's own trace. **Wrong:**
+  several new lines exceeded 120 characters (caught by Checkstyle); the trace context was collected in a `HashMap`
+  (caught by PMD, now a carrier that keeps only `traceparent`); and an older migration test asserted that V10 was the
+  latest version, so the new V11 failed it (caught by the integration tests; it now asserts only that later migrations
+  follow the Java one). The JSON format writes every key of the logging context, so the actor's user id, there only for
+  events, appeared in log lines; two idempotency tests that forbid the maker's id in the log caught it, and the field is
+  now excluded. **Wrong:** the assumption that the tests trace like production because Spring Boot's test support
+  switches off only the export. Spring Boot 4.1 configures propagation only while export is on (read from its conditions
+  after `TracingIT` found the outbox column empty: a span existed, but the propagator had no fields), so no test service
+  read or wrote a `traceparent`, and the end-to-end setting `MANAGEMENT_TRACING_EXPORT_ENABLED=false` would have done
+  the same. **Caught by:** `TracingIT`. Tests and e2e now switch off only the OTLP exporter. **Dependencies:**
+  `micrometer-tracing-bridge-otel` 1.7.3, `opentelemetry-exporter-otlp` and `opentelemetry-exporter-sender-jdk` 1.62.0
+  (all Apache-2.0, versions from Spring Boot's BOM; the OkHttp sender excluded), `jaegertracing/jaeger:2.23.0`
+  (Apache-2.0, compose only).
 
 ## Week 6: notes
 

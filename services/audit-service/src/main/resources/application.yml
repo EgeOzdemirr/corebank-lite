@@ -17,6 +17,10 @@ spring:
     locations: classpath:db/migration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    listener:
+      # Each consumed event continues the trace of the request that caused it, from the traceparent header the outbox
+      # relay sets (ADR-0019).
+      observation-enabled: true
     consumer:
       # One group per consuming purpose (ADR-0010): corebank.<service>.<purpose>. A new group starts from the oldest
       # event still in the topic, so a fresh audit database receives everything the topics keep.
@@ -66,6 +70,16 @@ corebank:
 # Health and Prometheus metrics on a port of their own (ADR-0018). The gateway routes no path to it, and local runs bind
 # it to the loopback interface only; the container image binds every interface and leaves access to the network.
 management:
+  # Traces (ADR-0019): W3C trace context in and out over HTTP, gRPC and Kafka; spans go to an OTLP collector over HTTP,
+  # Jaeger in compose. Every trace is kept locally; production would sample a share and keep errors.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
   server:
     port: ${AUDIT_SERVICE_MANAGEMENT_PORT:8092}
     address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
@@ -88,3 +102,10 @@ management:
       percentiles-histogram:
         # Buckets instead of fixed percentiles, so Prometheus can compute latency percentiles across instances.
         http.server.requests: true
+
+# One JSON object per line in Elastic Common Schema, with the trace and span id of the work that wrote it (ADR-0019).
+# The same rules as before apply to what goes into a line: identifiers and error types, never personal data.
+logging:
+  structured:
+    format:
+      console: ecs

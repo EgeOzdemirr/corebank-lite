@@ -63,7 +63,7 @@ Prerequisites: Docker, JDK 21.
 cp .env.example .env              # then change the passwords and generate the keys (see the comments)
 docker compose up -d              # PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the versioned topics,
                                   # Keycloak 26, the development certificates in infra/tls/generated/,
-                                  # Prometheus and Grafana
+                                  # Prometheus, Grafana and Jaeger
 ./mvnw -q install -DskipTests     # builds contracts and the services
 ./mvnw -pl services/account-service spring-boot:run     # in one terminal
 ./mvnw -pl services/transfer-service spring-boot:run    # in another
@@ -118,6 +118,7 @@ TLS and named users; the `default` user is disabled (ADR-0006). To look inside, 
 | Prometheus | `9095` (<http://localhost:9095>, alert rules under Alerts) | - |
 | Grafana | `3000` (<http://localhost:3000>, user `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env`) | - |
 | Blackbox exporter | not published; Prometheus reaches it in the compose network to probe Redis's TLS certificate | - |
+| Jaeger | `16686` (<http://localhost:16686>, traces); `4318` receives the services' spans (OTLP/HTTP) | - |
 
 **Metrics (ADR-0018).** Every service serves health and Prometheus metrics on a management port of its own, bound to
 127.0.0.1 and without a token: account-service `8090`, transfer-service `8091`, audit-service `8092`, gateway `8093`,
@@ -132,6 +133,13 @@ overview" shows the services, the firing alerts, HTTP traffic, latency and error
 consumer lag, the scheduled jobs, the outbox backlog, the rate limiter, dead letters, the review queues, the
 oldest pending reversal and the certificates. Locally no alert is delivered; in
 production Alertmanager would route them.
+
+**Traces and logs (ADR-0019).** Every service sends its spans to Jaeger, so one transfer can be followed from the
+gateway through transfer-service and the gRPC posting to account-service, and on through the outbox and Kafka to
+audit-service and notification-service: the outbox stores the trace context with each event and the relay passes it
+on as a `traceparent` header. Search by service in the Jaeger UI, or paste a `traceId` from a log line. The services
+log one JSON object per line (Elastic Common Schema) with `traceId` and `spanId`; pipe the output through `jq` to read
+it. A service started without Jaeger running keeps working and drops its spans.
 
 **Identity (ADR-0012).** Keycloak imports the realm `corebank` from `infra/keycloak/realm-export.json` on every start.
 It has one synthetic login per role, all with the password `COREBANK_DEMO_USER_PASSWORD` from `.env`:
@@ -280,6 +288,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0016: A transfer is reversed only through a maker-checker request with a fixed reason code](docs/adr/0016-transfer-reversal-maker-checker.md)
 - [ADR-0017: CI resolves dependencies in one job and builds offline](docs/adr/0017-ci-resolves-dependencies-once-and-builds-offline.md)
 - [ADR-0018: Metrics on a separate management port, Prometheus rules and Grafana](docs/adr/0018-metrics-on-a-separate-management-port.md)
+- [ADR-0019: Distributed tracing with OpenTelemetry, across the outbox, and JSON logs](docs/adr/0019-distributed-tracing-and-json-logs.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -464,4 +473,6 @@ indeksiyle (HMAC-SHA256) tutulur; audit kayıtlarının mesajı da şifrelidir v
 İstemciler tek giriş noktası olan gateway'i (`8083`) kullanır: gateway önce token'ı doğrular, sonra kullanıcı başına
 istek sayısını Redis'te sınırlar (aşımda 429); servisler token'ı yine kendileri de doğrular (ADR-0015). Her servis
 sağlık durumunu ve Prometheus metriklerini yalnız yerel arayüzde dinleyen ayrı bir yönetim portunda sunar; alarm
-kuralları Prometheus'ta, panolar Grafana'dadır (ADR-0018). **Kişisel veri işlenmez;** tüm veriler sentetiktir.
+kuralları Prometheus'ta, panolar Grafana'dadır (ADR-0018). Bir havale, outbox ve Kafka üzerinden de, tek bir iz
+(trace) olarak Jaeger'de izlenebilir; loglar `traceId` içeren JSON satırlarıdır (ADR-0019). **Kişisel veri
+işlenmez;** tüm veriler sentetiktir.

@@ -30,7 +30,8 @@ class JdbcOutboxRelayStore {
      * locks last until the caller's transaction ends.
      */
     private static final String CLAIM = """
-            SELECT id, sequence_number, topic, partition_key, event_type, schema_version, payload_ciphertext
+            SELECT id, sequence_number, topic, partition_key, event_type, schema_version, payload_ciphertext,
+                   trace_parent
               FROM outbox_event
              WHERE published_at IS NULL
              ORDER BY sequence_number
@@ -134,6 +135,7 @@ class JdbcOutboxRelayStore {
         UUID id = row.getObject("id", UUID.class);
         String message = cipher.decrypt(row.getBytes("payload_ciphertext"), ProtectedColumn.OUTBOX_EVENT_PAYLOAD, id);
         return new PendingOutboxEvent(id, row.getLong("sequence_number"), row.getString("topic"),
-                row.getString("partition_key"), row.getString("event_type"), row.getInt("schema_version"), message);
+                row.getString("partition_key"), row.getString("event_type"), row.getInt("schema_version"), message,
+                row.getString("trace_parent"));
     }
 }

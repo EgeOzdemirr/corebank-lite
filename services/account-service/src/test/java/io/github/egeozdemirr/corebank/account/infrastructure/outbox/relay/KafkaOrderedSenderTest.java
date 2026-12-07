@@ -25,7 +25,10 @@ class KafkaOrderedSenderTest {
     private static final String FIRST_KEY = "00000000-0000-4000-8000-00000000000a";
     private static final String SECOND_KEY = "00000000-0000-4000-8000-00000000000b";
 
+    private static final String TRACE_PARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+
     private final List<UUID> sentIds = new ArrayList<>();
+    private final List<ProducerRecord<String, String>> sent = new ArrayList<>();
     private final Set<UUID> failing = new HashSet<>();
     private KafkaOrderedSender sender;
     private long nextSequence;
@@ -39,6 +42,7 @@ class KafkaOrderedSenderTest {
             UUID eventId = UUID.fromString(new String(
                     message.headers().lastHeader(KafkaOrderedSender.EVENT_ID_HEADER).value(), StandardCharsets.UTF_8));
             sentIds.add(eventId);
+            sent.add(message);
             if (failing.contains(eventId)) {
                 return CompletableFuture.failedFuture(new TimeoutException("broker unreachable"));
             }
@@ -74,6 +78,20 @@ class KafkaOrderedSenderTest {
         assertThat(sentIds).containsExactly(firstOfA.id(), firstOfB.id(), secondOfA.id());
     }
 
+    /** The trace of the request that wrote the event continues in its consumers (ADR-0019). */
+    @Test
+    void tracedEvent_carriesItsTraceParent_untracedEventNone() {
+        PendingOutboxEvent traced = withTraceParent(event(FIRST_KEY));
+        PendingOutboxEvent untraced = event(SECOND_KEY);
+
+        sender.send(List.of(traced, untraced));
+
+        assertThat(sent).hasSize(2);
+        assertThat(new String(sent.get(0).headers().lastHeader(KafkaOrderedSender.TRACEPARENT_HEADER).value(),
+                StandardCharsets.UTF_8)).isEqualTo(TRACE_PARENT);
+        assertThat(sent.get(1).headers().lastHeader(KafkaOrderedSender.TRACEPARENT_HEADER)).isNull();
+    }
+
     @Test
     void sendTimeout_mustBePositive() {
         assertThatThrownBy(() -> properties(Duration.ZERO))
@@ -84,7 +102,12 @@ class KafkaOrderedSenderTest {
     private PendingOutboxEvent event(String partitionKey) {
         nextSequence++;
         return new PendingOutboxEvent(UUID.randomUUID(), nextSequence, OutboxRows.TOPIC, partitionKey,
-                "AccountOpened", 1, "{}");
+                "AccountOpened", 1, "{}", null);
+    }
+
+    private static PendingOutboxEvent withTraceParent(PendingOutboxEvent event) {
+        return new PendingOutboxEvent(event.id(), event.sequenceNumber(), event.topic(), event.partitionKey(),
+                event.eventType(), event.schemaVersion(), event.payload(), TRACE_PARENT);
     }
 
     private static OutboxRelayProperties properties(Duration sendTimeout) {
