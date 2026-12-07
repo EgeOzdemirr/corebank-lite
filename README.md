@@ -62,12 +62,13 @@ Prerequisites: Docker, JDK 21.
 ```bash
 cp .env.example .env              # then change the passwords and generate the keys (see the comments)
 docker compose up -d              # PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the versioned topics,
-                                  # Keycloak 26 and the development certificates in infra/tls/generated/
+                                  # Keycloak 26, the development certificates in infra/tls/generated/,
+                                  # Prometheus and Grafana
 ./mvnw -q install -DskipTests     # builds contracts and the services
 ./mvnw -pl services/account-service spring-boot:run     # in one terminal
 ./mvnw -pl services/transfer-service spring-boot:run    # in another
 ./mvnw -pl services/audit-service spring-boot:run       # and a third
-./mvnw -pl services/notification-service spring-boot:run   # and a fourth (no HTTP port)
+./mvnw -pl services/notification-service spring-boot:run   # and a fourth (no API, metrics only)
 ./mvnw -pl services/gateway spring-boot:run             # and a fifth: the single entry point on 8083
 ```
 
@@ -93,6 +94,7 @@ echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
 echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -base64 24)" >> .env
 echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^GRAFANA_ADMIN_PASSWORD=." .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
 The appended lines override the empty ones copied from `.env.example`. Keep these keys: data encrypted with a lost key
@@ -110,6 +112,17 @@ TLS and named users; the `default` user is disabled (ADR-0006). To look inside, 
 | transfer-service | `8081` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | - (client of account-service) |
 | audit-service | `8082` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
 | Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
+| Prometheus | `9095` (<http://localhost:9095>, alert rules under Alerts) | - |
+| Grafana | `3000` (<http://localhost:3000>, user `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env`) | - |
+
+**Metrics (ADR-0018).** Every service serves health and Prometheus metrics on a management port of its own, bound to
+127.0.0.1 and without a token: account-service `8090`, transfer-service `8091`, audit-service `8092`, gateway `8093`,
+notification-service `8094` (for example `curl localhost:8090/actuator/health`). Nothing else of Actuator is exposed,
+and the API ports and the gateway serve none of it. Prometheus scrapes these ports through `host.docker.internal`
+(on Linux, bind them to the Docker bridge, see `.env.example`) and evaluates the alert rules in
+`infra/prometheus/rules`; Grafana's dashboard "corebank-lite overview" shows the services, the firing alerts, HTTP
+traffic, latency and errors, memory, database connections and Kafka consumer lag. Locally no alert is delivered; in
+production Alertmanager would route them.
 
 **Identity (ADR-0012).** Keycloak imports the realm `corebank` from `infra/keycloak/realm-export.json` on every start.
 It has one synthetic login per role, all with the password `COREBANK_DEMO_USER_PASSWORD` from `.env`:
@@ -257,6 +270,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0015: One API gateway checks the token first, then limits requests per user in Redis](docs/adr/0015-api-gateway-token-check-and-per-user-rate-limit.md)
 - [ADR-0016: A transfer is reversed only through a maker-checker request with a fixed reason code](docs/adr/0016-transfer-reversal-maker-checker.md)
 - [ADR-0017: CI resolves dependencies in one job and builds offline](docs/adr/0017-ci-resolves-dependencies-once-and-builds-offline.md)
+- [ADR-0018: Metrics on a separate management port, Prometheus rules and Grafana](docs/adr/0018-metrics-on-a-separate-management-port.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -345,6 +359,7 @@ Further decisions in code, each enforced by a test:
 | Event contract conformance | JSON Schema validation of the outbox payload |
 | Line coverage of at least 80% | JaCoCo |
 | Secrets | gitleaks (pre-commit hook and CI) |
+| Prometheus configuration, alert rules and their unit tests | promtool (CI job "Monitoring rules") |
 
 In CI only the job "Resolve dependencies" downloads from Maven Central, and only when a pom changed; the build and
 end-to-end jobs run Maven offline from its cache, so they cannot hit Maven Central's rate limit (ADR-0017).
@@ -437,4 +452,6 @@ atayamaz (ADR-0012). İç gRPC çağrısı TLS ile şifrelenir ve transfer-servi
 (ADR-0013). Hesap sahibinin adı ve TCKN'si veritabanında AES-256-GCM ile şifreli, TCKN ayrıca anahtarlı bir arama
 indeksiyle (HMAC-SHA256) tutulur; audit kayıtlarının mesajı da şifrelidir ve zincir anahtarsız doğrulanır (ADR-0014).
 İstemciler tek giriş noktası olan gateway'i (`8083`) kullanır: gateway önce token'ı doğrular, sonra kullanıcı başına
-istek sayısını Redis'te sınırlar (aşımda 429); servisler token'ı yine kendileri de doğrular (ADR-0015). **Kişisel veri işlenmez;** tüm veriler sentetiktir.
+istek sayısını Redis'te sınırlar (aşımda 429); servisler token'ı yine kendileri de doğrular (ADR-0015). Her servis
+sağlık durumunu ve Prometheus metriklerini yalnız yerel arayüzde dinleyen ayrı bir yönetim portunda sunar; alarm
+kuralları Prometheus'ta, panolar Grafana'dadır (ADR-0018). **Kişisel veri işlenmez;** tüm veriler sentetiktir.

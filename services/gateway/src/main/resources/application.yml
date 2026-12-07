@@ -53,3 +53,34 @@ corebank:
       issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/corebank}
       jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/certs}
       audience: gateway
+
+# Health and Prometheus metrics on a port of their own (ADR-0018). The gateway routes no path to it, and local runs bind
+# it to the loopback interface only; the container image binds every interface and leaves access to the network.
+management:
+  server:
+    port: ${GATEWAY_MANAGEMENT_PORT:8093}
+    address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      exposure:
+        # Nothing else is reachable over HTTP: no env, beans, heap dump or thread dump.
+        include: health, prometheus
+  endpoint:
+    health:
+      # Liveness and readiness groups for the container platform (week 6); details are never shown.
+      probes:
+        enabled: true
+      show-details: never
+  health:
+    redis:
+      # Redis does not decide whether the gateway is healthy: without it the rate limiter lets requests through
+      # (ADR-0015). The check also runs INFO, which the gateway's Redis user may not (ACL); it would always be DOWN.
+      enabled: false
+  metrics:
+    tags:
+      # Every series names its service, so one Prometheus can tell the services apart whatever their job is called.
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        # Buckets instead of fixed percentiles, so Prometheus can compute latency percentiles across instances.
+        http.server.requests: true

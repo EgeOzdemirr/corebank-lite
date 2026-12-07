@@ -1,0 +1,14 @@
+# Alerts about the services themselves (ADR-0018). Every rule has a test in ../tests; CI runs promtool on both.
+groups:
+  - name: corebank-services
+    rules:
+      # A service whose management port does not answer is down, hung, or unreachable: in all three cases nothing it
+      # does (postings, relays, jobs, consumers) can be seen any more.
+      - alert: CorebankServiceDown
+        expr: up{job="corebank-services"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} has not answered a scrape for 2 minutes"
+          description: "Prometheus cannot read {{ $labels.instance }}. Check that the service runs and its management port answers."

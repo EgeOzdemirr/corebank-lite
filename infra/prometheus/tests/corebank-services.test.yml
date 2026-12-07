@@ -1,0 +1,51 @@
+# promtool test rules infra/prometheus/tests/*.yml (CI job "Monitoring rules").
+rule_files:
+  - ../rules/corebank-services.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a service that stops answering alerts after 2 minutes, a running one never
+    interval: 1m
+    input_series:
+      - series: 'up{job="corebank-services", service="transfer-service", instance="host.docker.internal:8091"}'
+        values: "1 1 0 0 0 0"
+      - series: 'up{job="corebank-services", service="account-service", instance="host.docker.internal:8090"}'
+        values: "1 1 1 1 1 1"
+    alert_rule_test:
+      # Down for one minute: still pending.
+      - eval_time: 3m
+        alertname: CorebankServiceDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: CorebankServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: corebank-services
+              service: transfer-service
+              instance: host.docker.internal:8091
+            exp_annotations:
+              summary: "transfer-service has not answered a scrape for 2 minutes"
+              description: "Prometheus cannot read host.docker.internal:8091. Check that the service runs and its management port answers."
+
+  - name: a service that answers again resolves the alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="corebank-services", service="gateway", instance="host.docker.internal:8093"}'
+        values: "0 0 0 0 1 1"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: CorebankServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: corebank-services
+              service: gateway
+              instance: host.docker.internal:8093
+            exp_annotations:
+              summary: "gateway has not answered a scrape for 2 minutes"
+              description: "Prometheus cannot read host.docker.internal:8093. Check that the service runs and its management port answers."
+      - eval_time: 5m
+        alertname: CorebankServiceDown
+        exp_alerts: []

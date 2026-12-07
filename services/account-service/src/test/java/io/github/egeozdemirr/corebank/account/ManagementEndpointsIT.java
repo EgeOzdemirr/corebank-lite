@@ -1,0 +1,126 @@
+package io.github.egeozdemirr.corebank.account;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.account.support.SyntheticData;
+import io.github.egeozdemirr.corebank.account.support.TestTokenConfiguration;
+import io.github.egeozdemirr.corebank.account.support.TestTokens;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * The management port (ADR-0018): health and Prometheus metrics without a token, nothing else of the actuator, and no
+ * management endpoint on the API port. The metrics carry no personal data of the requests they count.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import({PostgresContainerConfiguration.class, TestTokenConfiguration.class})
+class ManagementEndpointsIT {
+
+    private static final int OK = 200;
+    private static final String PROMETHEUS = "/actuator/prometheus";
+    private static final String HEALTH = "/actuator/health";
+
+    private final HttpClient http = HttpClient.newHttpClient();
+
+    @Value("${local.server.port}")
+    private int applicationPort;
+
+    @Value("${local.management.port}")
+    private int managementPort;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+
+    @Test
+    void health_isOpenWithoutATokenAndShowsOnlyTheStatus() throws Exception {
+        HttpResponse<String> health = get(managementPort, HEALTH);
+
+        assertThat(health.statusCode()).isEqualTo(OK);
+        assertThat(jsonMapper.readTree(health.body()).get("status").asString()).isEqualTo("UP");
+        assertThat(health.body()).doesNotContain("components", "details", "postgres", "jdbc");
+        assertThat(get(managementPort, HEALTH + "/liveness").statusCode()).isEqualTo(OK);
+        assertThat(get(managementPort, HEALTH + "/readiness").statusCode()).isEqualTo(OK);
+    }
+
+    @Test
+    void prometheus_isOpenWithoutATokenAndNamesTheService() throws Exception {
+        HttpResponse<String> metrics = get(managementPort, PROMETHEUS);
+
+        assertThat(metrics.statusCode()).isEqualTo(OK);
+        assertThat(metrics.body()).contains("jvm_memory_used_bytes", "application=\"account-service\"");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/actuator", "/actuator/env", "/actuator/beans", "/actuator/heapdump",
+        "/actuator/threaddump", "/actuator/metrics", "/actuator/loggers", "/actuator/configprops"})
+    void otherActuatorEndpoints_areNotReachable(String path) throws Exception {
+        HttpResponse<String> response = get(managementPort, path);
+
+        // Paths of endpoints that are not exposed fall to the API's chain, which asks for a token (401) and would deny
+        // them with one; the links page is denied by the management chain. None of them answers.
+        assertThat(response.statusCode()).isIn(401, 403, 404);
+        assertThat(response.body()).doesNotContain("propertySources", "beans", "threads", "_links");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {HEALTH, PROMETHEUS, "/actuator/env"})
+    void apiPort_servesNoManagementEndpoint(String path) throws Exception {
+        HttpResponse<String> response = get(applicationPort, path);
+
+        assertThat(response.statusCode()).isIn(401, 403, 404);
+        assertThat(response.body()).doesNotContain("jvm_memory_used_bytes", "\"UP\"");
+    }
+
+    /** Requests are counted by their route template, so ids, names, TCKNs and IBANs never become label values. */
+    @Test
+    void metricsOfAnOpenedAccount_carryNoPersonalData() throws Exception {
+        String holderName = SyntheticData.fullName();
+        String tckn = SyntheticData.tckn();
+        HttpResponse<String> opened = http.send(HttpRequest.newBuilder(uri(applicationPort, "/api/v1/accounts"))
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.accountAdministrator()))
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"customerId": "%s", "holderName": "%s", "holderTckn": "%s", "currency": "TRY"}
+                        """.formatted(UUID.randomUUID(), holderName, tckn)))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(opened.statusCode()).as(opened.body()).isEqualTo(201);
+        String accountId = jsonMapper.readTree(opened.body()).get("accountId").asString();
+        String iban = jsonMapper.readTree(opened.body()).get("iban").asString();
+        assertThat(get(applicationPort, "/api/v1/accounts/" + accountId, TestTokens.accountAdministrator())
+                .statusCode()).isEqualTo(OK);
+
+        String metrics = get(managementPort, PROMETHEUS).body();
+
+        assertThat(metrics).contains("uri=\"/api/v1/accounts\"", "uri=\"/api/v1/accounts/{accountId}\"")
+                .doesNotContain(holderName, tckn, iban, accountId);
+    }
+
+    private HttpResponse<String> get(int port, String path) throws IOException, InterruptedException {
+        return http.send(HttpRequest.newBuilder(uri(port, path)).GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> get(int port, String path, String token) throws IOException, InterruptedException {
+        return http.send(HttpRequest.newBuilder(uri(port, path))
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static URI uri(int port, String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+}

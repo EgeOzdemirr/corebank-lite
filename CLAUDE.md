@@ -28,8 +28,9 @@ Context for AI assistants (and humans) working in this repository.
 - Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).
 - Infrastructure for local runs: `docker-compose.yml` (PostgreSQL with one database per service, Redis, Kafka in KRaft
   mode, topic and dead-letter topic creation).
-- Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081, audit-service HTTP 8082 (configurable
-  through `.env`).
+- Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081, audit-service HTTP 8082, gateway 8083;
+  management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8094; Prometheus 9095 and
+  Grafana 3000 in compose (all configurable through `.env`).
 
 ### Layers inside a service
 

@@ -4,9 +4,6 @@ spring:
   config:
     # Local runs read secrets from the repository's .env (never committed); containers get real env variables.
     import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
-  main:
-    # No HTTP API: the service only consumes events.
-    web-application-type: none
   datasource:
     url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5432/corebank_notification}
     username: ${NOTIFICATION_DB_USERNAME}
@@ -50,3 +47,28 @@ corebank:
       initial-backoff: 1s
       backoff-multiplier: 2
       max-backoff: 30s
+
+# No HTTP API: the service only consumes events. Its web server carries only the management endpoints, on the
+# management port (ADR-0018); local runs bind it to the loopback interface only, the container image to every interface.
+# Not named MANAGEMENT_SERVER_ADDRESS: Spring would bind that variable to management.server.address, which a service
+# without a separate management port refuses to start with.
+server:
+  port: ${NOTIFICATION_SERVICE_MANAGEMENT_PORT:8094}
+  address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Nothing else is reachable over HTTP: no env, beans, heap dump or thread dump.
+        include: health, prometheus
+  endpoint:
+    health:
+      # Liveness and readiness groups for the container platform (week 6); details are never shown.
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      # Every series names its service, so one Prometheus can tell the services apart whatever their job is called.
+      application: ${spring.application.name}

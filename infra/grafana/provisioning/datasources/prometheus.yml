@@ -1,0 +1,11 @@
+# The only data source (ADR-0018). Provisioned, so it cannot be changed in the UI and the dashboards can name its uid.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

@@ -16,6 +16,15 @@
     <description>Append-only, hash-chained audit trail of every published event, with a chain verification endpoint and a dead-letter topic for events that cannot be recorded.</description>
 
     <dependencies>
+        <!-- Health and Prometheus metrics, on the management port only (ADR-0018). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
         <dependency>
             <groupId>io.github.egeozdemirr</groupId>
             <artifactId>contracts</artifactId>

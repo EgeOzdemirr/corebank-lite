@@ -39,7 +39,7 @@ import org.testcontainers.utility.MountableFile;
  * transfer-service and the gateway (ADR-0015).
  *
  * <p>The services only talk to each other over the container network, under the names docker-compose.yml uses. The
- * tests reach the HTTP APIs and the databases through mapped ports.
+ * tests reach the HTTP APIs, the management ports and the databases through mapped ports.
  *
  * <p>The gateway runs the application's own rate limits, so a 429 in a scenario is a finding, never retried. One
  * test needs small buckets to reach the limit: a second gateway with its own Redis has them.
@@ -76,6 +76,14 @@ public final class CorebankEnvironment {
     private static final int TRANSFER_HTTP_PORT = 8081;
     private static final int AUDIT_HTTP_PORT = 8082;
     private static final int GATEWAY_HTTP_PORT = 8083;
+    /** Health and Prometheus metrics of each service, on a port of its own (ADR-0018). */
+    private static final Map<String, Integer> MANAGEMENT_PORTS = Map.of(
+            ACCOUNT_SERVICE, 8090,
+            TRANSFER_SERVICE, 8091,
+            AUDIT_SERVICE, 8092,
+            GATEWAY, 8093,
+            GATEWAY_SMALL_LIMITS, 8093,
+            NOTIFICATION_SERVICE, 8094);
     private static final int REDIS_PORT = 6379;
     private static final String REDIS = "redis";
     /**
@@ -260,6 +268,12 @@ public final class CorebankEnvironment {
         return "http://" + container.getHost() + ":" + container.getFirstMappedPort();
     }
 
+    /** The service's management port (health and metrics, ADR-0018) as the tests reach it. */
+    public String managementUrl(String service) {
+        GenericContainer<?> container = container(service);
+        return "http://" + container.getHost() + ":" + container.getMappedPort(MANAGEMENT_PORTS.get(service));
+    }
+
     /** The realm's token endpoint as the tests reach it; the tokens still name {@link #KEYCLOAK_ISSUER}. */
     public String tokenEndpoint() {
         return "http://" + keycloak.getHost() + ":" + keycloak.getMappedPort(KEYCLOAK_HTTP_PORT)
@@ -347,8 +361,11 @@ public final class CorebankEnvironment {
                 .dependsOn(postgres, redis, kafka)
                 .waitingFor(Wait.forLogMessage(".*Started \\w+Application in .*\\n", 1)
                         .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
+        // The HTTP port first: baseUrl reads the first mapped port.
         if (httpPort > 0) {
-            container.withExposedPorts(httpPort);
+            container.withExposedPorts(httpPort, MANAGEMENT_PORTS.get(alias));
+        } else {
+            container.withExposedPorts(MANAGEMENT_PORTS.get(alias));
         }
         return container;
     }

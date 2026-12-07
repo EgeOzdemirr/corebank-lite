@@ -8,6 +8,9 @@ RUN useradd --uid 10001 --gid 0 --no-create-home --shell /usr/sbin/nologin coreb
 WORKDIR /app
 COPY target/*.jar /app/app.jar
 USER 10001
-EXPOSE 8083
+# The management port (health, Prometheus) listens on every interface inside the container; who may reach it is the
+# network's decision (ADR-0018). Local runs outside a container bind it to the loopback interface only.
+ENV MANAGEMENT_BIND_ADDRESS=0.0.0.0
+EXPOSE 8083 8093
 # Sized by the container's memory limit, not the host's.
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]

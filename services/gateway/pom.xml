@@ -16,6 +16,15 @@
     <description>Single entry point of the public HTTP APIs: routes to the services, validates Keycloak access tokens and limits the request rate per user with Redis (ADR-0015).</description>
 
     <dependencies>
+        <!-- Health and Prometheus metrics, on the management port only (ADR-0018). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
         <!-- Reactive gateway (Spring Cloud Gateway 5.0.x from the Spring Cloud BOM). -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
