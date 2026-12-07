@@ -117,6 +117,7 @@ TLS and named users; the `default` user is disabled (ADR-0006). To look inside, 
 | Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
 | Prometheus | `9095` (<http://localhost:9095>, alert rules under Alerts) | - |
 | Grafana | `3000` (<http://localhost:3000>, user `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env`) | - |
+| Blackbox exporter | not published; Prometheus reaches it in the compose network to probe Redis's TLS certificate | - |
 
 **Metrics (ADR-0018).** Every service serves health and Prometheus metrics on a management port of its own, bound to
 127.0.0.1 and without a token: account-service `8090`, transfer-service `8091`, audit-service `8092`, gateway `8093`,
@@ -125,10 +126,11 @@ and the API ports and the gateway serve none of it. Prometheus scrapes these por
 (on Linux, bind them to the Docker bridge, see `.env.example`) and evaluates the alert rules in
 `infra/prometheus/rules`: a service down, a scheduled job failing or not succeeding within its limit, an outbox event
 waiting more than 5 minutes for Kafka, the gateway's rate limiter failing open, an event sent to a dead-letter topic,
-a review queue growing, a reversal request waiting more than a day for a checker. Grafana's dashboard "corebank-lite
+a review queue growing, a reversal request waiting more than a day for a checker, a certificate expiring within 14
+days or a failing TLS handshake with Redis. Grafana's dashboard "corebank-lite
 overview" shows the services, the firing alerts, HTTP traffic, latency and errors, memory, database connections, Kafka
-consumer lag, the scheduled jobs, the outbox backlog, the rate limiter, dead letters, the review queues and the
-oldest pending reversal. Locally no alert is delivered; in
+consumer lag, the scheduled jobs, the outbox backlog, the rate limiter, dead letters, the review queues, the
+oldest pending reversal and the certificates. Locally no alert is delivered; in
 production Alertmanager would route them.
 
 **Identity (ADR-0012).** Keycloak imports the realm `corebank` from `infra/keycloak/realm-export.json` on every start.

@@ -1,0 +1,113 @@
+# promtool test rules infra/prometheus/tests/*.yml (CI job "Monitoring rules"). Times in the series are seconds of the
+# test's own clock, which starts at 0 (time() too).
+rule_files:
+  - ../rules/corebank-certificates.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a bundle's certificate warns from 14 days before expiry and is critical from 3 days
+    interval: 1d
+    input_series:
+      # account-service's gRPC server certificate, 15 days from expiry at the start, on two instances.
+      - series: 'ssl_chain_expiry_seconds{job="corebank-services", service="account-service", instance="a", bundle="grpc-server", source="keystore", chain="server", certificate="1a"}'
+        values: "1296000-86400x16"
+      - series: 'ssl_chain_expiry_seconds{job="corebank-services", service="account-service", instance="b", bundle="grpc-server", source="keystore", chain="server", certificate="1a"}'
+        values: "1296000-86400x16"
+      # The CA in transfer-service's trust store, valid for long.
+      - series: 'ssl_chain_expiry_seconds{job="corebank-services", service="transfer-service", instance="a", bundle="redis", source="truststore", chain="ssl", certificate="2b"}'
+        values: "31536000-86400x16"
+    alert_rule_test:
+      - eval_time: 1d
+        alertname: CorebankCertificateExpiring
+        exp_alerts: []
+      - eval_time: 2d
+        alertname: CorebankCertificateExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: account-service
+              bundle: grpc-server
+              source: keystore
+            exp_annotations:
+              summary: "The grpc-server keystore certificate of account-service expires in 13d 0h 0m 0s"
+              description: &renew "Once it expires, TLS connections that depend on it fail. Development: run docker compose up certs-init (it replaces certificates expiring within 14 days), then restart what loads it; a new CA needs every client restarted. Production: the platform's rotation has failed."
+      - eval_time: 12d
+        alertname: CorebankCertificateExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: account-service
+              bundle: grpc-server
+              source: keystore
+            exp_annotations:
+              summary: "The grpc-server keystore certificate of account-service expires in 3d 0h 0m 0s"
+              description: *renew
+      - eval_time: 16d
+        alertname: CorebankCertificateExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: account-service
+              bundle: grpc-server
+              source: keystore
+            exp_annotations:
+              summary: "The grpc-server keystore certificate of account-service expires in -1d 0h 0m 0s"
+              description: *renew
+
+  - name: Redis's certificate is read from the TLS handshake
+    interval: 1d
+    input_series:
+      # The certificate expires 20 days after the test's clock starts.
+      - series: 'probe_ssl_earliest_cert_expiry{job="corebank-tls-probes", service="redis", instance="redis:6379"}'
+        values: "1728000+0x20"
+      - series: 'probe_success{job="corebank-tls-probes", service="redis", instance="redis:6379"}'
+        values: "1+0x20"
+      - series: 'up{job="corebank-tls-probes", service="redis", instance="redis:6379"}'
+        values: "1+0x20"
+    alert_rule_test:
+      - eval_time: 6d
+        alertname: CorebankCertificateExpiring
+        exp_alerts: []
+      - eval_time: 18d
+        alertname: CorebankCertificateExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: redis
+              bundle: tls
+              source: server
+            exp_annotations:
+              summary: "The tls server certificate of redis expires in 2d 0h 0m 0s"
+              description: *renew
+      - eval_time: 18d
+        alertname: CorebankTlsProbeFailing
+        exp_alerts: []
+
+  - name: a failing handshake or a missing exporter alerts after 2 minutes
+    interval: 1m
+    input_series:
+      # The handshake fails from 2 minutes on; the exporter itself stops answering from 8 minutes on.
+      - series: 'probe_success{job="corebank-tls-probes", service="redis", instance="redis:6379"}'
+        values: "1 1 0 0 0 0 1 1 _ _ _ _ _"
+      - series: 'up{job="corebank-tls-probes", service="redis", instance="redis:6379"}'
+        values: "1 1 1 1 1 1 1 1 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: CorebankTlsProbeFailing
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: CorebankTlsProbeFailing
+        exp_alerts: &probe_failing
+          - exp_labels:
+              severity: critical
+              service: redis
+            exp_annotations:
+              summary: "No TLS connection to redis for 2 minutes"
+              description: "The blackbox exporter cannot complete a TLS handshake with redis that trusts the development CA. Check that it runs, that its certificate is valid, and that the exporter runs."
+      - eval_time: 7m
+        alertname: CorebankTlsProbeFailing
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CorebankTlsProbeFailing
+        exp_alerts: *probe_failing

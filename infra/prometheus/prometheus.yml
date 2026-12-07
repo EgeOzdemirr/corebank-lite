@@ -27,3 +27,21 @@ scrape_configs:
       - targets: ["host.docker.internal:8094"]
         labels:
           service: notification-service
+
+  # TLS servers whose certificate no service loads into an SSL bundle: Redis (ADR-0006, ADR-0013). The blackbox exporter
+  # in compose makes the connection; this job hands it the target and keeps the target as the instance label.
+  - job_name: corebank-tls-probes
+    metrics_path: /probe
+    params:
+      module: [redis_tls]
+    static_configs:
+      - targets: ["redis:6379"]
+        labels:
+          service: redis
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
