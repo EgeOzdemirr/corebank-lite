@@ -51,7 +51,7 @@ Errors, added to the table in ADR-0004:
 | Original posting unknown (`PostingNotFoundException`) | `NOT_FOUND` | `POSTING_NOT_FOUND` | Definite rejection |
 | Original is not a transfer (`PostingNotReversibleException`) | `FAILED_PRECONDITION` | `POSTING_NOT_REVERSIBLE` | Definite rejection |
 | Reversal id equals the original id (`InvalidPostingException`) | `FAILED_PRECONDITION` | `INVALID_POSTING` | Definite rejection |
-| Original already reversed under another id (`PostingAlreadyReversedException`) | `ALREADY_EXISTS` | `POSTING_ALREADY_REVERSED` | Definite: the money was moved back once, by the other reversal |
+| Original already reversed under another id (`PostingAlreadyReversedException`) | `ALREADY_EXISTS` | `POSTING_ALREADY_REVERSED` | Definite: the money was moved back once, by the other reversal. transfer-service does not treat it as a rejection: the reversal stays `APPROVED` and goes to the review queue (ADR-0016) |
 
 ## Consequences
 

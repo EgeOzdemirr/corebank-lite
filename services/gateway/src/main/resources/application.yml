@@ -41,7 +41,8 @@ corebank:
       standard:
         replenish-rate: 20
         burst-capacity: 40
-      # Creating, approving and rejecting transfers.
+      # Every POST under /api/v1/transfers: creating, approving and rejecting a transfer, and requesting, approving and
+      # rejecting a reversal (ADR-0015, ADR-0016).
       transfer-write:
         replenish-rate: 5
         burst-capacity: 10
