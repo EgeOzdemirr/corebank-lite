@@ -1,4 +1,6 @@
 # Local development infrastructure. Values come from .env (copy .env.example); nothing secret lives here.
+# Every published port listens on the host's loopback interface only (127.0.0.1): nothing here is reachable from the
+# local network. Containers reach each other over the compose network, and the services on the host use localhost.
 name: corebank-lite
 
 services:
@@ -15,7 +17,7 @@ services:
         ${AUDIT_DB_NAME:?set AUDIT_DB_NAME in .env}
         ${NOTIFICATION_DB_NAME:?set NOTIFICATION_DB_NAME in .env}
     ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -44,7 +46,7 @@ services:
       certs-init:
         condition: service_completed_successfully
     ports:
-      - "${REDIS_HOST_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - ./infra/tls/generated:/tls:ro
       - ./infra/redis/start-redis.sh:/usr/local/bin/start-redis.sh:ro
@@ -71,7 +73,7 @@ services:
       COREBANK_DEMO_USER_PASSWORD: ${COREBANK_DEMO_USER_PASSWORD:?set COREBANK_DEMO_USER_PASSWORD in .env}
       TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET:?set TRANSFER_SERVICE_CLIENT_SECRET in .env}
     ports:
-      - "${KEYCLOAK_HOST_PORT:-8180}:8080"
+      - "127.0.0.1:${KEYCLOAK_HOST_PORT:-8180}:8080"
     volumes:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
     healthcheck:
@@ -90,6 +92,7 @@ services:
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      # Clients on the host are told to reconnect to localhost, which the loopback-only port mapping below serves.
       KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:${KAFKA_HOST_PORT:-9092}
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
@@ -100,7 +103,7 @@ services:
       # Topics are created explicitly by kafka-init with their partition count and retention.
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
     ports:
-      - "${KAFKA_HOST_PORT:-9092}:9092"
+      - "127.0.0.1:${KAFKA_HOST_PORT:-9092}:9092"
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 > /dev/null 2>&1"]
       interval: 10s

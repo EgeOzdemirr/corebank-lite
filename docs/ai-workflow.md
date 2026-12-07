@@ -457,6 +457,13 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   latest instead of earliest start each fail two restart tests. **Wrong:** the new test for alternating failures and
   successes passed with `for: 0m` as well; its evaluation times all fell on samples where the success was newer.
   **Caught by:** the mutation run; the test now also evaluates where the failure is newer.
+- **Compose ports on the loopback interface (owner's request, separate small PR):** PostgreSQL, Redis, Kafka and
+  Keycloak were published on every interface. **Checked rather than assumed:** from this machine's LAN address the
+  running Kafka (9092) and PostgreSQL (5432) answered; with the new mapping, in a throwaway compose project on other
+  ports, neither answered on the LAN address, PostgreSQL answered on 127.0.0.1, and a Kafka admin client on the host
+  created a topic through the advertised `localhost` listener, which therefore needs no change. The services started
+  with `spring-boot:run` still listen on every interface (API ports 8080-8083, gRPC 9090); they are out of this
+  change.
 
 ## Week 6: notes
 
