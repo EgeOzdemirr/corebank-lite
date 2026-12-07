@@ -10,42 +10,50 @@ import java.time.temporal.ChronoUnit;
 /**
  * Computes the hash of an audit record (ADR-0011): SHA-256 over every stored field and the previous record's hash.
  *
- * <p>The input is canonical and unambiguous: a format tag first, then each field in a fixed order. Text is UTF-8,
+ * <p>The input is canonical and unambiguous: the format tag first, then each field in a fixed order. Text is UTF-8,
  * prefixed with its length in bytes as a 4-byte big-endian integer, so no two different field lists can produce the
- * same bytes ("ab" + "c" differs from "a" + "bc"). Numbers are 8-byte big-endian integers; instants are microseconds
- * since the epoch. Changing anything here breaks every existing chain: a new format needs a new tag.
+ * same bytes ("ab" + "c" differs from "a" + "bc"); bytes get the same prefix. Numbers are 8-byte big-endian integers;
+ * instants are microseconds since the epoch.
+ *
+ * <p>The two formats differ only in their tag and in the message field: {@link HashFormat#V1} hashes the message
+ * text, {@link HashFormat#V2} the ciphertext bytes as stored (ADR-0014). Changing anything here breaks every existing
+ * chain: a new layout needs a new tag.
  */
 public final class AuditRecordHasher {
-
-    /** Identifies this input layout; part of every hash. */
-    public static final String FORMAT = "corebank-audit-chain/v1";
 
     private static final String ALGORITHM = "SHA-256";
 
     private AuditRecordHasher() {
     }
 
-    public static ChainHash hash(long sequenceNumber, AuditedEvent event, Instant recordedAt, ChainHash previousHash) {
+    public static ChainHash hash(long sequenceNumber, EventEnvelope envelope, StoredPayload payload,
+                                 Instant recordedAt, ChainHash previousHash) {
         MessageDigest digest = newDigest();
-        text(digest, FORMAT);
+        text(digest, payload.hashFormat().tag());
         number(digest, sequenceNumber);
-        text(digest, event.eventId().toString());
-        text(digest, event.eventType());
-        number(digest, event.schemaVersion());
-        text(digest, event.topic());
-        instant(digest, event.occurredAt());
-        text(digest, event.correlationId());
-        text(digest, event.actorUserId());
-        text(digest, event.payload());
+        text(digest, envelope.eventId().toString());
+        text(digest, envelope.eventType());
+        number(digest, envelope.schemaVersion());
+        text(digest, envelope.topic());
+        instant(digest, envelope.occurredAt());
+        text(digest, envelope.correlationId());
+        text(digest, envelope.actorUserId());
+        switch (payload) {
+            case PlaintextPayload plaintext -> text(digest, plaintext.text());
+            case EncryptedPayload encrypted -> bytes(digest, encrypted.ciphertext());
+        }
         instant(digest, recordedAt);
         text(digest, previousHash.hex());
         return ChainHash.of(digest.digest());
     }
 
     private static void text(MessageDigest digest, String value) {
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
-        digest.update(bytes);
+        bytes(digest, value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void bytes(MessageDigest digest, byte[] value) {
+        digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(value.length).array());
+        digest.update(value);
     }
 
     private static void number(MessageDigest digest, long value) {

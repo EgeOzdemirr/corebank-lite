@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,11 +26,17 @@ public final class Databases {
         this.password = password;
     }
 
-    /** The audit trail's records whose message mentions {@code text} (an account or transfer id), in chain order. */
-    public List<Map<String, Object>> auditRecordsMentioning(String text) {
+    /**
+     * The audit trail's records of the events the given requests caused, in chain order. Records are found by
+     * correlation id: their messages are encrypted (ADR-0014), so the ids inside them cannot be searched. Jobs that
+     * finish a transfer later use the correlation id of the request that created it (ADR-0008).
+     */
+    public List<Map<String, Object>> auditRecordsOfCorrelations(String... correlationIds) {
+        String placeholders = String.join(", ", Collections.nCopies(correlationIds.length, "?"));
         return query(CorebankEnvironment.AUDIT_DATABASE, """
-                SELECT sequence_number, event_type, actor_user_id, payload FROM audit_record
-                WHERE strpos(payload, ?) > 0 ORDER BY sequence_number""", text);
+                SELECT sequence_number, event_type, actor_user_id, hash_format, payload, payload_ciphertext
+                FROM audit_record WHERE correlation_id IN (%s) ORDER BY sequence_number"""
+                .formatted(placeholders), correlationIds);
     }
 
     public List<Map<String, Object>> notificationsOfTransfer(String transferId) {
@@ -39,18 +46,20 @@ public final class Databases {
     }
 
     /**
-     * Changes an audit record behind the application's back, as someone with database superuser rights could: the
-     * triggers that refuse updates are switched off for this session only (ADR-0011).
+     * Changes an audit record's encrypted message behind the application's back, as someone with database superuser
+     * rights could: the triggers that refuse updates are switched off for this session only (ADR-0011). One bit of
+     * the ciphertext is flipped, so calling it again restores the record.
      */
-    public void rewriteAuditPayload(long sequenceNumber, String payload) {
+    public void flipAuditCiphertextBit(long sequenceNumber) {
         execute(CorebankEnvironment.AUDIT_DATABASE, connection -> {
             try (Statement statement = connection.createStatement()) {
                 statement.execute("SET session_replication_role = replica");
             }
-            try (PreparedStatement update = connection.prepareStatement(
-                    "UPDATE audit_record SET payload = ? WHERE sequence_number = ?")) {
-                update.setString(1, payload);
-                update.setLong(2, sequenceNumber);
+            try (PreparedStatement update = connection.prepareStatement("""
+                    UPDATE audit_record
+                       SET payload_ciphertext = set_byte(payload_ciphertext, 10, get_byte(payload_ciphertext, 10) # 1)
+                     WHERE sequence_number = ?""")) {
+                update.setLong(1, sequenceNumber);
                 if (update.executeUpdate() != 1) {
                     throw new IllegalStateException("No audit record " + sequenceNumber);
                 }
@@ -58,11 +67,13 @@ public final class Databases {
         });
     }
 
-    private List<Map<String, Object>> query(String database, String sql, String parameter) {
+    private List<Map<String, Object>> query(String database, String sql, String... parameters) {
         List<Map<String, Object>> rows = new ArrayList<>();
         execute(database, connection -> {
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                statement.setString(1, parameter);
+                for (int index = 0; index < parameters.length; index++) {
+                    statement.setString(index + 1, parameters[index]);
+                }
                 try (ResultSet result = statement.executeQuery()) {
                     int columns = result.getMetaData().getColumnCount();
                     while (result.next()) {

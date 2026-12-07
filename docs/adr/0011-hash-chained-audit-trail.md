@@ -28,7 +28,8 @@ is UTF-8 with its length in bytes as a 4-byte big-endian prefix, so no two diffe
 bytes. Numbers are 8-byte big-endian integers; instants are microseconds since the epoch, the precision PostgreSQL
 stores (the clock ticks in microseconds, and `occurredAt` is cut to microseconds before hashing). A test vector
 computed by a separate implementation (Python) pins the layout. Changing the layout breaks every existing chain, so a
-new layout needs a new tag.
+new layout needs a new tag. Since ADR-0014 new records use `corebank-audit-chain/v2`, which hashes the encrypted
+message instead of the text; v1 records keep v1, and `hash_format` names the layout of each record.
 
 **Appends take turns on the chain head.** `audit_chain_head` is a single row holding the last sequence number and
 hash. Recording an event locks it (`SELECT ... FOR UPDATE`), appends the next record linked to it and moves it, in the
@@ -69,11 +70,9 @@ arrive on different partitions in no global order; `occurredAt` keeps the busine
   person cannot write: published periodically to write-once storage, a signed timestamping service or another
   system. This external anchoring is not part of P1. Until then the protection rests on access control: in production
   the service's database user must not own the tables or be a superuser (week 4 hardening).
-- **The message contains personal data** (IBANs, names). When the payload is encrypted in week 4, the hash can be
-  computed over the plaintext or over the ciphertext, and the choice changes verification: over the plaintext,
-  verifying needs the key and erasing personal data by destroying a key breaks the chain; over the ciphertext,
-  verifying needs no key, but re-encrypting with a new key breaks the chain. The week 4 ADR decides this, together
-  with how an erasure request (KVKK) meets an append-only trail.
+- **The message contains personal data** (IBANs, names). Resolved by ADR-0014: new records store it encrypted and
+  hash the ciphertext, so verifying needs no key and destroying a key does not break the chain; records can never be
+  re-encrypted. Erasure is by key and retention period, not per request (ADR-0014).
 - **Appends are serialised by one row lock,** so the trail records one event at a time across all instances. Each
   append is a short transaction; the rate is enough for P1 and will be measured with the performance tests (week 6).
 - **Verification reads the whole chain every time.** With an external anchor it could start from the last anchored

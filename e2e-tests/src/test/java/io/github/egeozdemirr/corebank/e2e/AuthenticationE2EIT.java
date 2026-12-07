@@ -46,7 +46,7 @@ class AuthenticationE2EIT {
         assertThat(client.accountAdministratorId()).isEqualTo(ACCOUNT_ADMINISTRATOR_ID);
 
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(
-                databases.auditRecordsMentioning(account.text("accountId")))
+                databases.auditRecordsOfCorrelations(account.correlationId()))
                 .extracting(record -> record.get("event_type"), record -> record.get("actor_user_id"))
                 .containsExactly(Tuple.tuple("AccountOpened", ACCOUNT_ADMINISTRATOR_ID)));
     }
@@ -68,7 +68,8 @@ class AuthenticationE2EIT {
         assertThat(approved.status()).as(approved.body().toString()).isEqualTo(200);
         assertThat(approved.text("makerUserId")).isEqualTo(CUSTOMER_ID);
         assertThat(approved.text("checkerUserId")).isEqualTo(CHECKER_ID);
-        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsMentioning(transferId))
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsOfCorrelations(
+                requested.correlationId(), approved.correlationId()))
                 .extracting(record -> record.get("event_type"), record -> record.get("actor_user_id"))
                 .containsExactly(Tuple.tuple("TransferRequested", CUSTOMER_ID),
                         Tuple.tuple("TransferApproved", CHECKER_ID), Tuple.tuple("TransferPosted", CHECKER_ID)));

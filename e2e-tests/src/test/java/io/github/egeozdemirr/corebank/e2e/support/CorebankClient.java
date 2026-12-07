@@ -44,8 +44,11 @@ public final class CorebankClient {
         this.tokens = new RealmTokens(environment, http, jsonMapper);
     }
 
-    /** An HTTP status and the JSON body. */
-    public record Response(int status, JsonNode body) {
+    /**
+     * An HTTP status, the JSON body and the correlation id the request was sent with; the services put it on every
+     * event the request causes, which is how a test finds those events in the audit trail.
+     */
+    public record Response(int status, JsonNode body, String correlationId) {
 
         public String text(String field) {
             return body.path(field).asString();
@@ -151,16 +154,17 @@ public final class CorebankClient {
 
     private Response send(String service, String path, Consumer<HttpRequest.Builder> method,
                           Map<String, String> headers) {
+        String correlationId = "e2e-" + UUID.randomUUID();
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(environment.baseUrl(service) + path))
                 .header("Accept", JSON)
-                .header(CORRELATION_HEADER, "e2e-" + UUID.randomUUID())
+                .header(CORRELATION_HEADER, correlationId)
                 .timeout(REQUEST_TIMEOUT);
         headers.forEach(request::header);
         method.accept(request);
         try {
             HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
             JsonNode body = response.body().isBlank() ? jsonMapper.missingNode() : jsonMapper.readTree(response.body());
-            return new Response(response.statusCode(), body);
+            return new Response(response.statusCode(), body, correlationId);
         } catch (IOException exception) {
             throw new IllegalStateException("Request to " + service + " failed", exception);
         } catch (InterruptedException exception) {

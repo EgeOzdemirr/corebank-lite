@@ -296,3 +296,14 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   is fully initialised; failsafe kills a hung end-to-end run after 15 minutes (`forkedProcessTimeoutInSeconds`) and the
   CI job stops after 20 (`timeout-minutes`), where GitHub's default is 6 hours. Local end-to-end runs by the assistant
   now have a 20-minute limit; when it is hit, the thread dump and `docker ps` are saved before the run is stopped.
+- **Audit payload encryption (PR 7, ADR-0014):** **Checked rather than assumed:** the v2 test vector comes from a
+  separate Python implementation of the layout, the same script that first reproduced the existing v1 vector byte for
+  byte, so both vectors rest on one independent implementation. Hashing the ciphertext as UTF-8 text instead of bytes
+  turns the v2 vector red (checked by mutation; the test ciphertext is deliberately not valid UTF-8). The check
+  constraint was tried with the triggers switched off, the way `AuditChainTamperIT` tampers. The end-to-end tests
+  used to find a request's audit records by searching the stored message for account and transfer ids; with an
+  encrypted message that is impossible, so they now find them by the correlation id each request is sent with; a
+  transfer finished by the recovery job is found through the correlation id of the request that created it. **Wrong:**
+  the old lookup was replaced in one end-to-end class only. **Caught by:** the compiler, in the first `-Pe2e` run; the
+  two other classes that used it were changed the same way. No new dependency: Tink 1.24.0, as in the other two
+  services.

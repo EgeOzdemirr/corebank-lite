@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.audit.api.messaging;
 
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
+import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
 import io.github.egeozdemirr.corebank.audit.domain.trail.InvalidAuditEventException;
 import io.github.egeozdemirr.corebank.audit.domain.trail.InvalidAuditEventException.Violation;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
@@ -19,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Reads the envelope of a published message (ADR-0001) and checks it against the topic it came from: the event type
  * and schema version must be the ones the event catalog names for that topic. The payload is not parsed: the audit
- * trail keeps the message exactly as published.
+ * trail keeps the message exactly as published (encrypted, ADR-0014).
  *
  * <p>Parse errors become {@link InvalidAuditEventException}s, which keep the cause without its message: parsers quote
  * the text they failed on, and the message holds IBANs and names.
@@ -56,8 +57,8 @@ class EnvelopeReader {
         if (definition.schemaVersion() != schemaVersion) {
             throw new InvalidAuditEventException(Violation.SCHEMA_VERSION_MISMATCH, SCHEMA_VERSION);
         }
-        return new AuditedEvent(eventId(envelope), eventType, schemaVersion, topic, occurredAt(envelope),
-                text(envelope, CORRELATION_ID), text(envelope, ACTOR_USER_ID), message);
+        return new AuditedEvent(new EventEnvelope(eventId(envelope), eventType, schemaVersion, topic,
+                occurredAt(envelope), text(envelope, CORRELATION_ID), text(envelope, ACTOR_USER_ID)), message);
     }
 
     private static EventCatalog definitionOf(String topic) {

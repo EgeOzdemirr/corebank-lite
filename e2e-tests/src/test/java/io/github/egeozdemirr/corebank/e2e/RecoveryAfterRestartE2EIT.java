@@ -60,7 +60,9 @@ class RecoveryAfterRestartE2EIT {
                 .isEqualTo("POSTED"));
         assertThat(balanceOf(source)).isEqualTo("40000.00");
         assertThat(balanceOf(target)).isEqualTo("60000.00");
-        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsMentioning(transferId))
+        // The recovery job posts with the correlation id of the request that created the transfer (ADR-0008).
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsOfCorrelations(
+                requested.correlationId(), approved.correlationId()))
                 .extracting(row -> row.get("event_type"))
                 .containsExactly("TransferRequested", "TransferApproved", "TransferPosted"));
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.notificationsOfTransfer(transferId))

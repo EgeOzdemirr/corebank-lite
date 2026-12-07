@@ -6,9 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecord;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecordHasher;
-import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
 import io.github.egeozdemirr.corebank.audit.domain.trail.ChainHash;
 import io.github.egeozdemirr.corebank.audit.domain.trail.ChainHead;
+import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
+import io.github.egeozdemirr.corebank.audit.domain.trail.HashFormat;
+import io.github.egeozdemirr.corebank.audit.domain.trail.PlaintextPayload;
 import io.github.egeozdemirr.corebank.audit.support.TestEvents;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -33,6 +35,29 @@ class ChainVerifierTest {
         assertThat(verification).hasToString("VALID (5 records)");
     }
 
+    /** A trail started before payload encryption goes on with encrypted records in the same chain (ADR-0014). */
+    @Test
+    void plaintextRecordsFollowedByEncryptedOnes_formOneValidChain() {
+        List<AuditRecord> mixed = new ArrayList<>();
+        ChainHead head = ChainHead.GENESIS;
+        for (int index = 0; index < 2; index++) {
+            EventEnvelope envelope = TestEvents.envelope(UUID.randomUUID());
+            PlaintextPayload message = new PlaintextPayload("{\"record\":" + index + "}");
+            long sequenceNumber = head.nextSequenceNumber();
+            AuditRecord legacy = new AuditRecord(sequenceNumber, envelope, message, RECORDED_AT, head.hash(),
+                    AuditRecordHasher.hash(sequenceNumber, envelope, message, RECORDED_AT, head.hash()));
+            mixed.add(legacy);
+            head = legacy.asHead();
+        }
+        AuditRecord encrypted = AuditRecord.append(head, TestEvents.envelope(UUID.randomUUID()),
+                TestEvents.ciphertext("after"), RECORDED_AT);
+        mixed.add(encrypted);
+
+        assertThat(mixed).extracting(AuditRecord::hashFormat)
+                .containsExactly(HashFormat.V1, HashFormat.V1, HashFormat.V2);
+        assertThat(verify(mixed, encrypted.asHead()).isValid()).isTrue();
+    }
+
     @Test
     void emptyChain_isValidAgainstTheGenesisHead() {
         assertThat(verify(List.of(), ChainHead.GENESIS).isValid()).isTrue();
@@ -40,7 +65,7 @@ class ChainVerifierTest {
 
     @Test
     void changedPayload_breaksTheChainAtThatRecord() {
-        chain.set(2, withPayload(chain.get(2), "{\"amount\":\"1.00\"}"));
+        chain.set(2, withPayload(chain.get(2), "changed"));
 
         assertBroken(verify(chain, headOf(chain)), 3, BreakReason.RECORD_HASH_MISMATCH, 2);
     }
@@ -48,8 +73,8 @@ class ChainVerifierTest {
     @Test
     void changedPreviousHash_breaksTheChainAtThatRecord() {
         AuditRecord record = chain.get(3);
-        chain.set(3, new AuditRecord(record.sequenceNumber(), record.event(), record.recordedAt(),
-                ChainHash.GENESIS, record.hash()));
+        chain.set(3, new AuditRecord(record.sequenceNumber(), record.envelope(), record.payload(),
+                record.recordedAt(), ChainHash.GENESIS, record.hash()));
 
         assertBroken(verify(chain, headOf(chain)), 4, BreakReason.PREVIOUS_HASH_MISMATCH, 3);
     }
@@ -58,10 +83,10 @@ class ChainVerifierTest {
     @Test
     void rehashedRecord_breaksTheLinkOfTheNextRecord() {
         AuditRecord record = chain.get(1);
-        AuditRecord changed = withPayload(record, "{}");
-        chain.set(1, new AuditRecord(changed.sequenceNumber(), changed.event(), changed.recordedAt(),
-                changed.previousHash(), AuditRecordHasher.hash(changed.sequenceNumber(), changed.event(),
-                        changed.recordedAt(), changed.previousHash())));
+        AuditRecord changed = withPayload(record, "changed");
+        chain.set(1, new AuditRecord(changed.sequenceNumber(), changed.envelope(), changed.payload(),
+                changed.recordedAt(), changed.previousHash(), AuditRecordHasher.hash(changed.sequenceNumber(),
+                        changed.envelope(), changed.payload(), changed.recordedAt(), changed.previousHash())));
 
         assertBroken(verify(chain, headOf(chain)), 3, BreakReason.PREVIOUS_HASH_MISMATCH, 2);
     }
@@ -90,8 +115,8 @@ class ChainVerifierTest {
 
     @Test
     void verifier_stopsAtTheFirstBreak() {
-        chain.set(1, withPayload(chain.get(1), "{}"));
-        chain.set(3, withPayload(chain.get(3), "{}"));
+        chain.set(1, withPayload(chain.get(1), "changed"));
+        chain.set(3, withPayload(chain.get(3), "changed"));
         ChainVerifier verifier = new ChainVerifier();
 
         assertThat(verifier.accept(chain.get(0))).isTrue();
@@ -127,7 +152,9 @@ class ChainVerifierTest {
         List<AuditRecord> records = new ArrayList<>();
         ChainHead head = ChainHead.GENESIS;
         for (int index = 0; index < length; index++) {
-            AuditRecord record = AuditRecord.append(head, TestEvents.event(UUID.randomUUID()), RECORDED_AT);
+            UUID eventId = UUID.randomUUID();
+            AuditRecord record = AuditRecord.append(head, TestEvents.envelope(eventId),
+                    TestEvents.ciphertext(eventId.toString()), RECORDED_AT);
             records.add(record);
             head = record.asHead();
         }
@@ -138,11 +165,8 @@ class ChainVerifierTest {
         return records.getLast().asHead();
     }
 
-    private static AuditRecord withPayload(AuditRecord record, String payload) {
-        AuditedEvent event = record.event();
-        AuditedEvent changed = new AuditedEvent(event.eventId(), event.eventType(), event.schemaVersion(),
-                event.topic(), event.occurredAt(), event.correlationId(), event.actorUserId(), payload);
-        return new AuditRecord(record.sequenceNumber(), changed, record.recordedAt(), record.previousHash(),
-                record.hash());
+    private static AuditRecord withPayload(AuditRecord record, String ciphertextMarker) {
+        return new AuditRecord(record.sequenceNumber(), record.envelope(), TestEvents.ciphertext(ciphertextMarker),
+                record.recordedAt(), record.previousHash(), record.hash());
     }
 }

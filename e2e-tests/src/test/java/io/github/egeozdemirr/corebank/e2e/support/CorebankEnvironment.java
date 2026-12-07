@@ -108,6 +108,7 @@ public final class CorebankEnvironment {
     private final String accountTcknIndexKey = newKey();
     /** transfer-service's field encryption and idempotency HMAC keys, and its Redis password, new every run. */
     private final String transferPiiKeys = "1:" + newKey();
+    private final String auditPiiKeys = "1:" + newKey();
     private final String transferIdempotencyHmacKey = newKey();
     private final String redisPassword = newKey();
     private final Network network = Network.newNetwork();
@@ -200,7 +201,8 @@ public final class CorebankEnvironment {
                 "AUDIT_DB_URL", jdbcUrlInNetwork(AUDIT_DATABASE),
                 "AUDIT_DB_USERNAME", DATABASE_USER,
                 "AUDIT_DB_PASSWORD", databasePassword,
-                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER));
+                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
+                "AUDIT_PII_KEYS", auditPiiKeys));
         notificationService = service(NOTIFICATION_SERVICE, 0, Map.of(
                 "NOTIFICATION_DB_URL", jdbcUrlInNetwork(NOTIFICATION_DATABASE),
                 "NOTIFICATION_DB_USERNAME", DATABASE_USER,

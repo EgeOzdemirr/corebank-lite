@@ -79,20 +79,23 @@ valid files and renews a certificate within 14 days of expiry, so run `docker co
 `docker compose run --rm certs-init`) again and restart account-service and Redis (`docker compose restart redis`)
 when it is due. transfer-service gets its token with `TRANSFER_SERVICE_CLIENT_SECRET`.
 
-account-service stores the holder's name and TCKN, transfer-service both IBANs and the beneficiary name, and both
-their outbox messages, encrypted (ADR-0014). Neither starts without its keys in `.env`, and Redis and transfer-service
-need the Redis user's password:
+account-service stores the holder's name and TCKN, transfer-service both IBANs and the beneficiary name, both
+their outbox messages, and audit-service the message of every audit record, encrypted (ADR-0014). None of them starts
+without its keys in `.env`, and Redis and transfer-service need the Redis user's password:
 
 ```bash
 echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
+echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -base64 24)" >> .env
 ```
 
 The appended lines override the empty ones copied from `.env.example`. Keep these keys: data encrypted with a lost key
-cannot be read again. Rows written before ADR-0014 are encrypted by a migration on the next start. Redis accepts only
+cannot be read again. Rows written before ADR-0014 are encrypted by a migration on the next start; audit records are
+the exception: the trail is append-only, so records written before stay as they are (format v1) and only new records
+are encrypted (v2). Redis accepts only
 TLS and named users; the `default` user is disabled (ADR-0006). To look inside, set the optional read-only
 `REDIS_INSPECTOR_USERNAME` and `REDIS_INSPECTOR_PASSWORD`, recreate Redis, and use
 `redis-cli --tls --cacert infra/tls/generated/ca.crt --user <name> --askpass`.
@@ -266,7 +269,8 @@ Further decisions in code, each enforced by a test:
   (1 min up to 1 h); after 10 unknown outcomes the transfer goes to the review queue as `RECOVERY_EXHAUSTED`.
 - **Audit trail (ADR-0010, ADR-0011):** audit-service consumes every catalog topic as
   `corebank.audit-service.audit-trail` and records each event once (`processed_events`), with the message exactly as
-  published, in a SHA-256 hash chain. Appends take turns on one locked chain head, triggers refuse UPDATE, DELETE and
+  published, in a SHA-256 hash chain. The message is stored encrypted and the hash covers the ciphertext, so the chain
+  is verified without any key (ADR-0014). Appends take turns on one locked chain head, triggers refuse UPDATE, DELETE and
   TRUNCATE, and `GET /audit/verify` reports the first changed, missing or cut-off record. Invalid events go to
   `banking.dlt.audit-service` with an ERROR line (event id, topic, error type); database errors are retried without
   limit, so nothing is skipped silently.
@@ -342,9 +346,9 @@ Performance measurements (k6, p95 latency) will be added in week 6.
   planned answer if that read becomes slow.
 - Redis has no persistence and one instance; its passwords reach the containers as environment variables (ADR-0006).
 - Kafka still carries holder and beneficiary names and IBANs in plaintext (7 days, dead-letter topics 30 days); the
-  databases of account-service and transfer-service and Redis no longer do (ADR-0014). Kafka TLS, SASL and ACLs come
-  in week 6. The audit trail is encrypted in the next week-4 step. Locally the keys sit in `.env`; production would unwrap them
-  with a KMS or HSM.
+  databases of account-service and transfer-service, Redis and new audit records no longer do (ADR-0014). Kafka TLS,
+  SASL and ACLs come in week 6. Audit records written before ADR-0014 keep their plaintext message, because the trail
+  is append-only. Locally the keys sit in `.env`; production would unwrap them with a KMS or HSM.
 - The development gRPC certificates expire (server 90 days, CA 365 days) and are read only at startup: renewing them
   needs `docker compose up -d` again and a restart, and nothing warns before expiry (ADR-0013). Production would use
   cert-manager or a service mesh, with mTLS added below the token check.
@@ -366,4 +370,4 @@ maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Kimlik Keycloa
 token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
 atayamaz (ADR-0012). İç gRPC çağrısı TLS ile şifrelenir ve transfer-service'in servis hesabı token'ını taşır
 (ADR-0013). Hesap sahibinin adı ve TCKN'si veritabanında AES-256-GCM ile şifreli, TCKN ayrıca anahtarlı bir arama
-indeksiyle (HMAC-SHA256) tutulur (ADR-0014). **Kişisel veri işlenmez;** tüm veriler sentetiktir.
+indeksiyle (HMAC-SHA256) tutulur; audit kayıtlarının mesajı da şifrelidir ve zincir anahtarsız doğrulanır (ADR-0014). **Kişisel veri işlenmez;** tüm veriler sentetiktir.

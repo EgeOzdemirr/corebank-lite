@@ -1,0 +1,2 @@
+org.springframework.boot.EnvironmentPostProcessor=\
+io.github.egeozdemirr.corebank.audit.support.TestSecretsEnvironmentPostProcessor
