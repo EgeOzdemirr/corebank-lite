@@ -20,8 +20,9 @@ Context for AI assistants (and humans) working in this repository.
 - `services/transfer-service/`: transfers, maker-checker, limits, idempotency, posting over gRPC, outbox, jobs.
 - `services/audit-service/`: consumes every catalog topic into an append-only SHA-256 hash chain (ADR-0010, ADR-0011);
   JDBC only, no JPA.
-- `services/notification-service/`: consumes the posted and failed transfer topics and notifies both holders through
-  simulated e-mail and SMS senders; masked IBANs only, no address or text stored; JDBC only, no HTTP API.
+- `services/notification-service/`: consumes the posted, failed and reversed transfer topics and notifies the holders
+  through simulated e-mail and SMS senders; masked IBANs only, never a reversal's reason or staff, no address or text
+  stored; JDBC only, no HTTP API.
 - `services/{gateway,customer-service}/`: skeletons; each gets its dependencies in the roadmap week that implements it.
 - `e2e-tests/`: end-to-end tests of the whole system, in the `e2e` Maven profile only.
 - Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).

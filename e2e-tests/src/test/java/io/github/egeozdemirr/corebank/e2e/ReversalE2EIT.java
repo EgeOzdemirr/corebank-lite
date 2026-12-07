@@ -21,9 +21,9 @@ import org.junit.jupiter.api.TestMethodOrder;
 
 /**
  * Reversals through the gateway (ADR-0016): requested by reverser1 with a reason code, decided by checker2, the money
- * moved back by a compensating posting, each step in the audit chain. The customer sees only that the transfer is
- * REVERSED, never the reversal itself, and the separation of duties holds end to end. No name, TCKN or IBAN of these
- * reversals appears in any log.
+ * moved back by a compensating posting, each step in the audit chain, and both holders notified. The customer sees only
+ * that the transfer is REVERSED, never the reversal itself, and the separation of duties holds end to end. No name,
+ * TCKN or IBAN of these reversals appears in any log.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ReversalE2EIT {
@@ -80,6 +80,16 @@ class ReversalE2EIT {
                         Tuple.tuple("TransferReversalApproved", client.reversalCheckerId()),
                         Tuple.tuple("TransferReversed", client.reversalCheckerId())));
         assertChainValid();
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.notificationsOfTransfer(posted.transferId()))
+                .extracting(row -> row.get("template") + "/" + row.get("channel") + "/"
+                        + row.get("recipient_account_id"))
+                .containsExactlyInAnyOrder(
+                        "TRANSFER_SENT/EMAIL/" + posted.sourceAccountId(),
+                        "TRANSFER_SENT/SMS/" + posted.sourceAccountId(),
+                        "TRANSFER_RECEIVED/EMAIL/" + posted.targetAccountId(),
+                        "TRANSFER_REVERSAL_CREDITED/EMAIL/" + posted.sourceAccountId(),
+                        "TRANSFER_REVERSAL_DEBITED/EMAIL/" + posted.targetAccountId(),
+                        "TRANSFER_REVERSAL_DEBITED/SMS/" + posted.targetAccountId()));
     }
 
     /**

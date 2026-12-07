@@ -8,7 +8,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * The channels each message goes out on, keyed by template ({@code transfer-sent}, {@code transfer-received},
- * {@code transfer-failed}). A template left out, or given no channels, is not sent.
+ * {@code transfer-failed}, {@code transfer-reversal-credited}, {@code transfer-reversal-debited}). A template left out,
+ * or given no channels, is not sent.
  *
  * @param channels channels per template
  */

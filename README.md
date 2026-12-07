@@ -51,7 +51,7 @@ flowchart LR
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation |
 | `services/gateway` | done | Single entry point: routing, token check (`aud` gateway), per-user rate limit in Redis |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
-| `services/notification-service` | done | Notifies both account holders of posted and failed transfers by simulated e-mail and SMS; no HTTP API |
+| `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
 | `services/aml-monitor` | reserved | Transaction monitoring and IT general controls (P4); added later, consumes `contracts` |
 | `tools/synthetic-generator` | reserved | Synthetic event generator so `aml-monitor` can run without P1 (P4) |
 
@@ -320,9 +320,11 @@ Further decisions in code, each enforced by a test:
   TRUNCATE, and `GET /audit/verify` reports the first changed, missing or cut-off record. Invalid events go to
   `banking.dlt.audit-service` with an ERROR line (event id, topic, error type); database errors are retried without
   limit, so nothing is skipped silently.
-- **Notifications (ADR-0010):** notification-service consumes the posted and failed topics as
+- **Notifications (ADR-0010, ADR-0016):** notification-service consumes the posted, failed and reversed topics as
   `corebank.notification-service.transfer-notifications`. A posted transfer notifies the sender (e-mail and SMS) and
-  the beneficiary (e-mail), a failed one only the sender; the channels per message are configuration. Texts show
+  the beneficiary (e-mail), a failed one only the sender; a reversed one tells the sender the money came back
+  (e-mail) and the beneficiary it was taken back (e-mail and SMS), never why or by whom. The channels per message are
+  configuration. Texts show
   masked IBANs (last four digits), the amount and the transfer id, never a name. Addresses are synthetic and
   unreachable (`.invalid`, `+999`), the senders only log, and the `notification` table keeps no address or text.
   A redelivered event notifies once; invalid events go to `banking.dlt.notification-service`.
@@ -365,8 +367,8 @@ default limits, as a client's would; only the rate limit test uses a second gate
 - Roles: a token's subject is the actor in the audit trail; a customer cannot debit another customer's account or
   approve their own transfer.
 - Reversals: approved by a second checker, the money moves back and the transfer is `REVERSED`; rejected, the
-  transfer stays `POSTED` and a new request is accepted. The customer gets the 404 of a missing reversal, never its
-  reason code; the requester and the transfer's checker cannot decide it.
+  transfer stays `POSTED` and a new request is accepted. Both holders are notified of the reversal. The customer gets
+  the 404 of a missing reversal, never its reason code; the requester and the transfer's checker cannot decide it.
 - Recovery after a crash: account-service is frozen, so the approval answers 202 `APPROVED`; transfer-service is
   killed and started again, the recovery job posts the transfer, and the money moves exactly once.
 
@@ -390,8 +392,7 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 - The gateway does not rate limit requests without a valid token (they get 401 before the limiter), and the services
   can still be called directly, without a limit; their own token checks still apply. An IP-based limit and network
   rules that let only the gateway reach the services come in week 6 (ADR-0015).
-- A pending reversal request does not expire (ADR-0016), and notification-service does not notify the holders of a
-  reversal before week 5.
+- A pending reversal request does not expire (ADR-0016).
 - Notifications are simulated: there is no customer contact data in P1, so addresses are derived from the account
   id and nothing is delivered. A message can go out twice if a send fails after an earlier one succeeded (at least
   once); its notification id stays the same, so a real provider could drop the copy.
@@ -427,10 +428,10 @@ yazılır, müşteri bakiyeleri hesap id sırasıyla satır kilidiyle korunur, f
 (`contracts`) sürümlüdür ve ileride aynı repoya `services/aml-monitor/` olarak eklenecek işlem izleme bileşeni
 düşünülerek tasarlanmıştır (ADR-0001). Yayınlanan her olay audit-service tarafından bir kez, değiştirilemeyen bir
 SHA-256 hash zincirine kaydedilir; `GET /audit/verify` zincirdeki ilk değiştirilmiş, silinmiş ya da sondan kesilmiş
-kaydı bildirir (ADR-0010, ADR-0011). notification-service, sonuçlanan ve başarısız olan havaleleri hesap sahiplerine
-maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Sonuçlanmış bir havale 30 gün içinde, her zaman
-maker-checker ile ve sabit bir gerekçe koduyla tam tutarı üzerinden ters kayda alınabilir; gerekçe ve personel
-kimlikleri müşteriye gösterilmez (ADR-0016). Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
+kaydı bildirir (ADR-0010, ADR-0011). notification-service, sonuçlanan, başarısız olan ve ters kayda alınan
+havaleleri hesap sahiplerine maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Sonuçlanmış bir havale
+30 gün içinde, her zaman maker-checker ile ve sabit bir gerekçe koduyla tam tutarı üzerinden ters kayda alınabilir;
+gerekçe ve personel kimlikleri müşteriye gösterilmez (ADR-0016). Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
 token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
 atayamaz (ADR-0012). İç gRPC çağrısı TLS ile şifrelenir ve transfer-service'in servis hesabı token'ını taşır
 (ADR-0013). Hesap sahibinin adı ve TCKN'si veritabanında AES-256-GCM ile şifreli, TCKN ayrıca anahtarlı bir arama

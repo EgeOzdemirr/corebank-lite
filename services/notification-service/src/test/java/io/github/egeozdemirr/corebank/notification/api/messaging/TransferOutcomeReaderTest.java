@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.github.egeozdemirr.corebank.notification.domain.notification.NotificationTemplate;
 import io.github.egeozdemirr.corebank.notification.domain.transfer.InvalidTransferOutcomeException;
 import io.github.egeozdemirr.corebank.notification.domain.transfer.InvalidTransferOutcomeException.Violation;
 import io.github.egeozdemirr.corebank.notification.domain.transfer.Outcome;
@@ -24,6 +25,7 @@ class TransferOutcomeReaderTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String POSTED_TOPIC = EventCatalog.TRANSFER_POSTED_V1.topic();
     private static final String FAILED_TOPIC = EventCatalog.TRANSFER_FAILED_V1.topic();
+    private static final String REVERSED_TOPIC = EventCatalog.TRANSFER_REVERSED_V1.topic();
 
     private final TransferOutcomeReader reader = new TransferOutcomeReader(JSON);
     private final UUID eventId = UUID.randomUUID();
@@ -51,6 +53,43 @@ class TransferOutcomeReaderTest {
                 TestEvents.message(EventCatalog.TRANSFER_FAILED_V1, eventId, source, target));
 
         assertThat(outcome.outcome()).isEqualTo(new Outcome.Failed(TestEvents.FAILURE_CODE));
+    }
+
+    @Test
+    void reversedEvent_isReadWithoutItsReasonOrTheStaffWhoDecidedIt() {
+        TransferOutcome outcome = reader.read(REVERSED_TOPIC, reversed());
+
+        assertThat(outcome.eventId()).isEqualTo(eventId);
+        assertThat(outcome.source().accountId().value()).isEqualTo(source);
+        assertThat(outcome.target().accountId().value()).isEqualTo(target);
+        assertThat(outcome.amount()).hasToString("1500.50 TRY");
+        assertThat(outcome.outcome()).isEqualTo(new Outcome.Reversed());
+        assertThat(outcome.toString()).doesNotContain(TestEvents.REVERSAL_INTERNALS);
+    }
+
+    /**
+     * Tipping-off (ADR-0016): a fraud suspicion approved by two staff members is read from the real contract, and no
+     * message the holders get from it names the reason or the staff.
+     */
+    @Test
+    void reversedEvent_leavesNoReasonOrStaffInAnyMessageToTheHolders() {
+        TransferOutcome outcome = reader.read(REVERSED_TOPIC, reversed());
+
+        assertThat(NotificationTemplate.forOutcome(outcome.outcome())).isNotEmpty().allSatisfy(template ->
+                assertThat(template.render(outcome)).doesNotContain(TestEvents.REVERSAL_INTERNALS)
+                        .doesNotContain(TestEvents.PERSONAL_DATA));
+    }
+
+    @Test
+    void reversalDecisionsThatMoveNoMoney_areNotNotified() {
+        assertViolation(EventCatalog.TRANSFER_REVERSAL_REQUESTED_V1.topic(), reversed(), Violation.UNKNOWN_TOPIC);
+        assertViolation(EventCatalog.TRANSFER_REVERSAL_APPROVED_V1.topic(), reversed(), Violation.UNKNOWN_TOPIC);
+        assertViolation(EventCatalog.TRANSFER_REVERSAL_REJECTED_V1.topic(), reversed(), Violation.UNKNOWN_TOPIC);
+    }
+
+    @Test
+    void postedEventOnTheReversedTopic_isInvalid() {
+        assertViolation(REVERSED_TOPIC, posted(), Violation.EVENT_TYPE_MISMATCH);
     }
 
     @Test
@@ -114,12 +153,16 @@ class TransferOutcomeReaderTest {
     }
 
     @Test
-    void notifiedTopics_areThePostedAndFailedTopics() {
-        assertThat(new NotifiedTopics().names()).containsExactly(POSTED_TOPIC, FAILED_TOPIC);
+    void notifiedTopics_areThePostedFailedAndReversedTopics() {
+        assertThat(new NotifiedTopics().names()).containsExactly(POSTED_TOPIC, FAILED_TOPIC, REVERSED_TOPIC);
     }
 
     private String posted() {
         return TestEvents.message(EventCatalog.TRANSFER_POSTED_V1, eventId, source, target);
+    }
+
+    private String reversed() {
+        return TestEvents.message(EventCatalog.TRANSFER_REVERSED_V1, eventId, source, target);
     }
 
     private String edited(Consumer<ObjectNode> edit) {

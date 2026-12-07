@@ -32,7 +32,9 @@ class NotifyTransferOutcomeServiceTest {
     private static final NotificationPolicy DEFAULT_POLICY = new NotificationPolicy(Map.of(
             NotificationTemplate.TRANSFER_SENT, Set.of(Channel.EMAIL, Channel.SMS),
             NotificationTemplate.TRANSFER_RECEIVED, Set.of(Channel.EMAIL),
-            NotificationTemplate.TRANSFER_FAILED, Set.of(Channel.EMAIL)));
+            NotificationTemplate.TRANSFER_FAILED, Set.of(Channel.EMAIL),
+            NotificationTemplate.TRANSFER_REVERSAL_CREDITED, Set.of(Channel.EMAIL),
+            NotificationTemplate.TRANSFER_REVERSAL_DEBITED, Set.of(Channel.EMAIL, Channel.SMS)));
 
     private final Set<UUID> processed = new HashSet<>();
     private final List<Notification> recorded = new ArrayList<>();
@@ -70,6 +72,25 @@ class NotifyTransferOutcomeServiceTest {
             assertThat(message.address()).isEqualTo(contact.addressFor(notification.channel()));
             assertThat(message.body()).isEqualTo(notification.template().render(posted));
         });
+    }
+
+    @Test
+    void reversedTransfer_tellsTheSenderByEmailAndTheBeneficiaryOnEveryChannel() {
+        TransferOutcome reversed = TestEvents.reversed();
+
+        NotificationOutcome result = service(DEFAULT_POLICY).notifyHolders(reversed);
+
+        assertThat(result).isEqualTo(NotificationOutcome.NOTIFIED);
+        assertThat(recorded).extracting(Notification::template, Notification::channel, Notification::recipientAccount)
+                .containsExactlyInAnyOrder(
+                        tuple(NotificationTemplate.TRANSFER_REVERSAL_CREDITED, Channel.EMAIL,
+                                reversed.source().accountId()),
+                        tuple(NotificationTemplate.TRANSFER_REVERSAL_DEBITED, Channel.EMAIL,
+                                reversed.target().accountId()),
+                        tuple(NotificationTemplate.TRANSFER_REVERSAL_DEBITED, Channel.SMS,
+                                reversed.target().accountId()));
+        assertThat(sent).allSatisfy(message -> assertThat(message.body())
+                .isEqualTo(message.notification().template().render(reversed)));
     }
 
     @Test

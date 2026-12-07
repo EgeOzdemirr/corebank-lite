@@ -17,12 +17,13 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Reads a {@code TransferPosted} or {@code TransferFailed} event (ADR-0001) into a {@link TransferOutcome}, after
- * checking that its event type and schema version are the ones the event catalog names for its topic.
+ * Reads a {@code TransferPosted}, {@code TransferFailed} or {@code TransferReversed} event (ADR-0001) into a
+ * {@link TransferOutcome}, after checking that its event type and schema version are the ones the event catalog names
+ * for its topic.
  *
- * <p>Only the fields a notification needs are read. The beneficiary name is never touched, and IBANs are masked as
- * soon as they are read. Parse errors become {@link InvalidTransferOutcomeException}s without the parser's message,
- * which would quote the event.
+ * <p>Only the fields a notification needs are read. The beneficiary name, a reversal's reason code and the staff ids
+ * are never touched, and IBANs are masked as soon as they are read. Parse errors become
+ * {@link InvalidTransferOutcomeException}s without the parser's message, which would quote the event.
  */
 @Component
 class TransferOutcomeReader {
@@ -81,10 +82,11 @@ class TransferOutcomeReader {
     }
 
     private static Outcome outcome(EventCatalog definition, JsonNode payload) {
-        if (definition == EventCatalog.TRANSFER_FAILED_V1) {
-            return new Outcome.Failed(text(payload, FAILURE_CODE));
-        }
-        return new Outcome.Posted();
+        return switch (definition) {
+            case TRANSFER_FAILED_V1 -> new Outcome.Failed(text(payload, FAILURE_CODE));
+            case TRANSFER_REVERSED_V1 -> new Outcome.Reversed();
+            default -> new Outcome.Posted();
+        };
     }
 
     private static Party party(JsonNode payload, String accountIdField, String ibanField) {

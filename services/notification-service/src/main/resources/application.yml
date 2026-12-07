@@ -36,11 +36,14 @@ spring:
 
 corebank:
   notification:
-    # Channels per message; a message left out, or given no channels, is not sent.
+    # Channels per message; a message left out, or given no channels, is not sent. Money leaving an account (a transfer
+    # sent, a reversal taken back from the beneficiary) also goes by SMS.
     channels:
       transfer-sent: [EMAIL, SMS]
       transfer-received: [EMAIL]
       transfer-failed: [EMAIL]
+      transfer-reversal-credited: [EMAIL]
+      transfer-reversal-debited: [EMAIL, SMS]
     consumer:
       dead-letter-topic: banking.dlt.notification-service
       # Waits of 1, 2, 4, 8, 16 seconds, then every 30 seconds, without a limit (a holder is never left uninformed).

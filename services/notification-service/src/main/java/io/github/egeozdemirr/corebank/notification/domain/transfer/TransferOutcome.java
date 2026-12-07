@@ -4,8 +4,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * The end of a transfer as notification-service sees it, read from a {@code TransferPosted} or {@code TransferFailed}
- * event. It deliberately has no beneficiary name and no full IBAN: what it does not hold, it cannot leak.
+ * The end of a transfer as notification-service sees it, read from a {@code TransferPosted}, {@code TransferFailed} or
+ * {@code TransferReversed} event. It deliberately has no beneficiary name, no full IBAN and nothing of why a transfer
+ * was reversed: what it does not hold, it cannot leak.
  */
 public record TransferOutcome(UUID eventId, TransferId transferId, Party source, Party target, Money amount,
                               Outcome outcome) {

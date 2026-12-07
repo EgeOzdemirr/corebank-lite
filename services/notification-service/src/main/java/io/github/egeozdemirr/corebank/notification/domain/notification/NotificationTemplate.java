@@ -5,8 +5,8 @@ import io.github.egeozdemirr.corebank.notification.domain.transfer.TransferOutco
 import java.util.List;
 
 /**
- * The customer messages about a transfer. Texts show masked IBANs, the amount and the transfer id; never a name or a
- * full IBAN, because the transfer outcome does not hold them.
+ * The customer messages about a transfer. Texts show masked IBANs, the amount and the transfer id; never a name, a
+ * full IBAN, or why a transfer was reversed, because the transfer outcome does not hold them.
  */
 public enum NotificationTemplate {
 
@@ -39,6 +39,26 @@ public enum NotificationTemplate {
                     + outcome.amount() + " tutarındaki transfer gerçekleşmedi (" + failed.failureCode()
                     + "). İşlem no: " + outcome.transferId();
         }
+    },
+
+    /** To the sender of a reversed transfer, once the money is back on their account. No reason is given. */
+    TRANSFER_REVERSAL_CREDITED(RecipientRole.SENDER) {
+        @Override
+        public String render(TransferOutcome outcome) {
+            return outcome.source().iban() + " hesabınızdan " + outcome.target().iban() + " hesabına gönderilen "
+                    + outcome.amount() + " iade edildi ve hesabınıza geri yatırıldı. İşlem no: "
+                    + outcome.transferId();
+        }
+    },
+
+    /** To the beneficiary of a reversed transfer, once the money left their account again. No reason is given. */
+    TRANSFER_REVERSAL_DEBITED(RecipientRole.BENEFICIARY) {
+        @Override
+        public String render(TransferOutcome outcome) {
+            return outcome.target().iban() + " hesabınıza " + outcome.source().iban() + " hesabından gelen "
+                    + outcome.amount() + " iade edildi ve hesabınızdan geri alındı. İşlem no: "
+                    + outcome.transferId();
+        }
     };
 
     private final RecipientRole recipientRole;
@@ -58,6 +78,7 @@ public enum NotificationTemplate {
         return switch (outcome) {
             case Outcome.Posted posted -> List.of(TRANSFER_SENT, TRANSFER_RECEIVED);
             case Outcome.Failed failed -> List.of(TRANSFER_FAILED);
+            case Outcome.Reversed reversed -> List.of(TRANSFER_REVERSAL_CREDITED, TRANSFER_REVERSAL_DEBITED);
         };
     }
 }

@@ -89,6 +89,16 @@ shown to the customer: a customer must not be able to notice that the bank suspe
 principle, the same logic as MASAK's ban on telling a customer about a suspicious transaction report. The customer
 sees only that the transfer is REVERSED.
 
+### What the holders are told
+
+notification-service consumes `banking.transfers.reversed.v1` in its existing group and tells both holders that the
+money moved back: the sender that it was returned to their account (`TRANSFER_REVERSAL_CREDITED`, e-mail), the
+beneficiary that it was taken back from theirs (`TRANSFER_REVERSAL_DEBITED`, e-mail and SMS, like every message about
+money leaving an account). The texts carry the masked IBANs, the amount and the transfer id, nothing else. The reason
+code and the staff ids are not even read: the outcome a reversal becomes in notification-service has no field for
+them, so no template can show them by mistake. Requests, approvals and rejections are internal decisions that move
+no money, so they are not notified; a customer must not learn that a reversal was considered.
+
 ### Events
 
 Four contracts, each on its own topic, all with the reversed transfer's `sourceAccountId` as partition key so a
@@ -110,7 +120,6 @@ because it follows the event catalog (ADR-0010, ADR-0011).
 
 - A reversal request that nobody decides stays pending; there is no expiry job. It is visible to reviewers and blocks
   a second request for the same transfer.
-- notification-service does not yet notify the two holders of a reversal (planned for week 5).
 - The 30-day window is counted from the posting, not from the business day; the reversal only depends on time.
 
 ## Consequences
@@ -124,6 +133,7 @@ because it follows the event catalog (ADR-0010, ADR-0011).
 - transfer-service now calls `ReverseTransfer` (ADR-0009) with the reversal id as reversal posting id and the transfer
   id as original posting id.
 - `kafka-init` creates the four topics; an existing local setup needs `docker compose up -d` once.
+- notification-service migration V2 allows the two reversal templates in `notification.template`.
 
 ## Tests
 
@@ -146,9 +156,14 @@ because it follows the event catalog (ADR-0010, ADR-0011).
   reviewers-only reads. `ReversalRecoveryJobIT`: the job's reversal round.
 - `GatewayIT.reversalWrites_countAgainstTheTransferWriteLimitOnly`: the three writes fill the transfer-write bucket
   and never the standard one.
-- `ReversalE2EIT` (the whole system, through the gateway): an approved reversal moves the money back and is audited
-  as requested, approved and reversed with the right actors; a rejected one leaves the transfer POSTED and a new
-  request is accepted; the customer reading a reversal gets exactly the 404 of a reversal that does not exist, not a
-  403; the requester deciding their own reversal gets 403 (the realm gives no one both roles, so the domain rule is
-  covered by `TransferReversalTest` and `ReversalServicesTest`); the transfer's checker gets 422
+- notification-service: `TransferOutcomeReaderTest` reads a `FRAUD_SUSPECTED` reversal built from the contract
+  classes, and no message rendered from it contains the reason code or any staff id (turned red by a mutation that
+  reads the reversal as a failure with the reason as its code); `NotificationTemplateTest`,
+  `NotifyTransferOutcomeServiceTest`, and `NotificationIT` (rows per holder and channel, no reason or staff id in the
+  rows or the log).
+- `ReversalE2EIT` (the whole system, through the gateway): an approved reversal moves the money back, is audited as
+  requested, approved and reversed with the right actors, and notifies both holders; a rejected one leaves the transfer
+  POSTED and a new request is accepted; the customer reading a reversal gets exactly the 404 of a reversal that does not
+  exist, not a 403; the requester deciding their own reversal gets 403 (the realm gives no one both roles, so the domain
+  rule is covered by `TransferReversalTest` and `ReversalServicesTest`); the transfer's checker gets 422
   `ORIGINAL_CHECKER_CANNOT_DECIDE_REVERSAL`; a customer cannot request a reversal; no log holds the personal data.

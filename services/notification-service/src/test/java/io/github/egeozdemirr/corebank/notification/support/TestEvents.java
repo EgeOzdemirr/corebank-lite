@@ -3,10 +3,13 @@ package io.github.egeozdemirr.corebank.notification.support;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
+import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferFailedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferFailedV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferPostedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferPostedV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedV1;
 import io.github.egeozdemirr.corebank.notification.domain.transfer.AccountId;
 import io.github.egeozdemirr.corebank.notification.domain.transfer.MaskedIban;
 import io.github.egeozdemirr.corebank.notification.domain.transfer.Money;
@@ -34,11 +37,22 @@ public final class TestEvents {
     public static final Instant OCCURRED_AT = Instant.parse("2026-12-04T09:15:30.123456Z");
     private static final String CORRELATION_ID = "corr-notification-test";
     private static final String MAKER = "maker-1";
+    private static final String TRANSFER_CHECKER = "checker-1";
+    private static final String REVERSAL_REQUESTER = "reverser-staff-7";
+    private static final String REVERSAL_CHECKER = "checker-staff-9";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** Nothing of this may reach a log line, the database or an exception message. */
     public static final List<String> PERSONAL_DATA = List.of(SOURCE_IBAN, TARGET_IBAN, BENEFICIARY_NAME,
             "@example.invalid", "+999");
+
+    /**
+     * What a reversal event carries that a customer must never learn (ADR-0016, tipping-off): why the transfer was
+     * reversed and which staff requested and approved it. Test reversals use the code that matters most.
+     */
+    public static final List<String> REVERSAL_INTERNALS = List.of(
+            TransferReversalDetailsV1.ReasonCode.FRAUD_SUSPECTED.value(), REVERSAL_REQUESTER, REVERSAL_CHECKER,
+            TRANSFER_CHECKER);
 
     private TestEvents() {
     }
@@ -53,6 +67,10 @@ public final class TestEvents {
 
     public static TransferOutcome failed() {
         return outcome(UUID.randomUUID(), new Outcome.Failed(FAILURE_CODE));
+    }
+
+    public static TransferOutcome reversed() {
+        return outcome(UUID.randomUUID(), new Outcome.Reversed());
     }
 
     private static TransferOutcome outcome(UUID eventId, Outcome outcome) {
@@ -81,9 +99,26 @@ public final class TestEvents {
                     .withCorrelationId(CORRELATION_ID).withActorUserId(MAKER)
                     .withPayload(details(new TransferFailedPayloadV1().withFailureCode(FAILURE_CODE)
                             .withFailedAt(OCCURRED_AT), sourceAccountId, targetAccountId));
+            case TRANSFER_REVERSED_V1 -> new TransferReversedV1().withEventId(eventId).withEventType(eventType)
+                    .withSchemaVersion(definition.schemaVersion()).withOccurredAt(OCCURRED_AT)
+                    .withCorrelationId(CORRELATION_ID).withActorUserId(REVERSAL_CHECKER)
+                    .withPayload(reversal(new TransferReversedPayloadV1().withPostingId(UUID.randomUUID())
+                            .withReversedAt(OCCURRED_AT), sourceAccountId, targetAccountId));
             default -> throw new IllegalArgumentException("Not a transfer outcome: " + definition);
         };
         return JSON.writeValueAsString(event);
+    }
+
+    /** A fraud suspicion approved by a second checker, on a transfer that had a checker of its own. */
+    private static <T extends TransferReversalDetailsV1> T reversal(T payload, UUID sourceAccountId,
+                                                                   UUID targetAccountId) {
+        details(payload, sourceAccountId, targetAccountId);
+        payload.setCheckerUserId(TRANSFER_CHECKER);
+        payload.setReversalId(UUID.randomUUID());
+        payload.setReasonCode(TransferReversalDetailsV1.ReasonCode.FRAUD_SUSPECTED);
+        payload.setReversalRequesterUserId(REVERSAL_REQUESTER);
+        payload.setReversalCheckerUserId(REVERSAL_CHECKER);
+        return payload;
     }
 
     private static <T extends TransferDetailsV1> T details(T payload, UUID sourceAccountId, UUID targetAccountId) {
