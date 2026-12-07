@@ -101,10 +101,10 @@ credentials logins, ...) and admin events with their representation (who changed
 what). Both are kept 90 days. Brute force detection is on (5 failures, increasing wait) and passwords need 12
 characters.
 
-**Development realm versus production.** The development container runs `start-dev` without persistence, over
-HTTP, with the `corebank-cli` client allowing the password grant so that scripts and end-to-end tests can log in as
-synthetic users. In production Keycloak runs `start` with its own PostgreSQL database and TLS, the password grant is
-disabled (the week 5 panel gets an authorization code + PKCE client), staff logins require a second factor, the
+**Development realm versus production.** The development container runs `start-dev` without persistence, over HTTP, with
+the `corebank-cli` client allowing the password grant so that scripts and end-to-end tests can log in as synthetic
+users. In production Keycloak runs `start` with its own PostgreSQL database and TLS, the password grant is disabled (the
+management panel has its own authorization code + PKCE client, ADR-0020), staff logins require a second factor, the
 master realm and admin console are not reachable from outside, and events are exported to the audit store before they
 expire instead of living only in Keycloak's database.
 

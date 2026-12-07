@@ -243,6 +243,12 @@ public final class CorebankClient {
         return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/verify", bearer(AUDITOR));
     }
 
+    /** Verification with a token obtained elsewhere, such as the management panel's login (ADR-0020). */
+    public Response verifyAuditTrailWith(String accessToken) {
+        return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/verify",
+                Map.of(AUTHORIZATION_HEADER, "Bearer " + accessToken));
+    }
+
     /** Verification asked for by a user without {@code AUDIT_READ}. */
     public Response verifyAuditTrailAsAccountAdministrator() {
         return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/verify", bearer(ACCOUNT_ADMINISTRATOR));
