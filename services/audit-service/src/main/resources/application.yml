@@ -62,3 +62,29 @@ corebank:
       max-backoff: 30s
     verification:
       page-size: 500
+
+# Health and Prometheus metrics on a port of their own (ADR-0018). The gateway routes no path to it, and local runs bind
+# it to the loopback interface only; the container image binds every interface and leaves access to the network.
+management:
+  server:
+    port: ${AUDIT_SERVICE_MANAGEMENT_PORT:8092}
+    address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      exposure:
+        # Nothing else is reachable over HTTP: no env, beans, heap dump or thread dump.
+        include: health, prometheus
+  endpoint:
+    health:
+      # Liveness and readiness groups for the container platform (week 6); details are never shown.
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      # Every series names its service, so one Prometheus can tell the services apart whatever their job is called.
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        # Buckets instead of fixed percentiles, so Prometheus can compute latency percentiles across instances.
+        http.server.requests: true

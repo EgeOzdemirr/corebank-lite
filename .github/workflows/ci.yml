@@ -40,6 +40,22 @@ jobs:
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 \
             git /repo --redact --verbose --exit-code 1
 
+  # Prometheus configuration, alert rules and their unit tests (ADR-0018), with the same Prometheus image that compose
+  # runs; the Grafana dashboards must at least be valid JSON. No Maven, so no cache.
+  monitoring:
+    name: Monitoring rules (promtool)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the configuration and the rules, run the rule tests
+        run: |
+          docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus:ro" --entrypoint /bin/sh prom/prometheus:v3.16.0 \
+            -c 'promtool check config /etc/prometheus/prometheus.yml \
+                && promtool check rules /etc/prometheus/rules/*.yml \
+                && promtool test rules /etc/prometheus/tests/*.yml'
+      - name: Check that the dashboards are valid JSON
+        run: for dashboard in infra/grafana/dashboards/*.json; do python3 -m json.tool "$dashboard" > /dev/null; done
+
   dependencies:
     name: Resolve dependencies
     runs-on: ubuntu-24.04

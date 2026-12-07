@@ -16,6 +16,20 @@
     <description>Notifies the account holders of posted and failed transfers through simulated e-mail and SMS senders. Consumes the transfer outcome topics; has no HTTP API.</description>
 
     <dependencies>
+        <!-- Health and Prometheus metrics, on the management port only (ADR-0018). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+        <!-- Only to serve the management endpoints: the service has no HTTP API of its own (ADR-0018). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
         <dependency>
             <groupId>io.github.egeozdemirr</groupId>
             <artifactId>contracts</artifactId>

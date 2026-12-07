@@ -410,6 +410,32 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   `FRAUD_SUSPECTED` reversal built from the generated contract classes and checks every message rendered from it;
   a mutation that reads a reversal as a failure with the reason as its code (a plausible copy of the failure branch)
   turns two tests red. No new dependency.
+- **Metrics, Prometheus and Grafana (PR 3, ADR-0018):** **Wrong:** the first management endpoint test in
+  account-service expected 404 for an Actuator path that is not exposed; the API's security chain answers first, with
+  401. **Caught by:** the test itself; the assertion now accepts 401, 403 or 404 without a body, and a comment says
+  why. **Wrong:** the gateway's health answered 503 in the full build: Spring Boot added a Redis health check, which
+  runs `INFO`, and the gateway's ACL user may not (`NOPERM`, seen in the log of a run with the check switched back
+  on, which turned the health test red again). A DOWN status for Redis would also contradict the gateway's fail-open
+  limiter (ADR-0015). **Caught by:** `ManagementEndpointsIT` in the gateway. **Fixed:** the Redis health check is off
+  in the gateway and in transfer-service, which keeps serving reads without Redis (ADR-0006). **Wrong:** the images
+  set the bind address as `MANAGEMENT_SERVER_ADDRESS`, which Spring's relaxed binding also reads as
+  `management.server.address`; notification-service, whose only port is the management port, refused to start with
+  it. **Caught by:** the end-to-end run (its container exited; the services' own tests never set the variable).
+  **Fixed:** the variable is `MANAGEMENT_BIND_ADDRESS`, which nothing binds by itself. A new end-to-end test
+  (`MetricsE2EIT`) sends a transfer through every service, then reads every management port: health without details,
+  metrics with the service's tag and none of the names, TCKNs or IBANs sent, and no route for them through the
+  gateway. A local run of the five services showed every dashboard query returning data; it also showed Prometheus's
+  own scrapes counted as HTTP traffic, so the HTTP panels leave out `/actuator` paths. **Checked rather than
+  assumed:** removing `ManagementSecurityConfig` turns three account-service tests red (the deny-by-default API chain
+  refuses the scrape); a container reaches a port bound to the host's 127.0.0.1 through `host.docker.internal` on
+  Docker Desktop (tried with a throwaway HTTP server), not on Linux, so `.env.example` says to bind the Docker bridge
+  there; the Prometheus rule fires after two minutes and resolves, by `promtool test rules`; Grafana provisions the
+  data source and the dashboard and refuses anonymous requests (401), tried in a throwaway compose project.
+  **Tooling:** the editor's Java language server again wrote a class it could not compile (the new Actuator import)
+  into `target/classes`, and Maven's incremental build kept it ("Unresolved compilation problem" at startup); full
+  builds now run in a copy of the tree the editor does not watch. **Dependencies:** `spring-boot-starter-actuator` and
+  `micrometer-registry-prometheus` (Apache-2.0, versions from Spring Boot's BOM); the images `prom/prometheus:v3.16.0`
+  (Apache-2.0) and `grafana/grafana:13.2.7` (AGPL-3.0, run unmodified, see ADR-0018).
 
 ## Week 6: notes
 
