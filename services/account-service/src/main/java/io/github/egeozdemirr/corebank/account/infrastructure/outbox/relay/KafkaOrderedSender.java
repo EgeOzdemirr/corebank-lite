@@ -39,6 +39,8 @@ class KafkaOrderedSender {
     static final String EVENT_ID_HEADER = "eventId";
     static final String EVENT_TYPE_HEADER = "eventType";
     static final String SCHEMA_VERSION_HEADER = "schemaVersion";
+    /** W3C trace context (ADR-0019); consumers continue the trace of the request that wrote the event. */
+    static final String TRACEPARENT_HEADER = "traceparent";
 
     private static final Logger LOG = LoggerFactory.getLogger(KafkaOrderedSender.class);
 
@@ -100,6 +102,8 @@ class KafkaOrderedSender {
                 .add(EVENT_ID_HEADER, utf8(event.id().toString()))
                 .add(EVENT_TYPE_HEADER, utf8(event.eventType()))
                 .add(SCHEMA_VERSION_HEADER, utf8(Integer.toString(event.schemaVersion())));
+        event.traceParentIfTraced()
+                .ifPresent(traceParent -> message.headers().add(TRACEPARENT_HEADER, utf8(traceParent)));
         try {
             return kafkaTemplate.send(message);
         } catch (KafkaException | org.springframework.kafka.KafkaException exception) {

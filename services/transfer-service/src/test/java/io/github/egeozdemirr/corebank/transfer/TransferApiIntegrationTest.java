@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.grpc.test.autoconfigure.AutoConfigureTestGrpcTransport;
+import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -38,8 +39,11 @@ import tools.jackson.databind.json.JsonMapper;
     "corebank.transfer.account-service.posting-budget=800ms",
     "corebank.transfer.account-service.retry.initial-delay=20ms",
     "corebank.transfer.account-service.retry.max-delay=100ms",
-    "corebank.security.public-api-documentation=true"
+    "corebank.security.public-api-documentation=true",
+    // Spring Boot configures trace propagation only while export is on (ADR-0019); only the exporter is off.
+    "management.tracing.export.otlp.enabled=false"
 })
+@AutoConfigureTracing
 @AutoConfigureMockMvc
 @AutoConfigureTestGrpcTransport
 @Import({PostgresContainerConfiguration.class, RedisContainerConfiguration.class, FakeAccountServiceConfiguration.class,

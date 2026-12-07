@@ -358,6 +358,9 @@ public final class CorebankEnvironment {
                 .withNetwork(network).withNetworkAliases(alias)
                 .withEnv(environment)
                 .withEnv("KAFKA_BOOTSTRAP_SERVERS", KAFKA_INTERNAL_LISTENER)
+                // No trace collector runs here: only the OTLP exporter is off, not export as a whole, because Spring
+                // Boot configures trace propagation only while export is on (ADR-0019).
+                .withEnv("MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED", "false")
                 .dependsOn(postgres, redis, kafka)
                 .waitingFor(Wait.forLogMessage(".*Started \\w+Application in .*\\n", 1)
                         .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));

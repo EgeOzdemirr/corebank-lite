@@ -97,6 +97,22 @@ class OutboxRelayIT {
     }
 
     /** The backlog age is that of the oldest waiting event, and zero once the relay has published everything. */
+    /**
+     * The relay hands the event to Kafka in the trace of the request that wrote it, not in its own (ADR-0019); a Kafka
+     * template with observation on would replace the header with the relay's trace.
+     */
+    @Test
+    void tracedEvent_isPublishedWithTheTraceParentItWasWrittenIn() {
+        String traceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        String key = newKey();
+        rows.addUnpublishedTraced(key, traceParent);
+
+        relay.relayBacklog();
+
+        assertThat(header(reader.readKeys(OutboxRows.TOPIC, Set.of(key), 1).getFirst(), "traceparent"))
+                .isEqualTo(traceParent);
+    }
+
     @Test
     void backlogAge_isTheAgeOfTheOldestUnpublishedEvent() {
         relay.relayBacklog();

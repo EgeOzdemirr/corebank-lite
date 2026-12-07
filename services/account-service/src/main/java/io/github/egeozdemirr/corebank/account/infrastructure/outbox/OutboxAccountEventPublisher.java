@@ -24,13 +24,16 @@ class OutboxAccountEventPublisher implements AccountEventPublisher {
     private final JsonMapper jsonMapper;
     private final RequestContext requestContext;
     private final FieldCipher cipher;
+    private final CurrentTraceParent traceParent;
 
     OutboxAccountEventPublisher(OutboxEventJpaRepository repository, JsonMapper jsonMapper,
-                                RequestContext requestContext, FieldCipher cipher) {
+                                RequestContext requestContext, FieldCipher cipher,
+                                CurrentTraceParent traceParent) {
         this.repository = repository;
         this.jsonMapper = jsonMapper;
         this.requestContext = requestContext;
         this.cipher = cipher;
+        this.traceParent = traceParent;
     }
 
     /** MANDATORY: an outbox row written outside the business transaction would break the outbox guarantee. */
@@ -57,6 +60,6 @@ class OutboxAccountEventPublisher implements AccountEventPublisher {
         byte[] payload = cipher.encrypt(jsonMapper.writeValueAsString(message), ProtectedColumn.OUTBOX_EVENT_PAYLOAD,
                 eventId);
         repository.save(new OutboxEventJpaEntity(eventId, definition, ACCOUNT_AGGREGATE, event.accountId().value(),
-                event.accountId().toString(), payload, event.openedAt()));
+                event.accountId().toString(), payload, event.openedAt(), traceParent.value().orElse(null)));
     }
 }

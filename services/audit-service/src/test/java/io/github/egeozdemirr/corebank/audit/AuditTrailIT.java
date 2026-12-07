@@ -34,6 +34,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -44,7 +45,9 @@ import org.springframework.kafka.support.KafkaHeaders;
 import org.testcontainers.kafka.KafkaContainer;
 
 /** The audit consumer end to end: Kafka topics in, hash-chained rows in PostgreSQL out (ADR-0010, ADR-0011). */
-@SpringBootTest
+// Spring Boot configures trace propagation only while export is on (ADR-0019); only the exporter is off.
+@SpringBootTest(properties = "management.tracing.export.otlp.enabled=false")
+@AutoConfigureTracing
 @Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
 @ExtendWith(OutputCaptureExtension.class)
 class AuditTrailIT {
@@ -53,6 +56,9 @@ class AuditTrailIT {
     private static final String EVENT_ID_HEADER = "eventId";
     private static final String DEAD_LETTER_LINE = "Event sent to the dead-letter topic";
     private static final String DEAD_LETTERED_METER = "corebank.consumer.dead.lettered";
+    /** W3C trace context as the outbox relay sends it (ADR-0019). */
+    private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
+    private static final String TRACEPARENT = "00-" + TRACE_ID + "-00f067aa0ba902b7-01";
     private static final FieldCipher CIPHER = CryptoFixtures.cipher(TestKeys.PAYLOAD_KEYS);
 
     @Autowired
@@ -160,7 +166,7 @@ class AuditTrailIT {
         String failedOnPostedTopic = TestEvents.message(eventId, EventCatalog.TRANSFER_FAILED_V1);
         long deadLetteredBefore = deadLettered();
 
-        publish(topic, key, eventId, failedOnPostedTopic);
+        publish(topic, key, eventId, failedOnPostedTopic, TRACEPARENT);
 
         ConsumerRecord<String, String> deadLetter = new TopicReader(kafkaContainer.getBootstrapServers())
                 .readKey(KafkaContainerConfiguration.DEAD_LETTER_TOPIC, key);
@@ -172,6 +178,9 @@ class AuditTrailIT {
                 + "; it is missing from the audit trail until reprocessed: eventId=" + eventId + " topic=" + topic
                 + " errorType=InvalidAuditEventException/EVENT_TYPE_MISMATCH"));
         assertThat(deadLettered()).isEqualTo(deadLetteredBefore + 1);
+        // The ERROR line is a JSON object in the trace of the request that published the event.
+        assertThat(output.getOut()).containsPattern("\\{\"@timestamp\":.*\"message\":\"" + DEAD_LETTER_LINE
+                + "[^\"]*eventId=" + eventId + ".*\"traceId\":\"" + TRACE_ID + "\"");
         assertThat(output.getAll()).doesNotContain(TestEvents.PERSONAL_DATA_MARKER);
     }
 
@@ -199,9 +208,19 @@ class AuditTrailIT {
     }
 
     private void publish(String topic, String key, UUID eventId, String message) {
+        kafkaTemplate.send(record(topic, key, eventId, message)).join();
+    }
+
+    private void publish(String topic, String key, UUID eventId, String message, String traceParent) {
+        ProducerRecord<String, String> record = record(topic, key, eventId, message);
+        record.headers().add("traceparent", traceParent.getBytes(StandardCharsets.UTF_8));
+        kafkaTemplate.send(record).join();
+    }
+
+    private static ProducerRecord<String, String> record(String topic, String key, UUID eventId, String message) {
         ProducerRecord<String, String> record = new ProducerRecord<>(topic, key, message);
         record.headers().add(EVENT_ID_HEADER, eventId.toString().getBytes(StandardCharsets.UTF_8));
-        kafkaTemplate.send(record).join();
+        return record;
     }
 
     private void awaitRecorded(UUID eventId) {

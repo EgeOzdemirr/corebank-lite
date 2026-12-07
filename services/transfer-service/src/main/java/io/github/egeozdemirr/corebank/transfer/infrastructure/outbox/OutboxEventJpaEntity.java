@@ -50,12 +50,17 @@ class OutboxEventJpaEntity {
     @Column(name = "published_at")
     private Instant publishedAt;
 
+    /** W3C traceparent of the work that wrote the event, if it was traced (ADR-0019). */
+    @Column(name = "trace_parent", length = 55)
+    private String traceParent;
+
     protected OutboxEventJpaEntity() {
         // required by JPA
     }
 
     OutboxEventJpaEntity(UUID eventId, EventCatalog definition, String aggregateType, UUID aggregateId,
-                         String partitionKey, byte[] payloadCiphertext, Instant occurredAt) {
+                         String partitionKey, byte[] payloadCiphertext, Instant occurredAt,
+                         String traceParent) {
         this.id = eventId;
         this.eventType = definition.eventType();
         this.schemaVersion = definition.schemaVersion();
@@ -65,5 +70,6 @@ class OutboxEventJpaEntity {
         this.partitionKey = partitionKey;
         this.payloadCiphertext = payloadCiphertext.clone();
         this.occurredAt = occurredAt;
+        this.traceParent = traceParent;
     }
 }

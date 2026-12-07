@@ -108,6 +108,16 @@ springdoc:
 # Health and Prometheus metrics on a port of their own (ADR-0018). The gateway routes no path to it, and local runs bind
 # it to the loopback interface only; the container image binds every interface and leaves access to the network.
 management:
+  # Traces (ADR-0019): W3C trace context in and out over HTTP, gRPC and Kafka; spans go to an OTLP collector over HTTP,
+  # Jaeger in compose. Every trace is kept locally; production would sample a share and keep errors.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
   server:
     port: ${ACCOUNT_SERVICE_MANAGEMENT_PORT:8090}
     address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
@@ -130,3 +140,14 @@ management:
       percentiles-histogram:
         # Buckets instead of fixed percentiles, so Prometheus can compute latency percentiles across instances.
         http.server.requests: true
+
+# One JSON object per line in Elastic Common Schema, with the trace and span id of the work that wrote it (ADR-0019).
+# The same rules as before apply to what goes into a line: identifiers and error types, never personal data.
+logging:
+  structured:
+    format:
+      console: ecs
+    json:
+      # The actor sits in the logging context only to be copied into events (MdcRequestContext); log lines leave it out,
+      # as the text format did, so a line never ties a user to what went wrong.
+      exclude: actorUserId
