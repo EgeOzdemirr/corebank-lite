@@ -1,0 +1,30 @@
+# Alerts about work only a person can finish in transfer-service (ADR-0005, ADR-0016, ADR-0018). The gauges are read
+# from the database at every scrape, so restarts change nothing. Tests in ../tests.
+groups:
+  - name: corebank-manual-work
+    rules:
+      # A transfer or reversal was put on a review queue in the last 24 hours: its posting conflicts with the ledger,
+      # its outcome stayed unknown through every retry, or the ledger reports it as reversed already. Its money or
+      # limit is held until a person checks the ledger. The alert stays for a day after each addition, as nothing
+      # delivers it yet (no Alertmanager).
+      - alert: CorebankReviewQueueGrowing
+        expr: |
+          max by (service, queue, reason) (corebank_review_queue_size)
+            > min by (service, queue, reason) (min_over_time(corebank_review_queue_size[1d]))
+        labels:
+          severity: warning
+        annotations:
+          summary: "The {{ $labels.queue }} review queue of {{ $labels.service }} grew ({{ $labels.reason }})"
+          description: "The {{ $labels.queue }} review queue holds {{ $value }} with reason {{ $labels.reason }}, more than at some point in the last 24 hours. Check each new one against the ledger."
+
+      # Reversals never expire (ADR-0016): the oldest request has waited for a checker longer than the configured
+      # limit (corebank.monitoring.reversal-approval-alert-after).
+      - alert: CorebankReversalAwaitingApproval
+        expr: |
+          max by (service) (corebank_reversals_awaiting_approval_oldest_age_seconds)
+            > on (service) max by (service) (corebank_reversals_awaiting_approval_alert_after_seconds)
+        labels:
+          severity: warning
+        annotations:
+          summary: "A reversal request of {{ $labels.service }} waits too long for a checker"
+          description: "The oldest reversal request has waited {{ $value | humanizeDuration }} for a checker to approve or reject it."

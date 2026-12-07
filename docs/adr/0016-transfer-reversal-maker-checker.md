@@ -119,7 +119,8 @@ because it follows the event catalog (ADR-0010, ADR-0011).
 ## Known limits
 
 - A reversal request that nobody decides stays pending; there is no expiry job. It is visible to reviewers and blocks
-  a second request for the same transfer.
+  a second request for the same transfer. `CorebankReversalAwaitingApproval` fires once the oldest request has waited
+  24 hours (ADR-0018); the review queue's `POSTING_ALREADY_REVERSED` cases fire `CorebankReviewQueueGrowing`.
 - The 30-day window is counted from the posting, not from the business day; the reversal only depends on time.
 
 ## Consequences

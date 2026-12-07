@@ -464,6 +464,15 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   created a topic through the advertised `localhost` listener, which therefore needs no change. The services started
   with `spring-boot:run` still listen on every interface (API ports 8080-8083, gRPC 9090); they are out of this
   change.
+- **Dead letters, review queues and pending reversals (PR 5, ADR-0018):** **Design checked before coding:** a
+  dead-letter counter per topic, created with its first dead letter, would start at one, and Prometheus's `increase`
+  cannot see a step in a series' first sample; so there is one counter per consumer, registered at zero on startup,
+  and the topic stays in the ERROR line. The alarm uses `increase`, so a restart (counter back to zero) neither ends
+  it nor raises it. Rule tests: a dead letter, a restart during the alert, a restart alone, a dead letter after a
+  restart and one before the first scrape. Mutations caught: `delta` or the raw counter instead of `increase` (the
+  restart test), a 1-hour window, `offset 1h` instead of the day's minimum for the queues, `>=` instead of `>` for the
+  reversal limit, per-instance instead of per-service queues. The review queues and the oldest pending reversal are
+  read from the database at every scrape (new partial index V10). No new dependency.
 
 ## Week 6: notes
 

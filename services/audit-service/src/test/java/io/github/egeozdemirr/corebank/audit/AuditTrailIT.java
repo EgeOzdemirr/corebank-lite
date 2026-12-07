@@ -15,6 +15,7 @@ import io.github.egeozdemirr.corebank.audit.support.TestEvents;
 import io.github.egeozdemirr.corebank.audit.support.TestKeys;
 import io.github.egeozdemirr.corebank.audit.support.TopicReader;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -51,6 +52,7 @@ class AuditTrailIT {
     private static final Duration RECORDING_TIMEOUT = Duration.ofSeconds(60);
     private static final String EVENT_ID_HEADER = "eventId";
     private static final String DEAD_LETTER_LINE = "Event sent to the dead-letter topic";
+    private static final String DEAD_LETTERED_METER = "corebank.consumer.dead.lettered";
     private static final FieldCipher CIPHER = CryptoFixtures.cipher(TestKeys.PAYLOAD_KEYS);
 
     @Autowired
@@ -58,6 +60,9 @@ class AuditTrailIT {
 
     @Autowired
     private KafkaContainer kafkaContainer;
+
+    @Autowired
+    private MeterRegistry meters;
 
     @Autowired
     private JdbcClient jdbcClient;
@@ -153,6 +158,7 @@ class AuditTrailIT {
         String key = "account-" + UUID.randomUUID();
         String topic = EventCatalog.TRANSFER_POSTED_V1.topic();
         String failedOnPostedTopic = TestEvents.message(eventId, EventCatalog.TRANSFER_FAILED_V1);
+        long deadLetteredBefore = deadLettered();
 
         publish(topic, key, eventId, failedOnPostedTopic);
 
@@ -165,6 +171,7 @@ class AuditTrailIT {
         await().atMost(RECORDING_TIMEOUT).untilAsserted(() -> assertThat(output.getOut()).contains(DEAD_LETTER_LINE
                 + "; it is missing from the audit trail until reprocessed: eventId=" + eventId + " topic=" + topic
                 + " errorType=InvalidAuditEventException/EVENT_TYPE_MISMATCH"));
+        assertThat(deadLettered()).isEqualTo(deadLetteredBefore + 1);
         assertThat(output.getAll()).doesNotContain(TestEvents.PERSONAL_DATA_MARKER);
     }
 
@@ -212,5 +219,10 @@ class AuditTrailIT {
         ChainVerification verification = verifyAuditChainService.verify();
         assertThat(verification.isValid()).as(verification.toString()).isTrue();
         assertThat(verification.verifiedRecords()).isGreaterThanOrEqualTo(recordsBefore);
+    }
+
+    /** Whole events: the counter only ever moves in steps of one. */
+    private long deadLettered() {
+        return (long) meters.get(DEAD_LETTERED_METER).counter().count();
     }
 }

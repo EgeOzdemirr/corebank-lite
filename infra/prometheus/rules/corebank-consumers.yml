@@ -1,0 +1,16 @@
+# Alerts about the Kafka consumers (ADR-0010, ADR-0018). Tests in ../tests.
+groups:
+  - name: corebank-consumers
+    rules:
+      # A consumer sent an event to its dead-letter topic: the event can never be processed as it is, so it is missing
+      # from the audit trail or its holders were not notified until an operator reprocesses it. The service registers
+      # the counter at zero on startup, and increase() counts across restarts (a counter starting again at zero is a
+      # reset, not a drop), so neither a restart hides a dead letter nor looks like one. The alert stays for a day, as
+      # nothing delivers it yet (no Alertmanager) and the Grafana panel is where it is seen.
+      - alert: CorebankEventDeadLettered
+        expr: sum by (service) (increase(corebank_consumer_dead_lettered_total[1d])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} sent events to its dead-letter topic"
+          description: "{{ $labels.service }} could not process at least one event in the last 24 hours and sent it to banking.dlt.{{ $labels.service }}. Its ERROR log line names each event id; fix the cause, then reprocess them."

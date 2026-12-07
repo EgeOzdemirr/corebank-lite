@@ -1,6 +1,8 @@
 package io.github.egeozdemirr.corebank.notification.infrastructure.messaging;
 
 import io.github.egeozdemirr.corebank.notification.domain.transfer.InvalidTransferOutcomeException;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -31,16 +33,31 @@ class KafkaConsumerConfig {
     /** Lets Kafka choose the partition of the dead-letter topic from the message key (the account id). */
     private static final int ANY_PARTITION = -1;
 
+    static final String DEAD_LETTERED_METER = "corebank.consumer.dead.lettered";
+
     @Bean
     DefaultErrorHandler notificationErrorHandler(KafkaOperations<?, ?> kafkaOperations,
-                                                 NotificationConsumerProperties properties) {
+                                                 NotificationConsumerProperties properties,
+                                                 MeterRegistry meters) {
         DeadLetterPublishingRecoverer deadLetterPublisher = new DeadLetterPublishingRecoverer(kafkaOperations,
                 (message, exception) -> new TopicPartition(properties.deadLetterTopic(), ANY_PARTITION));
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(
-                new DeadLetterLoggingRecoverer(deadLetterPublisher), unlimitedBackOff(properties));
+                new DeadLetterLoggingRecoverer(deadLetterPublisher, deadLetteredCounter(meters)),
+                unlimitedBackOff(properties));
         errorHandler.addNotRetryableExceptions(InvalidTransferOutcomeException.class);
         errorHandler.setRetryListeners(new FailedAttemptLogger());
         return errorHandler;
+    }
+
+    /**
+     * One counter for the whole consumer, registered at zero on startup: a counter that appeared only with its first
+     * dead letter, for instance one per topic, would start at one, and Prometheus's {@code increase} cannot see an
+     * increase in a series' first sample. The topic is in the ERROR line instead (ADR-0018).
+     */
+    static Counter deadLetteredCounter(MeterRegistry meters) {
+        return Counter.builder(DEAD_LETTERED_METER)
+                .description("Events sent to the dead-letter topic because they can never be processed")
+                .register(meters);
     }
 
     /**

@@ -124,9 +124,11 @@ notification-service `8094` (for example `curl localhost:8090/actuator/health`).
 and the API ports and the gateway serve none of it. Prometheus scrapes these ports through `host.docker.internal`
 (on Linux, bind them to the Docker bridge, see `.env.example`) and evaluates the alert rules in
 `infra/prometheus/rules`: a service down, a scheduled job failing or not succeeding within its limit, an outbox event
-waiting more than 5 minutes for Kafka, the gateway's rate limiter failing open. Grafana's dashboard "corebank-lite
+waiting more than 5 minutes for Kafka, the gateway's rate limiter failing open, an event sent to a dead-letter topic,
+a review queue growing, a reversal request waiting more than a day for a checker. Grafana's dashboard "corebank-lite
 overview" shows the services, the firing alerts, HTTP traffic, latency and errors, memory, database connections, Kafka
-consumer lag, the scheduled jobs, the outbox backlog and the rate limiter. Locally no alert is delivered; in
+consumer lag, the scheduled jobs, the outbox backlog, the rate limiter, dead letters, the review queues and the
+oldest pending reversal. Locally no alert is delivered; in
 production Alertmanager would route them.
 
 **Identity (ADR-0012).** Keycloak imports the realm `corebank` from `infra/keycloak/realm-export.json` on every start.
@@ -412,15 +414,16 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 - The gateway does not rate limit requests without a valid token (they get 401 before the limiter), and the services
   can still be called directly, without a limit; their own token checks still apply. An IP-based limit and network
   rules that let only the gateway reach the services come in week 6 (ADR-0015).
-- A pending reversal request does not expire (ADR-0016).
+- A pending reversal request does not expire (ADR-0016); an alarm fires once one has waited a day (ADR-0018).
 - Notifications are simulated: there is no customer contact data in P1, so addresses are derived from the account
   id and nothing is delivered. A message can go out twice if a send fails after an earlier one succeeded (at least
   once); its notification id stays the same, so a real provider could drop the copy.
 - An event in audit-service's dead-letter topic is missing from the audit trail until it is reprocessed by hand
-  (procedure in ADR-0010); there is no alarm before week 5. The hash chain is not anchored outside the database, so
+  (procedure in ADR-0010); `CorebankEventDeadLettered` reports it (ADR-0018). The hash chain is not anchored outside the database, so
   someone with superuser rights who rewrites every record and the chain head is not detected (ADR-0011).
-- Transfers flagged for review (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`) have a log line and a table row but no
-  metric, alarm or API before week 5.
+- Transfers and reversals flagged for review (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`,
+  `POSTING_ALREADY_REVERSED`) have a log line, a table row and an alarm when a queue grows (ADR-0018), but no API
+  yet.
 - Authentication is being introduced in week 4: account-service, transfer-service and audit-service validate
   Keycloak tokens (ADR-0012), and the internal gRPC API needs TLS and the service account's token (ADR-0013). A user
   administrator can reset customer passwords and set a login's `customer_id`; both are recorded as admin events (ADR-0012).

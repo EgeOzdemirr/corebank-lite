@@ -61,6 +61,13 @@ class ManagementEndpointsIT {
         assertThat(metrics.body()).contains("jvm_memory_used_bytes", "application=\"audit-service\"");
     }
 
+    /** Registered at zero on startup, so Prometheus sees the first dead letter as an increase (ADR-0018). */
+    @Test
+    void prometheus_exportsTheDeadLetterCounterFromStartup() throws Exception {
+        assertThat(get(managementPort, PROMETHEUS).body())
+                .containsPattern("(?m)^corebank_consumer_dead_lettered_total\\{[^}]*} 0\\.0$");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/actuator", "/actuator/env", "/actuator/beans", "/actuator/heapdump",
         "/actuator/threaddump", "/actuator/metrics", "/actuator/loggers", "/actuator/configprops"})

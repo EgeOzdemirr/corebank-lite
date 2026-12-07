@@ -106,6 +106,10 @@ corebank:
         outbox-cleanup: 3h      # hourly
         posting-recovery: 10m   # every 30 s
         approval-expiry: 26h    # daily at 00:05
+  monitoring:
+    # Reversals never expire (ADR-0016): CorebankReversalAwaitingApproval fires once the oldest request has waited this
+    # long for a checker (ADR-0018). A day, so that a request made late in the afternoon does not fire overnight.
+    reversal-approval-alert-after: 24h
   # Personal data at rest (ADR-0014): field encryption keys, and the HMAC key of the idempotency store's record names
   # and request fingerprints. Empty defaults so the service reports the missing setting by name.
   crypto:
