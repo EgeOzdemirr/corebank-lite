@@ -69,7 +69,7 @@ class ManagementEndpointsIT {
 
     /**
      * The series the job alarms read exist from startup, under the names the rules use (ADR-0018): runs per outcome,
-     * last success, last failure and the staleness limit of every scheduled job.
+     * last success, last failure, watched since and the staleness limit of every scheduled job.
      */
     @ParameterizedTest
     @ValueSource(strings = {"outbox-relay", "outbox-cleanup", "posting-recovery", "approval-expiry"})
@@ -80,6 +80,7 @@ class ManagementEndpointsIT {
                 .containsPattern(jobSeries("corebank_jobs_run_seconds_count", job, "outcome=\"success\""))
                 .containsPattern(jobSeries("corebank_jobs_last_success_seconds", job, ""))
                 .containsPattern(jobSeries("corebank_jobs_last_failure_seconds", job, ""))
+                .containsPattern(jobSeries("corebank_jobs_monitored_since_seconds", job, ""))
                 .containsPattern(jobSeries("corebank_jobs_stale_after_seconds", job, ""));
     }
 

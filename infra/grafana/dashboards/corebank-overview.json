@@ -419,7 +419,7 @@
         "w": 10,
         "h": 8
       },
-      "description": "Per job: time since the newest successful run of any instance, its limit (CorebankJobStale), and whether its latest run failed (CorebankJobFailing).",
+      "description": "Per job: time since its newest success in Prometheus's 7-day history (or, if none, since an instance first watched it), its limit (CorebankJobStale), and whether its latest run failed (CorebankJobFailing).",
       "targets": [
         {
           "refId": "A",
@@ -427,7 +427,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "time() - max by (service, task) (corebank_jobs_last_success_seconds{job=\"corebank-services\"})",
+          "expr": "time() - corebank:jobs_stale_since_seconds",
           "instant": true,
           "range": false,
           "format": "table"

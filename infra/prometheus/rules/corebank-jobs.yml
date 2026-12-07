@@ -3,14 +3,31 @@
 groups:
   - name: corebank-jobs
     rules:
-      # The job's latest run failed and no run has succeeded since, on any instance. A failure the next run repairs
-      # (a Kafka hiccup in the outbox relay, every 500 ms) ends before the alert; a daily job's failure stays until a
-      # run succeeds. A run another instance held the lock for is no run at all and changes nothing.
+      # When a job's staleness clock starts: its newest success of the last 7 days on any instance or, if there was
+      # none, the earliest start of an instance watching it in those 7 days. The services keep these times in memory
+      # and start again at zero after a restart; Prometheus's history does not, so a restart neither resets the clock of
+      # a broken job nor makes a job without any success look fresh. The services refuse a stale-after limit of 7 days
+      # or more, and Prometheus must keep at least 7 days (PROMETHEUS_RETENTION).
+      - record: corebank:jobs_stale_since_seconds
+        expr: |
+          (
+              max by (service, task) (max_over_time(corebank_jobs_last_success_seconds[7d]))
+            >=
+              min by (service, task) (min_over_time(corebank_jobs_monitored_since_seconds[7d]))
+          )
+          or
+            min by (service, task) (min_over_time(corebank_jobs_monitored_since_seconds[7d]))
+
+      # The job's latest run failed and no run has succeeded since, on any instance, for a minute. Alternating failures
+      # and successes (Kafka hiccups in the outbox relay, every 500 ms) never last a minute; a daily job's failure stays
+      # until a run succeeds. A run another instance held the lock for is no run at all and changes nothing. After a
+      # restart both times start at zero, so a broken job fires again once it has failed again; a daily job is covered
+      # until then by CorebankJobStale.
       - alert: CorebankJobFailing
         expr: |
           max by (service, task) (corebank_jobs_last_failure_seconds)
             > max by (service, task) (corebank_jobs_last_success_seconds)
-        for: 2m
+        for: 1m
         labels:
           severity: warning
         annotations:
@@ -19,11 +36,11 @@ groups:
 
       # No instance has finished the job successfully for longer than its configured limit
       # (corebank.jobs.monitoring.stale-after): it fails every time, never gets its lock, or is not scheduled at all.
-      # A restarted service counts its start as the last success, so a job that never succeeds turns stale too.
+      # Only running services are judged: a stopped one has no limit series, and CorebankServiceDown covers it.
       - alert: CorebankJobStale
         expr: |
-          time() - max by (service, task) (corebank_jobs_last_success_seconds)
-            > max by (service, task) (corebank_jobs_stale_after_seconds)
+          time() - corebank:jobs_stale_since_seconds
+            > on (service, task) max by (service, task) (corebank_jobs_stale_after_seconds)
         labels:
           severity: critical
         annotations:

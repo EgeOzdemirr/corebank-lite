@@ -24,11 +24,12 @@ class ScheduledJobMetricsTest {
             new ScheduledJobMonitoringProperties(Map.of(JOB, STALE_AFTER)));
 
     @Test
-    void everySeriesExistsFromStartup_noRunsAndTheStartAsLastSuccess() {
+    void everySeriesExistsFromStartup_noRunsNoSuccessNoFailure() {
         assertThat(runs(ScheduledJobMetrics.SUCCESS)).isZero();
         assertThat(runs(ScheduledJobMetrics.FAILURE)).isZero();
-        assertThat(lastSuccess()).isEqualTo(STARTED.getEpochSecond());
+        assertThat(lastSuccess()).isZero();
         assertThat(lastFailure()).isZero();
+        assertThat(gauge(ScheduledJobMetrics.MONITORED_SINCE_METER).longValue()).isEqualTo(STARTED.getEpochSecond());
         assertThat(gauge(ScheduledJobMetrics.STALE_AFTER_METER).longValue()).isEqualTo(STALE_AFTER.toSeconds());
     }
 
@@ -52,7 +53,7 @@ class ScheduledJobMetricsTest {
 
         assertThat(runs(ScheduledJobMetrics.FAILURE)).isOne();
         assertThat(runs(ScheduledJobMetrics.SUCCESS)).isZero();
-        assertThat(lastSuccess()).isEqualTo(STARTED.getEpochSecond());
+        assertThat(lastSuccess()).isZero();
         assertThat(lastFailure()).isEqualTo(FINISHED.getEpochSecond());
     }
 
@@ -65,7 +66,7 @@ class ScheduledJobMetricsTest {
 
         assertThat(runs(ScheduledJobMetrics.FAILURE)).isOne();
         assertThat(runs(ScheduledJobMetrics.SUCCESS)).isZero();
-        assertThat(lastSuccess()).isEqualTo(STARTED.getEpochSecond());
+        assertThat(lastSuccess()).isZero();
         assertThat(lastFailure()).isEqualTo(FINISHED.getEpochSecond());
     }
 
@@ -105,6 +106,10 @@ class ScheduledJobMetricsTest {
                 .hasMessageContaining(JOB);
         assertThatThrownBy(() -> new ScheduledJobMonitoringProperties(Map.of(JOB, Duration.ofSeconds(-1))))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ScheduledJobMonitoringProperties(
+                Map.of(JOB, ScheduledJobMonitoringProperties.ALARM_LOOKBACK)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("lookback");
     }
 
     private long runs(String outcome) {

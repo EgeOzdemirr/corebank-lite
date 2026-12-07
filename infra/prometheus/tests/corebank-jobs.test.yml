@@ -6,19 +6,19 @@ rule_files:
 evaluation_interval: 30s
 
 tests:
-  - name: a job whose runs keep failing alerts after 2 minutes, and a success ends it
+  - name: a job whose runs keep failing alerts after a minute, and a success ends it
     interval: 30s
     input_series:
-      # Started at 0; fails at 60 s and every run after it, until it succeeds at 360 s.
+      # Succeeds at 30 s; fails at 60 s and every run after it, until it succeeds at 360 s.
       - series: 'corebank_jobs_last_failure_seconds{service="transfer-service", instance="a", task="posting-recovery"}'
         values: "0 0 60 90 120 150 180 210 240 270 300 330 330 330 330"
       - series: 'corebank_jobs_last_success_seconds{service="transfer-service", instance="a", task="posting-recovery"}'
         values: "0 30 30 30 30 30 30 30 30 30 30 30 360 390 420"
     alert_rule_test:
-      - eval_time: 2m
+      - eval_time: 1m30s
         alertname: CorebankJobFailing
         exp_alerts: []
-      - eval_time: 3m30s
+      - eval_time: 2m30s
         alertname: CorebankJobFailing
         exp_alerts:
           - exp_labels:
@@ -48,6 +48,26 @@ tests:
         alertname: CorebankJobFailing
         exp_alerts: []
 
+  - name: failures alternating with successes do not open and close the alert
+    interval: 30s
+    input_series:
+      # Kafka keeps dropping and coming back: every other sample the newest run failed, for 6 minutes.
+      - series: 'corebank_jobs_last_failure_seconds{service="account-service", instance="a", task="outbox-relay"}'
+        values: "0 30 30 90 90 150 150 210 210 270 270 330 330"
+      - series: 'corebank_jobs_last_success_seconds{service="account-service", instance="a", task="outbox-relay"}'
+        values: "0 0 60 60 120 120 180 180 240 240 300 300 360"
+    alert_rule_test:
+      # At 2m30s and 5m30s the newest run had failed: pending for 30 seconds only, never firing.
+      - eval_time: 2m30s
+        alertname: CorebankJobFailing
+        exp_alerts: []
+      - eval_time: 5m30s
+        alertname: CorebankJobFailing
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: CorebankJobFailing
+        exp_alerts: []
+
   - name: a failure on one instance is repaired by a later success on another
     interval: 30s
     input_series:
@@ -67,18 +87,24 @@ tests:
   - name: a job without a success within its limit is stale, unless another instance succeeds
     interval: 1m
     input_series:
-      # posting-recovery may go 10 minutes without a success. Instance a never succeeds after its start at 0.
+      # posting-recovery may go 10 minutes without a success; instance a, watching it since 0, never succeeds.
       - series: 'corebank_jobs_last_success_seconds{service="transfer-service", instance="a", task="posting-recovery"}'
+        values: "0x15"
+      - series: 'corebank_jobs_monitored_since_seconds{service="transfer-service", instance="a", task="posting-recovery"}'
         values: "0x15"
       - series: 'corebank_jobs_stale_after_seconds{service="transfer-service", instance="a", task="posting-recovery"}'
         values: "600x15"
-      # outbox-cleanup is skipped on instance a (another instance holds the lock) but succeeds on instance b.
+      # outbox-cleanup never runs on instance a (another instance holds the lock) but succeeds on instance b.
       - series: 'corebank_jobs_last_success_seconds{service="transfer-service", instance="a", task="outbox-cleanup"}'
         values: "0x15"
-      - series: 'corebank_jobs_last_success_seconds{service="transfer-service", instance="b", task="outbox-cleanup"}'
-        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900"
+      - series: 'corebank_jobs_monitored_since_seconds{service="transfer-service", instance="a", task="outbox-cleanup"}'
+        values: "0x15"
       - series: 'corebank_jobs_stale_after_seconds{service="transfer-service", instance="a", task="outbox-cleanup"}'
         values: "300x15"
+      - series: 'corebank_jobs_last_success_seconds{service="transfer-service", instance="b", task="outbox-cleanup"}'
+        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900"
+      - series: 'corebank_jobs_monitored_since_seconds{service="transfer-service", instance="b", task="outbox-cleanup"}'
+        values: "0x15"
       - series: 'corebank_jobs_stale_after_seconds{service="transfer-service", instance="b", task="outbox-cleanup"}'
         values: "300x15"
     alert_rule_test:
@@ -95,6 +121,83 @@ tests:
             exp_annotations:
               summary: "posting-recovery in transfer-service has not succeeded for too long"
               description: "No instance of transfer-service has finished posting-recovery successfully within its limit. Postings, events or expiries it handles are piling up."
+
+  # The three restart cases (ADR-0018). A restart is the same series starting again: last success zero, watched since
+  # the restart. The limit is 30 minutes.
+  - name: a restart does not reset the staleness clock of a broken job
+    interval: 1m
+    input_series:
+      # Succeeds once at 1 min, restarts at 11 min, never succeeds again: stale 30 minutes after that success, at
+      # 31 min, not 30 minutes after the restart.
+      - series: 'corebank_jobs_last_success_seconds{service="transfer-service", instance="a", task="approval-expiry"}'
+        values: "0 60x9 0x30"
+      - series: 'corebank_jobs_monitored_since_seconds{service="transfer-service", instance="a", task="approval-expiry"}'
+        values: "0x10 660x30"
+      - series: 'corebank_jobs_stale_after_seconds{service="transfer-service", instance="a", task="approval-expiry"}'
+        values: "1800x40"
+    promql_expr_test:
+      - expr: corebank:jobs_stale_since_seconds
+        eval_time: 20m
+        exp_samples:
+          - labels: 'corebank:jobs_stale_since_seconds{service="transfer-service", task="approval-expiry"}'
+            value: 60
+    alert_rule_test:
+      - eval_time: 31m
+        alertname: CorebankJobStale
+        exp_alerts: []
+      - eval_time: 32m
+        alertname: CorebankJobStale
+        exp_alerts: &approvalExpiryStale
+          - exp_labels:
+              severity: critical
+              service: transfer-service
+              task: approval-expiry
+            exp_annotations:
+              summary: "approval-expiry in transfer-service has not succeeded for too long"
+              description: "No instance of transfer-service has finished approval-expiry successfully within its limit. Postings, events or expiries it handles are piling up."
+
+  - name: a job that never succeeds is stale its limit after the first start, however often the service restarts
+    interval: 1m
+    input_series:
+      # Started at 0, restarted at 15 and 25 min, never a success: the start-up tolerance is counted from 0.
+      - series: 'corebank_jobs_last_success_seconds{service="transfer-service", instance="a", task="approval-expiry"}'
+        values: "0x40"
+      - series: 'corebank_jobs_monitored_since_seconds{service="transfer-service", instance="a", task="approval-expiry"}'
+        values: "0x14 900x9 1500x16"
+      - series: 'corebank_jobs_stale_after_seconds{service="transfer-service", instance="a", task="approval-expiry"}'
+        values: "1800x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CorebankJobStale
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: CorebankJobStale
+        exp_alerts: *approvalExpiryStale
+
+  - name: a freshly started job and a healthy restarted job stay quiet
+    interval: 1m
+    input_series:
+      # Started at 0, first success due within its limit: quiet during the start-up tolerance.
+      - series: 'corebank_jobs_last_success_seconds{service="transfer-service", instance="a", task="approval-expiry"}'
+        values: "0x20"
+      - series: 'corebank_jobs_monitored_since_seconds{service="transfer-service", instance="a", task="approval-expiry"}'
+        values: "0x20"
+      - series: 'corebank_jobs_stale_after_seconds{service="transfer-service", instance="a", task="approval-expiry"}'
+        values: "1800x20"
+      # Succeeds every minute (limit 5 minutes), restarts at 10 min and succeeds again at 12 min.
+      - series: 'corebank_jobs_last_success_seconds{service="transfer-service", instance="a", task="outbox-cleanup"}'
+        values: "0 60 120 180 240 300 360 420 480 540 0 0 720 780 840 900 960 1020 1080 1140 1200"
+      - series: 'corebank_jobs_monitored_since_seconds{service="transfer-service", instance="a", task="outbox-cleanup"}'
+        values: "0x9 600x11"
+      - series: 'corebank_jobs_stale_after_seconds{service="transfer-service", instance="a", task="outbox-cleanup"}'
+        values: "300x20"
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: CorebankJobStale
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CorebankJobStale
+        exp_alerts: []
 
   - name: requests let through without a rate limit check for 2 minutes alert, a blip does not
     interval: 30s

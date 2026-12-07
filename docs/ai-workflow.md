@@ -448,8 +448,15 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   Kafka left an event unacknowledged now counts as failed (`OutboxRelayIT` with Kafka paused), and the backlog age
   promised in ADR-0007 is a gauge with its own alarm. Three mutations of the rules (no `for`, per-instance instead
   of per-service, `min` instead of `max`) each turned `promtool test rules` red. A run ShedLock skipped is no run in
-  the metrics (`ApprovalExpiryJobIT`). The full build passed locally; the end-to-end run was left to CI, as the owner
-  stopped the session after this pull request. No new dependency (Micrometer came with PR 3).
+  the metrics (`ApprovalExpiryJobIT`). No new dependency (Micrometer came with PR 3).
+  **Owner's review:** the failing alarm waits a minute (`for: 1m`), and the staleness alarm must not go quiet after a
+  restart. **Wrong:** the first version counted a service's start as the job's last success, so restarting a broken
+  daily job reset its 26-hour clock; nothing had checked restarts. **Fixed:** the clock comes from Prometheus's
+  7-day history (newest success, or the earliest start if none), with rule tests for a broken job restarted, a job
+  that never succeeds across restarts, and a healthy restart. Mutations: a 1-minute lookback (history lost) and
+  latest instead of earliest start each fail two restart tests. **Wrong:** the new test for alternating failures and
+  successes passed with `for: 0m` as well; its evaluation times all fell on samples where the success was newer.
+  **Caught by:** the mutation run; the test now also evaluates where the failure is newer.
 
 ## Week 6: notes
 
