@@ -13,7 +13,14 @@ public enum EventCatalog {
             "transfers/transfer-requested.v1.json"),
     TRANSFER_APPROVED_V1("TransferApproved", 1, "banking.transfers.approved.v1", "transfers/transfer-approved.v1.json"),
     TRANSFER_POSTED_V1("TransferPosted", 1, "banking.transfers.posted.v1", "transfers/transfer-posted.v1.json"),
-    TRANSFER_FAILED_V1("TransferFailed", 1, "banking.transfers.failed.v1", "transfers/transfer-failed.v1.json");
+    TRANSFER_FAILED_V1("TransferFailed", 1, "banking.transfers.failed.v1", "transfers/transfer-failed.v1.json"),
+    TRANSFER_REVERSAL_REQUESTED_V1("TransferReversalRequested", 1, "banking.transfers.reversal-requested.v1",
+            "transfers/transfer-reversal-requested.v1.json"),
+    TRANSFER_REVERSAL_APPROVED_V1("TransferReversalApproved", 1, "banking.transfers.reversal-approved.v1",
+            "transfers/transfer-reversal-approved.v1.json"),
+    TRANSFER_REVERSAL_REJECTED_V1("TransferReversalRejected", 1, "banking.transfers.reversal-rejected.v1",
+            "transfers/transfer-reversal-rejected.v1.json"),
+    TRANSFER_REVERSED_V1("TransferReversed", 1, "banking.transfers.reversed.v1", "transfers/transfer-reversed.v1.json");
 
     /** Base of every schema {@code $id}; schemas are packaged on the classpath under {@link #SCHEMA_CLASSPATH_ROOT}. */
     public static final String SCHEMA_ID_BASE = "https://egeozdemirr.github.io/corebank-lite/schemas/";

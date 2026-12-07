@@ -17,7 +17,7 @@ public enum TransferStatus {
 
     /**
      * The only place that defines the state machine. FAILED is reachable only after the transfer was recorded:
-     * requests that fail validation never become transfers. REVERSED undoes a posted transfer (saga, week 3).
+     * requests that fail validation never become transfers. REVERSED undoes a posted transfer (ADR-0016).
      */
     private static final Map<TransferStatus, Set<TransferStatus>> NEXT_STATUSES = Map.of(
             CREATED, Set.of(PENDING_APPROVAL, APPROVED),

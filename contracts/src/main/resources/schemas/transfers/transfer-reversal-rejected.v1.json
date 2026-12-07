@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/transfers/transfer-reversal-rejected.v1.json",
+  "title": "TransferReversalRejected v1",
+  "description": "Published to banking.transfers.reversal-rejected.v1 when a reversal ends without moving money: a checker rejected it, or account-service definitely refused the compensating posting after approval (for example INSUFFICIENT_FUNDS on the credited account). The transfer stays POSTED. Partition key: payload.sourceAccountId, the reversed transfer's source account, so its reversal events follow its transfer events in order.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalRejectedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "TransferReversalRejected"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalRejectedPayloadV1",
+      "type": "object",
+      "extends": {
+        "$ref": "../common/transfer-reversal-details.v1.json"
+      },
+      "allOf": [
+        {
+          "$ref": "../common/transfer-reversal-details.v1.json"
+        },
+        {
+          "properties": {
+            "reversalCheckerUserId": {
+              "type": "string",
+              "description": "The checker who rejected the reversal, or who approved it before the ledger refused it; never null."
+            }
+          }
+        }
+      ],
+      "properties": {
+        "rejectionCode": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "description": "Stable, machine-readable reason: REJECTED_BY_CHECKER, or the ledger's definite refusal such as INSUFFICIENT_FUNDS or ACCOUNT_NOT_ACTIVE. An open set like TransferFailed's failureCode: consumers must treat unknown codes as a generic rejection. Never free text."
+        },
+        "rejectedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "rejectionCode",
+        "rejectedAt"
+      ],
+      "unevaluatedProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

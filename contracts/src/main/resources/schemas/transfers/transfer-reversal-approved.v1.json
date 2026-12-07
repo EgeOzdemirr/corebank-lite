@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/transfers/transfer-reversal-approved.v1.json",
+  "title": "TransferReversalApproved v1",
+  "description": "Published to banking.transfers.reversal-approved.v1 when a checker approves a reversal. The compensating posting follows; if its outcome is unknown the reversal stays approved and is posted again with the same reversal id, so this event may be the last one for a while. Partition key: payload.sourceAccountId, the reversed transfer's source account, so its reversal events follow its transfer events in order.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalApprovedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "TransferReversalApproved"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalApprovedPayloadV1",
+      "type": "object",
+      "extends": {
+        "$ref": "../common/transfer-reversal-details.v1.json"
+      },
+      "allOf": [
+        {
+          "$ref": "../common/transfer-reversal-details.v1.json"
+        },
+        {
+          "properties": {
+            "reversalCheckerUserId": {
+              "type": "string",
+              "description": "The approving checker; never null."
+            }
+          }
+        }
+      ],
+      "properties": {
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "approvedAt"
+      ],
+      "unevaluatedProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

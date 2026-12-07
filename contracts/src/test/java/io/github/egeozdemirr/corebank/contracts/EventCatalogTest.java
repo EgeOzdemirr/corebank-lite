@@ -11,7 +11,9 @@ class EventCatalogTest {
     @ParameterizedTest
     @EnumSource(EventCatalog.class)
     void topic_isVersionedWithTheSchemaVersion(EventCatalog event) {
-        assertThat(event.topic()).matches("^banking\\.[a-z]+\\.[a-z]+\\.v" + event.schemaVersion() + "$");
+        // banking.<area>.<event>.v<N>; an event name of several words is joined with hyphens (reversal-requested).
+        assertThat(event.topic())
+                .matches("^banking\\.[a-z]+\\.[a-z]+(-[a-z]+)*\\.v" + event.schemaVersion() + "$");
     }
 
     @ParameterizedTest

@@ -324,3 +324,12 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   reads `redis.call('TIME')[1]`, whole seconds, so requests that straddle a second boundary get a refill. **Fixed:**
   the tests send until the first 429 and allow one boundary refill (two in the end-to-end test); ADR-0015 says the
   bucket refills in whole seconds.
+- **Reversal contracts and domain (PR 9, ADR-0016):** **Wrong:** a test approved a reversal and expected a single
+  event, forgetting the request event still pending in the aggregate. **Caught by:** the first run of
+  `TransferReversalTest`; the test now drains the request event first, as the other decision tests do. **Checked
+  rather than assumed:** the generated DTOs keep one inheritance chain (`TransferReversedPayloadV1` extends
+  `TransferReversalDetailsV1` extends `TransferDetailsV1`), so the existing transfer fields stay in one place; the
+  catalog test's topic pattern now allows hyphenated event names, and every existing topic still matches. The owner
+  asked for a test that a REVERSED transfer cannot get a new reversal request:
+  `TransferReversalTest.request_ofAReversedTransfer_isRefused`; letting `request` accept a REVERSED transfer turns it
+  red (checked by mutation). No new dependency.

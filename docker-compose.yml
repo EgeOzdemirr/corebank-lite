@@ -123,6 +123,10 @@ services:
         banking.transfers.approved.v1
         banking.transfers.posted.v1
         banking.transfers.failed.v1
+        banking.transfers.reversal-requested.v1
+        banking.transfers.reversal-approved.v1
+        banking.transfers.reversal-rejected.v1
+        banking.transfers.reversed.v1
       DEAD_LETTER_TOPICS: >-
         banking.dlt.audit-service
         banking.dlt.notification-service

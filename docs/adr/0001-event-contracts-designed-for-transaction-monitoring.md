@@ -55,3 +55,10 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   checks can expect an approval with a checker for every transfer above the threshold. `TransferFailed` carries a
   `failureCode` from an open set of upper-case codes instead of an enum or free text: a new reason is not a breaking
   change, and no personal data can leak through a message.
+- **2026-12-07:** the four reversal events (ADR-0016) were added under the same rules: `TransferReversalRequested`,
+  `TransferReversalApproved`, `TransferReversalRejected` and `TransferReversed` v1, each on its own topic
+  (`banking.transfers.reversal-requested.v1`, `...reversal-approved.v1`, `...reversal-rejected.v1`, `...reversed.v1`;
+  a multi-word event name is joined with hyphens). They share `transfer-reversal-details.v1.json`, which extends the
+  transfer details with the reversal's id, its reason code (a closed enum of five codes) and its own maker-checker
+  pair, so the monitoring rules see both pairs. `rejectionCode` is an open set of upper-case codes like
+  `failureCode`.

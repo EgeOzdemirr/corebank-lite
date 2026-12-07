@@ -6,6 +6,8 @@ import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedPay
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
+import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
+import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferApprovedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferApprovedV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferFailedPayloadV1;
@@ -14,6 +16,14 @@ import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferPostedP
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferPostedV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferRequestedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferRequestedV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalApprovedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalApprovedV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalRejectedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalRejectedV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalRequestedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalRequestedV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedV1;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -114,6 +124,109 @@ class EventSchemaConformanceTest {
         String json = jsonMapper.writeValueAsString(transferFailed(null));
 
         assertThat(validator.validate(EventCatalog.TRANSFER_FAILED_V1, json)).isNotEmpty();
+    }
+
+    @Test
+    void transferReversalRequested_conformsToSchema() {
+        String json = jsonMapper.writeValueAsString(reversalRequested());
+
+        assertThat(json).contains("\"reversalCheckerUserId\":null").contains("\"makerUserId\":\"maker-1\"");
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSAL_REQUESTED_V1, json)).isEmpty();
+    }
+
+    @Test
+    void transferReversalRequested_withChecker_isRejected() {
+        TransferReversalRequestedV1 event = reversalRequested();
+        event.getPayload().setReversalCheckerUserId("checker-2");
+
+        String json = jsonMapper.writeValueAsString(event);
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSAL_REQUESTED_V1, json)).isNotEmpty();
+    }
+
+    @Test
+    void transferReversalRequested_withoutReasonCode_isRejected() {
+        TransferReversalRequestedV1 event = reversalRequested();
+        event.getPayload().setReasonCode(null);
+
+        String json = jsonMapper.writeValueAsString(event);
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSAL_REQUESTED_V1, json)).isNotEmpty();
+    }
+
+    /** Only the five codes of ADR-0016; free text could carry personal data. */
+    @Test
+    void transferReversal_withUnknownReasonCode_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(reversalRequested());
+        ((ObjectNode) tree.get("payload")).put("reasonCode", "Customer Ayşe called, wrong IBAN");
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSAL_REQUESTED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
+    void transferReversalApproved_conformsToSchema() {
+        String json = jsonMapper.writeValueAsString(reversalApproved());
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSAL_APPROVED_V1, json)).isEmpty();
+    }
+
+    @Test
+    void transferReversalApproved_withoutChecker_isRejected() {
+        TransferReversalApprovedV1 event = reversalApproved();
+        event.getPayload().setReversalCheckerUserId(null);
+
+        String json = jsonMapper.writeValueAsString(event);
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSAL_APPROVED_V1, json)).isNotEmpty();
+    }
+
+    @Test
+    void transferReversalRejected_byCheckerOrByTheLedger_conformsToSchema() {
+        for (String code : new String[] {"REJECTED_BY_CHECKER", "INSUFFICIENT_FUNDS"}) {
+            String json = jsonMapper.writeValueAsString(reversalRejected(code));
+
+            assertThat(validator.validate(EventCatalog.TRANSFER_REVERSAL_REJECTED_V1, json)).as(code).isEmpty();
+        }
+    }
+
+    @Test
+    void transferReversalRejected_withFreeTextInsteadOfCode_isRejected() {
+        String json = jsonMapper.writeValueAsString(reversalRejected("Rejected, see e-mail from Mehmet"));
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSAL_REJECTED_V1, json)).isNotEmpty();
+    }
+
+    @Test
+    void transferReversed_conformsToSchema() {
+        String json = jsonMapper.writeValueAsString(reversed());
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSED_V1, json)).isEmpty();
+    }
+
+    @Test
+    void transferReversed_withoutPostingId_isRejected() {
+        TransferReversedV1 event = reversed();
+        event.getPayload().setPostingId(null);
+
+        String json = jsonMapper.writeValueAsString(event);
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSED_V1, json)).isNotEmpty();
+    }
+
+    @Test
+    void transferReversal_withoutTheTransfersDetails_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(reversed());
+        ((ObjectNode) tree.get("payload")).remove("targetAccountId");
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
+    void transferReversal_withUnknownField_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(reversalApproved());
+        ((ObjectNode) tree.get("payload")).put("partialAmount", "10.00");
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_REVERSAL_APPROVED_V1, tree.toString())).isNotEmpty();
     }
 
     @Test
@@ -240,6 +353,67 @@ class EventSchemaConformanceTest {
                                 .withFailureCode(failureCode)
                                 .withFailedAt(NOW),
                         "99.99", TransferDetailsV1.Channel.API));
+    }
+
+    private static TransferReversalRequestedV1 reversalRequested() {
+        return new TransferReversalRequestedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.TRANSFER_REVERSAL_REQUESTED_V1.eventType())
+                .withSchemaVersion(EventCatalog.TRANSFER_REVERSAL_REQUESTED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-6")
+                .withActorUserId("reverser-1")
+                .withPayload(withReversalDetails(new TransferReversalRequestedPayloadV1().withRequestedAt(NOW), null));
+    }
+
+    private static TransferReversalApprovedV1 reversalApproved() {
+        return new TransferReversalApprovedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.TRANSFER_REVERSAL_APPROVED_V1.eventType())
+                .withSchemaVersion(EventCatalog.TRANSFER_REVERSAL_APPROVED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-7")
+                .withActorUserId("checker-2")
+                .withPayload(withReversalDetails(new TransferReversalApprovedPayloadV1().withApprovedAt(NOW),
+                        "checker-2"));
+    }
+
+    private static TransferReversalRejectedV1 reversalRejected(String rejectionCode) {
+        return new TransferReversalRejectedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.TRANSFER_REVERSAL_REJECTED_V1.eventType())
+                .withSchemaVersion(EventCatalog.TRANSFER_REVERSAL_REJECTED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-8")
+                .withActorUserId("checker-2")
+                .withPayload(withReversalDetails(new TransferReversalRejectedPayloadV1()
+                        .withRejectionCode(rejectionCode).withRejectedAt(NOW), "checker-2"));
+    }
+
+    private static TransferReversedV1 reversed() {
+        UUID reversalId = UUID.randomUUID();
+        TransferReversedPayloadV1 payload = withReversalDetails(new TransferReversedPayloadV1()
+                .withPostingId(reversalId).withReversedAt(NOW), "checker-2");
+        payload.setReversalId(reversalId);
+        return new TransferReversedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.TRANSFER_REVERSED_V1.eventType())
+                .withSchemaVersion(EventCatalog.TRANSFER_REVERSED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-9")
+                .withActorUserId("checker-2")
+                .withPayload(payload);
+    }
+
+    /** A reversal of a transfer above the threshold: both maker-checker pairs are filled in. */
+    private static <T extends TransferReversalDetailsV1> T withReversalDetails(T payload, String reversalChecker) {
+        withTransferDetails(payload, "250000.00", TransferDetailsV1.Channel.INTERNET_BANKING);
+        payload.setCheckerUserId("checker-1");
+        payload.setReversalId(UUID.randomUUID());
+        payload.setReasonCode(ReasonCode.DUPLICATE_TRANSFER);
+        payload.setReversalRequesterUserId("reverser-1");
+        payload.setReversalCheckerUserId(reversalChecker);
+        return payload;
     }
 
     /** Fills the fields every transfer event shares; checkerUserId stays null (below the approval threshold). */
