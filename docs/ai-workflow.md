@@ -352,3 +352,19 @@ For each larger feature: what the AI was given, what it got wrong, and how a tes
   (`RecoverUnknownReversalsServiceTest`). **Tooling:** the editor's Java language server wrote into `target/` while a
   `clean` build ran, which gave missing-class errors that had nothing to do with the change; nothing is edited while a
   full build runs. No new dependency.
+- **End-to-end tests through the gateway (PR 11, ADR-0015, ADR-0016):** **Wrong:** the approved plan, and the
+  owner's addition built on it, expected reverser1 deciding their own reversal to get 422
+  `REQUESTER_CANNOT_DECIDE_REVERSAL`. **Caught by:** reading the realm and `SecurityConfig` before writing the test:
+  decisions need `TRANSFER_APPROVE`, which reverser1 does not hold, and no synthetic person holds both roles, so the
+  role check answers 403 first. The assistant stopped and asked; the owner chose to assert 403 and keep the realm
+  clean (the 422 rule stays covered by the domain and service tests). **Wrong:** the first design ran the
+  small-limit gateway against the same Redis. **Caught by:** reading the limiter and the Redis ACL before running
+  anything: the key prefix is fixed and `SELECT` is not allowed, so the two gateways would have shared every user's
+  bucket. **Fixed:** the second gateway has a Redis of its own, and the development certificate names both Redis
+  hosts (`REDIS_NAMES`), since the clients check the host name. **Checked rather than assumed:** the scenario gateway
+  runs the application's default limits; the whole suite passed through it with no 429, and no retry on 429 was
+  added (owner's rule: a 429 there is a finding). Answering 403 instead of 404 when a customer reads an existing
+  reversal turns `ReversalE2EIT.customerReadingAReversalOfTheirTransfer_getsTheSameNotFoundAsForNoReversal` red
+  (checked by mutation). **Not asserted:** that the scenarios really pass the gateway. The default client is
+  pinned to it by construction, but a successful response carries no mark of the gateway, and its Redis keys
+  expire within seconds. No new dependency.

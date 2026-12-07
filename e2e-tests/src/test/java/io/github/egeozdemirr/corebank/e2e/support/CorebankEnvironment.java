@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -39,6 +40,9 @@ import org.testcontainers.utility.MountableFile;
  *
  * <p>The services only talk to each other over the container network, under the names docker-compose.yml uses. The
  * tests reach the HTTP APIs and the databases through mapped ports.
+ *
+ * <p>The gateway runs the application's own rate limits, so a 429 in a scenario is a finding, never retried. One
+ * test needs small buckets to reach the limit: a second gateway with its own Redis has them.
  */
 public final class CorebankEnvironment {
 
@@ -47,6 +51,11 @@ public final class CorebankEnvironment {
     public static final String AUDIT_SERVICE = "audit-service";
     public static final String NOTIFICATION_SERVICE = "notification-service";
     public static final String GATEWAY = "gateway";
+    /**
+     * A second gateway with small buckets, for the test that reaches the limit; everything else goes through
+     * {@link #GATEWAY}, which runs the application's own limits (ADR-0015).
+     */
+    public static final String GATEWAY_SMALL_LIMITS = "gateway-small-limits";
 
     static final String ACCOUNT_DATABASE = "corebank_account";
     static final String TRANSFER_DATABASE = "corebank_transfer";
@@ -68,6 +77,12 @@ public final class CorebankEnvironment {
     private static final int AUDIT_HTTP_PORT = 8082;
     private static final int GATEWAY_HTTP_PORT = 8083;
     private static final int REDIS_PORT = 6379;
+    private static final String REDIS = "redis";
+    /**
+     * The small-limit gateway's own Redis. Sharing one would share the buckets: the key prefix is fixed and the ACL
+     * forbids SELECT, so the limit test would drain a user's bucket for the scenario gateway too.
+     */
+    private static final String REDIS_SMALL_LIMITS = "redis-small-limits";
     private static final String REDIS_START_SCRIPT = "/usr/local/bin/start-redis.sh";
     /** Where infra/redis/start-redis.sh looks for the certificates, as docker-compose.yml mounts them. */
     private static final String REDIS_TLS_DIRECTORY = "/tls/";
@@ -99,7 +114,10 @@ public final class CorebankEnvironment {
     private static final String FAST_POSTING_RECOVERY = """
             {"corebank":{"transfer":{"jobs":{"posting-recovery":{"initial-delay":"1s","fixed-delay":"2s",\
             "grace":"6s","batch-size":2,"initial-backoff":"2s","max-backoff":"4s","lock-at-most-for":"25s"}}}}}""";
-    /** Small buckets refilling one request per second, so a test reaches the limit in a few requests (ADR-0015). */
+    /**
+     * Small buckets refilling one request per second, so a test reaches the limit in a few requests (ADR-0015). Only
+     * {@link #GATEWAY_SMALL_LIMITS} runs them.
+     */
     private static final String SMALL_RATE_LIMITS = """
             {"corebank":{"gateway":{"rate-limit":{"standard":{"replenish-rate":1,"burst-capacity":5},\
             "transfer-write":{"replenish-rate":1,"burst-capacity":2}}}}}""";
@@ -124,6 +142,7 @@ public final class CorebankEnvironment {
     private final Network network = Network.newNetwork();
     private final PostgreSQLContainer postgres;
     private final GenericContainer<?> redis;
+    private final GenericContainer<?> redisSmallLimits;
     private final KafkaContainer kafka;
     private final GenericContainer<?> keycloak;
     private final GenericContainer<?> accountService;
@@ -131,6 +150,7 @@ public final class CorebankEnvironment {
     private final GenericContainer<?> auditService;
     private final GenericContainer<?> notificationService;
     private final GenericContainer<?> gateway;
+    private final GenericContainer<?> gatewaySmallLimits;
 
     private CorebankEnvironment() {
         postgres = new PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
@@ -141,24 +161,10 @@ public final class CorebankEnvironment {
                 .withCopyFileToContainer(MountableFile.forHostPath(
                                 repository.resolve("infra/postgres/init/10-create-service-databases.sh")),
                         "/docker-entrypoint-initdb.d/10-create-service-databases.sh");
-        Path certificates = DevelopmentCertificates.generate(repository, KAFKA_IMAGE);
-        redis = new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE))
-                .withNetwork(network).withNetworkAliases("redis").withExposedPorts(REDIS_PORT)
-                .withEnv(Map.of(
-                        "REDIS_TRANSFER_SERVICE_USERNAME", REDIS_USERNAME,
-                        "REDIS_TRANSFER_SERVICE_PASSWORD", redisPassword,
-                        "REDIS_GATEWAY_USERNAME", REDIS_GATEWAY_USERNAME,
-                        "REDIS_GATEWAY_PASSWORD", redisGatewayPassword))
-                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/redis/start-redis.sh")),
-                        REDIS_START_SCRIPT)
-                .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE, EVERYONE_READ),
-                        REDIS_TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE)
-                .withCopyToContainer(readable(certificates, DevelopmentCertificates.REDIS_CERTIFICATE, EVERYONE_READ),
-                        REDIS_TLS_DIRECTORY + DevelopmentCertificates.REDIS_CERTIFICATE)
-                .withCopyToContainer(readable(certificates, DevelopmentCertificates.REDIS_PRIVATE_KEY, OWNER_READ),
-                        REDIS_TLS_DIRECTORY + DevelopmentCertificates.REDIS_PRIVATE_KEY)
-                .withCreateContainerCmdModifier(command -> command.withEntrypoint("/bin/sh", REDIS_START_SCRIPT))
-                .waitingFor(Wait.forLogMessage(".*Ready to accept connections tls.*\\n", 1));
+        Path certificates = DevelopmentCertificates.generate(repository, KAFKA_IMAGE,
+                List.of(REDIS, REDIS_SMALL_LIMITS));
+        redis = redis(REDIS, certificates);
+        redisSmallLimits = redis(REDIS_SMALL_LIMITS, certificates);
         kafka = new KafkaContainer(DockerImageName.parse(KAFKA_IMAGE))
                 .withNetwork(network).withNetworkAliases("kafka").withListener(KAFKA_INTERNAL_LISTENER)
                 .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
@@ -197,7 +203,7 @@ public final class CorebankEnvironment {
                 Map.entry("TRANSFER_DB_URL", jdbcUrlInNetwork(TRANSFER_DATABASE)),
                 Map.entry("TRANSFER_DB_USERNAME", DATABASE_USER),
                 Map.entry("TRANSFER_DB_PASSWORD", databasePassword),
-                Map.entry("REDIS_HOST", "redis"),
+                Map.entry("REDIS_HOST", REDIS),
                 Map.entry("REDIS_TRANSFER_SERVICE_USERNAME", REDIS_USERNAME),
                 Map.entry("REDIS_TRANSFER_SERVICE_PASSWORD", redisPassword),
                 Map.entry("REDIS_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE),
@@ -220,23 +226,16 @@ public final class CorebankEnvironment {
                 "NOTIFICATION_DB_URL", jdbcUrlInNetwork(NOTIFICATION_DATABASE),
                 "NOTIFICATION_DB_USERNAME", DATABASE_USER,
                 "NOTIFICATION_DB_PASSWORD", databasePassword));
-        gateway = service(GATEWAY, GATEWAY_HTTP_PORT, Map.ofEntries(
-                Map.entry("REDIS_HOST", "redis"),
-                Map.entry("REDIS_GATEWAY_USERNAME", REDIS_GATEWAY_USERNAME),
-                Map.entry("REDIS_GATEWAY_PASSWORD", redisGatewayPassword),
-                Map.entry("REDIS_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE),
-                Map.entry("KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER),
-                Map.entry("ACCOUNT_SERVICE_URI", "http://" + ACCOUNT_SERVICE + ":" + ACCOUNT_HTTP_PORT),
-                Map.entry("TRANSFER_SERVICE_URI", "http://" + TRANSFER_SERVICE + ":" + TRANSFER_HTTP_PORT),
-                Map.entry("AUDIT_SERVICE_URI", "http://" + AUDIT_SERVICE + ":" + AUDIT_HTTP_PORT),
-                Map.entry("SPRING_APPLICATION_JSON", SMALL_RATE_LIMITS)))
-                .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE,
-                        EVERYONE_READ), TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
+        ImageFromDockerfile gatewayImage = image(GATEWAY);
+        gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of(), certificates);
+        gatewaySmallLimits = gateway(GATEWAY_SMALL_LIMITS, gatewayImage, REDIS_SMALL_LIMITS,
+                Map.of("SPRING_APPLICATION_JSON", SMALL_RATE_LIMITS), certificates)
+                .dependsOn(redisSmallLimits);
 
-        Stream.of(postgres, redis, kafka, keycloak).parallel().forEach(GenericContainer::start);
+        Stream.of(postgres, redis, redisSmallLimits, kafka, keycloak).parallel().forEach(GenericContainer::start);
         createTopics();
-        Stream.of(accountService, transferService, auditService, notificationService, gateway).parallel()
-                .forEach(GenericContainer::start);
+        Stream.of(accountService, transferService, auditService, notificationService, gateway, gatewaySmallLimits)
+                .parallel().forEach(GenericContainer::start);
     }
 
     public static CorebankEnvironment get() {
@@ -312,7 +311,7 @@ public final class CorebankEnvironment {
         try {
             Files.createDirectories(directory);
             for (String service : List.of(ACCOUNT_SERVICE, TRANSFER_SERVICE, AUDIT_SERVICE, NOTIFICATION_SERVICE,
-                    GATEWAY)) {
+                    GATEWAY, GATEWAY_SMALL_LIMITS)) {
                 if (container(service).isRunning()) {
                     Files.writeString(directory.resolve(service + ".log"), logs(service), StandardCharsets.UTF_8);
                 }
@@ -329,21 +328,20 @@ public final class CorebankEnvironment {
             case AUDIT_SERVICE -> auditService;
             case NOTIFICATION_SERVICE -> notificationService;
             case GATEWAY -> gateway;
+            case GATEWAY_SMALL_LIMITS -> gatewaySmallLimits;
             default -> throw new IllegalArgumentException("Unknown service " + service);
         };
     }
 
     private GenericContainer<?> service(String name, int httpPort, Map<String, String> environment) {
-        Path serviceDirectory = repository.resolve("services").resolve(name);
-        Path jar = serviceDirectory.resolve("target").resolve(name + "-" + version + ".jar");
-        if (!Files.isRegularFile(jar)) {
-            throw new IllegalStateException("Missing " + jar + ": build with ./mvnw -Pe2e -pl e2e-tests -am verify");
-        }
-        ImageFromDockerfile image = new ImageFromDockerfile("corebank-e2e/" + name)
-                .withFileFromPath("Dockerfile", serviceDirectory.resolve("Dockerfile"))
-                .withFileFromPath("target/" + jar.getFileName(), jar);
+        return service(name, image(name), httpPort, environment);
+    }
+
+    /** A container of the image under the given network alias, which is also the name tests and logs use. */
+    private GenericContainer<?> service(String alias, ImageFromDockerfile image, int httpPort,
+                                        Map<String, String> environment) {
         GenericContainer<?> container = new GenericContainer<>(image)
-                .withNetwork(network).withNetworkAliases(name)
+                .withNetwork(network).withNetworkAliases(alias)
                 .withEnv(environment)
                 .withEnv("KAFKA_BOOTSTRAP_SERVERS", KAFKA_INTERNAL_LISTENER)
                 .dependsOn(postgres, redis, kafka)
@@ -353,6 +351,60 @@ public final class CorebankEnvironment {
             container.withExposedPorts(httpPort);
         }
         return container;
+    }
+
+    /** The service's image, built from its jar with its own Dockerfile; one image may run in several containers. */
+    private ImageFromDockerfile image(String name) {
+        Path serviceDirectory = repository.resolve("services").resolve(name);
+        Path jar = serviceDirectory.resolve("target").resolve(name + "-" + version + ".jar");
+        if (!Files.isRegularFile(jar)) {
+            throw new IllegalStateException("Missing " + jar + ": build with ./mvnw -Pe2e -pl e2e-tests -am verify");
+        }
+        return new ImageFromDockerfile("corebank-e2e/" + name)
+                .withFileFromPath("Dockerfile", serviceDirectory.resolve("Dockerfile"))
+                .withFileFromPath("target/" + jar.getFileName(), jar);
+    }
+
+    /** A gateway in front of the three services, keeping its buckets in the named Redis. */
+    private GenericContainer<?> gateway(String alias, ImageFromDockerfile image, String redisHost,
+                                        Map<String, String> settings, Path certificates) {
+        Map<String, String> environment = new HashMap<>(Map.of(
+                "REDIS_HOST", redisHost,
+                "REDIS_GATEWAY_USERNAME", REDIS_GATEWAY_USERNAME,
+                "REDIS_GATEWAY_PASSWORD", redisGatewayPassword,
+                "REDIS_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE,
+                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
+                "ACCOUNT_SERVICE_URI", "http://" + ACCOUNT_SERVICE + ":" + ACCOUNT_HTTP_PORT,
+                "TRANSFER_SERVICE_URI", "http://" + TRANSFER_SERVICE + ":" + TRANSFER_HTTP_PORT,
+                "AUDIT_SERVICE_URI", "http://" + AUDIT_SERVICE + ":" + AUDIT_HTTP_PORT));
+        environment.putAll(settings);
+        return service(alias, image, GATEWAY_HTTP_PORT, environment)
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE, EVERYONE_READ),
+                        TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
+    }
+
+    /**
+     * Redis with the repository's start script: TLS with a certificate from the development CA, the default user
+     * disabled, and the ACL users of transfer-service and the gateway.
+     */
+    private GenericContainer<?> redis(String alias, Path certificates) {
+        return new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE))
+                .withNetwork(network).withNetworkAliases(alias).withExposedPorts(REDIS_PORT)
+                .withEnv(Map.of(
+                        "REDIS_TRANSFER_SERVICE_USERNAME", REDIS_USERNAME,
+                        "REDIS_TRANSFER_SERVICE_PASSWORD", redisPassword,
+                        "REDIS_GATEWAY_USERNAME", REDIS_GATEWAY_USERNAME,
+                        "REDIS_GATEWAY_PASSWORD", redisGatewayPassword))
+                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/redis/start-redis.sh")),
+                        REDIS_START_SCRIPT)
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE, EVERYONE_READ),
+                        REDIS_TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE)
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.REDIS_CERTIFICATE, EVERYONE_READ),
+                        REDIS_TLS_DIRECTORY + DevelopmentCertificates.REDIS_CERTIFICATE)
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.REDIS_PRIVATE_KEY, OWNER_READ),
+                        REDIS_TLS_DIRECTORY + DevelopmentCertificates.REDIS_PRIVATE_KEY)
+                .withCreateContainerCmdModifier(command -> command.withEntrypoint("/bin/sh", REDIS_START_SCRIPT))
+                .waitingFor(Wait.forLogMessage(".*Ready to accept connections tls.*\\n", 1));
     }
 
     /** A base64 256-bit key, as `openssl rand -base64 32` makes one. */

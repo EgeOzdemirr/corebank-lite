@@ -146,3 +146,9 @@ because it follows the event catalog (ADR-0010, ADR-0011).
   reviewers-only reads. `ReversalRecoveryJobIT`: the job's reversal round.
 - `GatewayIT.reversalWrites_countAgainstTheTransferWriteLimitOnly`: the three writes fill the transfer-write bucket
   and never the standard one.
+- `ReversalE2EIT` (the whole system, through the gateway): an approved reversal moves the money back and is audited
+  as requested, approved and reversed with the right actors; a rejected one leaves the transfer POSTED and a new
+  request is accepted; the customer reading a reversal gets exactly the 404 of a reversal that does not exist, not a
+  403; the requester deciding their own reversal gets 403 (the realm gives no one both roles, so the domain rule is
+  covered by `TransferReversalTest` and `ReversalServicesTest`); the transfer's checker gets 422
+  `ORIGINAL_CHECKER_CANNOT_DECIDE_REVERSAL`; a customer cannot request a reversal; no log holds the personal data.

@@ -15,9 +15,10 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * Keycloak and the services together (ADR-0012): a token from the repository's realm is accepted, its subject is the
- * actor all the way into the audit trail, a missing token or role is refused, and a customer may debit only an
- * account of their own.
+ * Keycloak and the services together, through the gateway (ADR-0012, ADR-0015): a token from the repository's realm
+ * is accepted, its subject is the actor all the way into the audit trail, a missing token or role is refused, a
+ * customer may debit only an account of their own, and the maker of a transfer cannot approve it. A service called
+ * directly, bypassing the gateway, still refuses a request without a token.
  */
 class AuthenticationE2EIT {
 
@@ -32,6 +33,7 @@ class AuthenticationE2EIT {
 
     private final CorebankEnvironment environment = CorebankEnvironment.get();
     private final CorebankClient client = new CorebankClient(environment);
+    private final CorebankClient direct = CorebankClient.direct(environment);
     private final Databases databases = environment.databases();
 
     @AfterAll
@@ -90,9 +92,32 @@ class AuthenticationE2EIT {
                 .isEqualTo("1000.00");
     }
 
+    /**
+     * The maker holds no approval role (no synthetic person holds conflicting roles), so transfer-service refuses the
+     * approval before the domain's maker-checker rule is reached; the transfer waits for a checker.
+     */
     @Test
-    void requestWithoutToken_isUnauthorized() {
-        Response balance = client.balanceWithoutToken("00000000-0000-4000-8000-000000000001");
+    void makerApprovingOwnTransfer_isForbiddenAndMovesNothing() {
+        Response source = client.openAccount("Ayşe Sentetik Yapan", SyntheticTckn.next(), "70000.00");
+        Response target = client.openAccount("Emre Sentetik Alan", SyntheticTckn.next(), null);
+        Response requested = client.createTransfer(source.text("accountId"), target.text("iban"),
+                "Emre Sentetik Alan", "60000.00");
+        assertThat(requested.status()).as(requested.body().toString()).isEqualTo(202);
+        String transferId = requested.text("transferId");
+
+        Response refused = client.approveTransferAsMaker(transferId);
+
+        assertThat(refused.status()).isEqualTo(FORBIDDEN);
+        assertThat(refused.text("errorCode")).isEqualTo("FORBIDDEN");
+        assertThat(client.transfer(transferId).text("status")).isEqualTo("PENDING_APPROVAL");
+        assertThat(client.balance(source.text("accountId")).body().path("balance").path("amount").asString())
+                .isEqualTo("70000.00");
+    }
+
+    /** The gateway refuses it too (GatewayE2EIT); this shows the service's own check behind it. */
+    @Test
+    void requestBypassingTheGatewayWithoutToken_isUnauthorizedByTheService() {
+        Response balance = direct.balanceWithoutToken("00000000-0000-4000-8000-000000000001");
 
         assertThat(balance.status()).isEqualTo(UNAUTHORIZED);
         assertThat(balance.text("errorCode")).isEqualTo("UNAUTHENTICATED");

@@ -8,16 +8,20 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The public HTTP APIs as a client uses them: account-service, transfer-service and audit-service. Every call
- * carries an access token of the realm user whose role the endpoint needs (ADR-0012): accounts are opened by an
- * account administrator for customer1 unless a test asks otherwise, customer1 makes the transfers and checker1
- * approves and reads them.
+ * The public HTTP APIs as a client uses them: account-service, transfer-service and audit-service, reached through the
+ * gateway, the single public entry point (ADR-0015). Every call carries an access token of the realm user whose role
+ * the endpoint needs (ADR-0012): accounts are opened by an account administrator for customer1 unless a test asks
+ * otherwise, customer1 makes the transfers, checker1 approves and reads them, reverser1 requests reversals and
+ * checker2 decides them (ADR-0016).
+ *
+ * <p>A 429 is returned like any other answer, never retried: outside the rate limit test it is a finding.
  */
 public final class CorebankClient {
 
@@ -33,35 +37,46 @@ public final class CorebankClient {
     private static final String CUSTOMER = "customer1";
     private static final String OTHER_CUSTOMER = "customer2";
     private static final String CHECKER = "checker1";
+    /** Decides reversals: a checker who neither requested them nor approved the transfers (ADR-0016). */
+    private static final String REVERSAL_CHECKER = "checker2";
+    private static final String REVERSER = "reverser1";
+    private static final String TRANSFERS = "/api/v1/transfers/";
+    private static final String REVERSALS = "/reversals";
 
     private final CorebankEnvironment environment;
-    /** Sends every request to the gateway instead of the service it is meant for (ADR-0015). */
-    private final boolean throughGateway;
+    /** The gateway every request is sent to, or empty to call each service directly. */
+    private final Optional<String> entryPoint;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build();
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final RealmTokens tokens;
 
-    /** Calls each service directly, as the services' own token checks still allow (ADR-0015). */
+    /** A client of the gateway that runs the application's own rate limits. */
     public CorebankClient(CorebankEnvironment environment) {
-        this(environment, false);
+        this(environment, Optional.of(CorebankEnvironment.GATEWAY));
     }
 
-    private CorebankClient(CorebankEnvironment environment, boolean throughGateway) {
+    private CorebankClient(CorebankEnvironment environment, Optional<String> entryPoint) {
         this.environment = environment;
-        this.throughGateway = throughGateway;
+        this.entryPoint = entryPoint;
         this.tokens = new RealmTokens(environment, http, jsonMapper);
     }
 
-    /** A client of the single public entry point: the same calls, all sent to the gateway. */
-    public static CorebankClient throughGateway(CorebankEnvironment environment) {
-        return new CorebankClient(environment, true);
+    /** Bypasses the gateway, to show that each service still checks the token itself (ADR-0015). */
+    public static CorebankClient direct(CorebankEnvironment environment) {
+        return new CorebankClient(environment, Optional.empty());
+    }
+
+    /** The same calls through the second gateway, whose small buckets a test empties in a few requests. */
+    public static CorebankClient throughSmallLimitGateway(CorebankEnvironment environment) {
+        return new CorebankClient(environment, Optional.of(CorebankEnvironment.GATEWAY_SMALL_LIMITS));
     }
 
     /**
-     * An HTTP status, the JSON body and the correlation id the request was sent with; the services put it on every
-     * event the request causes, which is how a test finds those events in the audit trail.
+     * An HTTP status, the JSON body, the correlation id the request was sent with and the Location header, if any.
+     * The services put the correlation id on every event the request causes, which is how a test finds those events
+     * in the audit trail.
      */
-    public record Response(int status, JsonNode body, String correlationId) {
+    public record Response(int status, JsonNode body, String correlationId, Optional<String> location) {
 
         public String text(String field) {
             return body.path(field).asString();
@@ -106,6 +121,16 @@ public final class CorebankClient {
         return tokens.subjectOf(CHECKER);
     }
 
+    /** The realm user id of reverser1, who requests every reversal. */
+    public String reverserId() {
+        return tokens.subjectOf(REVERSER);
+    }
+
+    /** The realm user id of checker2, who decides the reversals. */
+    public String reversalCheckerId() {
+        return tokens.subjectOf(REVERSAL_CHECKER);
+    }
+
     public Response balance(String accountId) {
         return get(CorebankEnvironment.ACCOUNT_SERVICE, "/api/v1/accounts/" + accountId + "/balance",
                 bearer(ACCOUNT_ADMINISTRATOR));
@@ -126,18 +151,92 @@ public final class CorebankClient {
     }
 
     public Response approveTransfer(String transferId) {
-        return post(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers/" + transferId + "/approval", null,
-                withIdempotencyKey(bearer(CHECKER)));
+        return approveTransferAs(CHECKER, transferId);
+    }
+
+    /** Asked for by customer1, the transfer's maker, who holds no approval role. */
+    public Response approveTransferAsMaker(String transferId) {
+        return approveTransferAs(CUSTOMER, transferId);
+    }
+
+    private Response approveTransferAs(String username, String transferId) {
+        return post(CorebankEnvironment.TRANSFER_SERVICE, TRANSFERS + transferId + "/approval", null,
+                withIdempotencyKey(bearer(username)));
     }
 
     /** Read by customer2, who neither made nor may review it: refused by transfer-service. */
     public Response transferSeenByAnotherCustomer(String transferId) {
-        return get(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers/" + transferId, bearer(OTHER_CUSTOMER));
+        return get(CorebankEnvironment.TRANSFER_SERVICE, TRANSFERS + transferId, bearer(OTHER_CUSTOMER));
     }
 
     /** Read by checker1, who as a reviewer sees every transfer. */
     public Response transfer(String transferId) {
-        return get(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers/" + transferId, bearer(CHECKER));
+        return get(CorebankEnvironment.TRANSFER_SERVICE, TRANSFERS + transferId, bearer(CHECKER));
+    }
+
+    /** Read by customer1, who made it. */
+    public Response transferSeenByMaker(String transferId) {
+        return get(CorebankEnvironment.TRANSFER_SERVICE, TRANSFERS + transferId, bearer(CUSTOMER));
+    }
+
+    /** Requested by reverser1 with a reason code of ADR-0016, such as {@code WRONG_BENEFICIARY}. */
+    public Response requestReversal(String transferId, String reasonCode) {
+        return requestReversalAs(REVERSER, transferId, reasonCode);
+    }
+
+    /** Asked for by customer1, who holds no reversal role. */
+    public Response requestReversalAsCustomer(String transferId, String reasonCode) {
+        return requestReversalAs(CUSTOMER, transferId, reasonCode);
+    }
+
+    private Response requestReversalAs(String username, String transferId, String reasonCode) {
+        return post(CorebankEnvironment.TRANSFER_SERVICE, TRANSFERS + transferId + REVERSALS,
+                Map.of("reasonCode", reasonCode), withIdempotencyKey(bearer(username)));
+    }
+
+    /** Decided by checker2. */
+    public Response approveReversal(String transferId, String reversalId) {
+        return decideReversal(REVERSAL_CHECKER, transferId, reversalId, "/approval");
+    }
+
+    /** Decided by checker2. */
+    public Response rejectReversal(String transferId, String reversalId) {
+        return decideReversal(REVERSAL_CHECKER, transferId, reversalId, "/rejection");
+    }
+
+    /** Asked for by reverser1, who requested the reversal and holds no approval role. */
+    public Response approveReversalAsRequester(String transferId, String reversalId) {
+        return decideReversal(REVERSER, transferId, reversalId, "/approval");
+    }
+
+    /** Asked for by reverser1, who requested the reversal and holds no approval role. */
+    public Response rejectReversalAsRequester(String transferId, String reversalId) {
+        return decideReversal(REVERSER, transferId, reversalId, "/rejection");
+    }
+
+    /** Asked for by checker1, who approved the transfer being reversed. */
+    public Response approveReversalAsTransferChecker(String transferId, String reversalId) {
+        return decideReversal(CHECKER, transferId, reversalId, "/approval");
+    }
+
+    private Response decideReversal(String username, String transferId, String reversalId, String decision) {
+        return post(CorebankEnvironment.TRANSFER_SERVICE, reversalPath(transferId, reversalId) + decision, null,
+                withIdempotencyKey(bearer(username)));
+    }
+
+    /** Read by checker2, a reviewer. */
+    public Response reversal(String transferId, String reversalId) {
+        return get(CorebankEnvironment.TRANSFER_SERVICE, reversalPath(transferId, reversalId),
+                bearer(REVERSAL_CHECKER));
+    }
+
+    /** Read by customer1, whose transfer it reverses but who may not see it (ADR-0016). */
+    public Response reversalSeenByCustomer(String transferId, String reversalId) {
+        return get(CorebankEnvironment.TRANSFER_SERVICE, reversalPath(transferId, reversalId), bearer(CUSTOMER));
+    }
+
+    private static String reversalPath(String transferId, String reversalId) {
+        return TRANSFERS + transferId + REVERSALS + "/" + reversalId;
     }
 
     public Response verifyAuditTrail() {
@@ -173,7 +272,7 @@ public final class CorebankClient {
     private Response send(String service, String path, Consumer<HttpRequest.Builder> method,
                           Map<String, String> headers) {
         String correlationId = "e2e-" + UUID.randomUUID();
-        String baseUrl = environment.baseUrl(throughGateway ? CorebankEnvironment.GATEWAY : service);
+        String baseUrl = environment.baseUrl(entryPoint.orElse(service));
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("Accept", JSON)
                 .header(CORRELATION_HEADER, correlationId)
@@ -183,7 +282,7 @@ public final class CorebankClient {
         try {
             HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
             JsonNode body = response.body().isBlank() ? jsonMapper.missingNode() : jsonMapper.readTree(response.body());
-            return new Response(response.statusCode(), body, correlationId);
+            return new Response(response.statusCode(), body, correlationId, response.headers().firstValue("Location"));
         } catch (IOException exception) {
             throw new IllegalStateException("Request to " + service + " failed", exception);
         } catch (InterruptedException exception) {

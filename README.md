@@ -345,7 +345,8 @@ Further decisions in code, each enforced by a test:
 
 **End-to-end tests** (`e2e-tests`, only with `-Pe2e`; CI runs them in the parallel job "End-to-end tests") build an
 image of each service from its jar and its `Dockerfile` (Temurin 21 JRE, non-root UID 10001, OpenShift compatible)
-and run the whole system with PostgreSQL, Redis and Kafka:
+and run the whole system with PostgreSQL, Redis, Kafka and Keycloak. Every request goes through the gateway with its
+default limits, as a client's would; only the rate limit test uses a second gateway with small buckets:
 
 ```bash
 ./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests   # skips the services' own tests, not the end-to-end ones
@@ -354,9 +355,14 @@ and run the whole system with PostgreSQL, Redis and Kafka:
 - A posted transfer: five events in one valid audit chain, three notifications, balances moved.
 - A transfer without funds: `FAILED` with `INSUFFICIENT_FUNDS`, audited, only the sender notified.
 - An audit record changed in the database: `/audit/verify` answers `BROKEN` at that record.
-- No service log contains a name, TCKN or IBAN that the tests sent.
+- No service or gateway log contains a name, TCKN or IBAN that the tests sent.
 - The gateway in front of the services: realm tokens reach all three services through it, no token gets 401, a
-  user over the limit gets 429.
+  user over the limit gets 429. Called directly, a service still refuses a request without a token.
+- Roles: a token's subject is the actor in the audit trail; a customer cannot debit another customer's account or
+  approve their own transfer.
+- Reversals: approved by a second checker, the money moves back and the transfer is `REVERSED`; rejected, the
+  transfer stays `POSTED` and a new request is accepted. The customer gets the 404 of a missing reversal, never its
+  reason code; the requester and the transfer's checker cannot decide it.
 - Recovery after a crash: account-service is frozen, so the approval answers 202 `APPROVED`; transfer-service is
   killed and started again, the recovery job posts the transfer, and the money moves exactly once.
 
