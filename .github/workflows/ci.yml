@@ -12,15 +12,20 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Maven Central answers 429 (Too Many Requests) when one runner downloads too much at once. Dependencies are therefore
-# downloaded by one job only (dependencies), kept in a cache, and restored by the jobs that build. The cache key is a
-# hash of every pom.xml; when a pom changes, the previous cache is restored through the key prefix (restore-keys), so
-# only the new or changed dependencies are downloaded, once. Caches of a pull request are not visible to main, but
-# main's caches are visible to every pull request.
+# Maven Central answers 429 (Too Many Requests) when a runner downloads too much at once (ADR-0017). Only the
+# dependencies job talks to Maven Central: it runs the build's own goals without running a test, so every library,
+# plugin, test provider and report descriptor the build needs lands in the local repository, and saves that repository
+# in a cache. The build and end-to-end jobs restore exactly that cache and run Maven offline (-o): nothing they do can
+# be rate limited, and anything the dependencies job missed fails at once with "offline mode", not with a random 429.
+# The key is a hash of every pom.xml; a changed pom restores the newest older cache through the prefix, so only new
+# dependencies are downloaded. A failed resolution still saves what it downloaded, so a rerun fetches only the rest.
+# Caches of a pull request are not visible to main, but main's caches are visible to every pull request.
 env:
   MAVEN_CACHE_PATHS: |
     ~/.m2/repository
     ~/.m2/wrapper
+  # Part of every cache key. Change it when the resolution command changes, so no older, less complete cache is used.
+  MAVEN_CACHE_VERSION: v2
 
 jobs:
   secret-scan:
@@ -51,8 +56,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.MAVEN_CACHE_PATHS }}
-          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
-          restore-keys: maven-${{ runner.os }}-
+          key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-
 
       # Everything below runs only when no cache matches the poms exactly.
       - name: Download Maven through the wrapper (with retries)
@@ -65,14 +70,16 @@ jobs:
           done
           exit 1
 
-      # Compiles and packages every module, the e2e profile included, so every library and plugin the other jobs use
-      # is downloaded here. The analysis itself is skipped (its plugins and their dependencies are still loaded); the
-      # build job runs it. Downloads retry on 429 and 503 through Maven Resolver's retry handler (.mvn/maven.config).
+      # Runs the build's own goals (compile, package, Checkstyle, PMD, CPD, SpotBugs) for every module, the e2e profile
+      # included. Tests are filtered by a JUnit tag that no test carries: Surefire and Failsafe still resolve their
+      # JUnit Platform provider and scan the test classes, but run nothing (-Dtest=... would stop before the provider
+      # is resolved). JaCoCo is skipped because zero tests would fail its gate; its agent is still resolved with the
+      # plugin. Downloads retry on 429 and 503 through Maven Resolver's retry handler (.mvn/maven.config).
       - name: Download the dependencies (with Maven Resolver retries)
         if: steps.restore.outputs.cache-hit != 'true'
         run: >-
-          ./mvnw -B -ntp -Pe2e verify -DskipTests -DskipE2ETests
-          -Dcheckstyle.skip -Dpmd.skip -Dcpd.skip -Dspotbugs.skip -Djacoco.skip
+          ./mvnw -B -ntp -Pe2e verify
+          -Dgroups=ci-dependency-resolution-only -Djacoco.skip=true
 
       - name: Save the Maven repository
         if: steps.restore.outputs.cache-hit != 'true'
@@ -80,6 +87,15 @@ jobs:
         with:
           path: ${{ env.MAVEN_CACHE_PATHS }}
           key: ${{ steps.restore.outputs.cache-primary-key }}
+
+      # Keeps what a failed run downloaded under a key of its own, which the prefix of the next run restores. The build
+      # jobs never use it: they need the exact key, which only a complete resolution saves.
+      - name: Save the partial Maven repository
+        if: failure() && steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.MAVEN_CACHE_PATHS }}
+          key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
 
   build:
     name: Build, quality gates and tests
@@ -93,28 +109,20 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Only the exact cache the dependencies job saved for these poms; without it the job stops here instead of
+      # going to Maven Central.
       - name: Restore the Maven repository
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.MAVEN_CACHE_PATHS }}
-          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
-          restore-keys: maven-${{ runner.os }}-
-
-      # A no-op when the cache was restored; downloads Maven if the cache service was unavailable.
-      - name: Download Maven through the wrapper (with retries)
-        run: |
-          for attempt in 1 2 3; do
-            ./mvnw -B -ntp --version && exit 0
-            echo "Maven download failed (attempt $attempt of 3); retrying in 15 s"
-            sleep 15
-          done
-          exit 1
+          key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          fail-on-cache-miss: true
 
       - name: Build and static analysis (Checkstyle, PMD, CPD, SpotBugs)
-        run: ./mvnw -B -ntp -DskipTests verify
+        run: ./mvnw -B -ntp -o -DskipTests verify
 
       - name: Unit tests, Testcontainers integration tests and JaCoCo coverage gate
-        run: ./mvnw -B -ntp verify
+        run: ./mvnw -B -ntp -o verify
 
       - name: Upload coverage reports
         if: always()
@@ -140,25 +148,17 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Only the exact cache the dependencies job saved for these poms; without it the job stops here instead of
+      # going to Maven Central.
       - name: Restore the Maven repository
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.MAVEN_CACHE_PATHS }}
-          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
-          restore-keys: maven-${{ runner.os }}-
-
-      # A no-op when the cache was restored; downloads Maven if the cache service was unavailable.
-      - name: Download Maven through the wrapper (with retries)
-        run: |
-          for attempt in 1 2 3; do
-            ./mvnw -B -ntp --version && exit 0
-            echo "Maven download failed (attempt $attempt of 3); retrying in 15 s"
-            sleep 15
-          done
-          exit 1
+          key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          fail-on-cache-miss: true
 
       - name: Package the services and run the end-to-end tests (Testcontainers)
-        run: ./mvnw -B -ntp -Pe2e -pl e2e-tests -am verify -DskipTests
+        run: ./mvnw -B -ntp -o -Pe2e -pl e2e-tests -am verify -DskipTests
 
       # Synthetic data only; kept for a week to find out why a run failed.
       - name: Upload service logs
