@@ -42,6 +42,7 @@ class NotificationIT {
     private static final String DEAD_LETTER_LINE = "Event sent to the dead-letter topic";
     private static final String POSTED_TOPIC = EventCatalog.TRANSFER_POSTED_V1.topic();
     private static final String FAILED_TOPIC = EventCatalog.TRANSFER_FAILED_V1.topic();
+    private static final String REVERSED_TOPIC = EventCatalog.TRANSFER_REVERSED_V1.topic();
 
     @Autowired
     private KafkaTemplate<String, String> kafkaTemplate;
@@ -66,6 +67,10 @@ class NotificationIT {
                 .containsExactly(Channel.EMAIL);
         assertThat(notificationPolicy.channelsFor(NotificationTemplate.TRANSFER_FAILED))
                 .containsExactly(Channel.EMAIL);
+        assertThat(notificationPolicy.channelsFor(NotificationTemplate.TRANSFER_REVERSAL_CREDITED))
+                .containsExactly(Channel.EMAIL);
+        assertThat(notificationPolicy.channelsFor(NotificationTemplate.TRANSFER_REVERSAL_DEBITED))
+                .containsExactlyInAnyOrder(Channel.EMAIL, Channel.SMS);
     }
 
     @Test
@@ -97,6 +102,27 @@ class NotificationIT {
             assertThat(row).containsEntry("template", "TRANSFER_FAILED").containsEntry("channel", "EMAIL")
                     .containsEntry("recipient_account_id", source);
         });
+    }
+
+    /** A reversal is stored and logged like any outcome, with nothing of its reason or its staff (ADR-0016). */
+    @Test
+    void reversedTransfer_notifiesBothHoldersWithoutItsReasonOrStaff(CapturedOutput output) {
+        UUID eventId = UUID.randomUUID();
+
+        publish(REVERSED_TOPIC, eventId,
+                TestEvents.message(EventCatalog.TRANSFER_REVERSED_V1, eventId, source, target));
+
+        awaitNotifications(eventId, 3);
+        assertThat(notificationsOf(eventId))
+                .extracting(row -> row.get("template"), row -> row.get("channel"),
+                        row -> row.get("recipient_role"), row -> row.get("recipient_account_id"))
+                .containsExactlyInAnyOrder(
+                        tuple("TRANSFER_REVERSAL_CREDITED", "EMAIL", "SENDER", source),
+                        tuple("TRANSFER_REVERSAL_DEBITED", "EMAIL", "BENEFICIARY", target),
+                        tuple("TRANSFER_REVERSAL_DEBITED", "SMS", "BENEFICIARY", target));
+        assertThat(notificationsOf(eventId).toString()).doesNotContain(TestEvents.REVERSAL_INTERNALS);
+        assertThat(output.getAll()).doesNotContain(TestEvents.REVERSAL_INTERNALS);
+        assertNoPersonalData(output);
     }
 
     /** At-least-once delivery: the same event arriving twice notifies once (ADR-0010). */

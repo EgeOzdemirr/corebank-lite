@@ -16,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Tells the account holders how a transfer ended: a posted transfer notifies the sender and the beneficiary, a failed
- * one only the sender. The channels per message come from {@link NotificationPolicy}.
+ * one only the sender, a reversed one both again (the sender got the money back, the beneficiary lost it). The
+ * channels per message come from {@link NotificationPolicy}.
  *
  * <p>One transaction marks the event as processed and records every notification; a redelivered event stops at the
  * first step. Sending happens inside that transaction: if a send fails, nothing is recorded and the event is retried,

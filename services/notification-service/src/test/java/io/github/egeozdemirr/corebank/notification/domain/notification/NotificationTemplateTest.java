@@ -16,11 +16,30 @@ class NotificationTemplateTest {
     private static final String MASKED_TARGET = "TR** **** **** **** **** ** 2222";
 
     @Test
-    void postedTransfer_notifiesSenderAndBeneficiary_failedOnlyTheSender() {
+    void postedTransfer_notifiesSenderAndBeneficiary_failedOnlyTheSender_reversedBothAgain() {
         assertThat(NotificationTemplate.forOutcome(new Outcome.Posted()))
                 .containsExactly(NotificationTemplate.TRANSFER_SENT, NotificationTemplate.TRANSFER_RECEIVED);
         assertThat(NotificationTemplate.forOutcome(new Outcome.Failed("REJECTED_BY_CHECKER")))
                 .containsExactly(NotificationTemplate.TRANSFER_FAILED);
+        assertThat(NotificationTemplate.forOutcome(new Outcome.Reversed())).containsExactly(
+                NotificationTemplate.TRANSFER_REVERSAL_CREDITED, NotificationTemplate.TRANSFER_REVERSAL_DEBITED);
+    }
+
+    /** The holders learn that the money moved back, never why (ADR-0016). */
+    @Test
+    void reversalTexts_tellWhichWayTheMoneyWentBackAndNothingElse() {
+        TransferOutcome reversed = TestEvents.reversed();
+
+        assertThat(NotificationTemplate.TRANSFER_REVERSAL_CREDITED.render(reversed)).isEqualTo(MASKED_SOURCE
+                + " hesabınızdan " + MASKED_TARGET + " hesabına gönderilen 1500.50 TRY iade edildi ve hesabınıza geri"
+                + " yatırıldı. İşlem no: " + reversed.transferId());
+        assertThat(NotificationTemplate.TRANSFER_REVERSAL_DEBITED.render(reversed)).isEqualTo(MASKED_TARGET
+                + " hesabınıza " + MASKED_SOURCE + " hesabından gelen 1500.50 TRY iade edildi ve hesabınızdan geri"
+                + " alındı. İşlem no: " + reversed.transferId());
+        assertThat(NotificationTemplate.TRANSFER_REVERSAL_CREDITED.recipientRole().partyOf(reversed))
+                .isEqualTo(reversed.source());
+        assertThat(NotificationTemplate.TRANSFER_REVERSAL_DEBITED.recipientRole().partyOf(reversed))
+                .isEqualTo(reversed.target());
     }
 
     @Test

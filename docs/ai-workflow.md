@@ -402,6 +402,14 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   the working tree while the editor's Java language server was running; it rewrote `contracts-grpc/target/classes`
   one second after the jar was packaged, so account-service failed to compile against a jar without
   `AccountStatus`. Experiments that need `clean` now run in a separate worktree the editor does not watch.
+- **Reversal notifications (PR 2, ADR-0016):** **Wrong:** three Javadoc edits made by script joined a new sentence
+  to the end of an existing line instead of wrapping it. **Caught by:** Checkstyle (`LineLength`). **Wrong:** none
+  in the logic reached a test run; the existing `notifiedTopics_areThePostedAndFailedTopics` failed as it should and
+  was renamed for the third topic. **Checked rather than assumed:** the tipping-off rule is held by the type, not by
+  care in the templates: the reversed outcome has no field for the reason code or the staff ids. The test reads a
+  `FRAUD_SUSPECTED` reversal built from the generated contract classes and checks every message rendered from it;
+  a mutation that reads a reversal as a failure with the reason as its code (a plausible copy of the failure branch)
+  turns two tests red. No new dependency.
 
 ## Week 6: notes
 
