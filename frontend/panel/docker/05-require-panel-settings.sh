@@ -6,6 +6,7 @@ set -eu
 ADDRESS='^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$'
 ADDRESS_WITH_PATH='^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*$'
 NAME='^[A-Za-z0-9_-]{1,64}$'
+IPV4_ADDRESS='^[0-9]{1,3}(\.[0-9]{1,3}){3}$'
 
 require() { # require <setting> <its value> <pattern> <example>
     setting=$1
@@ -22,3 +23,4 @@ require PANEL_KEYCLOAK_URL "${PANEL_KEYCLOAK_URL:-}" "$ADDRESS_WITH_PATH" "http:
 require PANEL_GATEWAY_URL "${PANEL_GATEWAY_URL:-}" "$ADDRESS" "http://gateway:8083"
 require PANEL_KEYCLOAK_REALM "${PANEL_KEYCLOAK_REALM:-}" "$NAME" "corebank"
 require PANEL_KEYCLOAK_CLIENT_ID "${PANEL_KEYCLOAK_CLIENT_ID:-}" "$NAME" "corebank-panel"
+require PANEL_DNS_RESOLVER "${PANEL_DNS_RESOLVER:-}" "$IPV4_ADDRESS" "127.0.0.11"

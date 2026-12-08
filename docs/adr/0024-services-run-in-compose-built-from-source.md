@@ -74,8 +74,31 @@ scrape a service on the host: its management port listens on the host's loopback
 - A change of runtime lines needs both Dockerfiles; CI names the service whose lines differ.
 - The compose build skips tests and quality gates; an image built locally is not a verified build, CI's is.
 
+## Amendment: a recreated container is found at its new address (2026-12-09)
+
+A container that compose recreates (a rebuild, a change of networks, `docker compose up -d <service>`) may get a new
+address while its callers keep running. Docker's DNS answers with a ten-minute TTL, and two callers kept the old
+address:
+
+- **The gateway** answered 500 until its cache expired: Reactor Netty's resolver keeps an answer for its TTL.
+  `ServiceAddressConfig` now caps that at `corebank.gateway.service-addresses.cache-max-time-to-live` (5 s).
+- **The panel's nginx** answered 502 until it restarted: a host name written into `proxy_pass` is resolved once, at
+  start-up. It now resolves the gateway's name per request through Docker's DNS (`resolver`, `PANEL_DNS_RESOLVER`,
+  default `127.0.0.11`, answers kept 5 s), with the address in a variable.
+
+The other calls between containers were checked too. transfer-service's gRPC channel to account-service resolves the
+name again when its connection fails (grpc-java's DNS resolver, through the JVM's cache of 30 s), and a transfer
+posted right after account-service came back at a new address. JDBC, Kafka, Redis (Lettuce), the token request and
+the trace exporter resolve through the JVM, whose cache keeps an answer 30 s. They need no change.
+
+`scripts/compose-smoke.sh` recreates the gateway and account-service while placeholders hold their old addresses, then
+checks a request through the panel, one through the gateway and a transfer's gRPC posting. Before the change, the
+panel answered 502 and the gateway 500 in the same situation.
+
 ## Known limits
 
+- The gateway fetches Keycloak's keys with its own client, which keeps Keycloak's address for Docker's TTL. The keys
+  themselves are cached, so only a new signing key published within ten minutes of recreating Keycloak would wait.
 - Compose runs one instance of each service, with no replicas, rolling updates or resource limits; those belong to a
   container platform.
 - A service run on the host is not scraped by Prometheus, and the gateway reaches it only after its address is set.

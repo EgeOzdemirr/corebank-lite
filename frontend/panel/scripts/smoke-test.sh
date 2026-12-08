@@ -71,18 +71,22 @@ grep -q '<panel-root' <<< "$(curl -fsS "$address/audit-trail")" || fail "/audit-
   || fail "/audit/ is not proxied to the gateway"
 
 # `nginx -t` only checks the configuration and exits, so a check that wrongly passes cannot leave nginx running.
-refuses_to_start() { # refuses_to_start <reason> <docker run arguments...>
-  local reason=$1 output
-  shift
+refuses_to_start() { # refuses_to_start <reason> <setting it must name> <docker run arguments...>
+  local reason=$1 setting=$2 output
+  shift 2
   if output=$(docker run --rm "$@" "$image" nginx -t 2>&1); then
     fail "the panel started $reason"
   fi
-  grep -q "set PANEL_KEYCLOAK_URL" <<< "$output" || fail "the panel did not say why it refused: $output"
+  grep -q "set $setting" <<< "$output" || fail "the panel did not say why it refused: $output"
 }
-refuses_to_start "without PANEL_KEYCLOAK_URL" -e PANEL_GATEWAY_URL=http://127.0.0.1:9
-refuses_to_start "with a Keycloak address that would change its policy" \
+refuses_to_start "without PANEL_KEYCLOAK_URL" PANEL_KEYCLOAK_URL -e PANEL_GATEWAY_URL=http://127.0.0.1:9
+refuses_to_start "with a Keycloak address that would change its policy" PANEL_KEYCLOAK_URL \
   -e PANEL_KEYCLOAK_URL="http://localhost:8180; script-src *" -e PANEL_GATEWAY_URL=http://127.0.0.1:9
-refuses_to_start "with a Keycloak address of two lines" \
+refuses_to_start "with a Keycloak address of two lines" PANEL_KEYCLOAK_URL \
   -e PANEL_KEYCLOAK_URL="$(printf 'http://localhost:8180\nhttp://evil')" -e PANEL_GATEWAY_URL=http://127.0.0.1:9
+# The resolver lands in nginx's configuration, so it may only be an address, not more of nginx's parameters.
+refuses_to_start "with a DNS resolver that adds parameters" PANEL_DNS_RESOLVER \
+  -e PANEL_KEYCLOAK_URL=http://localhost:8180 -e PANEL_GATEWAY_URL=http://127.0.0.1:9 \
+  -e PANEL_DNS_RESOLVER="127.0.0.11 valid=1d"
 
 echo "Panel smoke test passed"

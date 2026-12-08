@@ -35,6 +35,10 @@ corebank:
       account-service: ${ACCOUNT_SERVICE_URI:http://localhost:8080}
       transfer-service: ${TRANSFER_SERVICE_URI:http://localhost:8081}
       audit-service: ${AUDIT_SERVICE_URI:http://localhost:8082}
+    # A recreated service container gets a new address; the gateway looks a service's name up again at least this
+    # often instead of trusting the DNS answer for its own TTL (ADR-0024).
+    service-addresses:
+      cache-max-time-to-live: 5s
     # Token buckets per user (token subject), ADR-0015: a bucket holds burst-capacity requests and refills
     # replenish-rate per second.
     rate-limit:

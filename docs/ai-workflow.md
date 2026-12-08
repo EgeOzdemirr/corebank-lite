@@ -897,3 +897,22 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   resolver keeps Docker's answers for their TTL. Reproduced by recreating account-service on a new IP; restarting
   the gateway clears it. It has existed since PR 7 put the services in compose. **Caught by:** a manual negative test
   of the smoke script, which recreated the services under the gateway. Raised with the owner as a separate fix.
+- **Recreated containers at new addresses (after PR 8, owner-approved fix before PR 9; ADR-0024 amendment):** the
+  gateway kept a recreated service's old address for Docker's DNS TTL (ten minutes) and answered 500; the panel's
+  nginx resolved the gateway once, at start-up, and answered 502 until it restarted. The gateway's route client now
+  keeps an address at most 5 s (`corebank.gateway.service-addresses.cache-max-time-to-live`), and nginx resolves the
+  gateway per request through Docker's DNS (`PANEL_DNS_RESOLVER`). **Checked rather than assumed:**
+  - Both failures were reproduced before the fix: placeholder containers held the old addresses while the service
+    came back. The panel image built from main answered 502 after the gateway moved; the fixed one answered 200.
+  - transfer-service's gRPC channel needed no change: a transfer posted right after account-service moved, because
+    grpc-java resolves the name again when the connection fails. JDBC, Kafka, Lettuce, the token request and the
+    trace exporter use the JVM's resolver, whose cache keeps an answer 30 s.
+  - The gateway's JWKS client still keeps Keycloak's address for the DNS TTL; the keys are cached, so this is noted as
+    a known limit in ADR-0024 instead of changed.
+  - The smoke script's recreation steps first used `mapfile`, which the bash 3.2 that macOS ships lacks; a read loop
+    replaced it, so the script runs locally as well as in CI.
+
+  **Caught by:** `scripts/compose-smoke.sh` now recreates the gateway and account-service at new addresses on every
+  CI run and checks the panel, the gateway and a gRPC posting; `ServiceAddressConfigTest` and `GatewayIT` check the
+  limit on the client Spring Cloud Gateway builds; the panel's smoke test refuses a resolver value with extra nginx
+  parameters.

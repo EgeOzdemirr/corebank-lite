@@ -11,6 +11,7 @@ import io.github.egeozdemirr.corebank.gateway.support.RedisTestContainer;
 import io.github.egeozdemirr.corebank.gateway.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.gateway.support.TestTokens;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +31,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import reactor.netty.http.client.HttpClient;
 
 /**
  * The gateway as it runs (ADR-0015): real routes, real token validation, real Redis with the ACL user of
@@ -59,9 +61,20 @@ class GatewayIT {
     @Autowired
     private RedisTestContainer redis;
 
+    /** The client the routes use, as Spring Cloud Gateway built it with every customizer applied. */
+    @Autowired
+    private HttpClient routesClient;
+
     @BeforeEach
     void forgetEarlierRequests() {
         services.clear();
+    }
+
+    @Test
+    void routesClient_keepsAServiceAddressAtMostTheConfiguredTime() {
+        // application.yml's default: a recreated service container is reached at its new address within seconds.
+        assertThat(routesClient.configuration().getNameResolverProvider().cacheMaxTimeToLive())
+                .isEqualTo(Duration.ofSeconds(5));
     }
 
     @Test
