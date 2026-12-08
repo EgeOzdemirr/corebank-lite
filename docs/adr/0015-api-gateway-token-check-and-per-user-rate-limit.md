@@ -90,18 +90,23 @@ Redis is down they get 503 from transfer-service whatever the gateway lets throu
 - **Requests without a valid token are not rate limited.** They are refused with 401 before the limiter, as they must
   be (see above), but nothing limits how many of them arrive. Each one costs a signature check against cached keys
   and never reaches a service or the database. An IP-based limit in front of the token check is noted for week 6.
-- **The services can still be called directly, bypassing the gateway.** Their ports stay open for local runs. The
-  end-to-end tests go through the gateway, except one that calls a service directly without a token to show the
-  service's own check. Such a call is not rate limited, but it is still protected: every service
-  validates the token, its own audience and the roles itself (ADR-0012), and the internal gRPC API needs TLS and
-  transfer-service's token (ADR-0013). In production, network rules must ensure that only the gateway can reach the
-  services' HTTP ports (noted for week 6).
+- **Only the gateway reaches the services in docker compose (amended with ADR-0024).** The services sit on an
+  internal network, `backend`, that publishes nothing and has no route out; people reach the gateway, the panel,
+  Keycloak and the monitoring UIs on `edge`, and only the gateway (with Keycloak, Prometheus and Jaeger) is on both.
+  `scripts/compose-smoke.sh`, a CI job, checks that no service port is published and that the panel's container on
+  `edge` reaches the gateway but none of the services. Two ways around it remain, both deliberate and local:
+  `compose.debug.yml` publishes the service ports on loopback for debugging, and a service run on the host listens
+  on its own ports. Such a call is not rate limited, but it is still protected: every service validates the token,
+  its own audience and the roles itself (ADR-0012), and the internal gRPC API needs TLS and transfer-service's token
+  (ADR-0013). The end-to-end tests go through the gateway, except one that calls a service directly without a token
+  to show the service's own check. A container platform enforces the same rule with network policies.
 - The limits are per user and per gateway cluster, not per account or per amount; limits on money are
   transfer-service's daily limits.
 
 ## Consequences
 
-- One public address (`8083`) for clients; the service ports remain for local work and tests.
+- One public address (`8083`) for clients; the service ports are open only to tests, the debug compose file and
+  services run on the host.
 - A new Redis user and password (`REDIS_GATEWAY_USERNAME`, `REDIS_GATEWAY_PASSWORD`) that `infra/redis/start-redis.sh`
   requires; Redis must be recreated after adding them.
 - The realm export gains the `gateway` audience; Keycloak must be restarted to import it.

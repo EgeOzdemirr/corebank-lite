@@ -75,10 +75,19 @@ docker compose up -d --build --wait   # builds the five services from source and
 
 The services are built inside Docker by the root `Dockerfile` (ADR-0024); the first build downloads Maven's
 dependencies into a build cache and takes a few minutes, later ones reuse it. Each service gets only its own keys and
-passwords from `.env`, and compose waits for each one's readiness before starting those that call it. Every port
-docker compose publishes (the gateway and the three APIs, account-service's gRPC port, PostgreSQL, Redis, Kafka,
-Keycloak, Prometheus, Grafana, Jaeger, the panel) listens on 127.0.0.1 only, so the local network cannot reach them;
-Kafka tells clients on the host to connect to `localhost`.
+passwords from `.env`, and compose waits for each one's readiness before starting those that call it.
+
+Only the gateway reaches the services (ADR-0015): they sit on an internal network that publishes nothing, so clients
+use the gateway at `localhost:8083`. Every port docker compose publishes (the gateway, the panel, Keycloak, Prometheus,
+Grafana, Jaeger, and PostgreSQL, Redis and Kafka as developer tools) listens on 127.0.0.1 only, so the local network
+cannot reach them; Kafka tells clients on the host to connect to `localhost`. To call a service directly while
+debugging, add `compose.debug.yml`, which publishes the three APIs and account-service's gRPC port on loopback:
+
+```bash
+docker compose -f docker-compose.yml -f compose.debug.yml up -d
+```
+
+Name the same files for `docker compose down` while it runs, or its extra network stays behind.
 
 **One service from the IDE.** Stop its container and run it on the host, where it reads `.env` and reaches the
 infrastructure on the loopback ports:
@@ -98,7 +107,8 @@ docker compose up -d gateway
 ```
 
 transfer-service in compose calls account-service's gRPC API at `account-service:9090`, so run both on the host to
-debug account-service. For the gateway itself, run the panel with `npm start` in `frontend/panel`, which forwards to
+debug account-service; transfer-service on the host reaches account-service in compose only with
+`compose.debug.yml`. For the gateway itself, run the panel with `npm start` in `frontend/panel`, which forwards to
 `localhost:8083`. Prometheus does not scrape a service on the host. `docker compose up -d` brings the containers back.
 
 PostgreSQL creates the transfer-service, audit-service and notification-service databases (`TRANSFER_DB_NAME`,
@@ -139,9 +149,9 @@ TLS and named users; the `default` user is disabled (ADR-0006). To look inside, 
 | Service | HTTP | gRPC |
 | --- | --- | --- |
 | gateway | `8083`: the public entry point for the three APIs below (ADR-0015) | - |
-| account-service | `8080` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, TLS + service token, ADR-0004, ADR-0013) |
-| transfer-service | `8081` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | - (client of account-service) |
-| audit-service | `8082` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
+| account-service | `8080`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, TLS + service token, ADR-0004, ADR-0013; same) |
+| transfer-service | `8081`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | - (client of account-service) |
+| audit-service | `8082`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
 | Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
 | Prometheus | `9095` (<http://localhost:9095>, alert rules under Alerts) | - |
 | Grafana | `3000` (<http://localhost:3000>, user `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env`) | - |
@@ -216,14 +226,16 @@ idempotency check. The services check the token again, so the gateway adds a lay
 curl -s -H "Authorization: Bearer $(token accountadmin1)" localhost:8083/api/v1/accounts/<id>/balance
 ```
 
-Ports can be changed in `.env` (`GATEWAY_PORT`, `ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`,
-`TRANSFER_SERVICE_PORT`, `AUDIT_SERVICE_PORT`; the gateway finds the services through `ACCOUNT_SERVICE_URI`,
+Ports can be changed in `.env` (`GATEWAY_PORT`, and `ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`,
+`TRANSFER_SERVICE_PORT`, `AUDIT_SERVICE_PORT` for `compose.debug.yml` and the host; the gateway finds the services
+through `ACCOUNT_SERVICE_URI`,
 `TRANSFER_SERVICE_URI` and `AUDIT_SERVICE_URI`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the consumers where Kafka is (default
 `localhost:9092`). Published events can be
 watched with `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092
 --topic banking.accounts.opened.v1 --from-beginning --formatter-property print.key=true`. gRPC reflection is off by
-default; run with `SPRING_PROFILES_ACTIVE=local` to let tools such as `grpcurl` discover the internal API. Every gRPC
-call, reflection included, needs the CA and the service account's token:
+default; run with `SPRING_PROFILES_ACTIVE=local` to let tools such as `grpcurl` discover the internal API. Port 9090 is
+published only with `compose.debug.yml`. Every gRPC call, reflection included, needs the CA and the service account's
+token:
 
 ```bash
 SERVICE_TOKEN=$(curl -s -d client_id=transfer-service -d grant_type=client_credentials \
@@ -235,7 +247,7 @@ grpcurl -cacert infra/tls/generated/ca.crt -H "authorization: Bearer $SERVICE_TO
 - Open an account with an opening deposit:
 
 ```bash
-curl -s -X POST localhost:8080/api/v1/accounts \
+curl -s -X POST localhost:8083/api/v1/accounts \
   -H "Authorization: Bearer $(token accountadmin1)" \
   -H 'Content-Type: application/json' -H 'X-Correlation-Id: demo-1' \
   -d '{"customerId":"c1000000-0000-4000-8000-000000000001","holderName":"Zeynep Arslan",
@@ -252,7 +264,7 @@ ledger-derived balance included, a customer only their own, and other staff none
   otherwise, and nothing is recorded); above the approval threshold a checker approves:
 
 ```bash
-curl -s -X POST localhost:8081/api/v1/transfers \
+curl -s -X POST localhost:8083/api/v1/transfers \
   -H "Authorization: Bearer $(token customer1)" -H 'Idempotency-Key: demo-transfer-1' \
   -H 'Content-Type: application/json' \
   -d '{"sourceAccountId":"<accountId>","targetIban":"<IBAN of another account>","beneficiaryName":"Mehmet Demir",
@@ -260,7 +272,7 @@ curl -s -X POST localhost:8081/api/v1/transfers \
 ```
 
 ```bash
-curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/approval \
+curl -s -X POST localhost:8083/api/v1/transfers/<transferId>/approval \
   -H "Authorization: Bearer $(token checker1)" -H 'Idempotency-Key: demo-approval-1'
 ```
 
@@ -280,13 +292,13 @@ reason code, and a checker who neither asked nor approved the transfer decides. 
 `checker1` approved the transfer, so `checker2` decides its reversal:
 
 ```bash
-curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/reversals \
+curl -s -X POST localhost:8083/api/v1/transfers/<transferId>/reversals \
   -H "Authorization: Bearer $(token reverser1)" -H 'Idempotency-Key: demo-reversal-1' \
   -H 'Content-Type: application/json' -d '{"reasonCode":"DUPLICATE_TRANSFER"}'
 ```
 
 ```bash
-curl -s -X POST localhost:8081/api/v1/transfers/<transferId>/reversals/<reversalId>/approval \
+curl -s -X POST localhost:8083/api/v1/transfers/<transferId>/reversals/<reversalId>/approval \
   -H "Authorization: Bearer $(token checker2)" -H 'Idempotency-Key: demo-reversal-approval-1'
 ```
 
@@ -296,7 +308,7 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
 `TRANSFER_APPROVE` or `TRANSFER_REVERSE` only (403 for everyone else).
 
 - Check the audit trail: every event above is recorded once in a hash chain, and
-  `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8082/audit/verify` answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
+  `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/audit/verify` answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
 - Read the audit records (ADR-0021): `GET /audit/records` lists them newest first for `AUDIT_READ`, optionally of
   one `correlationId` or `eventType`, in pages like the other lists. Each message is decrypted and shown with every
   IBAN cut to its last four digits and every name to the first letter of each part, and each read leaves one access
@@ -464,6 +476,7 @@ Further decisions in code, each enforced by a test:
 | Prometheus configuration, alert rules and their unit tests | promtool (CI job "Monitoring rules") |
 | Documentation names only configuration that exists; `.env` commands add a key only if missing | `scripts/check-documented-env-names.sh` (CI job "Documentation checks") |
 | The services' images in compose and in e2e have the same runtime lines | `scripts/check-service-images.sh` (CI job "Documentation checks", ADR-0024) |
+| The whole system starts with one command; only the gateway reaches the services | `scripts/compose-smoke.sh` (CI job "Compose smoke test", ADR-0015, ADR-0024) |
 | Shell scripts | ShellCheck (CI job "Documentation checks") |
 | Panel: formatting, unit tests, production build, runtime dependency audit, image smoke test | Prettier, Vitest, `npm audit`, `scripts/smoke-test.sh` (CI job "Panel (Angular)") |
 | Bugs, vulnerabilities, code smells, duplication and coverage of the services and the panel, judged by the "Sonar way" quality gate | SonarCloud (CI job "SonarCloud analysis") |
@@ -526,9 +539,9 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 
 - account-service, transfer-service, audit-service, notification-service and the gateway are implemented;
   customer-service is a skeleton.
-- The gateway does not rate limit requests without a valid token (they get 401 before the limiter), and the services
-  can still be called directly, without a limit; their own token checks still apply. An IP-based limit and network
-  rules that let only the gateway reach the services come in week 6 (ADR-0015).
+- The gateway does not rate limit requests without a valid token (they get 401 before the limiter); an IP-based limit
+  comes in week 6 (ADR-0015). In compose only the gateway reaches the services; with `compose.debug.yml`, or a
+  service run on the host, they can be called directly without a limit, and their own token checks still apply.
 - A pending reversal request does not expire (ADR-0016); an alarm fires once one has waited a day (ADR-0018).
 - Notifications are simulated: there is no customer contact data in P1, so addresses are derived from the account
   id and nothing is delivered. A message can go out twice if a send fails after an earlier one succeeded (at least
@@ -594,5 +607,5 @@ Her pull request ve main'e her push SonarCloud'da analiz edilir; kalite kapısı
 kırılır. Servisler arası bilinçli kopyalar (yaklaşık %10 tekrar) analizden gizlenmez (ADR-0001).
 Bütün sistem tek komutla, `docker compose up -d --build --wait` ile çalışır: servisler Docker içinde kaynaktan
 derlenir, her biri `.env`'den yalnız kendi anahtar ve parolalarını alır ve çağırdıkları hazır olunca sırayla başlar
-(ADR-0024).
+(ADR-0024). Servisler dışarıya kapalı bir iç ağdadır; onlara yalnız gateway ulaşır (ADR-0015).
 **Kişisel veri işlenmez;** tüm veriler sentetiktir.

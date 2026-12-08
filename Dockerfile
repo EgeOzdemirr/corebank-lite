@@ -3,13 +3,21 @@
 # service, so a host needs nothing but Docker. The end-to-end tests build services/<name>/Dockerfile from a jar instead;
 # scripts/check-service-images.sh keeps the runtime lines of both the same.
 
+# Empty unless a build names a context "maven-seed": CI hands over the Maven repository its dependencies job resolved
+# (compose.ci.yml), so the build downloads nothing from Maven Central there (ADR-0017).
+FROM scratch AS maven-seed
+
 # One Maven run builds every service. The cache mount keeps the dependencies and Maven itself between builds; the tests
 # and quality gates run in CI (./mvnw verify), not here. "locked": parallel builds never write the repository at once.
 FROM eclipse-temurin:21-jdk-noble AS build
+# CI sets "--offline" together with the seed, so a missing artifact fails at once instead of being downloaded.
+ARG MAVEN_OFFLINE=""
 WORKDIR /workspace
 COPY . .
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
-    ./mvnw --batch-mode --quiet package -DskipTests -Dcheckstyle.skip --also-make \
+    --mount=type=bind,from=maven-seed,target=/maven-seed \
+    cp -a /maven-seed/. /root/.m2/ && \
+    ./mvnw --batch-mode --quiet ${MAVEN_OFFLINE} package -DskipTests -Dcheckstyle.skip --also-make \
       --projects :account-service,:transfer-service,:audit-service,:notification-service,:gateway
 
 # A fixed non-root user. The jar belongs to root and is only readable, and nothing else is written, so the image also

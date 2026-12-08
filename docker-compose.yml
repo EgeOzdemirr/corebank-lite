@@ -1,8 +1,9 @@
 # The whole system for local runs: infrastructure and the five services (ADR-0024). Values come from .env (copy
 # .env.example); nothing secret lives here. `docker compose up -d --build --wait` builds the services from source and
 # returns once everything is healthy. Every published port listens on the host's loopback interface only (127.0.0.1):
-# nothing here is reachable from the local network. Containers reach each other by service name over the compose
-# network; a service run on the host instead (from the IDE) uses localhost.
+# nothing here is reachable from the local network. Containers reach each other by service name over the networks at
+# the end of this file, and only the gateway reaches the services; a service run on the host instead (from the IDE)
+# uses localhost.
 name: corebank-lite
 
 # Settings every service shares; none of them is a secret.
@@ -39,6 +40,7 @@ x-readiness: &readiness
 services:
   postgres:
     image: postgres:18-alpine
+    networks: [backend, infrastructure-ports]
     environment:
       POSTGRES_DB: ${ACCOUNT_DB_NAME:?set ACCOUNT_DB_NAME in .env}
       POSTGRES_USER: ${ACCOUNT_DB_USERNAME:?set ACCOUNT_DB_USERNAME in .env}
@@ -65,6 +67,7 @@ services:
   # persistence: a restart loses only idempotency records.
   redis:
     image: redis:8-alpine
+    networks: [backend, infrastructure-ports]
     entrypoint: ["/bin/sh", "/usr/local/bin/start-redis.sh"]
     environment:
       REDIS_TRANSFER_SERVICE_USERNAME: ${REDIS_TRANSFER_SERVICE_USERNAME:?set REDIS_TRANSFER_SERVICE_USERNAME in .env}
@@ -95,6 +98,7 @@ services:
   # runtime, and the login and admin events, are lost when the container is recreated.
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
+    networks: [backend, edge]
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?set KEYCLOAK_ADMIN_USERNAME in .env}
@@ -121,6 +125,7 @@ services:
 
   kafka:
     image: apache/kafka:4.3.1
+    networks: [backend, infrastructure-ports]
     environment:
       # Single-node KRaft cluster: the same process is broker and controller, no ZooKeeper.
       KAFKA_NODE_ID: 1
@@ -151,6 +156,7 @@ services:
   # operator has time to fix the cause and reprocess them.
   kafka-init:
     image: apache/kafka:4.3.1
+    networks: [backend]
     depends_on:
       kafka:
         condition: service_healthy
@@ -190,6 +196,7 @@ services:
   # because it ships OpenSSL.
   certs-init:
     image: apache/kafka:4.3.1
+    network_mode: none
     user: "0"
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -211,6 +218,7 @@ services:
   # compose network; it sees the development CA's certificate, never a key.
   blackbox-exporter:
     image: prom/blackbox-exporter:v0.30.0
+    networks: [backend]
     command: ["--config.file=/etc/blackbox/blackbox.yml"]
     depends_on:
       certs-init:
@@ -223,6 +231,7 @@ services:
   # nothing else publishes them. Only the host's loopback interface can reach its UI, at http://localhost:9095.
   prometheus:
     image: prom/prometheus:v3.16.0
+    networks: [backend, edge]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -243,6 +252,7 @@ services:
   # infra/grafana; no sign-up, no anonymous access, no usage reports sent anywhere.
   grafana:
     image: grafana/grafana:13.2.7
+    networks: [edge]
     depends_on:
       prometheus:
         condition: service_healthy
@@ -267,6 +277,7 @@ services:
   # Spans are kept in memory and lost on restart: a local debugging aid, not a store.
   jaeger:
     image: jaegertracing/jaeger:2.23.0
+    networks: [backend, edge]
     ports:
       - "127.0.0.1:${JAEGER_OTLP_HOST_PORT:-4318}:4318"
       - "127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}:16686"
@@ -276,12 +287,14 @@ services:
   # PostgreSQL, Kafka, Redis, Keycloak and Jaeger by service name. Tokens name Keycloak's host address as their issuer
   # (KC_HOSTNAME), which the services check, while they fetch the realm's keys from keycloak:8080. Compose starts a
   # service once those it calls are ready, judged on the management port's readiness group (ADR-0018); gRPC health
-  # would need a token (ADR-0013). The HTTP APIs are published on loopback like the rest; the management ports are not.
+  # would need a token (ADR-0013). They are only on the internal backend network and publish no port: clients go
+# through the gateway (ADR-0015). compose.debug.yml publishes their API ports on loopback for debugging.
   account-service:
     build:
       context: .
       target: account-service
     image: corebank-lite/account-service:local
+    networks: [backend]
     depends_on:
       <<: *backing-services
       certs-init:
@@ -300,9 +313,6 @@ services:
       GRPC_TLS_PRIVATE_KEY: file:/etc/corebank/tls/server.key
     volumes:
       - account-service-tls:/etc/corebank/tls:ro
-    ports:
-      - "127.0.0.1:${ACCOUNT_SERVICE_PORT:-8080}:8080"
-      - "127.0.0.1:${ACCOUNT_SERVICE_GRPC_PORT:-9090}:9090"
     healthcheck:
       <<: *readiness
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8090/actuator/health/readiness"]
@@ -312,6 +322,7 @@ services:
       context: .
       target: transfer-service
     image: corebank-lite/transfer-service:local
+    networks: [backend]
     depends_on:
       <<: *backing-services
       redis:
@@ -335,8 +346,6 @@ services:
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token
     volumes:
       - service-ca:/etc/corebank/tls:ro
-    ports:
-      - "127.0.0.1:${TRANSFER_SERVICE_PORT:-8081}:8081"
     healthcheck:
       <<: *readiness
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8091/actuator/health/readiness"]
@@ -346,6 +355,7 @@ services:
       context: .
       target: audit-service
     image: corebank-lite/audit-service:local
+    networks: [backend]
     depends_on: *backing-services
     environment:
       <<: [*service-environment, *token-check]
@@ -353,8 +363,6 @@ services:
       AUDIT_DB_USERNAME: ${AUDIT_DB_USERNAME}
       AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD}
       AUDIT_PII_KEYS: ${AUDIT_PII_KEYS:?set AUDIT_PII_KEYS in .env}
-    ports:
-      - "127.0.0.1:${AUDIT_SERVICE_PORT:-8082}:8082"
     healthcheck:
       <<: *readiness
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8092/actuator/health/readiness"]
@@ -365,6 +373,7 @@ services:
       context: .
       target: notification-service
     image: corebank-lite/notification-service:local
+    networks: [backend]
     depends_on:
       postgres:
         condition: service_healthy
@@ -386,6 +395,7 @@ services:
       context: .
       target: gateway
     image: corebank-lite/gateway:local
+    networks: [backend, edge]
     depends_on:
       redis:
         condition: service_healthy
@@ -422,6 +432,7 @@ services:
   panel:
     build: ./frontend/panel
     image: corebank-lite/panel:local
+    networks: [edge]
     depends_on:
       gateway:
         condition: service_healthy
@@ -452,3 +463,16 @@ volumes:
   # Filled by certs-init on every start (ADR-0024).
   service-ca:
   account-service-tls:
+
+# Only the gateway reaches the services (ADR-0015, ADR-0024). The services, their databases, Redis, Kafka and the
+# monitoring back ends talk on backend, which is internal: no route to the host or the internet, and nothing on it is
+# published. edge holds what people use: the gateway, the panel, Keycloak's login pages and the monitoring UIs. Only
+# the gateway, Keycloak (whose keys the services fetch), Prometheus and Jaeger are on both. PostgreSQL, Redis and Kafka
+# stay published on the loopback interface as developer tools; Docker publishes no port of a container whose networks
+# are all internal, so infrastructure-ports exists for that alone and holds nothing else. compose.debug.yml publishes
+# the services' own ports for debugging.
+networks:
+  backend:
+    internal: true
+  edge:
+  infrastructure-ports:

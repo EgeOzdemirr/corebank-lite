@@ -100,3 +100,9 @@ A mirror stays the next step if the dependencies job itself keeps hitting 429.
 
   This is the third 429 in the dependencies job (the first two were artifacts after a pom change). A mirror stays the
   next step if the job keeps being refused with these changes in place.
+
+- **2026-12-09, Docker builds in CI (ADR-0024).** The compose smoke job builds the services' images from source inside
+  Docker, where the runner's `~/.m2` is out of reach and the build cache starts empty. It restores the exact cache
+  like the other jobs and hands `~/.m2` to the build as the named context `maven-seed` (`compose.ci.yml`); the root
+  `Dockerfile` copies it into its Maven cache before building, and the build argument `MAVEN_OFFLINE` runs Maven
+  with `--offline`, as in the other jobs. Locally the context stays an empty stage and Maven runs online.

@@ -1,0 +1,20 @@
+# CI only (ADR-0017, ADR-0024): the build stage of the root Dockerfile starts from the Maven repository the
+# dependencies job resolved, which the compose smoke job restores to ~/.m2, and Maven runs offline, so building the
+# images downloads nothing from Maven Central. Locally the build cache fills on the first build instead.
+x-maven-seed: &maven-seed
+  additional_contexts:
+    maven-seed: ${HOME}/.m2
+  args:
+    MAVEN_OFFLINE: --offline
+
+services:
+  account-service:
+    build: *maven-seed
+  transfer-service:
+    build: *maven-seed
+  audit-service:
+    build: *maven-seed
+  notification-service:
+    build: *maven-seed
+  gateway:
+    build: *maven-seed
