@@ -1,0 +1,9 @@
+# Included in every location that serves the panel itself (an add_header in a location hides the server's ones).
+# Scripts only from the panel's origin; styles from there or with this response's nonce (Angular's component styles);
+# requests only to the panel's origin (the gateway is proxied) and to Keycloak's token endpoint.
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'nonce-$request_id'; connect-src 'self' ${PANEL_KEYCLOAK_URL}; frame-src ${PANEL_KEYCLOAK_URL}; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "no-referrer" always;
+add_header Cross-Origin-Opener-Policy "same-origin" always;
+add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;

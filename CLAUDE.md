@@ -25,10 +25,13 @@ Context for AI assistants (and humans) working in this repository.
   stored; JDBC only, no HTTP API.
 - `services/{gateway,customer-service}/`: skeletons; each gets its dependencies in the roadmap week that implements it.
 - `e2e-tests/`: end-to-end tests of the whole system, in the `e2e` Maven profile only.
+- `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
+  which forwards `/api/` and `/audit/` to the gateway (ADR-0020, ADR-0022). npm, not Maven; Node >= 24.15.
 - Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).
 - Infrastructure for local runs: `docker-compose.yml` (PostgreSQL with one database per service, Redis, Kafka in KRaft
   mode, topic and dead-letter topic creation).
-- Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081, audit-service HTTP 8082, gateway 8083;
+- Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081, audit-service HTTP 8082, gateway 8083,
+  panel 4200;
   management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8094; Prometheus 9095,
   Grafana 3000 and Jaeger 16686 (UI) and 4318 (OTLP) in compose (all configurable through `.env`).
 - Tracing (ADR-0019): the outbox stores each event's `traceparent` and the relay sends it as a Kafka header; logs are

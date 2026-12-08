@@ -1,0 +1,45 @@
+# corebank-lite management panel
+
+Angular 22 single-page application for staff (ADR-0020, ADR-0022). Staff sign in through Keycloak with the
+authorization code flow and PKCE; the panel calls the gateway on its own origin with the access token.
+
+## Run it
+
+With docker compose (from the repository root), at <http://localhost:4200>:
+
+```bash
+docker compose up -d --build panel
+```
+
+For development with live reload, Node 24.15 or later (`.nvmrc`):
+
+```bash
+npm ci
+npm start      # http://localhost:4200, /api/ and /audit/ forwarded to the gateway on localhost:8083
+```
+
+Keycloak (`docker compose up -d keycloak`) and the gateway with the services must be running. Sign in as one of the
+realm's staff users (`checker1`, `reverser1`, `accountadmin1`, `auditor1`); customers are refused (ADR-0020).
+
+Without a recent enough Node, run the same commands in a container, e.g.
+`docker run --rm -v "$PWD":/panel -w /panel node:24.23.0-alpine npm test`.
+
+## Check it
+
+```bash
+npm run format:check   # Prettier
+npm test               # unit tests (Vitest)
+npm run build          # production build in dist/panel/browser
+docker build -t corebank-panel:local . && scripts/smoke-test.sh corebank-panel:local
+```
+
+CI runs all of them in the job "Panel (Angular)".
+
+## Layout
+
+- `src/main.ts` reads `/config.json` (nginx's answer, or `dev/config.json` in a development build), then starts
+  Angular.
+- `src/app/auth/`: the staff roles, the signed-in session and the route guard `requireAnyRole`.
+- `src/app/app.config.ts`: Keycloak, the token for gateway calls only, the router.
+- `nginx/`: the server configuration and security headers, filled in from `PANEL_*` variables at start-up.
+- `docker/05-require-panel-settings.sh`: refuses to start with a missing or malformed setting.

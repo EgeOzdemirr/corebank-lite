@@ -1,0 +1,5 @@
+{
+  "keycloakUrl": "http://localhost:8180",
+  "realm": "corebank",
+  "clientId": "corebank-panel"
+}

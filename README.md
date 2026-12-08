@@ -17,6 +17,9 @@ designed from the first week for a transaction monitoring component that will li
 ```mermaid
 flowchart LR
     client([Client]) -->|REST| gateway[gateway<br/><i>week 4</i>]
+    staff([Staff]) --> panel[frontend/panel<br/>Angular on nginx]
+    panel -->|/api, /audit| gateway
+    keycloak -. PKCE login .-> panel
     gateway --> account[account-service]
     gateway --> transfer[transfer-service]
     gateway --> customer[customer-service]
@@ -52,6 +55,7 @@ flowchart LR
 | `services/gateway` | done | Single entry point: routing, token check (`aud` gateway), per-user rate limit in Redis |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
+| `frontend/panel` | in progress | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
 | `services/aml-monitor` | reserved | Transaction monitoring and IT general controls (P4); added later, consumes `contracts` |
 | `tools/synthetic-generator` | reserved | Synthetic event generator so `aml-monitor` can run without P1 (P4) |
 
@@ -63,7 +67,7 @@ Prerequisites: Docker, JDK 21.
 cp .env.example .env              # then change the passwords and generate the keys (see the comments)
 docker compose up -d              # PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the versioned topics,
                                   # Keycloak 26, the development certificates in infra/tls/generated/,
-                                  # Prometheus, Grafana and Jaeger
+                                  # Prometheus, Grafana, Jaeger and the management panel
 ./mvnw -q install -DskipTests     # builds contracts and the services
 ./mvnw -pl services/account-service spring-boot:run     # in one terminal
 ./mvnw -pl services/transfer-service spring-boot:run    # in another
@@ -284,6 +288,11 @@ rejection of a reversal; letters, digits, `-` and `_`, at most 64). Sending the 
 a 202; it never creates or posts a second transfer. The same key with another body gets 422, and a key whose first
 request is still running gets 409 with `Retry-After`. Use a new key for every new request (ADR-0006).
 
+**Management panel** (staff only, ADR-0020, ADR-0022): <http://localhost:4200> once the gateway and the services run.
+Sign in as `checker1`, `reverser1`, `accountadmin1` or `auditor1` with the demo password; a customer is refused. The
+panel's nginx forwards `/api/` and `/audit/` to the gateway, so the browser talks to one origin; see
+[frontend/panel/README.md](frontend/panel/README.md) for development with live reload.
+
 Running the services themselves from `docker compose up` as well is planned for week 6, once each service has a
 non-root container image.
 
@@ -314,6 +323,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0019: Distributed tracing with OpenTelemetry, across the outbox, and JSON logs](docs/adr/0019-distributed-tracing-and-json-logs.md)
 - [ADR-0020: The management panel logs staff in with its own public client, authorization code and PKCE](docs/adr/0020-management-panel-login-pkce-staff-only.md)
 - [ADR-0021: Audit records are listed for viewers with IBANs and names masked, and every read is logged](docs/adr/0021-audit-records-api-masked-for-viewers.md)
+- [ADR-0022: The panel is served by nginx, which forwards the gateway's paths and reads its settings at start-up](docs/adr/0022-panel-served-by-nginx-on-the-gateway-origin.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -389,7 +399,7 @@ Further decisions in code, each enforced by a test:
 
 ## Tests and quality
 
-`./mvnw verify` runs everything below. Any violation fails the build, locally and in CI.
+`./mvnw verify` runs everything below except the panel's checks, which run with npm in `frontend/panel`. Any violation fails the build, locally and in CI.
 
 | Gate | Tool |
 | --- | --- |
@@ -403,6 +413,7 @@ Further decisions in code, each enforced by a test:
 | Line coverage of at least 80% | JaCoCo |
 | Secrets | gitleaks (pre-commit hook and CI) |
 | Prometheus configuration, alert rules and their unit tests | promtool (CI job "Monitoring rules") |
+| Panel: formatting, unit tests, production build, runtime dependency audit, image smoke test | Prettier, Vitest, `npm audit`, `scripts/smoke-test.sh` (CI job "Panel (Angular)") |
 
 In CI only the job "Resolve dependencies" downloads from Maven Central, and only when a pom changed; the build and
 end-to-end jobs run Maven offline from its cache, so they cannot hit Maven Central's rate limit (ADR-0017).
@@ -495,7 +506,9 @@ içinde, her zaman maker-checker ile ve sabit bir gerekçe koduyla tam tutarı �
 gerekçe ve personel kimlikleri müşteriye gösterilmez (ADR-0016). Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
 token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
 atayamaz (ADR-0012). Yönetim paneli yalnız personel içindir; PKCE'li yetkilendirme kodu akışıyla kendi
-istemcisinden giriş yapar ve token'ı yalnız personel rollerini taşır (ADR-0020). İç gRPC çağrısı TLS ile şifrelenir
+istemcisinden giriş yapar ve token'ı yalnız personel rollerini taşır (ADR-0020). Panel, yetkisiz kullanıcıyla
+çalışan nginx'te sunulur; gateway'e kendi adresi üzerinden ulaşır, ayarlarını açılışta okur ve her yanıtta yeni bir
+nonce'lu sıkı bir içerik güvenliği politikası gönderir (ADR-0022). İç gRPC çağrısı TLS ile şifrelenir
 ve transfer-service'in servis hesabı token'ını taşır
 (ADR-0013). Hesap sahibinin adı ve TCKN'si veritabanında AES-256-GCM ile şifreli, TCKN ayrıca anahtarlı bir arama
 indeksiyle (HMAC-SHA256) tutulur; audit kayıtlarının mesajı da şifrelidir ve zincir anahtarsız doğrulanır (ADR-0014).
