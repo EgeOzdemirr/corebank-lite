@@ -69,7 +69,10 @@ class RedisUnavailableIT {
                 .contains("WARN")
                 .contains("Rate limit not checked, request let through (fail open): limit=standard errorType=")
                 .doesNotContain(user)
-                .doesNotContain(token);
+                .doesNotContain(token)
+                // JSON lines (ADR-0019) without the field account-service and transfer-service exclude explicitly.
+                .contains("\"ecs\"")
+                .doesNotContain("\"actorUserId\"");
         assertThat(failOpenCount("standard")).isEqualTo(MORE_THAN_ANY_BURST);
         assertThat(failOpenCount("transfer-write")).isZero();
     }

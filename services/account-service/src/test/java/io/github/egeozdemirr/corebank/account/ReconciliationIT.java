@@ -138,6 +138,9 @@ class ReconciliationIT {
         assertThat(imbalancesMetric("currency_total")).isZero();
         assertThat(imbalancesMetric("posting_total")).isZero();
         assertThat(output).contains("Reconciliation balanced: runId=" + run.get("id"));
+        // Written while the logging context holds a user (AuthenticatedActorExtension): JSON without it (ADR-0019).
+        assertThat(output.getOut()).contains("\"ecs\"").doesNotContain("\"actorUserId\"")
+                .doesNotContain(AuthenticatedActorExtension.ACTOR);
     }
 
     @Test

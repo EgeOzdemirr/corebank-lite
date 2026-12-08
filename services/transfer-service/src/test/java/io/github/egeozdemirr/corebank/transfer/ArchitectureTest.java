@@ -88,6 +88,11 @@ class ArchitectureTest {
             .that().resideOutsideOfPackage("..transfer.infrastructure.outbox.relay..")
             .should().dependOnClassesThat().resideInAnyPackage("org.apache.kafka..", "org.springframework.kafka..");
 
+    /** No personal data in a path or a query string (ADR-0019). */
+    @ArchTest
+    static final ArchRule URL_PARAMETERS_CARRY_NO_PERSONAL_DATA =
+            PersonalDataInUrlRules.URL_PARAMETERS_CARRY_NO_PERSONAL_DATA;
+
     @ArchTest
     static final ArchRule DEPENDENCIES_ARE_CONSTRUCTOR_INJECTED = NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
 

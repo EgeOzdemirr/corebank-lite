@@ -42,7 +42,10 @@ request that caused the event, however long the event waited in the outbox. The 
 contract (ADR-0001): a consumer that ignores it loses nothing, and P4 can use it or not.
 
 **No personal data in spans.** HTTP spans record the method, the route template and the path; every path holds only
-UUIDs (no IBAN, no TCKN in any URL), and the only query parameters are page numbers and sizes. No database statements
+UUIDs (no IBAN, no TCKN in any URL), and the query holds only page numbers and sizes, statuses, and the audit trail's
+correlation id and event type, each checked against its format. An ArchUnit rule in every service with an HTTP API
+keeps it so (Tests below). Paths and queries also reach access logs, proxies and browser history, so the rule protects
+more than spans. No database statements
 are traced, so no SQL parameter reaches a span. Kafka spans record the topic, partition and offset, never the key or the
 value. Adding an instrumentation that records payloads or statements needs a new decision.
 
@@ -60,7 +63,15 @@ end-to-end environment runs Jaeger and sends every service's spans to it.
 span and the `correlationId` of the request.
 The logging context also holds the actor's user id, put there to be copied into events; account-service and
 transfer-service exclude it from the JSON (`logging.structured.json.exclude`), so a log line carries no user id, as with
-the text format before. Spring Boot's JSON writer escapes quotes, backslashes and control characters but leaves other
+the text format before.
+
+**User ids in the other services' logs.** The gateway, audit-service and notification-service put nothing in the
+logging context: none of them writes events, so none needs the actor there, and an exclusion would configure a field
+that never exists. Their lines carry no user id: the gateway's names no user even when it lets a request through
+without a rate limit check, and notification-service's name event and transfer ids only. The one deliberate exception
+is audit-service's access line for reads of the audit trail, which names the reader (`reader=`): who looked at the
+trail is the audit evidence itself (ADR-0021). An ArchUnit rule refuses the logging context (`org.slf4j.MDC`) in those
+three services, so a future need for it starts with the same exclusion as in account-service and transfer-service. Spring Boot's JSON writer escapes quotes, backslashes and control characters but leaves other
 characters as they are, so the tests that look for a holder's name or TCKN in the output (and the end-to-end check of
 every container's log) still find them if they ever appear.
 
@@ -87,7 +98,26 @@ every container's log) still find them if they ever appear.
   less.
 - Switching tracing export off with `MANAGEMENT_TRACING_EXPORT_ENABLED=false` would also stop propagation and leave
   the outbox column empty; to stop sending spans, use `MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED=false`.
-- gRPC propagation relies on Spring gRPC's auto-configured interceptors. `TraceE2EIT` proves it across real
-  processes: one transfer, started with the test's own `traceparent`, is one trace in Jaeger with spans of the gateway,
-  transfer-service, the `LedgerService/PostTransfer` call on both sides, and the consumers in audit-service and
-  notification-service. No span holds the transfer's names or IBANs.
+- gRPC propagation relies on Spring gRPC's auto-configured interceptors, proven by `TraceE2EIT` (below).
+
+## Tests
+
+- `TraceE2EIT` (end-to-end): one transfer, started with the test's own `traceparent`, is one trace in Jaeger with
+  spans of the gateway, transfer-service, the `LedgerService/PostTransfer` call on both sides, and the consumers in
+  audit-service and notification-service. It waits until every service and both ends of the gRPC call are in the trace,
+  since services export spans in batches and a span only when it ends. No span holds the transfer's names or IBANs.
+- `TracingIT` (transfer-service) and the outbox relay tests (`KafkaOrderedSenderTest`, `OutboxRelayIT` in both
+  services): a request's trace is stored with its events and sent as the Kafka header.
+- `AuditTrailIT`, `NotificationIT`: a consumer's log lines carry the trace id of the request that caused the event.
+- `ArchitectureTest` in account-service, transfer-service and audit-service (`PersonalDataInUrlRules`, with
+  `PersonalDataInUrlRulesTest` showing that it refuses an IBAN-named path variable, text in a path, a TCKN-named or
+  email-named query parameter and free text in the query): a path variable is a UUID; a query parameter is a number,
+  a boolean, an enum, a UUID, or `correlationId` / `eventType` as text; no path or query parameter is named like
+  personal data. notification-service has no HTTP API and the gateway no controllers. The panel's
+  `url-parameters.spec.ts` checks that every list request sends only those parameters, and that a name, an e-mail
+  address or an IBAN typed into the correlation filter is not sent.
+- JSON lines without user ids: `ReconciliationIT` (account-service) and `TracingIT` (transfer-service) write lines
+  while the logging context holds a user, and neither the field nor the id appears; `RedisUnavailableIT` (gateway),
+  `AuditRecordsIT` and `NotificationIT` check their lines too. `ArchitectureTest` in the gateway, audit-service and
+  notification-service refuses the logging context.
+- `PersonalData` (end-to-end): no container's log holds any name, TCKN or IBAN the tests sent.

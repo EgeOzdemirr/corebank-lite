@@ -100,6 +100,8 @@ class NotificationIT {
                         tuple("TRANSFER_RECEIVED", "EMAIL", "BENEFICIARY", target));
         assertThat(output.getOut()).contains("Notification sent (simulated)");
         assertNoPersonalData(output);
+        // JSON lines (ADR-0019) without the event's actor as a field.
+        assertThat(output.getAll()).contains("\"ecs\"").doesNotContain("\"actorUserId\"");
     }
 
     @Test

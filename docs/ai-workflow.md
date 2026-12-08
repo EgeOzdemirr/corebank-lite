@@ -744,3 +744,25 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 
   **Dependencies:** ShellCheck 0.12.0 (GPL-3.0), run only as the `koalaman/shellcheck` image in CI; nothing is linked
   or shipped.
+- **No personal data in URLs, user ids out of logs (PR 4, ADR-0019):** an ArchUnit rule in account-service,
+  transfer-service and audit-service (`PersonalDataInUrlRules`, one copy per service, since services share no code):
+  path variables are UUIDs; query parameters are numbers, booleans, enums, UUIDs or `correlationId` / `eventType` as
+  text; nothing in a path or query is named like personal data. `PersonalDataInUrlRulesTest` shows the rule refuses
+  five ways in on purpose-built controllers. The panel's `url-parameters.spec.ts` keeps its requests to the same
+  parameters. ADR-0019 has a Tests section and explains which services may log a user id (none; audit-service's
+  `reader=` is the deliberate exception, ADR-0021). **Checked rather than assumed:**
+  - The gateway, audit-service and notification-service never use the logging context, so they need no
+    `actorUserId` exclusion (K18, option a); an ArchUnit rule now refuses `org.slf4j.MDC` there.
+  - account-service and transfer-service excluded the field in `application.yml`, but no test showed that the
+    exclusion works: `ReconciliationIT` and `TracingIT` now write lines while the logging context holds a user, and
+    neither the field nor the id appears. With the exclusion removed (tried in a copy), `TracingIT` fails on
+    `"actorUserId":"maker-1"` in the line.
+  - ArchUnit sees no parameter names; the rule takes the name from `@PathVariable` / `@RequestParam` or, as Spring
+    does, from the compiled parameter (the build compiles with `-parameters`).
+  - ADR-0019 still said the only query parameters were page numbers and sizes; statuses, the correlation id and the
+    event type had come since.
+
+  **Wrong:** the rule's first version had four returns in one method (Checkstyle `ReturnCount`); a test fixture added
+  a UUID to an int. The panel test first used a real-looking IBAN and a common name; they are synthetic now (bank
+  code 99999, "Sentetik"). Local Node 24.14 is below Angular's minimum, so the panel tests ran in the CI's Node image.
+  **Caught by:** Checkstyle and the compiler in `./mvnw verify`, and review before the commit.
