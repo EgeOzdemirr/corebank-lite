@@ -1,0 +1,81 @@
+# Alerts about the gateway, the system's single entry point (ADR-0015, ADR-0018). All three read the gateway's
+# http_server_requests_seconds, which counts requests its security filter refuses as well as routed ones
+# (GatewayRequestMetricsIT). Actuator paths are left out: Prometheus's own scrapes are not traffic. No label names a
+# user or an address. Tests in ../tests.
+groups:
+  - name: corebank-gateway
+    rules:
+      # More than 5% of the gateway's answers are server errors: its own, or a service's it passes on (502, 503 and 504
+      # when a service is down or slow). Below one request per second a handful of errors would cross 5%, so quiet
+      # times do not alert.
+      - alert: CorebankGateway5xxRateHigh
+        expr: &gateway-5xx-rate >-
+          (
+            sum by (service) (rate(http_server_requests_seconds_count{service="gateway", uri!~"/actuator.*", status=~"5.."}[5m]))
+            / sum by (service) (rate(http_server_requests_seconds_count{service="gateway", uri!~"/actuator.*"}[5m]))
+          ) > 0.05
+          and on (service)
+          sum by (service) (rate(http_server_requests_seconds_count{service="gateway", uri!~"/actuator.*"}[5m])) >= 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the gateway's answers are server errors"
+          description: "For 5 minutes more than 5% of the gateway's answers have been 5xx. Look at CorebankServiceDown and the services' logs for the same minutes; a 502, 503 or 504 usually comes from the service behind the route."
+      - alert: CorebankGateway5xxRateHigh
+        expr: *gateway-5xx-rate
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the gateway's answers are server errors"
+          description: "For 15 minutes more than 5% of the gateway's answers have been 5xx. Clients are failing; look at CorebankServiceDown and the services' logs for the same minutes."
+
+      # The slowest 5% of requests take more than a second, measured over every instance's buckets. Includes the time
+      # the services behind the routes take, so it is the latency clients see.
+      - alert: CorebankGatewayLatencyHigh
+        expr: >-
+          histogram_quantile(0.95,
+            sum by (service, le) (rate(http_server_requests_seconds_bucket{service="gateway", uri!~"/actuator.*"}[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The gateway's p95 latency is {{ $value | humanizeDuration }}"
+          description: "For 10 minutes 5% of the requests through the gateway have taken more than a second. Grafana's request panels show which service is slow."
+
+      # Security: refused requests (401 no or bad token, 403 a route or a role refused) come at more than 30 a minute
+      # and at more than three times the average of the hour before. That is someone trying tokens or probing paths, or a
+      # client whose credentials broke. The hour before is the whole hour: minutes without refusals count as zero, so
+      # a high rate that has gone on for a quarter of an hour is still a surge against it.
+      - alert: CorebankGatewayAuthFailureSurge
+        expr: >-
+          sum by (service) (rate(http_server_requests_seconds_count{service="gateway", uri!~"/actuator.*", status=~"401|403"}[5m])) * 60 > 30
+          and on (service)
+          sum by (service) (rate(http_server_requests_seconds_count{service="gateway", uri!~"/actuator.*", status=~"401|403"}[5m]))
+          > 3 * (
+            sum by (service) (rate(http_server_requests_seconds_count{service="gateway", uri!~"/actuator.*", status=~"401|403"}[1h] offset 5m))
+            or on (service)
+            sum by (service) (rate(http_server_requests_seconds_count{service="gateway", uri!~"/actuator.*", status=~"401|403"}[5m])) * 0
+          )
+        for: 2m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "{{ $value | humanize }} refused requests a minute at the gateway, three times the hour before"
+          description: "More than 30 requests a minute have been answered 401 or 403, more than three times the rate of the hour before. Read the gateway's and the services' logs for the error codes and paths (they name no user); a client with broken credentials shows one path, probing shows many."
+
+      # The surge rule compares with the hour before, so a refusal rate that stays high stops looking like a surge once
+      # the hour before has caught up (within about half an hour). This one keeps reporting it.
+      - alert: CorebankGatewayAuthFailuresHigh
+        expr: >-
+          sum by (service) (rate(http_server_requests_seconds_count{service="gateway", uri!~"/actuator.*", status=~"401|403"}[5m])) * 60 > 30
+        for: 30m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "The gateway has refused more than 30 requests a minute for 30 minutes"
+          description: "For 30 minutes the gateway has answered more than 30 requests a minute with 401 or 403. A client keeps using broken credentials, or probing goes on; the rate limit (ADR-0015) slows but does not stop it."

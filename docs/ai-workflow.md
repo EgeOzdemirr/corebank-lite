@@ -766,3 +766,16 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   a UUID to an int. The panel test first used a real-looking IBAN and a common name; they are synthetic now (bank
   code 99999, "Sentetik"). Local Node 24.14 is below Angular's minimum, so the panel tests ran in the CI's Node image.
   **Caught by:** Checkstyle and the compiler in `./mvnw verify`, and review before the commit.
+- **Gateway alarms (PR 5, ADR-0018, K20):** `CorebankGateway5xxRateHigh` (warning 5 minutes, critical 15),
+  `CorebankGatewayLatencyHigh` (p95 above one second for 10 minutes), and the security alarms
+  `CorebankGatewayAuthFailureSurge` (401 and 403 above 30 a minute and three times the hour before) and
+  `CorebankGatewayAuthFailuresHigh` (above 30 a minute for 30 minutes); Grafana panel "Gateway 401/403 per minute".
+  **Checked rather than assumed:**
+  - Requests the WebFlux security filter refuses never reach a route; `GatewayRequestMetricsIT` shows they are still
+    counted in `http.server.requests` with status 401 and 403, and that the timer keeps histogram buckets for p95.
+  - promtool's first run disagreed with three expectations, and the rules were right each time: the "above 5%" tests
+    put a busy and a quiet instance in one test, which the rule adds up per service (split into two tests); the
+    surge's value is per minute, not per second; and a refusal rate that is high from the start is a surge against
+    "the hour before" until that hour has caught up, which is what the second alarm is for. The `for` periods start
+    a few minutes in, once the rate has samples; the evaluation times allow for it.
+  - A restart, whose counters start again at zero, raises neither a surge nor errors (rule test).

@@ -12,7 +12,7 @@
     "to": "now"
   },
   "schemaVersion": 41,
-  "version": 2,
+  "version": 3,
   "panels": [
     {
       "id": 1,
@@ -926,6 +926,60 @@
           "values": false
         },
         "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Gateway 401/403 per minute",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{job=\"corebank-services\", service=\"gateway\", uri!~\"/actuator.*\", status=~\"401|403\"}[5m])) * 60",
+          "legendFormat": "{{status}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum (rate(http_server_requests_seconds_count{job=\"corebank-services\", service=\"gateway\", uri!~\"/actuator.*\", status=~\"401|403\"}[1h] offset 5m)) * 60",
+          "legendFormat": "average of the hour before"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "description": "Requests the gateway refused with 401 (no or bad token) or 403 (route or role refused), per minute, against the average of the hour before. CorebankGatewayAuthFailureSurge fires above 30 a minute and three times that average (ADR-0018). No user or address is recorded.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       }
     }
   ],
