@@ -1,6 +1,7 @@
 # corebank-lite
 
 [![CI](https://github.com/EgeOzdemirr/corebank-lite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/EgeOzdemirr/corebank-lite/actions/workflows/ci.yml)
+[![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=EgeOzdemirr_corebank-lite&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=EgeOzdemirr_corebank-lite)
 
 A bank must never lose or invent money. Every transfer has to be booked twice (debit and credit) and balance to
 zero, two concurrent requests must not overwrite each other's balance, every business change has to leave an auditable
@@ -444,6 +445,14 @@ Further decisions in code, each enforced by a test:
 | Documentation names only configuration that exists; `.env` commands add a key only if missing | `scripts/check-documented-env-names.sh` (CI job "Documentation checks") |
 | Shell scripts | ShellCheck (CI job "Documentation checks") |
 | Panel: formatting, unit tests, production build, runtime dependency audit, image smoke test | Prettier, Vitest, `npm audit`, `scripts/smoke-test.sh` (CI job "Panel (Angular)") |
+| Bugs, vulnerabilities, code smells, duplication and coverage of the services and the panel, judged by the "Sonar way" quality gate | SonarCloud (CI job "SonarCloud analysis") |
+
+**SonarCloud** ([project page](https://sonarcloud.io/summary/new_code?id=EgeOzdemirr_corebank-lite)) analyses
+every pull request and every push to main after the build and panel jobs, with their coverage reports (JaCoCo for
+the services, Vitest's lcov for the panel). A red quality gate fails CI. The gate judges new code; the overall
+duplication of about 10% comes from classes that services copy instead of sharing, which is deliberate and not
+hidden from the analysis (ADR-0001, amendment of 2026-12-08). The analysis needs the repository secret `SONAR_TOKEN`
+and runs only in CI.
 
 In CI only the job "Resolve dependencies" downloads from Maven Central, and only when a pom changed; the build and
 end-to-end jobs run Maven offline from its cache, so they cannot hit Maven Central's rate limit (ADR-0017).
@@ -560,4 +569,6 @@ harfleri görünür, her okuma içeriksiz bir erişim log satırı bırakır (AD
 hesaplarının bakiyesini defterle karşılaştırır ve defteri para birimi ve kayıt başına toplar; her koşu
 değiştirilemez biçimde kaydedilir, bir fark bulunursa alarm verir, hiçbir şeyi kendiliğinden düzeltmez; koşular
 `AUDIT_READ` rolüne gateway üzerinden `/ops/reconciliation-runs` adresinde sunulur (ADR-0023).
+Her pull request ve main'e her push SonarCloud'da analiz edilir; kalite kapısı ("Sonar way", yeni kod) kırmızıysa CI
+kırılır. Servisler arası bilinçli kopyalar (yaklaşık %10 tekrar) analizden gizlenmez (ADR-0001).
 **Kişisel veri işlenmez;** tüm veriler sentetiktir.

@@ -13,9 +13,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CsrfFilter;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -41,6 +44,10 @@ class ManagementEndpointsIT {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @Autowired
+    @Qualifier("managementSecurity")
+    private SecurityFilterChain managementSecurity;
 
     @Test
     void health_isOpenWithoutATokenAndShowsOnlyTheStatus() throws Exception {
@@ -87,6 +94,23 @@ class ManagementEndpointsIT {
 
         assertThat(response.statusCode()).isIn(401, 403, 404);
         assertThat(response.body()).doesNotContain("jvm_memory_used_bytes", "\"UP\"");
+    }
+
+    /**
+     * CSRF protection stays on in the management chain (SonarCloud rule java:S4502). A scrape is a GET, which it lets
+     * through without opening a session; nothing on the port accepts a write. With CSRF switched off the write is
+     * refused as well (tried), so its status says nothing about CSRF; the chain shows that the filter is there.
+     */
+    @Test
+    void managementPort_opensNoSessionAndAcceptsNoWrite() throws Exception {
+        HttpResponse<String> scrape = get(managementPort, PROMETHEUS);
+        HttpResponse<String> write = http.send(HttpRequest.newBuilder(uri(managementPort, PROMETHEUS))
+                .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+
+        assertThat(scrape.statusCode()).isEqualTo(OK);
+        assertThat(scrape.headers().firstValue("Set-Cookie")).isEmpty();
+        assertThat(write.statusCode()).isIn(401, 403);
+        assertThat(managementSecurity.getFilters()).hasAtLeastOneElementOfType(CsrfFilter.class);
     }
 
     private HttpResponse<String> get(int port, String path) throws IOException, InterruptedException {

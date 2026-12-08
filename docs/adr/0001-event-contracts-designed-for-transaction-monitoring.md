@@ -93,3 +93,10 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
 
   **Consequences:** a change to a library releases every service that uses it, which is what a security fix needs.
   The services' tests of their own settings and columns stay in the services; the library's tests moved with it.
+- **2026-12-08: SonarCloud's duplication figure and its quality gate.** SonarCloud analyses every pull request and
+  every push to main (ADR-0017). The duplication that remains after `libs/crypto` comes from the copies listed above
+  and is shown as it is: nothing is excluded from the duplication check to hide it. The "Sonar way" gate judges new
+  code only, with at most 3% duplicated lines in what a change adds. Changing a copied technical class in more than
+  one service therefore turns the gate red, which enforces the rule above: the class moves into a library instead.
+  A change to a domain copy (`Money`, `Iban`) made in both services would turn it red as well; such a change is
+  decided in its own pull request.

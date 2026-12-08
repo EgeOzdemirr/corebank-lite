@@ -71,3 +71,11 @@ A mirror stays the next step if the dependencies job itself keeps hitting 429.
 - In CI, the pull request ran with no cache for the new key, so its dependencies job resolved everything from
   nothing and the build and end-to-end jobs passed offline on Linux, where plugins such as protoc download
   platform-specific artifacts that a macOS run cannot check.
+
+## Amendments
+
+- **2026-12-08:** the SonarCloud analysis (job "SonarCloud analysis", after the build and panel jobs) runs offline as
+  well: it restores the same exact cache, compiles and analyses. The plugin is resolved in the dependencies job by its
+  `sonar:help` goal, which loads the plugin and everything it depends on but analyses nothing; the analysers and the
+  scanner's runtime come from SonarCloud, not from Maven Central. The resolution command changed, so
+  `MAVEN_CACHE_VERSION` went from `v2` to `v3`.

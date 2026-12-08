@@ -28,6 +28,7 @@
         <module>services/transfer-service</module>
         <module>services/audit-service</module>
         <module>services/notification-service</module>
+        <module>frontend/panel</module>
     </modules>
 
     <properties>
@@ -51,6 +52,16 @@
         <maven-pmd-plugin.version>3.28.0</maven-pmd-plugin.version>
         <spotbugs-maven-plugin.version>4.10.4.1</spotbugs-maven-plugin.version>
         <jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
+        <!-- SonarCloud analysis in CI (ADR-0017); LGPL-3.0, a build tool only, never part of a service. -->
+        <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
+
+        <sonar.host.url>https://sonarcloud.io</sonar.host.url>
+        <sonar.organization>egeozdemirr</sonar.organization>
+        <sonar.projectKey>EgeOzdemirr_corebank-lite</sonar.projectKey>
+        <!-- Code that is generated from the contracts is not ours to review; the schemas and .proto files are. -->
+        <sonar.exclusions>**/generated-sources/**</sonar.exclusions>
+        <!-- The same classes the JaCoCo gate leaves out: the main classes only start Spring. -->
+        <sonar.coverage.exclusions>**/*Application.java</sonar.coverage.exclusions>
 
         <quality.config.dir>${maven.multiModuleProjectDirectory}/infra/quality</quality.config.dir>
         <jacoco.minimum.line.coverage>0.80</jacoco.minimum.line.coverage>
@@ -159,6 +170,11 @@
                     <groupId>org.jacoco</groupId>
                     <artifactId>jacoco-maven-plugin</artifactId>
                     <version>${jacoco-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.sonarsource.scanner.maven</groupId>
+                    <artifactId>sonar-maven-plugin</artifactId>
+                    <version>${sonar-maven-plugin.version}</version>
                 </plugin>
             </plugins>
         </pluginManagement>

@@ -3,3 +3,5 @@ dist
 .angular
 coverage
 dev
+target
+pom.xml
