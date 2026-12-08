@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.persistence;
 
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountReference;
 import io.github.egeozdemirr.corebank.transfer.domain.identity.Iban;
@@ -9,7 +10,6 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.BeneficiaryName;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferChannel;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferOrder;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;

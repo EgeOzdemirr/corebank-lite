@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.persistence;
 
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
@@ -7,7 +8,6 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferSnapshot;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;

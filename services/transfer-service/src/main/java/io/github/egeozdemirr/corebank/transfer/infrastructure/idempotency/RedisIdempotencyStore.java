@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency;
 
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import java.time.Duration;
 import java.util.Base64;

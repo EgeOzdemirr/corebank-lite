@@ -4,13 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.audit.support.TestKeys;
+import io.github.egeozdemirr.corebank.crypto.KeyConfigurationException;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Every malformed key setting stops the service at startup, and no message repeats key material. */
+/**
+ * This service's key settings: each problem names the setting it is in, and no message repeats key material. The
+ * crypto library's own tests cover every way a key list can be malformed.
+ */
 class EnvironmentKeyMaterialSourceTest {
 
     private static final String KEY = TestKeys.newKey();
@@ -32,35 +36,9 @@ class EnvironmentKeyMaterialSourceTest {
         assertRefused(payloadKeys, "AUDIT_PII_KEYS) is not set");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"KEY", "0:KEY", "-1:KEY", "one:KEY", ":KEY", "1234567890:KEY"})
-    void entryWithoutAPositiveNumericId_stopsTheService(String entry) {
-        assertRefused(entry.replace("KEY", KEY), "entry 1 is not id:base64");
-    }
-
-    @Test
-    void emptyEntry_stopsTheService() {
-        assertRefused("1:" + KEY + ",", "entry 2 is not id:base64");
-    }
-
-    @Test
-    void entryWithoutKey_stopsTheService() {
-        assertRefused("1:" + KEY + ",2: ", "entry 2 has no key");
-    }
-
-    @Test
-    void keyThatIsNotBase64_stopsTheService() {
-        assertRefused("1:" + KEY + ",2:not*base64", "entry 2 is not valid base64");
-    }
-
     @Test
     void keyShorterThan256Bits_stopsTheService() {
-        assertRefused("1:" + SHORT_KEY, "must be 32 bytes");
-    }
-
-    @Test
-    void duplicateKeyId_stopsTheService() {
-        assertRefused("1:" + KEY + ",1:" + OTHER_KEY, "key id 1 is used more than once");
+        assertRefused("1:" + SHORT_KEY, "AUDIT_PII_KEYS) entry 1 must be 32 bytes");
     }
 
     @Test

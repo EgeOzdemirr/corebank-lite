@@ -13,9 +13,9 @@ import io.github.egeozdemirr.corebank.account.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.account.domain.identity.Tckn;
 import io.github.egeozdemirr.corebank.account.domain.money.Currencies;
 import io.github.egeozdemirr.corebank.account.domain.money.Money;
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.BlindIndex;
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.account.infrastructure.crypto.ProtectedColumn;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -81,7 +81,7 @@ class AccountJpaEntity {
         // required by JPA
     }
 
-    static AccountJpaEntity newFrom(Account account, FieldCipher cipher, BlindIndex tcknIndex) {
+    static AccountJpaEntity newFrom(Account account, FieldCipher cipher, KeyedHash tcknIndex) {
         AccountJpaEntity entity = new AccountJpaEntity();
         entity.id = account.id().value();
         entity.iban = account.iban().value();

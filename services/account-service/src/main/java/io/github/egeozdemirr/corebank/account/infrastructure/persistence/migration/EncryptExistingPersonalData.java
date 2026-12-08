@@ -1,8 +1,8 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.persistence.migration;
 
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.BlindIndex;
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.account.infrastructure.crypto.ProtectedColumn;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -50,9 +50,9 @@ class EncryptExistingPersonalData implements JavaMigration {
     private static final int OUTBOX_EVENT_ID = 2;
 
     private final FieldCipher cipher;
-    private final BlindIndex tcknIndex;
+    private final KeyedHash tcknIndex;
 
-    EncryptExistingPersonalData(FieldCipher cipher, BlindIndex tcknIndex) {
+    EncryptExistingPersonalData(FieldCipher cipher, KeyedHash tcknIndex) {
         this.cipher = cipher;
         this.tcknIndex = tcknIndex;
     }

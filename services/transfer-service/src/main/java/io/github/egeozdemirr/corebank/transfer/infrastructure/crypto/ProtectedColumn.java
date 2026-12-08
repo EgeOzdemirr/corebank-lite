@@ -1,14 +1,13 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.crypto;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Objects;
+import io.github.egeozdemirr.corebank.crypto.EncryptedColumn;
 
 /**
  * Every place this service stores ciphertext (ADR-0014). The ciphertext of a value is bound to its table, column and
  * row: decrypting it under another column or row fails, so a value cannot be copied to another row or column without
  * the key. An idempotency record is bound to its Redis key the same way.
  */
-public enum ProtectedColumn {
+public enum ProtectedColumn implements EncryptedColumn {
 
     TRANSFER_SOURCE_IBAN("transfer", "source_iban"),
     TRANSFER_TARGET_IBAN("transfer", "target_iban"),
@@ -25,10 +24,14 @@ public enum ProtectedColumn {
         this.column = column;
     }
 
-    /** The associated data that binds a ciphertext to this column of the row {@code rowKey}. */
-    byte[] associatedData(String rowKey) {
-        Objects.requireNonNull(rowKey, "rowKey");
-        return (table + "." + column + ":" + rowKey).getBytes(StandardCharsets.UTF_8);
+    @Override
+    public String table() {
+        return table;
+    }
+
+    @Override
+    public String column() {
+        return column;
     }
 
     @Override

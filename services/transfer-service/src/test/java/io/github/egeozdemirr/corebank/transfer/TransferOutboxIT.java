@@ -10,12 +10,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferEventPublisher;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferEvent;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.support.OutboxMessages;
 import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfiguration;
 import java.util.ArrayList;

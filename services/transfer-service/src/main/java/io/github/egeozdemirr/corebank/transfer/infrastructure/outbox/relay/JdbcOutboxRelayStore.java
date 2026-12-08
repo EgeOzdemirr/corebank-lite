@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.relay;
 
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import java.sql.ResultSet;
 import java.sql.SQLException;

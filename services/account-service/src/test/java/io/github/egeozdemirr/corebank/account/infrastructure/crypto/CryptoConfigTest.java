@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestKeys;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.KeyConfigurationException;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -41,8 +44,8 @@ class CryptoConfigTest {
                     byte[] ciphertext = cipher.encrypt(holderName, ProtectedColumn.ACCOUNT_HOLDER_NAME, row);
                     assertThat(cipher.decrypt(ciphertext, ProtectedColumn.ACCOUNT_HOLDER_NAME, row))
                             .isEqualTo(holderName);
-                    assertThat(started.getBean(BlindIndex.class).of(SyntheticData.tckn()))
-                            .hasSize(BlindIndex.LENGTH_BYTES);
+                    assertThat(started.getBean(KeyedHash.class).of(SyntheticData.tckn()))
+                            .hasSize(KeyedHash.LENGTH_BYTES);
                 });
     }
 }

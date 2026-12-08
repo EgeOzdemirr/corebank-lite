@@ -779,3 +779,27 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     "the hour before" until that hour has caught up, which is what the second alarm is for. The `for` periods start
     a few minutes in, once the rate has samples; the evaluation times allow for it.
   - A restart, whose counters start again at zero, raises neither a surge nor errors (rule test).
+- **Crypto library (before PR 6, owner's decision; ADR-0001 amended, ADR-0014's tests updated):** SonarCloud's gate
+  refused PR 6 for 18.3% duplication in new code. That came from fixing `NumberedKey` in each of its identical copies.
+  A custom gate is a paid feature and rewriting the copies to look different would game the measure, so the owner
+  chose a narrow library. `libs/crypto` now holds the encryption and key code of account-service, transfer-service
+  and audit-service: `FieldCipher`, `KeyedHash` (account-service's `BlindIndex` and transfer-service's `KeyedHash`
+  were the same class), key loading with `NumberedKey`, and the exceptions. The services keep their settings, their
+  key port, their column enums (which implement the library's `EncryptedColumn`) and thin adapters. Domain code and
+  the other technical copies stay where they are; a copy moves into a library the next time it changes.
+  **Checked rather than assumed:**
+  - Stored ciphertexts stay readable: the associated data keeps the format `table.column:row`, and a library test
+    decrypts a value encrypted directly with that format.
+  - ArchUnit in the library: it depends on the JDK and Tink only, so it cannot reach a service, domain code or Spring.
+  - The services' integration tests (database, Redis, Kafka) ran unchanged against the library.
+  - The library's tests are the services' former crypto tests, merged. The services kept the tests of their own
+    settings (each problem names the service's variable) and dropped the parsing cases the library now covers.
+
+  **Changed on purpose:** a refused key list now wipes the keys it had already decoded (before, only a list that was
+  accepted was wiped). audit-service's message for an entry without a key now matches the others ("is not set"
+  instead of "has no key"). A keyset that cannot build its primitive is named by its setting in the message.
+  **Wrong:** the first version threw the duplicate-id error inside a `try` that caught it to wipe the keys (PMD
+  `ExceptionAsFlowControl`); the keys are wiped in a `finally` now. SpotBugs reported the new pair of keysets as
+  exposing mutable state; `KeysetHandle` is immutable, and the existing exclusion for the services' key sources now
+  covers the library's pair too, with the same reason.
+  **Caught by:** PMD and SpotBugs in `./mvnw verify`.

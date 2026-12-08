@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.persistence.migration;
 
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import java.sql.Connection;
 import java.sql.PreparedStatement;

@@ -53,4 +53,13 @@
         <Bug pattern="EI_EXPOSE_REP"/>
         <Class name="~io\.github\.egeozdemirr\.corebank\.[a-z]+\.infrastructure\.crypto\.[A-Za-z]+KeyMaterialSource"/>
     </Match>
+
+    <!-- The crypto library's pair of keysets holds and hands out the same immutable KeysetHandles. -->
+    <Match>
+        <Or>
+            <Bug pattern="EI_EXPOSE_REP"/>
+            <Bug pattern="EI_EXPOSE_REP2"/>
+        </Or>
+        <Class name="io.github.egeozdemirr.corebank.crypto.EnvironmentKeysets$EncryptionAndHashKeys"/>
+    </Match>
 </FindBugsFilter>

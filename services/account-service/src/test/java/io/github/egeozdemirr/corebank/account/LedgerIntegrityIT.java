@@ -3,10 +3,10 @@ package io.github.egeozdemirr.corebank.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.BlindIndex;
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.account.infrastructure.crypto.ProtectedColumn;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
@@ -41,7 +41,7 @@ class LedgerIntegrityIT {
     private FieldCipher cipher;
 
     @Autowired
-    private BlindIndex tcknIndex;
+    private KeyedHash tcknIndex;
 
     @Test
     void flyway_seedsOneFundingAccountPerSupportedCurrency() {

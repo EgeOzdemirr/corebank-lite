@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.egeozdemirr.corebank.audit.application.port.PayloadEncryptor;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EncryptedPayload;
 import io.github.egeozdemirr.corebank.audit.support.TestKeys;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.KeyConfigurationException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;

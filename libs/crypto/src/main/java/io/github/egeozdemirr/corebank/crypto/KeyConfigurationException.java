@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.transfer.infrastructure.crypto;
+package io.github.egeozdemirr.corebank.crypto;
 
 import java.io.Serial;
 

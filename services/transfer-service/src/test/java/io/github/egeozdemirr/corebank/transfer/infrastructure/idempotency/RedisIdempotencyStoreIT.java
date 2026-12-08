@@ -3,7 +3,7 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldProtectionException;
+import io.github.egeozdemirr.corebank.crypto.FieldProtectionException;
 import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.transfer.support.RedisContainerConfiguration;
 import io.github.egeozdemirr.corebank.transfer.support.RedisTestContainer;

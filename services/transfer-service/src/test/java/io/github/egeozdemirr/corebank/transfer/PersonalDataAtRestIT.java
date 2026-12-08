@@ -3,10 +3,10 @@ package io.github.egeozdemirr.corebank.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.crypto.FieldProtectionException;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferReader;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldProtectionException;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import io.github.egeozdemirr.corebank.transfer.support.RedisTestContainer;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;

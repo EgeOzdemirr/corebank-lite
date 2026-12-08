@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency;
 
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.KeyedHash;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
