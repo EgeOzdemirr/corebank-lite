@@ -52,8 +52,8 @@ memory and shows them at <http://localhost:16686>. Both its ports are published 
 collector is unreachable keeps working: the exporter drops spans in the background. Spring Boot configures trace
 propagation only while export is on (`management.tracing.export.enabled`): with export off, a service neither reads an
 incoming `traceparent` nor writes one. So export is never switched off as a whole; the tests that need propagation
-(`@AutoConfigureTracing`) and the end-to-end environment, which has no collector until PR 16 checks a whole trace in
-Jaeger, switch off only the OTLP exporter (`management.tracing.export.otlp.enabled=false`).
+(`@AutoConfigureTracing`) switch off only the OTLP exporter (`management.tracing.export.otlp.enabled=false`). The
+end-to-end environment runs Jaeger and sends every service's spans to it.
 
 **JSON logs.** Every service writes its console log as Elastic Common Schema JSON
 (`logging.structured.format.console: ecs`), one object per line, with `traceId` and `spanId` from the current
@@ -87,5 +87,7 @@ every container's log) still find them if they ever appear.
   less.
 - Switching tracing export off with `MANAGEMENT_TRACING_EXPORT_ENABLED=false` would also stop propagation and leave
   the outbox column empty; to stop sending spans, use `MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED=false`.
-- gRPC propagation relies on Spring gRPC's auto-configured interceptors; the end-to-end trace check of PR 16 is what
-  proves it across real processes.
+- gRPC propagation relies on Spring gRPC's auto-configured interceptors. `TraceE2EIT` proves it across real
+  processes: one transfer, started with the test's own `traceparent`, is one trace in Jaeger with spans of the gateway,
+  transfer-service, the `LedgerService/PostTransfer` call on both sides, and the consumers in audit-service and
+  notification-service. No span holds the transfer's names or IBANs.

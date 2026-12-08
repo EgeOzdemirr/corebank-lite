@@ -630,9 +630,32 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 
   **Caught by:** a review of the path against the proxy rules for the first two, the test run for the third.
   **Dependencies:** none.
-- **Week 5 progress (2026-12-08):** PRs 1-14 merged (#33-#36, #38-#47, plus #37 for the compose port bindings), main
+- **Trace, metrics and browser test (PR 16, ADR-0019, ADR-0022, K9):** **Checked rather than assumed:**
+  - gRPC trace propagation, which week 5 PR 7 left to this PR. One transfer, started with the test's own
+    `traceparent`, is one trace in Jaeger. It has spans of all five services, including
+    `LedgerService/PostTransfer` as a client span in transfer-service and a server span in account-service.
+  - Every application metric an alarm rule reads is exported by a running service. An alarm on a missing metric would
+    never fire and never say so.
+  - The browser test approves a real transfer, which the API then shows `POSTED` with the checker on it.
+  - The e2e job took about 3 minutes in CI before this PR; with the panel build and the Playwright image it stays far
+    below the 20-minute limit, so Playwright stays in the job (K9).
+
+  **Wrong:**
+  - The panel's Dockerfile used `COPY --chmod`, which only BuildKit understands. Testcontainers builds with the
+    legacy builder, so the panel image did not build. The script is executable in git, so a plain `COPY` keeps the
+    mode; the smoke test's refusal checks would catch a lost bit.
+  - Playwright wrote its results into the tests' root-owned directory as the unprivileged `pwuser`. They now go to a
+    temporary directory.
+  - The browser first opened the panel as `http://panel:8080`, which is not a secure context, so keycloak-js had no
+    Web Crypto for PKCE. The Chromium flag that should have marked the origin as secure had no effect. The browser now
+    shares the panel container's network, so the panel is `localhost`, as for a real user.
+
+  **Caught by:** the end-to-end runs, each failing with a clear cause; the third only after the test was made to print
+  where the browser stopped and the console's errors. **Dependencies:** `@playwright/test` 1.65.2 (Apache-2.0) and
+  the image `mcr.microsoft.com/playwright:v1.65.2-noble`, test only; Jaeger 2.23.0 as in compose.
+- **Week 5 progress (2026-12-08):** PRs 1-15 merged (#33-#36, #38-#48, plus #37 for the compose port bindings), main
   green after each; PR 9 (#42) was left to CI at the owner's request while they were away and merged on their
-  return. PR 15 (audit viewer) in progress.
+  return. PR 16 (trace, metrics and browser test; wrap-up) closes the week.
 
 ## Week 6: notes
 

@@ -31,6 +31,8 @@ public final class CorebankClient {
     private static final String CURRENCY = "TRY";
     private static final String CORRELATION_HEADER = "X-Correlation-Id";
     private static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
+    private static final String TRACE_PARENT_HEADER = "traceparent";
+    private static final String TRANSFERS_PATH = "/api/v1/transfers";
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String ACCOUNT_ADMINISTRATOR = "accountadmin1";
     private static final String AUDITOR = "auditor1";
@@ -167,11 +169,28 @@ public final class CorebankClient {
 
     /** Made by customer1, who must own the source account. */
     public Response createTransfer(String sourceAccountId, String targetIban, String beneficiaryName, String amount) {
-        Map<String, Object> request = Map.of("sourceAccountId", sourceAccountId, "targetIban", targetIban,
+        return post(CorebankEnvironment.TRANSFER_SERVICE, TRANSFERS_PATH,
+                transferRequest(sourceAccountId, targetIban, beneficiaryName, amount),
+                withIdempotencyKey(bearer(CUSTOMER)));
+    }
+
+    /**
+     * As {@link #createTransfer}, inside the caller's trace: the request carries the W3C {@code traceparent} header,
+     * which the gateway continues (ADR-0019).
+     */
+    public Response createTransferInTrace(String sourceAccountId, String targetIban, String beneficiaryName,
+                                          String amount, String traceParent) {
+        Map<String, String> headers = new LinkedHashMap<>(withIdempotencyKey(bearer(CUSTOMER)));
+        headers.put(TRACE_PARENT_HEADER, traceParent);
+        return post(CorebankEnvironment.TRANSFER_SERVICE, TRANSFERS_PATH,
+                transferRequest(sourceAccountId, targetIban, beneficiaryName, amount), headers);
+    }
+
+    private static Map<String, Object> transferRequest(String sourceAccountId, String targetIban,
+                                                       String beneficiaryName, String amount) {
+        return Map.of("sourceAccountId", sourceAccountId, "targetIban", targetIban,
                 "beneficiaryName", beneficiaryName, "amount", Map.of("amount", amount, "currency", CURRENCY),
                 "channel", "INTERNET_BANKING");
-        return post(CorebankEnvironment.TRANSFER_SERVICE, "/api/v1/transfers", request,
-                withIdempotencyKey(bearer(CUSTOMER)));
     }
 
     public Response approveTransfer(String transferId) {

@@ -9,12 +9,20 @@ import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.PersonalData;
 import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -24,8 +32,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Every service's management port (ADR-0018) answers health and Prometheus metrics without a token, after a transfer
- * has passed through all of them, and none of the metrics carries the personal data that transfer sent. The gateway
- * does not route the management endpoints.
+ * has passed through all of them, and none of the metrics carries the personal data that transfer sent. Every
+ * application metric an alarm rule reads is among them. The gateway does not route the management endpoints.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class MetricsE2EIT {
@@ -40,6 +48,12 @@ class MetricsE2EIT {
     private static final Pattern IBAN = Pattern.compile("TR\\d{24}");
     /** Part of every synthetic name this class sends. */
     private static final String SYNTHETIC_NAME_PART = "Sentetik";
+    private static final String ALARM_RULES = "infra/prometheus/rules";
+    /** The application's own metrics; the JVM's and Spring's are there whatever the rules say. */
+    private static final Pattern COREBANK_METRIC = Pattern.compile("\\bcorebank_[a-z_]+");
+    private static final List<String> SERVICES = List.of(CorebankEnvironment.ACCOUNT_SERVICE,
+            CorebankEnvironment.TRANSFER_SERVICE, CorebankEnvironment.AUDIT_SERVICE,
+            CorebankEnvironment.NOTIFICATION_SERVICE, CorebankEnvironment.GATEWAY);
 
     private static final PersonalData PERSONAL_DATA = new PersonalData();
 
@@ -89,6 +103,21 @@ class MetricsE2EIT {
         assertThat(health.body()).as(service).contains("\"UP\"").doesNotContain("components", "details");
     }
 
+    /**
+     * An alarm on a metric no service exports never fires and never says so (ADR-0018): every corebank metric the
+     * Prometheus rules read is exported by at least one service.
+     */
+    @Test
+    @Order(2)
+    void everyMetricTheAlarmRulesRead_isExportedByAService() {
+        String exported = SERVICES.stream()
+                .map(service -> get(environment.managementUrl(service) + PROMETHEUS).body())
+                .collect(Collectors.joining("\n"));
+
+        assertThat(metricsReadByAlarmRules()).isNotEmpty().allSatisfy(metric -> assertThat(exported).as(metric)
+                .containsPattern(Pattern.compile("^" + metric + "[{ ]", Pattern.MULTILINE)));
+    }
+
     @Test
     @Order(2)
     void gateway_doesNotRouteTheManagementEndpoints() {
@@ -104,6 +133,24 @@ class MetricsE2EIT {
         assertThat(account.status()).as(account.body().toString()).isEqualTo(CREATED);
         PERSONAL_DATA.remember(account.text("iban"));
         return account;
+    }
+
+    private Set<String> metricsReadByAlarmRules() {
+        try (Stream<Path> rules = Files.list(environment.repositoryPath(ALARM_RULES))) {
+            return rules.filter(file -> file.getFileName().toString().endsWith(".yml"))
+                    .flatMap(MetricsE2EIT::metricNamesIn)
+                    .collect(Collectors.toSet());
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Cannot read the alarm rules", exception);
+        }
+    }
+
+    private static Stream<String> metricNamesIn(Path rules) {
+        try {
+            return COREBANK_METRIC.matcher(Files.readString(rules)).results().map(MatchResult::group);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Cannot read " + rules, exception);
+        }
     }
 
     private HttpResponse<String> get(String url) {
