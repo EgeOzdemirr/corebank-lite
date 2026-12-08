@@ -1,5 +1,9 @@
 package io.github.egeozdemirr.corebank.audit.infrastructure.persistence;
 
+import io.github.egeozdemirr.corebank.audit.application.AuditRecordFilter;
+import io.github.egeozdemirr.corebank.audit.application.PageQuery;
+import io.github.egeozdemirr.corebank.audit.application.PageResult;
+import io.github.egeozdemirr.corebank.audit.application.port.AuditRecordListing;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReader;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailWriter;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecord;
@@ -27,7 +31,7 @@ import org.springframework.stereotype.Repository;
  * The adapter only moves the bytes; encryption happens before the record is hashed.
  */
 @Repository
-class JdbcAuditTrail implements AuditTrailWriter, AuditTrailReader {
+class JdbcAuditTrail implements AuditTrailWriter, AuditTrailReader, AuditRecordListing {
 
     private static final String INSERT = """
             INSERT INTO audit_record (sequence_number, event_id, event_type, schema_version, topic, occurred_at,
@@ -46,6 +50,23 @@ class JdbcAuditTrail implements AuditTrailWriter, AuditTrailReader {
             ORDER BY sequence_number
             LIMIT :limit
             """;
+
+    /** A null filter value does not restrict; the casts give PostgreSQL the type of a null parameter. */
+    private static final String MATCHING = """
+            FROM audit_record
+            WHERE (CAST(:correlationId AS TEXT) IS NULL OR correlation_id = :correlationId)
+              AND (CAST(:eventType AS TEXT) IS NULL OR event_type = :eventType)
+            """;
+
+    private static final String LIST_NEWEST_FIRST = """
+            SELECT sequence_number, event_id, event_type, schema_version, topic, occurred_at, correlation_id,
+                   actor_user_id, hash_format, payload, payload_ciphertext, recorded_at, previous_hash, record_hash
+            """ + MATCHING + """
+            ORDER BY sequence_number DESC
+            LIMIT :limit OFFSET :offset
+            """;
+
+    private static final String COUNT = "SELECT COUNT(*) " + MATCHING;
 
     private final JdbcClient jdbcClient;
 
@@ -89,6 +110,22 @@ class JdbcAuditTrail implements AuditTrailWriter, AuditTrailReader {
                 .param("limit", limit)
                 .query((row, rowNumber) -> toRecord(row))
                 .list();
+    }
+
+    @Override
+    public PageResult<AuditRecord> listNewestFirst(AuditRecordFilter filter, PageQuery pageQuery) {
+        List<AuditRecord> records = filtered(jdbcClient.sql(LIST_NEWEST_FIRST), filter)
+                .param("limit", pageQuery.size())
+                .param("offset", pageQuery.offset())
+                .query((row, rowNumber) -> toRecord(row))
+                .list();
+        long total = filtered(jdbcClient.sql(COUNT), filter).query(Long.class).single();
+        return new PageResult<>(records, pageQuery.page(), pageQuery.size(), total);
+    }
+
+    private static JdbcClient.StatementSpec filtered(JdbcClient.StatementSpec statement, AuditRecordFilter filter) {
+        return statement.param("correlationId", filter.correlationId(), Types.VARCHAR)
+                .param("eventType", filter.eventType(), Types.VARCHAR);
     }
 
     private static AuditRecord toRecord(ResultSet row) throws SQLException {
