@@ -1,0 +1,22 @@
+# Optional, for debugging only: publishes the services' API ports and account-service's gRPC port on the host's
+# loopback interface, which docker-compose.yml keeps closed so that clients go through the gateway (ADR-0015). Use it
+# with docker compose -f docker-compose.yml -f compose.debug.yml up -d, or set
+# COMPOSE_FILE=docker-compose.yml:compose.debug.yml in .env. Docker publishes no port of a container whose networks
+# are all internal, so the services join a network of their own here as well. The management ports stay closed.
+services:
+  account-service:
+    networks: [debug-ports]
+    ports:
+      - "127.0.0.1:${ACCOUNT_SERVICE_PORT:-8080}:8080"
+      - "127.0.0.1:${ACCOUNT_SERVICE_GRPC_PORT:-9090}:9090"
+  transfer-service:
+    networks: [debug-ports]
+    ports:
+      - "127.0.0.1:${TRANSFER_SERVICE_PORT:-8081}:8081"
+  audit-service:
+    networks: [debug-ports]
+    ports:
+      - "127.0.0.1:${AUDIT_SERVICE_PORT:-8082}:8082"
+
+networks:
+  debug-ports:

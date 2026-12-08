@@ -52,9 +52,12 @@ PostgreSQL, Kafka's topics (kafka-init), Keycloak and the certificates first; th
 and notification-service; transfer-service after account-service and Redis; the gateway after the three APIs; the
 panel after the gateway.
 
-**Ports.** The services listen on their usual ports inside their containers. The APIs (8080 to 8083) and
-account-service's gRPC port (9090) are published on the host's loopback interface, like the infrastructure's ports;
-the management ports are not published, since Prometheus reaches them inside the network (ADR-0018).
+**Ports and networks.** The services listen on their usual ports inside their containers. Only the gateway's port
+(8083) is published, on the host's loopback interface like the infrastructure's ports; the services and their
+management ports are on the internal `backend` network, which publishes nothing (ADR-0015, amended).
+`compose.debug.yml` publishes the service APIs and the gRPC port on loopback for debugging. Docker publishes no port
+of a container whose networks are all internal, so PostgreSQL, Redis and Kafka, kept on loopback as developer tools,
+join a second network, `infrastructure-ports`, that holds nothing else.
 
 **A service can still run from the IDE.** Stop it in compose (`docker compose stop transfer-service`) and run it on
 the host as before: it reads `.env` and reaches the infrastructure on the loopback ports. The gateway reaches a
@@ -73,14 +76,12 @@ scrape a service on the host: its management port listens on the host's loopback
 
 ## Known limits
 
-- Every service API is still published on the host's loopback interface, so a local client can bypass the gateway
-  and its rate limit; separating the networks so that only the gateway reaches the services is a follow-up change of
-  ADR-0015.
 - Compose runs one instance of each service, with no replicas, rolling updates or resource limits; those belong to a
   container platform.
 - A service run on the host is not scraped by Prometheus, and the gateway reaches it only after its address is set.
-- Account-service from the IDE also needs transfer-service on the host (or its gRPC target changed), because
-  transfer-service in compose calls `account-service:9090`.
+- account-service from the IDE also needs transfer-service on the host (or its gRPC target changed), because
+  transfer-service in compose calls `account-service:9090`; transfer-service from the IDE reaches account-service's
+  gRPC port only with `compose.debug.yml`.
 
 ## Tests
 
@@ -89,4 +90,9 @@ scrape a service on the host: its management port listens on the host's loopback
 - The end-to-end tests keep building `services/<name>/Dockerfile` from the jars and run the whole system as before.
 - Before this change was merged it was checked locally from a clean clone: `docker compose up -d --build --wait`,
   a login to the panel and an approval through it, the five services up in Grafana, and one transfer's trace in
-  Jaeger. A CI job that starts compose on every change is a follow-up.
+  Jaeger.
+- CI's "Compose smoke test" job runs `scripts/compose-smoke.sh` on every change: one command from a generated `.env`,
+  everything healthy, a token request through the gateway, no service port published, the edge network cut off from
+  the services, and the panel's settings. Its images are built with the Maven repository of the dependencies job as
+  the named build context `maven-seed` (`compose.ci.yml`, an empty stage of the root `Dockerfile` otherwise), so it
+  downloads nothing from Maven Central (ADR-0017).

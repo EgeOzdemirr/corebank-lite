@@ -879,3 +879,21 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 
   **Wrong:** the first version of the check script piped into `grep -q` under `pipefail` (ShellCheck SC2337, a race
   on the exit code). **Caught by:** ShellCheck in "Documentation checks", run locally before the commit.
+- **Only the gateway reaches the services (week 6, PR 8, ADR-0015 amended):** compose has an internal `backend`
+  network for the services and their back ends and an `edge` network for what people use; only the gateway, Keycloak,
+  Prometheus and Jaeger are on both. `compose.debug.yml` publishes the service APIs for debugging, and CI's "Compose
+  smoke test" job runs `scripts/compose-smoke.sh` from a generated `.env`. **Checked rather than assumed:**
+  - Docker publishes no port of a container whose networks are all internal, so PostgreSQL, Redis and Kafka, which
+    stay published as developer tools (K7), join a network of their own, and the debug file does the same for the
+    services.
+  - The smoke script fails when it should: with `compose.debug.yml` it stopped at "account-service:8080 is published".
+    The edge check detects reachability (a container on `backend` gets an HTTP answer from account-service with the
+    same `wget` call), and a service on `backend` cannot open a connection to the internet.
+  - The CI build would have downloaded every dependency from Maven Central again inside Docker, against ADR-0017; the
+    restored repository now enters the build as the named context `maven-seed` and Maven runs `--offline` there.
+
+  **Wrong (found while checking, not fixed here):** after a service's container is recreated with a new address, the
+  gateway keeps sending its requests to the old one and answers 500 until its DNS cache expires: Reactor Netty's
+  resolver keeps Docker's answers for their TTL. Reproduced by recreating account-service on a new IP; restarting
+  the gateway clears it. It has existed since PR 7 put the services in compose. **Caught by:** a manual negative test
+  of the smoke script, which recreated the services under the gateway. Raised with the owner as a separate fix.
