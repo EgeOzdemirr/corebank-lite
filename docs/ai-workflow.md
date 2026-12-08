@@ -912,6 +912,11 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - The smoke script's recreation steps first used `mapfile`, which the bash 3.2 that macOS ships lacks; a read loop
     replaced it, so the script runs locally as well as in CI.
 
+  **Wrong:** the placeholders take the old addresses with `docker run --ip`, which passed on Docker Desktop but which
+  Docker Engine on Linux refuses on a network without a configured subnet. **Caught by:** CI's "Compose smoke test"
+  on the pull request; `compose.ci.yml` now fixes the subnets of `backend` and `edge` for CI only, so local networks
+  keep Docker's own ranges.
+
   **Caught by:** `scripts/compose-smoke.sh` now recreates the gateway and account-service at new addresses on every
   CI run and checks the panel, the gateway and a gRPC posting; `ServiceAddressConfigTest` and `GatewayIT` check the
   limit on the client Spring Cloud Gateway builds; the panel's smoke test refuses a resolver value with extra nginx

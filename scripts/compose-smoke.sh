@@ -4,7 +4,8 @@
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
 # gateway and account-service at new addresses and checks that the panel, the gateway and transfer-service's gRPC
 # channel find them again. Needs a complete .env and curl and jq on the host; it leaves the containers running and
-# opens two accounts with one transfer (CI removes everything with docker compose down -v).
+# opens two accounts with one transfer (CI removes everything with docker compose down -v). On Docker Engine for Linux,
+# holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
