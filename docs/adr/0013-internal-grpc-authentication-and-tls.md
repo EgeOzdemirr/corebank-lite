@@ -105,8 +105,8 @@ A token without TLS was rejected: anyone on the network could read the bearer to
   `infra/tls/generated/` and running the script again.
 - **One cached token per transfer-service instance.** Calls that find it expiring at the same moment may each request
   one; Keycloak sees a few extra requests, nothing fails.
-- **Health and reflection need the token too.** Nothing probes them yet; probes for a deployment (week 6) will use
-  the HTTP health endpoint or get their own rule.
+- **Health and reflection need the token too.** Probes therefore use the HTTP readiness endpoint on the management
+  port: docker compose's health checks do (ADR-0024), and so will a deployment's.
 - **account-service needs the realm's keys.** It fetches them on first use and caches them; if Keycloak is down when
   a freshly started account-service gets its first call, that call answers `UNAVAILABLE` and is retried as above.
 

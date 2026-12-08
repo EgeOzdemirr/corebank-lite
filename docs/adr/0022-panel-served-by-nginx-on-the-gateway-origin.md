@@ -29,7 +29,7 @@ never as root. docker compose also runs the container:
 - on the host's loopback interface only, at `http://localhost:4200` (`PANEL_HOST_PORT`).
 
 **The gateway on the panel's own origin.** nginx forwards `/api/` and `/audit/` to the gateway (`PANEL_GATEWAY_URL`;
-in compose the host's gateway through `host.docker.internal`). It drops any cookie on the way: the panel
+in compose `http://gateway:8083`, the gateway's container, ADR-0024). It drops any cookie on the way: the panel
 authenticates with its bearer token only. Because of this:
 
 - The browser sees a single origin, so the gateway needs no CORS rules.

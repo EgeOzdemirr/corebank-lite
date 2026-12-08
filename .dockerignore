@@ -1,0 +1,15 @@
+# Build context of the root Dockerfile (ADR-0024): only what Maven needs to build the services. Everything else stays
+# out, above all .env, the development keys in infra/tls/generated and local build output.
+*
+!.mvn/
+!mvnw
+!pom.xml
+!contracts/
+!contracts-grpc/
+!libs/
+!services/
+# The panel is a module of the reactor; Maven needs its pom, not its sources.
+!frontend/panel/pom.xml
+**/target/
+**/node_modules/
+**/.env

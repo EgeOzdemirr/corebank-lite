@@ -19,6 +19,6 @@ require() { # require <setting> <its value> <pattern> <example>
 }
 
 require PANEL_KEYCLOAK_URL "${PANEL_KEYCLOAK_URL:-}" "$ADDRESS_WITH_PATH" "http://localhost:8180"
-require PANEL_GATEWAY_URL "${PANEL_GATEWAY_URL:-}" "$ADDRESS" "http://host.docker.internal:8083"
+require PANEL_GATEWAY_URL "${PANEL_GATEWAY_URL:-}" "$ADDRESS" "http://gateway:8083"
 require PANEL_KEYCLOAK_REALM "${PANEL_KEYCLOAK_REALM:-}" "$NAME" "corebank"
 require PANEL_KEYCLOAK_CLIENT_ID "${PANEL_KEYCLOAK_CLIENT_ID:-}" "$NAME" "corebank-panel"

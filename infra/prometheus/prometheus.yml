@@ -1,6 +1,6 @@
-# Prometheus for local runs (ADR-0018). The services run on the host (spring-boot:run) and serve their metrics on the
-# management ports, bound to the host's loopback interface; Docker reaches it through host.docker.internal. The
-# management ports are never published by compose and never routed by the gateway.
+# Prometheus for local runs (ADR-0018). The services run in compose (ADR-0024) and serve their metrics on the
+# management ports, which Prometheus reaches by service name inside the compose network. The management ports are never
+# published by compose and never routed by the gateway; a service run on the host instead is not scraped.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -12,19 +12,19 @@ scrape_configs:
   - job_name: corebank-services
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["host.docker.internal:8090"]
+      - targets: ["account-service:8090"]
         labels:
           service: account-service
-      - targets: ["host.docker.internal:8091"]
+      - targets: ["transfer-service:8091"]
         labels:
           service: transfer-service
-      - targets: ["host.docker.internal:8092"]
+      - targets: ["audit-service:8092"]
         labels:
           service: audit-service
-      - targets: ["host.docker.internal:8093"]
+      - targets: ["gateway:8093"]
         labels:
           service: gateway
-      - targets: ["host.docker.internal:8094"]
+      - targets: ["notification-service:8094"]
         labels:
           service: notification-service
 
