@@ -111,6 +111,21 @@ class ManagementEndpointsIT {
         return "corebank_gateway_rate_limit_fail_open_total\\{[^}]*limit=\"" + limit + "\"[^}]*} 0\\.0";
     }
 
+    /**
+     * CSRF protection stays on in the management chain (SonarCloud rule java:S4502). A scrape is a GET, which it lets
+     * through without opening a session; nothing on the port accepts a write.
+     */
+    @Test
+    void managementPort_opensNoSessionAndAcceptsNoWrite() throws Exception {
+        HttpResponse<String> scrape = get(managementPort, PROMETHEUS);
+        HttpResponse<String> write = http.send(HttpRequest.newBuilder(uri(managementPort, PROMETHEUS))
+                .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+
+        assertThat(scrape.statusCode()).isEqualTo(OK);
+        assertThat(scrape.headers().firstValue("Set-Cookie")).isEmpty();
+        assertThat(write.statusCode()).isEqualTo(403);
+    }
+
     private HttpResponse<String> get(int port, String path) throws IOException, InterruptedException {
         return http.send(HttpRequest.newBuilder(uri(port, path)).GET().build(), HttpResponse.BodyHandlers.ofString());
     }

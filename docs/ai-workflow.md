@@ -779,6 +779,56 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     "the hour before" until that hour has caught up, which is what the second alarm is for. The `for` periods start
     a few minutes in, once the rate has samples; the evaluation times allow for it.
   - A restart, whose counters start again at zero, raises neither a surge nor errors (rule test).
+- **SonarCloud (PR 6, ADR-0001 and ADR-0017 amended):** CI job "SonarCloud analysis" after the build and panel jobs,
+  offline like them, with the JaCoCo reports and the panel's lcov report; a red "Sonar way" gate fails CI. The panel
+  is analysed through a Maven module of its own (`frontend/panel/pom.xml`, packaging `pom`, only the analysis
+  settings). The first analysis (automatic, before this PR) reported six issues and no security hotspot; each was
+  read in the code, and all six were real enough to fix, so none is marked as a false positive:
+  - **Vulnerability `java:S4502` (3):** the management chains of account-service, transfer-service and audit-service
+    switched CSRF protection off. Nothing there could be exploited (no session, no cookie, every write denied), but
+    switching it off bought nothing either, so it stays on now; the gateway's chain had the same line, which the rule
+    did not report, and lost it too. `ManagementEndpointsIT` in each of the four shows that a scrape still opens no
+    session, that a write is refused and, in the three servlet services, that the chain holds the CSRF filter. The
+    write's status alone proved nothing there: with the line put back (tried in a copy) the write is refused all the
+    same, and only the filter check fails.
+  - **Bug `java:S6218` (3):** the key parsers' `NumberedKey` was a record with a `byte[]`, whose `equals`, `hashCode`
+    and `toString` use the array's reference. Nothing compared or printed it, so no wrong result came of it, but the
+    record also handed out the secret array itself. It is a small class now, in `libs/crypto` since the next entry,
+    that keeps the material inside and offers only what the keysets need: the id, the key bytes for Tink, the
+    comparison against the hash key, and wiping.
+  - **Duplication (10.0%):** every duplicated block has its copy in another service, none within one. ADR-0001's
+    amendments record what follows: the encryption code became a library (next entry), the other technical copies
+    move into one when they change, domain copies stay, and nothing is excluded from the analysis to hide them.
+  - **The PR's own analysis (gate red):** `githubactions:S6505`, `npm ci` without `--ignore-scripts` in the panel
+    job, lets every dependency's install script run in CI. All three installs (CI, the panel's and the browser
+    test's Dockerfiles) now skip them. The panel has five packages with one (esbuild, `@parcel/watcher` and the
+    optional `fsevents`, `lmdb`, `msgpackr-extract`); without the scripts the tests, the coverage and the production
+    build gave the same results on Debian and Alpine, and both images passed their checks, so no `npm rebuild` was
+    needed. The gate's second condition, 18.3% duplication in new code, came from fixing `NumberedKey` in both of its
+    copies; the owner chose to move the encryption code into a library first (next entry, ADR-0001).
+
+  **Checked rather than assumed:** the issues, their rules and the duplication per file were read from SonarCloud's
+  API, not guessed from the summary; the plugin's `help` goal resolves its libraries, so the analysis job can stay
+  offline (ADR-0017).
+  **Wrong:**
+  - The first `NumberedKey` class kept the array its caller passed in (PMD `ArrayIsStoredDirectly`); it decodes the
+    key itself now, so the array is never anyone else's.
+  - The new test expected the servlet services to refuse the write with 403; they answer 401, and refuse it with CSRF
+    switched off as well, which is why the test checks the chain instead.
+  - The panel module's first pom put `npm test -- --coverage` in an XML comment, where `--` is not allowed; Maven
+    refused to read the pom.
+  - A first run of the panel tests in the CI's Node image, with the working copy mounted, deleted the local
+    `node_modules`; `npm ci` restores them, and later runs copy the panel into the container.
+  - Following ADR-0017's old rule, the pull request raised `MAVEN_CACHE_VERSION` to `v3`. No `v3` cache existed, so
+    the dependencies job had to download everything, and Maven Central refused the wrapper's download of Maven
+    itself in both runs (third 429 in that job, the first on Maven's own download). The bump was needless, because
+    the poms changed too. With the owner's decision: back to `v2`, the rule now raises the version only when the
+    command changes and no pom does, Maven has a cache of its own keyed by the wrapper's settings, and the wrapper
+    step retries after 30, 60 and 120 seconds. A mirror stays ADR-0017's next step.
+  **Caught by:** PMD and the first run of `ManagementEndpointsIT` in `./mvnw verify`, Maven's pom parser, the
+  panel's local tooling, and the pull request's CI (the cache version).
+  **Dependencies:** `@vitest/coverage-v8` 5.1.2 (MIT, same version as Vitest, panel dev dependency only);
+  `sonar-maven-plugin` 5.9.0.7382 (LGPL-3.0; a build plugin that runs only in CI, nothing linked or shipped).
 - **Crypto library (before PR 6, owner's decision; ADR-0001 amended, ADR-0014's tests updated):** SonarCloud's gate
   refused PR 6 for 18.3% duplication in new code. That came from fixing `NumberedKey` in each of its identical copies.
   A custom gate is a paid feature and rewriting the copies to look different would game the measure, so the owner

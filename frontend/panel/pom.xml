@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+        The panel is built with npm, not Maven (ADR-0022). This module only tells the SonarCloud analysis where its
+        TypeScript, its tests and their coverage report are; the CI panel job writes the report with npm test.
+    -->
+    <parent>
+        <groupId>io.github.egeozdemirr</groupId>
+        <artifactId>corebank-lite</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>corebank-panel</artifactId>
+    <packaging>pom</packaging>
+    <name>panel</name>
+    <description>Staff management panel (Angular), analysed by SonarCloud; built with npm</description>
+
+    <properties>
+        <sonar.sources>src</sonar.sources>
+        <sonar.tests>src</sonar.tests>
+        <sonar.test.inclusions>**/*.spec.ts</sonar.test.inclusions>
+        <sonar.exclusions>**/*.spec.ts</sonar.exclusions>
+        <sonar.javascript.lcov.reportPaths>coverage/panel/lcov.info</sonar.javascript.lcov.reportPaths>
+    </properties>
+</project>

@@ -25,7 +25,6 @@ public class ManagementSecurityConfig {
     SecurityWebFilterChain managementSecurity(ServerHttpSecurity http) {
         return http
                 .securityMatcher(EndpointRequest.toAnyEndpoint())
-                .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .logout(ServerHttpSecurity.LogoutSpec::disable)

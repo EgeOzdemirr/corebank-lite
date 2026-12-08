@@ -24,7 +24,8 @@ env:
   MAVEN_CACHE_PATHS: |
     ~/.m2/repository
     ~/.m2/wrapper
-  # Part of every cache key. Change it when the resolution command changes, so no older, less complete cache is used.
+  # Part of every cache key. Change it only when the resolution command changes and no pom does (ADR-0017): a changed
+  # pom already gives a new key, and a new version would throw away everything already downloaded.
   MAVEN_CACHE_VERSION: v2
 
 jobs:
@@ -92,14 +93,25 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/panel/package-lock.json
 
+      # No dependency's install script runs (SonarCloud githubactions:S6505): the panel's five packages that have one
+      # (esbuild, @parcel/watcher, and the optional fsevents, lmdb and msgpackr-extract) find their prebuilt platform
+      # packages without it. Same in the panel's and the browser test's Dockerfiles.
       - name: Install the locked dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Check the formatting (Prettier)
         run: npm run format:check
 
-      - name: Unit tests (Vitest)
-        run: npm test
+      - name: Unit tests (Vitest) with coverage
+        run: npm test -- --coverage
+
+      # For the SonarCloud analysis; the paths in it are those of this checkout, which the analysis job shares.
+      - name: Upload the coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: panel-coverage
+          path: frontend/panel/coverage/panel/lcov.info
+          retention-days: 7
 
       - name: Production build
         run: npm run build
@@ -124,6 +136,15 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Maven itself, as the wrapper unpacks it, also has a cache of its own, keyed only by the wrapper's settings: a
+      # new MAVEN_CACHE_VERSION or an expired repository cache no longer means downloading Maven again.
+      - name: Restore the Maven distribution
+        id: restore-distribution
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/wrapper
+          key: maven-distribution-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Restore the Maven repository
         id: restore
         uses: actions/cache/restore@v6
@@ -132,16 +153,27 @@ jobs:
           key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
           restore-keys: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-
 
-      # Everything below runs only when no cache matches the poms exactly.
-      - name: Download Maven through the wrapper (with retries)
-        if: steps.restore.outputs.cache-hit != 'true'
+      # The wrapper tries once and gives up within a second when Maven Central refuses it, so the step itself retries,
+      # further apart each time (30, 60, 120 s), in case a rate limit lifts soon. With Maven already restored it
+      # touches no network.
+      - name: Download Maven through the wrapper (with spaced retries)
+        if: steps.restore.outputs.cache-hit != 'true' || steps.restore-distribution.outputs.cache-hit != 'true'
         run: |
-          for attempt in 1 2 3; do
+          for wait_seconds in 30 60 120; do
             ./mvnw -B -ntp --version && exit 0
-            echo "Maven download failed (attempt $attempt of 3); retrying in 15 s"
-            sleep 15
+            echo "Maven download failed; retrying in $wait_seconds s"
+            sleep "$wait_seconds"
           done
-          exit 1
+          ./mvnw -B -ntp --version
+
+      - name: Save the Maven distribution
+        if: steps.restore-distribution.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ steps.restore-distribution.outputs.cache-primary-key }}
+
+      # Everything below runs only when no cache matches the poms exactly.
 
       # Runs the build's own goals (compile, package, Checkstyle, PMD, CPD, SpotBugs) for every module, the e2e profile
       # included. Tests are filtered by a JUnit tag that no test carries: Surefire and Failsafe still resolve their
@@ -153,6 +185,12 @@ jobs:
         run: >-
           ./mvnw -B -ntp -Pe2e verify
           -Dgroups=ci-dependency-resolution-only -Djacoco.skip=true
+
+      # The analysis job runs offline too. Its help goal loads the SonarCloud plugin with everything it depends on and
+      # touches nothing; the analysers themselves come from SonarCloud, not from Maven Central.
+      - name: Download the SonarCloud plugin
+        if: steps.restore.outputs.cache-hit != 'true'
+        run: ./mvnw -B -ntp -N sonar:help
 
       - name: Save the Maven repository
         if: steps.restore.outputs.cache-hit != 'true'
@@ -204,6 +242,51 @@ jobs:
           name: jacoco-reports
           path: "**/target/site/jacoco/"
           if-no-files-found: ignore
+
+  # SonarCloud (project EgeOzdemirr_corebank-lite): bugs, vulnerabilities, code smells, duplication and coverage of the
+  # Java services and the panel, judged by the "Sonar way" quality gate; a red gate fails the job. Checkstyle, PMD,
+  # SpotBugs and the tests already ran in the build job, so here the code is only compiled and the coverage reports of
+  # the build and panel jobs are handed over. Copies across services are deliberate (ADR-0001) and not hidden.
+  sonarcloud:
+    name: SonarCloud analysis
+    needs: [build, panel]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The whole history, so SonarCloud can tell new code from old and blame lines.
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Restore the Maven repository
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.MAVEN_CACHE_PATHS }}
+          key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          fail-on-cache-miss: true
+
+      - name: Download the services' coverage reports
+        uses: actions/download-artifact@v8
+        with:
+          name: jacoco-reports
+
+      - name: Download the panel's coverage report
+        uses: actions/download-artifact@v8
+        with:
+          name: panel-coverage
+          path: frontend/panel/coverage/panel
+
+      - name: Compile and analyse, then wait for the quality gate
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: >-
+          ./mvnw -B -ntp -o test-compile sonar:sonar
+          -Dsonar.qualitygate.wait=true
+          -Dcheckstyle.skip -Dpmd.skip -Dcpd.skip -Dspotbugs.skip -Djacoco.skip=true
 
   # Runs next to the build job, not after it. The services' own tests and quality gates run in the build job; here
   # they are only packaged (-DskipTests skips their tests, not the end-to-end ones) and run as containers.
