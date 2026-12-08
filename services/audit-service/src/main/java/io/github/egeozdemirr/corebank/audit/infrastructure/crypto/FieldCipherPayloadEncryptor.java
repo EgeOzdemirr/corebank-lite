@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.audit.infrastructure.crypto;
 
 import io.github.egeozdemirr.corebank.audit.application.port.PayloadEncryptor;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EncryptedPayload;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 

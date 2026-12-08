@@ -2,8 +2,8 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.persistence.migra
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.CryptoFixtures;
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.transfer.support.TestKeys;

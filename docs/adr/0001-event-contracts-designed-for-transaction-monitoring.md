@@ -62,3 +62,34 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   transfer details with the reversal's id, its reason code (a closed enum of five codes) and its own maker-checker
   pair, so the monitoring rules see both pairs. `rejectionCode` is an open set of upper-case codes like
   `failureCode`.
+- **2026-12-08: the contracts and small, security-critical technical libraries are shared; domain code never is.**
+  Item 1 said the contracts are the only shared code. That has a cost the first SonarCloud analysis made visible:
+  10.0% duplicated lines (2,343 of 16,856), every block in a file whose copy is in another service. Among them was the
+  encryption code (ADR-0014), copied into account-service, transfer-service and audit-service.
+
+  **Decision:** besides the two contract modules, small technical libraries whose mistakes are security problems are
+  shared. The first is `libs/crypto`: field encryption (`FieldCipher`), keyed hashes (`KeyedHash`, the TCKN's blind
+  index and the idempotency store's names), key loading (`EnvironmentKeysets`, `NumberedKey`) and their exceptions.
+  The reason: several copies of the same encryption code carry the risk that a fix to one copy is forgotten in
+  another; one copy means one review, one set of tests and one place to fix. Such a library:
+  - depends on the JDK and its own technical dependency only (Tink here). An ArchUnit rule in the library refuses
+    anything else, so it can know no service, no domain code and no Spring;
+  - leaves to each service what is the service's own: the names of its settings, its key port (`KeyMaterialSource`),
+    the list of its encrypted columns (`ProtectedColumn`, which implements the library's `EncryptedColumn`) and the
+    Spring wiring;
+  - pins what stored data depends on. The associated data of a ciphertext keeps the format `table.column:row`, and a
+    library test decrypts a value written in that format.
+
+  **Domain code is never shared**, value objects included: `Money`, `Iban` and `DomainException` stay copies in
+  account-service and transfer-service, because each service's domain may change on its own.
+
+  **The other technical copies stay where they are for now:** the transactional outbox and its relay (ADR-0007: the
+  JDBC store, the ordered Kafka sender, the relay, its cleanup job, the outbox entity, the `traceparent` reader), the
+  scheduled job metrics (ADR-0018), the security error handlers and the requester authentication (ADR-0012), the
+  logging context filter (ADR-0019), the migration that encrypted existing rows (ADR-0014), and the consumers' log
+  fields and dead-letter recoverer (ADR-0010). **Rule:** a copied technical class moves into a library under the
+  rules above the next time it has to change, instead of being changed in every copy; the move gets an amendment
+  here.
+
+  **Consequences:** a change to a library releases every service that uses it, which is what a security fix needs.
+  The services' tests of their own settings and columns stay in the services; the library's tests moved with it.

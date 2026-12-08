@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay;
 
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.account.infrastructure.crypto.ProtectedColumn;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;

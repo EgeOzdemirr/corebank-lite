@@ -1,10 +1,7 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.crypto;
 
-import com.google.crypto.tink.Aead;
-import com.google.crypto.tink.aead.AeadConfig2026;
-import com.google.crypto.tink.prf.PrfConfig2026;
-import com.google.crypto.tink.prf.PrfSet;
-import java.security.GeneralSecurityException;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,19 +21,12 @@ class CryptoConfig {
 
     @Bean
     FieldCipher fieldCipher(KeyMaterialSource keys) {
-        try {
-            return new FieldCipher(keys.fieldEncryptionKeys().getPrimitive(AeadConfig2026.get(), Aead.class));
-        } catch (GeneralSecurityException failure) {
-            throw new KeyConfigurationException("The field encryption keys cannot encrypt", failure);
-        }
+        return FieldCipher.fromKeyset(keys.fieldEncryptionKeys(), CryptoProperties.FIELD_KEYS);
     }
 
+    /** The TCKN's blind index: a keyed hash, so equal TCKNs are found without decrypting them. */
     @Bean
-    BlindIndex tcknBlindIndex(KeyMaterialSource keys) {
-        try {
-            return new BlindIndex(keys.tcknIndexKey().getPrimitive(PrfConfig2026.get(), PrfSet.class));
-        } catch (GeneralSecurityException failure) {
-            throw new KeyConfigurationException("The TCKN index key cannot compute an index", failure);
-        }
+    KeyedHash tcknBlindIndex(KeyMaterialSource keys) {
+        return KeyedHash.fromKeyset(keys.tcknIndexKey(), CryptoProperties.TCKN_INDEX_KEY);
     }
 }

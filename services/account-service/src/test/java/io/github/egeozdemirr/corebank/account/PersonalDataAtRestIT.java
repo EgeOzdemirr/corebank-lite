@@ -12,13 +12,13 @@ import io.github.egeozdemirr.corebank.account.domain.account.CustomerOwner;
 import io.github.egeozdemirr.corebank.account.domain.account.HolderName;
 import io.github.egeozdemirr.corebank.account.domain.identity.Tckn;
 import io.github.egeozdemirr.corebank.account.infrastructure.context.AuthenticatedActorExtension;
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.BlindIndex;
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldProtectionException;
 import io.github.egeozdemirr.corebank.account.infrastructure.crypto.ProtectedColumn;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.FieldProtectionException;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -56,7 +56,7 @@ class PersonalDataAtRestIT {
     private FieldCipher cipher;
 
     @Autowired
-    private BlindIndex tcknIndex;
+    private KeyedHash tcknIndex;
 
     @Test
     void openedAccount_storesTheHoldersNameAndTcknOnlyEncrypted() {

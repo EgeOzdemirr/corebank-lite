@@ -1,9 +1,9 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.outbox;
 
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.application.port.ReversalEventPublisher;
 import io.github.egeozdemirr.corebank.transfer.domain.reversal.ReversalEvent;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.context.RequestContext;
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import java.util.UUID;
 import org.springframework.stereotype.Component;

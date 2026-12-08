@@ -4,13 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.account.support.TestKeys;
+import io.github.egeozdemirr.corebank.crypto.KeyConfigurationException;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Every malformed key setting stops the service at startup, and no message repeats key material. */
+/**
+ * This service's key settings: each problem names the setting it is in, and no message repeats key material. The
+ * crypto library's own tests cover every way a key list can be malformed.
+ */
 class EnvironmentKeyMaterialSourceTest {
 
     private static final String KEY = TestKeys.newKey();
@@ -39,31 +43,10 @@ class EnvironmentKeyMaterialSourceTest {
         assertRefused("1:" + KEY, indexKey, "ACCOUNT_TCKN_INDEX_KEY");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"KEY", "0:KEY", "-1:KEY", "one:KEY", ":KEY", "1234567890:KEY"})
-    void entryWithoutAPositiveNumericId_stopsTheService(String entry) {
-        assertRefused(entry.replace("KEY", KEY), OTHER_KEY, "entry 1 is not id:base64");
-    }
-
-    @Test
-    void emptyEntry_stopsTheService() {
-        assertRefused("1:" + KEY + ",", OTHER_KEY, "entry 2 is not id:base64");
-    }
-
-    @Test
-    void keyThatIsNotBase64_stopsTheService() {
-        assertRefused("1:" + KEY + ",2:not*base64", OTHER_KEY, "entry 2 is not valid base64");
-    }
-
     @Test
     void keyShorterThan256Bits_stopsTheService() {
         assertRefused("1:" + SHORT_KEY, OTHER_KEY, "must be 32 bytes");
         assertRefused("1:" + KEY, SHORT_KEY, "ACCOUNT_TCKN_INDEX_KEY) must be 32 bytes");
-    }
-
-    @Test
-    void duplicateKeyId_stopsTheService() {
-        assertRefused("1:" + KEY + ",1:" + OTHER_KEY, TestKeys.newKey(), "key id 1 is used more than once");
     }
 
     @Test

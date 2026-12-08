@@ -2,13 +2,13 @@ package io.github.egeozdemirr.corebank.account.infrastructure.persistence.migrat
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.BlindIndex;
 import io.github.egeozdemirr.corebank.account.infrastructure.crypto.CryptoFixtures;
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.account.infrastructure.crypto.ProtectedColumn;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestKeys;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
@@ -38,7 +38,7 @@ class EncryptExistingPersonalDataIT {
             new PostgreSQLContainer(DockerImageName.parse(PostgresContainerConfiguration.POSTGRES_IMAGE));
 
     private static final FieldCipher CIPHER = CryptoFixtures.cipher(TestKeys.FIELD_KEYS);
-    private static final BlindIndex TCKN_INDEX = CryptoFixtures.index(TestKeys.TCKN_INDEX_KEY);
+    private static final KeyedHash TCKN_INDEX = CryptoFixtures.index(TestKeys.TCKN_INDEX_KEY);
     private static final UUID ACCOUNT_ID = UUID.randomUUID();
     private static final UUID EVENT_ID = UUID.randomUUID();
     private static final UUID TRY_FUNDING = UUID.fromString("00000000-0000-4000-8000-000000000001");

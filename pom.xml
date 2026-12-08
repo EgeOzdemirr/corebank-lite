@@ -21,6 +21,7 @@
     <modules>
         <module>contracts</module>
         <module>contracts-grpc</module>
+        <module>libs/crypto</module>
         <module>services/gateway</module>
         <module>services/customer-service</module>
         <module>services/account-service</module>
@@ -114,6 +115,12 @@
                 <groupId>com.google.crypto.tink</groupId>
                 <artifactId>tink</artifactId>
                 <version>${tink.version}</version>
+            </dependency>
+            <!-- Field encryption, keyed hashes and key loading (ADR-0014), shared by the services (ADR-0001). -->
+            <dependency>
+                <groupId>io.github.egeozdemirr</groupId>
+                <artifactId>crypto</artifactId>
+                <version>${project.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

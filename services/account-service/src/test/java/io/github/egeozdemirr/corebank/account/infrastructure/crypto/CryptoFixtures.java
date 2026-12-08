@@ -1,6 +1,8 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.crypto;
 
 import io.github.egeozdemirr.corebank.account.support.TestKeys;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 
 /** Ciphers and indexes built the way {@link CryptoConfig} builds them, from keys chosen by the test. */
 public final class CryptoFixtures {
@@ -12,7 +14,7 @@ public final class CryptoFixtures {
         return new CryptoConfig().fieldCipher(keys(fieldKeys, TestKeys.newKey()));
     }
 
-    public static BlindIndex index(String indexKey) {
+    public static KeyedHash index(String indexKey) {
         return new CryptoConfig().tcknBlindIndex(keys("1:" + TestKeys.newKey(), indexKey));
     }
 

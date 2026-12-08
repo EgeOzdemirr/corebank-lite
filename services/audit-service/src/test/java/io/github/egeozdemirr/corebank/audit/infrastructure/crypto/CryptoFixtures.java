@@ -1,5 +1,7 @@
 package io.github.egeozdemirr.corebank.audit.infrastructure.crypto;
 
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+
 /** Ciphers built the way {@link CryptoConfig} builds them, from keys chosen by the test. */
 public final class CryptoFixtures {
 

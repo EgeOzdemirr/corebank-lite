@@ -12,8 +12,8 @@ import io.github.egeozdemirr.corebank.account.domain.account.AccountType;
 import io.github.egeozdemirr.corebank.account.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.account.domain.exception.AccountNotFoundException;
 import io.github.egeozdemirr.corebank.account.domain.identity.Iban;
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.BlindIndex;
-import io.github.egeozdemirr.corebank.account.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.Currency;
@@ -28,10 +28,10 @@ class JpaAccountStore implements AccountReader, AccountWriter, AccountLocker, Ac
     private final AccountJpaRepository repository;
     private final EntityManager entityManager;
     private final FieldCipher cipher;
-    private final BlindIndex tcknIndex;
+    private final KeyedHash tcknIndex;
 
     JpaAccountStore(AccountJpaRepository repository, EntityManager entityManager, FieldCipher cipher,
-                    BlindIndex tcknIndex) {
+                    KeyedHash tcknIndex) {
         this.repository = repository;
         this.entityManager = entityManager;
         this.cipher = cipher;

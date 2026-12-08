@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency;
 
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.KeyedHash;
+import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;

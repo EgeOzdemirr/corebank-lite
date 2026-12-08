@@ -15,7 +15,11 @@ Context for AI assistants (and humans) working in this repository.
 - `contracts/`: versioned JSON Schemas and generated DTOs for events. See ADR-0001.
 - `contracts-grpc/`: versioned `.proto` files and generated stubs for internal synchronous calls (transfer-service ->
   account-service). Kept apart so event consumers do not depend on gRPC. See ADR-0004.
-- The two contract modules are the only shared code; domain code is never shared between services.
+- `libs/crypto/`: field encryption, keyed hashes and key loading (ADR-0014). Depends on the JDK and Tink only
+  (ArchUnit); each service keeps its own settings, key port and list of encrypted columns.
+- Shared code is the two contract modules and small, security-critical technical libraries (today `libs/crypto`);
+  domain code is never shared between services (ADR-0001). A copied technical class moves into a library the next
+  time it changes.
 - `services/account-service/`: accounts, double-entry ledger, balances, transactional outbox. PostgreSQL + Flyway.
 - `services/transfer-service/`: transfers, maker-checker, limits, idempotency, posting over gRPC, outbox, jobs.
 - `services/audit-service/`: consumes every catalog topic into an append-only SHA-256 hash chain (ADR-0010, ADR-0011);

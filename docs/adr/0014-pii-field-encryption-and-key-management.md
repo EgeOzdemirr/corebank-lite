@@ -164,14 +164,17 @@ retention period itself is a decision for the bank's legal and compliance functi
 
 ## Tests
 
-- `FieldCipherTest`:
-  - Round trip; the ciphertext differs every time and does not contain the plaintext.
-  - Another row, another column or a changed byte does not decrypt, and the error does not contain the value.
-  - Key rotation: the new primary key encrypts and the old one still decrypts. A removed key or other key material
-    cannot decrypt.
-- `BlindIndexTest`: deterministic, 32 bytes, differs per TCKN and per key, and is not the unkeyed SHA-256.
-- `EnvironmentKeyMaterialSourceTest`, `CryptoConfigTest`: every malformed setting stops the startup, and no message
-  contains key material.
+- The encryption code is the shared library `libs/crypto` since 2026-12-08 (ADR-0001); its tests moved with it:
+  - `FieldCipherTest`: round trip; the ciphertext differs every time and does not contain the plaintext. Another
+    row, another column or a changed byte does not decrypt, and the error does not contain the value. Key rotation:
+    the new primary key encrypts and the old one still decrypts; a removed key or other key material cannot decrypt.
+    A ciphertext written with the associated data `table.column:row`, as every stored one was, still decrypts.
+  - `KeyedHashTest`: deterministic, 32 bytes (64 hex digits), differs per value and per key, and is not the unkeyed
+    SHA-256.
+  - `EnvironmentKeysetsTest`: every malformed setting stops the startup, and no message contains key material.
+  - `ArchitectureTest`: the library depends on the JDK and Tink only.
+- Each service's `EnvironmentKeyMaterialSourceTest` and `CryptoConfigTest`: its own settings stop the startup when
+  missing or malformed and are named in the message.
 - `PersonalDataAtRestIT`:
   - The raw row contains neither the name nor the TCKN, and the values decrypt with their row.
   - Accounts with one TCKN share the index and are found by it.
@@ -182,15 +185,14 @@ retention period itself is a decision for the bank's legal and compliance functi
   this test fails (checked by mutation).
 - `OutboxRelayIT`: the outbox row does not contain the holder's name, and the Kafka message does (the known limit). A
   row with another row's ciphertext is neither published nor skipped.
-- transfer-service has the same tests for its own crypto code (`FieldCipherTest`, `KeyedHashTest`,
-  `EnvironmentKeyMaterialSourceTest`, `CryptoConfigTest`, `RequestFingerprintTest`), plus:
+- transfer-service has the tests of its own settings (`EnvironmentKeyMaterialSourceTest`, `CryptoConfigTest`) and
+  `RequestFingerprintTest`, plus:
   - `PersonalDataAtRestIT`: the transfer row and its outbox rows hold neither IBAN nor name, the values decrypt with
     their row, a ciphertext copied to another row cannot be read, and no Redis key or value holds personal data.
   - `EncryptExistingPersonalDataIT`: a database at `V6` with plaintext transfers and outbox rows is migrated, and the
     table files no longer contain the old values.
   - `RedisIdempotencyStoreIT`, `OutboxRelayIT`: as in ADR-0006 and above.
-- audit-service has its own copies of `FieldCipherTest`, `EnvironmentKeyMaterialSourceTest` and `CryptoConfigTest`,
-  plus:
+- audit-service has the tests of its own settings (`EnvironmentKeyMaterialSourceTest`, `CryptoConfigTest`), plus:
   - `AuditRecordHasherTest`: the fixed v1 and v2 test vectors; every envelope field and the message change the hash
     under both formats; the same bytes hash differently under each format. Hashing the ciphertext as UTF-8 text turns
     the v2 vector red (checked by mutation).

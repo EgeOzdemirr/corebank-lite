@@ -3,7 +3,7 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.relay;
 import static io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.relay.TopicReader.eventIdsByKey;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.monitoring.ScheduledJobMetrics;
 import java.time.Clock;
 import java.time.Duration;

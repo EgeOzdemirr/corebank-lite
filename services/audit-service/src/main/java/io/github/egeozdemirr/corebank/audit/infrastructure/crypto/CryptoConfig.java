@@ -1,8 +1,6 @@
 package io.github.egeozdemirr.corebank.audit.infrastructure.crypto;
 
-import com.google.crypto.tink.Aead;
-import com.google.crypto.tink.aead.AeadConfig2026;
-import java.security.GeneralSecurityException;
+import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,10 +20,6 @@ class CryptoConfig {
 
     @Bean
     FieldCipher fieldCipher(KeyMaterialSource keys) {
-        try {
-            return new FieldCipher(keys.payloadEncryptionKeys().getPrimitive(AeadConfig2026.get(), Aead.class));
-        } catch (GeneralSecurityException failure) {
-            throw new KeyConfigurationException("The payload encryption keys cannot encrypt", failure);
-        }
+        return FieldCipher.fromKeyset(keys.payloadEncryptionKeys(), CryptoProperties.PAYLOAD_KEYS);
     }
 }
