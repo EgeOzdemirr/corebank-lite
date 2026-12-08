@@ -24,8 +24,9 @@ env:
   MAVEN_CACHE_PATHS: |
     ~/.m2/repository
     ~/.m2/wrapper
-  # Part of every cache key. Change it when the resolution command changes, so no older, less complete cache is used.
-  MAVEN_CACHE_VERSION: v3
+  # Part of every cache key. Change it only when the resolution command changes and no pom does (ADR-0017): a changed
+  # pom already gives a new key, and a new version would throw away everything already downloaded.
+  MAVEN_CACHE_VERSION: v2
 
 jobs:
   secret-scan:
@@ -132,6 +133,15 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Maven itself, as the wrapper unpacks it, also has a cache of its own, keyed only by the wrapper's settings: a
+      # new MAVEN_CACHE_VERSION or an expired repository cache no longer means downloading Maven again.
+      - name: Restore the Maven distribution
+        id: restore-distribution
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/wrapper
+          key: maven-distribution-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Restore the Maven repository
         id: restore
         uses: actions/cache/restore@v6
@@ -140,16 +150,27 @@ jobs:
           key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
           restore-keys: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-
 
-      # Everything below runs only when no cache matches the poms exactly.
-      - name: Download Maven through the wrapper (with retries)
-        if: steps.restore.outputs.cache-hit != 'true'
+      # The wrapper tries once and gives up within a second when Maven Central refuses it, so the step itself retries,
+      # further apart each time (30, 60, 120 s), in case a rate limit lifts soon. With Maven already restored it
+      # touches no network.
+      - name: Download Maven through the wrapper (with spaced retries)
+        if: steps.restore.outputs.cache-hit != 'true' || steps.restore-distribution.outputs.cache-hit != 'true'
         run: |
-          for attempt in 1 2 3; do
+          for wait_seconds in 30 60 120; do
             ./mvnw -B -ntp --version && exit 0
-            echo "Maven download failed (attempt $attempt of 3); retrying in 15 s"
-            sleep 15
+            echo "Maven download failed; retrying in $wait_seconds s"
+            sleep "$wait_seconds"
           done
-          exit 1
+          ./mvnw -B -ntp --version
+
+      - name: Save the Maven distribution
+        if: steps.restore-distribution.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ steps.restore-distribution.outputs.cache-primary-key }}
+
+      # Everything below runs only when no cache matches the poms exactly.
 
       # Runs the build's own goals (compile, package, Checkstyle, PMD, CPD, SpotBugs) for every module, the e2e profile
       # included. Tests are filtered by a JUnit tag that no test carries: Surefire and Failsafe still resolve their

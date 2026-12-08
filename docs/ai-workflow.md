@@ -812,8 +812,14 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     refused to read the pom.
   - A first run of the panel tests in the CI's Node image, with the working copy mounted, deleted the local
     `node_modules`; `npm ci` restores them, and later runs copy the panel into the container.
-  **Caught by:** PMD and the first run of `ManagementEndpointsIT` in `./mvnw verify`, Maven's pom parser, and the
-  panel's local tooling.
+  - Following ADR-0017's old rule, the pull request raised `MAVEN_CACHE_VERSION` to `v3`. No `v3` cache existed, so
+    the dependencies job had to download everything, and Maven Central refused the wrapper's download of Maven
+    itself in both runs (third 429 in that job, the first on Maven's own download). The bump was needless, because
+    the poms changed too. With the owner's decision: back to `v2`, the rule now raises the version only when the
+    command changes and no pom does, Maven has a cache of its own keyed by the wrapper's settings, and the wrapper
+    step retries after 30, 60 and 120 seconds. A mirror stays ADR-0017's next step.
+  **Caught by:** PMD and the first run of `ManagementEndpointsIT` in `./mvnw verify`, Maven's pom parser, the
+  panel's local tooling, and the pull request's CI (the cache version).
   **Dependencies:** `@vitest/coverage-v8` 5.1.2 (MIT, same version as Vitest, panel dev dependency only);
   `sonar-maven-plugin` 5.9.0.7382 (LGPL-3.0; a build plugin that runs only in CI, nothing linked or shipped).
 - **Crypto library (before PR 6, owner's decision; ADR-0001 amended, ADR-0014's tests updated):** SonarCloud's gate
