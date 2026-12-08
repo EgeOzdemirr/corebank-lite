@@ -43,7 +43,8 @@ would be refused.
 **Settings read when the container starts.** nginx answers `/config.json` with the Keycloak address, realm and
 client id, and the response is never cached. The values come from `PANEL_KEYCLOAK_URL` (required),
 `PANEL_KEYCLOAK_REALM` and `PANEL_KEYCLOAK_CLIENT_ID` (defaults `corebank` and `corebank-panel`). The panel fetches
-the file before Angular starts.
+the file before Angular starts. `PANEL_DNS_RESOLVER` (default Docker's DNS, `127.0.0.11`) resolves the gateway's name
+per request, so a recreated gateway container is reached at its new address (ADR-0024 amendment).
 
 - If the file is missing or malformed, the panel shows a plain-text error instead of starting.
 - A start-up script stops the container before nginx starts when a setting is missing or is anything but a plain

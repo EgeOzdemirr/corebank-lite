@@ -6,6 +6,11 @@ server {
     root /usr/share/nginx/html;
     server_tokens off;
 
+    # Looks the gateway's name up through this DNS server (PANEL_DNS_RESOLVER; Docker's own by default) and keeps the
+    # answer at most 5 seconds, so a recreated gateway container is reached at its new address (ADR-0024). A host name
+    # written straight into proxy_pass would be resolved once, at start-up, and kept until nginx restarts.
+    resolver ${PANEL_DNS_RESOLVER} valid=5s ipv6=off;
+
     # Where the panel finds Keycloak. Read on every start of the panel, never cached.
     location = /config.json {
         include /etc/nginx/conf.d/security-headers.inc;
@@ -16,7 +21,9 @@ server {
 
     # The gateway, on the panel's own origin: no CORS, and the access token never leaves for another address.
     location ~ ^/(api|audit)/ {
-        proxy_pass ${PANEL_GATEWAY_URL};
+        # Through a variable, so the name goes to the resolver above; the request's own path is passed on unchanged.
+        set $gateway ${PANEL_GATEWAY_URL};
+        proxy_pass $gateway;
         proxy_http_version 1.1;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
 # Starts the whole system with docker compose and checks it the way a client and an attacker on the host would see it
 # (ADR-0015, ADR-0024): everything healthy, a request with a token through the gateway, none without one, no service
-# port published, no service reachable from the edge network, and the panel's settings served. Needs a complete .env
-# and curl and jq on the host; it leaves the containers running (CI removes them with docker compose down -v).
+# port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
+# gateway and account-service at new addresses and checks that the panel, the gateway and transfer-service's gRPC
+# channel find them again. Needs a complete .env and curl and jq on the host; it leaves the containers running and
+# opens two accounts with one transfer (CI removes everything with docker compose down -v). On Docker Engine for Linux,
+# holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 readonly WAIT_SECONDS=600
 readonly REALM_PATH=/realms/corebank/protocol/openid-connect/token
 readonly CHECK_TIMEOUT_SECONDS=5
+# Longer than the gateway's and the panel's DNS caches (5 s), far shorter than Docker's DNS TTL (10 minutes).
+readonly NEW_ADDRESS_WAIT_SECONDS=20
+readonly PLACEHOLDER_IMAGE=busybox:1.37
+readonly PLACEHOLDER_LABEL=corebank.compose-smoke.placeholder
 # Every port a service listens on: HTTP, gRPC and management. None may be published (ADR-0015, ADR-0018).
 readonly UNPUBLISHED_PORTS=(
   account-service:8080 account-service:9090 account-service:8090
@@ -90,3 +97,80 @@ passed "the edge network reaches the gateway, not the services"
 status=$(http_status "$panel_url/config.json")
 [[ "$status" == 200 ]] || fail "the panel's /config.json answered $status, not 200"
 passed "the panel serves its settings"
+
+remove_placeholders() {
+  local placeholder
+  for placeholder in $(docker ps --quiet --filter "label=$PLACEHOLDER_LABEL"); do
+    docker rm --force "$placeholder" > /dev/null
+  done
+}
+trap remove_placeholders EXIT
+
+# Recreates a service's container at new addresses, as when other containers have taken its old ones meanwhile:
+# placeholders hold every old address while the service starts again.
+recreate_at_new_addresses() {
+  local service=$1 container network address network_address
+  local -a old_addresses=()
+  container=$(docker compose ps --quiet "$service")
+  # A read loop rather than mapfile: macOS still ships bash 3.2.
+  while read -r network_address; do
+    [[ -n "$network_address" ]] && old_addresses+=("$network_address")
+  done < <(docker inspect --format \
+    '{{range $name, $settings := .NetworkSettings.Networks}}{{$name}} {{$settings.IPAddress}}{{println}}{{end}}' \
+    "$container")
+  docker compose rm --stop --force "$service" > /dev/null 2>&1
+  for network_address in "${old_addresses[@]}"; do
+    read -r network address <<<"$network_address"
+    docker run --detach --rm --label "$PLACEHOLDER_LABEL" --network "$network" --ip "$address" \
+      "$PLACEHOLDER_IMAGE" sleep 600 > /dev/null
+  done
+  docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" "$service" > /dev/null 2>&1
+  [[ "$(docker compose ps --quiet "$service")" != "$container" ]] || fail "$service was not recreated"
+}
+
+# Retries a check until it passes or the wait is over: a cached address may be up to 5 seconds old.
+eventually() {
+  local description=$1 deadline=$((SECONDS + NEW_ADDRESS_WAIT_SECONDS))
+  shift
+  until "$@"; do
+    ((SECONDS < deadline)) || fail "$description within $NEW_ADDRESS_WAIT_SECONDS s"
+    sleep 1
+  done
+}
+
+answers_200() {
+  [[ "$(http_status --header "Authorization: Bearer $token" "$1")" == 200 ]]
+}
+
+recreate_at_new_addresses gateway
+eventually "the panel did not reach the recreated gateway" answers_200 "$panel_url/api/v1/accounts"
+passed "the panel reaches the gateway at its new address"
+
+recreate_at_new_addresses account-service
+eventually "the gateway did not reach the recreated account-service" answers_200 "$gateway_url/api/v1/accounts"
+passed "the gateway reaches account-service at its new address"
+
+open_account() { # open_account <customer id> <holder name> <TCKN>: prints the new account as JSON
+  curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" --header "Authorization: Bearer $token" \
+    --header 'Content-Type: application/json' --data "$(jq --null-input --compact-output \
+      --arg customer "$1" --arg holder "$2" --arg tckn "$3" \
+      '{customerId: $customer, holderName: $holder, holderTckn: $tckn, currency: "TRY", openingDeposit: "100.00"}')" \
+    "$gateway_url/api/v1/accounts"
+}
+source_account=$(open_account c1000000-0000-4000-8000-000000000001 "Zeynep Arslan" 10000000146)
+target_account=$(open_account c1000000-0000-4000-8000-000000000002 "Mehmet Demir" 10000000078)
+customer_token=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
+  --data client_id=corebank-cli --data grant_type=password --data username=customer1 \
+  --data-urlencode "password=$(env_value COREBANK_DEMO_USER_PASSWORD '')" \
+  "$keycloak_url$REALM_PATH" | jq --raw-output .access_token)
+# Below the approval threshold, so transfer-service posts it at once over gRPC (ADR-0004, ADR-0005).
+transfer_status=$(curl --silent --max-time "$CHECK_TIMEOUT_SECONDS" --header "Authorization: Bearer $customer_token" \
+  --header "Idempotency-Key: compose-smoke-$(date +%s)" --header 'Content-Type: application/json' \
+  --data "$(jq --null-input --compact-output --arg source "$(jq --raw-output .accountId <<<"$source_account")" \
+    --arg target "$(jq --raw-output .iban <<<"$target_account")" \
+    '{sourceAccountId: $source, targetIban: $target, beneficiaryName: "Mehmet Demir",
+      amount: {amount: "10.00", currency: "TRY"}, channel: "INTERNET_BANKING"}')" \
+  "$gateway_url/api/v1/transfers" | jq --raw-output .status)
+[[ "$transfer_status" == POSTED ]] \
+  || fail "a transfer after account-service was recreated ended $transfer_status, not POSTED (gRPC channel)"
+passed "transfer-service posts to account-service at its new address over gRPC"
