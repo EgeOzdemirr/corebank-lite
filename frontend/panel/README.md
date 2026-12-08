@@ -44,6 +44,8 @@ CI runs all of them in the job "Panel (Angular)".
 - `src/app/accounts/`, `src/app/transfers/`: the lists, each with the shape of its service's response. They load
   with `httpResource` and keep the page and filter in the address bar.
 - `src/app/approvals/`, `src/app/reversals/`: the checkers' queue and the reversal queue.
+- `src/app/audit/`: the audit trail and the chain verification. Its page path is `/audit-trail`, because `/audit/`
+  belongs to the gateway; a test checks every page path against the gateway paths and `proxy.conf.json`.
 - `src/app/transfers/transfer-decisions.ts`: every write, with its Idempotency-Key and the reading of the answer.
 - `src/app/shared/`: paging, error messages (never a response body), amounts (decimal strings only grouped by
   thousands), the confirming button and the Idempotency-Keys.

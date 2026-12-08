@@ -4,6 +4,7 @@ import { STAFF_ROLES } from './auth/staff-role';
 import {
   ACCOUNTS_PAGE,
   APPROVALS_PAGE,
+  AUDIT_PAGE,
   PanelPage,
   REVERSALS_PAGE,
   TRANSFERS_PAGE,
@@ -37,6 +38,7 @@ export const routes: Routes = [
   guarded(REVERSALS_PAGE, () =>
     import('./reversals/reversals-page').then((page) => page.ReversalsPage),
   ),
+  guarded(AUDIT_PAGE, () => import('./audit/audit-page').then((page) => page.AuditPage)),
   { path: NO_ACCESS_PATH, component: NoAccessPage, title: `No access - ${TITLE}` },
   { path: '**', redirectTo: '' },
 ];

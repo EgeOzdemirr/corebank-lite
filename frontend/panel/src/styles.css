@@ -73,3 +73,27 @@ td {
 .notice.failed {
   background: #fbe9e9;
 }
+
+.chain,
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.chain .valid {
+  color: #1e6b34;
+}
+
+.chain .broken {
+  color: #8a1c1c;
+  font-weight: 600;
+}
+
+.message pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

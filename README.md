@@ -297,11 +297,13 @@ menu shows only the pages the person's roles open:
   the reversal of a posted transfer, with a fixed reason code.
 - **Approvals** (`TRANSFER_APPROVE`): the transfers waiting for a checker, to approve or reject.
 - **Reversals** (`TRANSFER_APPROVE`, `TRANSFER_REVERSE`): the reversal queue; checkers decide the pending ones.
+- **Audit trail** (`AUDIT_READ`, at `/audit-trail`): the audit records newest first, filtered by correlation id or
+  event type, each message as audit-service masks it, and a button that verifies the hash chain.
 
-Every decision asks once more and sends an `Idempotency-Key`, which is reused when the outcome is unknown. Lists are paged
-through the address bar (`?page=`, `?status=`), so a link opens the same view. The panel's nginx forwards `/api/`
-and `/audit/` to the gateway, so the browser talks to one origin; see
-[frontend/panel/README.md](frontend/panel/README.md) for development with live reload.
+Every decision asks once more and sends an `Idempotency-Key`, which is reused when the outcome is unknown. Lists are
+paged and filtered through the address bar (`?page=`, `?status=`, `?correlationId=`, `?eventType=`), so a link opens
+the same view. The panel's nginx forwards `/api/` and `/audit/` to the gateway, so the browser talks to one origin;
+see [frontend/panel/README.md](frontend/panel/README.md) for development with live reload.
 
 Running the services themselves from `docker compose up` as well is planned for week 6, once each service has a
 non-root container image.

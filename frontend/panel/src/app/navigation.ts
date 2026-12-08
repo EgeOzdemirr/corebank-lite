@@ -30,11 +30,19 @@ export const REVERSALS_PAGE: PanelPage = {
   roles: ['TRANSFER_APPROVE', 'TRANSFER_REVERSE'],
 };
 
+/** Not 'audit': the panel's server and the development proxy send /audit/ to the gateway (ADR-0022). */
+export const AUDIT_PAGE: PanelPage = {
+  path: 'audit-trail',
+  label: 'Audit trail',
+  roles: ['AUDIT_READ'],
+};
+
 export const PANEL_PAGES: readonly PanelPage[] = [
   ACCOUNTS_PAGE,
   TRANSFERS_PAGE,
   APPROVALS_PAGE,
   REVERSALS_PAGE,
+  AUDIT_PAGE,
 ];
 
 export function pagesFor(grantedRoles: readonly string[]): PanelPage[] {

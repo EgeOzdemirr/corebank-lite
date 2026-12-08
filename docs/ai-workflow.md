@@ -612,9 +612,27 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - A test compared a button's text without trimming it.
 
   **Caught by:** the browser check for the first, the test run for the other two. **Dependencies:** none.
-- **Week 5 progress (2026-12-08):** PRs 1-13 merged (#33-#36, #38-#46, plus #37 for the compose port bindings), main
+- **Audit viewer (PR 15, ADR-0021, ADR-0022):** **Checked rather than assumed:**
+  - Read audit-service's response records before writing the page's types (`messageReadable`, `hashFormat`,
+    `firstBrokenSequenceNumber`, `breakReason`).
+  - In a browser, against a stand-in gateway: every call carried the bearer token and no cookie, a correlation id the
+    service would refuse was never sent, and a message containing `<img src=x onerror=...>` was shown as text.
+  - The chain is verified only on request, because it reads every record.
+
+  **Wrong:**
+  - The page was first given the path `/audit`, which is the gateway's prefix: nginx would have forwarded the page
+    itself to the gateway. It is now `/audit-trail`.
+  - The dev server's proxy keys were `/api` and `/audit`, which match by prefix and would also have caught
+    `/audit-trail`. They are now `/api/` and `/audit/`, and a test reads `proxy.conf.json`. The smoke test checks that
+    nginx serves `/audit-trail` as the panel.
+  - The filter form's button and each record's message button were both labelled "Show", which a test found
+    ambiguous; the filter's is now "Filter".
+
+  **Caught by:** a review of the path against the proxy rules for the first two, the test run for the third.
+  **Dependencies:** none.
+- **Week 5 progress (2026-12-08):** PRs 1-14 merged (#33-#36, #38-#47, plus #37 for the compose port bindings), main
   green after each; PR 9 (#42) was left to CI at the owner's request while they were away and merged on their
-  return. PR 14 (approval queue and reversal requests) in progress.
+  return. PR 15 (audit viewer) in progress.
 
 ## Week 6: notes
 
