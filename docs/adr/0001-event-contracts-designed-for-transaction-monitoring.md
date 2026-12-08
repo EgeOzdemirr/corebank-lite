@@ -87,9 +87,12 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   JDBC store, the ordered Kafka sender, the relay, its cleanup job, the outbox entity, the `traceparent` reader), the
   scheduled job metrics (ADR-0018), the security error handlers and the requester authentication (ADR-0012), the
   logging context filter (ADR-0019), the migration that encrypted existing rows (ADR-0014), and the consumers' log
-  fields and dead-letter recoverer (ADR-0010). **Rule:** a copied technical class moves into a library under the
-  rules above the next time it has to change, instead of being changed in every copy; the move gets an amendment
-  here.
+  fields and dead-letter recoverer (ADR-0010). **Rule:** a copied technical class that needs a change of behaviour
+  moves into a library under the rules above first, instead of being changed in every copy; the move gets an
+  amendment here. A mechanical change that leaves the behaviour as it is and is applied identically to every copy
+  (deleting dead code, renaming) is made in the copies, which stay identical to each other. The rule is there to keep
+  the copies from drifting apart; deleting the same line from both copies does not make them drift. (Clarified on
+  2026-12-08, when SonarCloud reported a null check that can never be true in both copies of `OutboxRelay`.)
 
   **Consequences:** a change to a library releases every service that uses it, which is what a security fix needs.
   The services' tests of their own settings and columns stay in the services; the library's tests moved with it.
@@ -97,6 +100,7 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   every push to main (ADR-0017). The duplication that remains after `libs/crypto` comes from the copies listed above
   and is shown as it is: nothing is excluded from the duplication check to hide it. The "Sonar way" gate judges new
   code only, with at most 3% duplicated lines in what a change adds. Changing a copied technical class in more than
-  one service therefore turns the gate red, which enforces the rule above: the class moves into a library instead.
+  one service can therefore turn the gate red, which backs the rule above: a change of behaviour moves the class into
+  a library instead.
   A change to a domain copy (`Money`, `Iban`) made in both services would turn it red as well; such a change is
   decided in its own pull request.

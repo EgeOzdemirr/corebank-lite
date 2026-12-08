@@ -18,8 +18,8 @@ Context for AI assistants (and humans) working in this repository.
 - `libs/crypto/`: field encryption, keyed hashes and key loading (ADR-0014). Depends on the JDK and Tink only
   (ArchUnit); each service keeps its own settings, key port and list of encrypted columns.
 - Shared code is the two contract modules and small, security-critical technical libraries (today `libs/crypto`);
-  domain code is never shared between services (ADR-0001). A copied technical class moves into a library the next
-  time it changes.
+  domain code is never shared between services (ADR-0001). A copied technical class moves into a library before a
+  change of behaviour; a mechanical change applied identically to every copy (dead code, renaming) stays in the copies.
 - `services/account-service/`: accounts, double-entry ledger, balances, transactional outbox. PostgreSQL + Flyway.
 - `services/transfer-service/`: transfers, maker-checker, limits, idempotency, posting over gRPC, outbox, jobs.
 - `services/audit-service/`: consumes every catalog topic into an append-only SHA-256 hash chain (ADR-0010, ADR-0011);

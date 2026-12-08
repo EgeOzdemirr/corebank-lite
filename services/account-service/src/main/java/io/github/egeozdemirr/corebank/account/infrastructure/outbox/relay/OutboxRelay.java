@@ -66,10 +66,12 @@ class OutboxRelay {
         return everyEventAcknowledged ? RunOutcome.SUCCEEDED : RunOutcome.FAILED;
     }
 
-    /** One round in one transaction. */
+    /**
+     * One round in one transaction. Spring returns null from {@code execute} only when the callback may (its result
+     * type is {@code T extends @Nullable Object}), and this callback never does.
+     */
     RelayRound relayRound() {
-        RelayRound round = transactionTemplate.execute(status -> publishClaimedBatch());
-        return round == null ? RelayRound.NOTHING_SENT : round;
+        return transactionTemplate.execute(status -> publishClaimedBatch());
     }
 
     private RelayRound publishClaimedBatch() {
