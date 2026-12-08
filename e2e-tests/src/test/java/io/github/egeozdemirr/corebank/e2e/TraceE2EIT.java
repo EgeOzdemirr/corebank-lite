@@ -19,6 +19,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -70,14 +71,8 @@ class TraceE2EIT {
 
         assertThat(transfer.status()).as(transfer.body().toString()).isEqualTo(CREATED);
         assertThat(transfer.text("status")).isEqualTo("POSTED");
-        await().atMost(EVENTUAL).pollInterval(POLL_INTERVAL).untilAsserted(() -> assertThat(trace(traceId))
-                .map(this::servicesOf).hasValueSatisfying(services -> assertThat(services).containsAll(SERVICES)));
+        JsonNode trace = awaitCompleteTrace(traceId);
 
-        JsonNode trace = trace(traceId).orElseThrow();
-        assertThat(operationsOf(trace, CorebankEnvironment.TRANSFER_SERVICE)).as("the gRPC client span")
-                .contains(POSTING_CALL);
-        assertThat(operationsOf(trace, CorebankEnvironment.ACCOUNT_SERVICE)).as("the gRPC server span")
-                .contains(POSTING_CALL);
         String spans = trace.toString();
         assertThat(spans).doesNotContainPattern(IBAN);
         personalData.values().forEach(value -> assertThat(spans).doesNotContain(value));
@@ -89,6 +84,25 @@ class TraceE2EIT {
         assertThat(account.status()).as(account.body().toString()).isEqualTo(CREATED);
         personalData.remember(account.text("iban"));
         return account;
+    }
+
+    /**
+     * Each service exports its spans in batches, and a span only when it ends: Jaeger can already show a service's
+     * early spans (its security filters) while the spans that end later (the gRPC call) are still on their way. So
+     * the trace counts as complete only when every service and both ends of the gRPC call are in it.
+     */
+    private JsonNode awaitCompleteTrace(String traceId) {
+        AtomicReference<JsonNode> complete = new AtomicReference<>();
+        await().atMost(EVENTUAL).pollInterval(POLL_INTERVAL).untilAsserted(() -> {
+            JsonNode trace = trace(traceId).orElseThrow(() -> new AssertionError("Jaeger has no span of the trace"));
+            assertThat(servicesOf(trace)).as("the services in the trace").containsAll(SERVICES);
+            assertThat(operationsOf(trace, CorebankEnvironment.TRANSFER_SERVICE)).as("the gRPC client span")
+                    .contains(POSTING_CALL);
+            assertThat(operationsOf(trace, CorebankEnvironment.ACCOUNT_SERVICE)).as("the gRPC server span")
+                    .contains(POSTING_CALL);
+            complete.set(trace);
+        });
+        return complete.get();
     }
 
     /** The trace as Jaeger's query API has it so far, or empty while Jaeger has no span of it. */

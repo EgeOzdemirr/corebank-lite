@@ -688,3 +688,20 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 
   **Caught by:** Checkstyle and SpotBugs in `./mvnw verify`, and the first run of `ReconciliationIT`.
   **Dependencies:** ShedLock 7.11.0 (Apache-2.0), already used by transfer-service.
+- **Main after PR 1: a rate limit and a flaky trace test (fix PR before PR 2).**
+  - **429:** the first main run after PR 1 failed in the dependencies job ("Resolve dependencies"), not in the build
+    or end-to-end job, which run offline (ADR-0017). PR 1 changed account-service's pom (ShedLock), so the cache had
+    to be rebuilt; PMD's lookup of `spring-boot-starter-parent:xml:site:4.1.3` got 429 until the retries ran out
+    (3.5 minutes). A rerun of the failed jobs passed that job. This is the second 429 in the dependencies job, both
+    after a pom change; ADR-0017 keeps a mirror as the next step if it keeps happening there.
+  - **`TraceE2EIT` failed on the rerun**, after passing on the PR and locally. The test waited until every service
+    appeared in the trace and then checked the gRPC spans once. Each service exports its spans in batches and a span
+    only when it ends, so Jaeger already had transfer-service's security filter spans while its gRPC client span
+    (which ends later) was still in the next batch; the check ran in between and found only the filter spans.
+  - **Fix:** the wait now covers the whole condition: every service and both ends of the gRPC call
+    (`LedgerService/PostTransfer` in transfer-service and in account-service) must be in the trace before anything
+    else is checked; the personal data checks run on that complete trace. The upper bound stays 60 seconds; nothing
+    was made longer.
+
+  **Wrong:** the test (written with AI help in week 5) treated "every service has sent a span" as "the trace is
+  complete". **Caught by:** CI on main, once, after passing on the PR.
