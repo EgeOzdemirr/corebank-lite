@@ -266,6 +266,11 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
 
 - Check the audit trail: every event above is recorded once in a hash chain, and
   `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8082/audit/verify` answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
+- Read the audit records (ADR-0021): `GET /audit/records` lists them newest first for `AUDIT_READ`, optionally of
+  one `correlationId` or `eventType`, in pages like the other lists. Each message is decrypted and shown with every
+  IBAN cut to its last four digits and every name to the first letter of each part, and each read leaves one access
+  log line in audit-service (who, which page and filter, how many; never content):
+  `curl -s -H "Authorization: Bearer $(token auditor1)" "localhost:8083/audit/records?correlationId=<id>"`.
 - Watch the notifications: notification-service logs one `Notification sent (simulated)` line per message, with
   identifiers only; the `notification` table in `corebank_notification` lists who was notified, how and of what.
 
@@ -308,6 +313,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0018: Metrics on a separate management port, Prometheus rules and Grafana](docs/adr/0018-metrics-on-a-separate-management-port.md)
 - [ADR-0019: Distributed tracing with OpenTelemetry, across the outbox, and JSON logs](docs/adr/0019-distributed-tracing-and-json-logs.md)
 - [ADR-0020: The management panel logs staff in with its own public client, authorization code and PKCE](docs/adr/0020-management-panel-login-pkce-staff-only.md)
+- [ADR-0021: Audit records are listed for viewers with IBANs and names masked, and every read is logged](docs/adr/0021-audit-records-api-masked-for-viewers.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -497,5 +503,7 @@ indeksiyle (HMAC-SHA256) tutulur; audit kayıtlarının mesajı da şifrelidir v
 istek sayısını Redis'te sınırlar (aşımda 429); servisler token'ı yine kendileri de doğrular (ADR-0015). Her servis
 sağlık durumunu ve Prometheus metriklerini yalnız yerel arayüzde dinleyen ayrı bir yönetim portunda sunar; alarm
 kuralları Prometheus'ta, panolar Grafana'dadır (ADR-0018). Bir havale, outbox ve Kafka üzerinden de, tek bir iz
-(trace) olarak Jaeger'de izlenebilir; loglar `traceId` içeren JSON satırlarıdır (ADR-0019). **Kişisel veri
-işlenmez;** tüm veriler sentetiktir.
+(trace) olarak Jaeger'de izlenebilir; loglar `traceId` içeren JSON satırlarıdır (ADR-0019). Denetim kayıtları
+`AUDIT_READ` rolüne sayfalı olarak listelenir; mesajlardaki IBAN'ların yalnız son dört hanesi ve adların yalnız baş
+harfleri görünür, her okuma içeriksiz bir erişim log satırı bırakır (ADR-0021). **Kişisel veri işlenmez;** tüm
+veriler sentetiktir.

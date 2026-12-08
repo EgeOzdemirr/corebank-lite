@@ -130,6 +130,11 @@ public final class CorebankClient {
         return tokens.subjectOf(REVERSER);
     }
 
+    /** The realm user id of auditor1, who reads the audit trail. */
+    public String auditorId() {
+        return tokens.subjectOf(AUDITOR);
+    }
+
     /** The realm user id of checker2, who decides the reversals. */
     public String reversalCheckerId() {
         return tokens.subjectOf(REVERSAL_CHECKER);
@@ -287,6 +292,18 @@ public final class CorebankClient {
     public Response verifyAuditTrailWith(String accessToken) {
         return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/verify",
                 Map.of(AUTHORIZATION_HEADER, "Bearer " + accessToken));
+    }
+
+    /** The audit records of one correlation, newest first, as auditor1 reads them: messages masked (ADR-0021). */
+    public Response auditRecordsOf(String correlationId) {
+        return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/records?correlationId=" + correlationId,
+                bearer(AUDITOR));
+    }
+
+    /** The same list asked for by accountadmin1, who lacks {@code AUDIT_READ}. */
+    public Response auditRecordsAsAccountAdministrator(String correlationId) {
+        return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/records?correlationId=" + correlationId,
+                bearer(ACCOUNT_ADMINISTRATOR));
     }
 
     /** Verification asked for by a user without {@code AUDIT_READ}. */

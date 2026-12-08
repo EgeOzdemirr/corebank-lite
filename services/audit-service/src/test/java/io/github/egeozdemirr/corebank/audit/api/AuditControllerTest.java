@@ -1,16 +1,29 @@
 package io.github.egeozdemirr.corebank.audit.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import io.github.egeozdemirr.corebank.audit.application.AuditRecordFilter;
+import io.github.egeozdemirr.corebank.audit.application.AuditRecordView;
+import io.github.egeozdemirr.corebank.audit.application.PageQuery;
+import io.github.egeozdemirr.corebank.audit.application.PageResult;
+import io.github.egeozdemirr.corebank.audit.application.ReadAuditRecordsService;
 import io.github.egeozdemirr.corebank.audit.application.VerifyAuditChainService;
+import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecord;
+import io.github.egeozdemirr.corebank.audit.domain.trail.ChainHead;
+import io.github.egeozdemirr.corebank.audit.domain.trail.EncryptedPayload;
 import io.github.egeozdemirr.corebank.audit.domain.verification.BreakReason;
 import io.github.egeozdemirr.corebank.audit.domain.verification.ChainBreak;
 import io.github.egeozdemirr.corebank.audit.domain.verification.ChainVerification;
+import io.github.egeozdemirr.corebank.audit.support.TestEvents;
 import io.github.egeozdemirr.corebank.audit.support.TestTokens;
 import io.github.egeozdemirr.corebank.audit.support.WebSecurityTestConfiguration;
 import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -32,12 +45,16 @@ import org.springframework.web.context.request.ServletWebRequest;
 class AuditControllerTest {
 
     private static final String VERIFY = "/audit/verify";
+    private static final String RECORDS = "/audit/records";
 
     @Autowired
     private MockMvcTester mvc;
 
     @MockitoBean
     private VerifyAuditChainService verifyAuditChainService;
+
+    @MockitoBean
+    private ReadAuditRecordsService readAuditRecordsService;
 
     @Test
     void validChain_isReportedWithTheVerifiedCount() {
@@ -132,8 +149,68 @@ class AuditControllerTest {
     }
 
     @Test
+    void records_areListedWithTheMaskedMessageAsJson() {
+        AuditRecord record = auditRecord();
+        given(readAuditRecordsService.read(eq(new AuditRecordFilter("corr-1", "TransferPosted")),
+                eq(new PageQuery(1, 5)), eq(TestTokens.AUDITOR_USER)))
+                .willReturn(new PageResult<>(List.of(new AuditRecordView(record,
+                        "{\"payload\":{\"sourceIban\":\"TR** **** **** **** **** ** 1234\"}}")), 1, 5, 6));
+
+        MvcTestResult result = recordsAs(TestTokens.auditor(),
+                "?correlationId=corr-1&eventType=TransferPosted&page=1&size=5");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.records[0].sequenceNumber").isEqualTo(3);
+        assertThat(result).bodyJson().extractingPath("$.records[0].eventType").isEqualTo("TransferPosted");
+        assertThat(result).bodyJson().extractingPath("$.records[0].hashFormat")
+                .isEqualTo("corebank-audit-chain/v2");
+        assertThat(result).bodyJson().extractingPath("$.records[0].messageReadable").isEqualTo(true);
+        assertThat(result).bodyJson().extractingPath("$.records[0].message.payload.sourceIban")
+                .isEqualTo("TR** **** **** **** **** ** 1234");
+        assertThat(result).bodyJson().extractingPath("$.totalRecords").isEqualTo(6);
+    }
+
+    @Test
+    void unreadableMessage_isNull() {
+        given(readAuditRecordsService.read(any(), any(), any()))
+                .willReturn(new PageResult<>(List.of(new AuditRecordView(auditRecord(), null)), 0, 20, 1));
+
+        MvcTestResult result = recordsAs(TestTokens.auditor(), "");
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.records[0].messageReadable").isEqualTo(false);
+        assertThat(result).bodyJson().extractingPath("$.records[0].message").isNull();
+    }
+
+    @Test
+    void invalidFilterOrPaging_isAnInvalidRequest() {
+        List.of("?correlationId=bad%20value%3C", "?eventType=Transfer_Posted", "?page=-1", "?size=0", "?size=101")
+                .forEach(query -> assertThat(recordsAs(TestTokens.auditor(), query))
+                        .as(query).hasStatus(HttpStatus.BAD_REQUEST)
+                        .bodyJson().extractingPath("$.errorCode").isEqualTo(GlobalExceptionHandler.INVALID_REQUEST));
+        verifyNoInteractions(readAuditRecordsService);
+    }
+
+    @Test
+    void records_needAuditRead() {
+        assertThat(recordsAs(TestTokens.forUser(TestTokens.ACCOUNT_ADMIN_USER).roles("ACCOUNT_ADMIN").sign(), ""))
+                .hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(mvc.get().uri(RECORDS).exchange()).hasStatus(HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(readAuditRecordsService);
+    }
+
+    @Test
     void apiDocumentation_isNotPublicByDefault() {
         assertThat(mvc.get().uri("/v3/api-docs").exchange()).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
+    private MvcTestResult recordsAs(String token, String query) {
+        return mvc.get().uri(RECORDS + query).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
+    }
+
+    private static AuditRecord auditRecord() {
+        return new AuditRecord(3, TestEvents.envelope(UUID.randomUUID()), new EncryptedPayload(new byte[] {1}),
+                Instant.parse("2026-12-08T10:00:00Z"), ChainHead.GENESIS.hash(), ChainHead.GENESIS.hash());
     }
 
     private MvcTestResult verifyAs(String token) {

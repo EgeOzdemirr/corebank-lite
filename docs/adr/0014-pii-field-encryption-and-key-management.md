@@ -94,7 +94,8 @@ audit-service encrypts the message of every event before it is chained, and the 
 ciphertext:
 
 - `/audit/verify` keeps working with no key, so whoever checks integrity (an auditor, P4) never sees personal data.
-  Verification has no access to a cipher at all (an ArchUnit rule).
+  Verification has no access to a cipher at all (an ArchUnit rule). The audit viewer reads messages only through
+  `/audit/records`, decrypted and with every IBAN and name masked (ADR-0021).
 - The chain stays verifiable after a key is destroyed (crypto-shredding).
 - A changed ciphertext breaks the chain directly.
 - The price is that records can never be re-encrypted, which matches an append-only table. The ciphertext is bound to

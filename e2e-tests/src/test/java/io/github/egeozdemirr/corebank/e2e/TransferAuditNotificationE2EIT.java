@@ -122,6 +122,39 @@ class TransferAuditNotificationE2EIT {
         assertChainValid();
     }
 
+    /**
+     * The audit viewer's list through the gateway (ADR-0021): the transfer's records newest first, every message
+     * readable and masked, so no name, TCKN or full IBAN of this run reaches the viewer; one access line per read.
+     */
+    @Test
+    @Order(4)
+    void auditRecords_areListedWithMaskedMessagesForAuditorsOnly() {
+        Response source = openAccount("Nil Sentetik Görüntü", "800.00");
+        Response target = openAccount("Ozan Sentetik Görüntü", null);
+        Response transfer = client.createTransfer(source.text("accountId"), target.text("iban"),
+                remember("Ozan Sentetik Görüntü"), "200.00");
+        assertThat(transfer.text("status")).as(transfer.body().toString()).isEqualTo("POSTED");
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(eventTypesOf(transfer)).hasSize(3));
+
+        Response records = client.auditRecordsOf(transfer.correlationId());
+        Response refused = client.auditRecordsAsAccountAdministrator(transfer.correlationId());
+
+        assertThat(records.status()).as(records.body().toString()).isEqualTo(200);
+        // Record-level fields only: each message repeats eventType inside it.
+        assertThat(records.body().get("records").valueStream().map(record -> record.get("eventType").asString()))
+                .containsExactly("TransferPosted", "TransferApproved", "TransferRequested");
+        assertThat(records.body().get("records").valueStream().map(record -> record.get("messageReadable")))
+                .allSatisfy(readable -> assertThat(readable.asBoolean()).isTrue());
+        String sourceIban = source.text("iban");
+        assertThat(records.body().get("records").get(0).path("message").path("payload").path("sourceIban")
+                .asString()).isEqualTo("TR** **** **** **** **** ** " + sourceIban.substring(sourceIban.length() - 4));
+        PERSONAL_DATA.values().forEach(personalData ->
+                assertThat(records.body().toString()).doesNotContain(personalData));
+        assertThat(refused.status()).isEqualTo(403);
+        assertThat(environment.logs(CorebankEnvironment.AUDIT_SERVICE))
+                .contains("Audit records read: reader=" + client.auditorId());
+    }
+
     @Test
     @Order(LAST)
     void noServiceOrGatewayLogsPersonalData() {

@@ -64,6 +64,7 @@ check fails closed. Ownership is checked before the account's state, and before 
 | `GET /api/v1/transfers/{id}/reversals/{reversalId}` | `TRANSFER_APPROVE` or `TRANSFER_REVERSE`; 404 for everyone else, the customer included (ADR-0016) |
 | `GET /api/v1/reversals` (the reversal queue) | `TRANSFER_APPROVE` or `TRANSFER_REVERSE` (ADR-0016) |
 | `GET /audit/verify` | `AUDIT_READ` |
+| `GET /audit/records` | `AUDIT_READ`; messages masked, every read logged (ADR-0021) |
 | gRPC `corebank.ledger.v1.LedgerService/*` | `LEDGER_POSTING` |
 
 Anything a service does not list is denied (403). A missing or invalid token answers 401 with the RFC 6750

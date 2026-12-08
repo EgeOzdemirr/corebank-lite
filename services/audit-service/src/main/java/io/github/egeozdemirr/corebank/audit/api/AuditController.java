@@ -1,17 +1,27 @@
 package io.github.egeozdemirr.corebank.audit.api;
 
+import io.github.egeozdemirr.corebank.audit.application.AuditRecordFilter;
+import io.github.egeozdemirr.corebank.audit.application.PageQuery;
+import io.github.egeozdemirr.corebank.audit.application.ReadAuditRecordsService;
 import io.github.egeozdemirr.corebank.audit.application.VerifyAuditChainService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Audit trail endpoints. A broken chain is a finding, not a failed request: verification answers 200 either way and
- * the body says which (ADR-0011).
+ * Audit trail endpoints, for {@code AUDIT_READ} only. A broken chain is a finding, not a failed request: verification
+ * answers 200 either way and the body says which (ADR-0011). Records are listed with their messages masked, and every
+ * list leaves an access log line (ADR-0021).
  */
 @RestController
 @SecurityScheme(name = AuditController.BEARER_TOKEN, type = SecuritySchemeType.HTTP, scheme = "bearer",
@@ -22,16 +32,36 @@ public class AuditController {
 
     static final String BASE_PATH = "/audit";
     static final String BEARER_TOKEN = "bearerToken";
+    static final int MAX_PAGE_SIZE = 100;
+    private static final String DEFAULT_PAGE_SIZE = "20";
+    /** The correlation ids the gateway lets through (ADR-0015), so a filter value is safe to log. */
+    private static final String CORRELATION_ID_FORMAT = "^[A-Za-z0-9._:-]{1,64}$";
+    private static final String EVENT_TYPE_FORMAT = "^[A-Za-z]{1,64}$";
 
     private final VerifyAuditChainService verifyAuditChainService;
+    private final ReadAuditRecordsService readAuditRecordsService;
 
-    public AuditController(VerifyAuditChainService verifyAuditChainService) {
+    public AuditController(VerifyAuditChainService verifyAuditChainService,
+                           ReadAuditRecordsService readAuditRecordsService) {
         this.verifyAuditChainService = verifyAuditChainService;
+        this.readAuditRecordsService = readAuditRecordsService;
     }
 
     @Operation(summary = "Verify the whole audit hash chain and report the first break, if any (role AUDIT_READ)")
     @GetMapping("/verify")
     public ChainVerificationResponse verify() {
         return ChainVerificationResponse.from(verifyAuditChainService.verify());
+    }
+
+    @Operation(summary = "List audit records newest first, with IBANs and names masked (role AUDIT_READ)")
+    @GetMapping("/records")
+    public AuditRecordPageResponse listRecords(
+            Authentication reader,
+            @RequestParam(required = false) @Pattern(regexp = CORRELATION_ID_FORMAT) String correlationId,
+            @RequestParam(required = false) @Pattern(regexp = EVENT_TYPE_FORMAT) String eventType,
+            @RequestParam(defaultValue = "0") @PositiveOrZero int page,
+            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int size) {
+        return AuditRecordPageResponse.from(readAuditRecordsService.read(
+                new AuditRecordFilter(correlationId, eventType), new PageQuery(page, size), reader.getName()));
     }
 }

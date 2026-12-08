@@ -13,14 +13,15 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Who may call which HTTP endpoint (ADR-0012). Verifying the audit chain needs {@code AUDIT_READ}; anything not listed
- * is denied. The Kafka consumer is not an HTTP endpoint and is unaffected.
+ * Who may call which HTTP endpoint (ADR-0012). Verifying the audit chain and listing its records (ADR-0021) need
+ * {@code AUDIT_READ}; anything not listed is denied. The Kafka consumer is not an HTTP endpoint and is unaffected.
  */
 @Configuration
 @EnableConfigurationProperties(TokenProperties.class)
 public class SecurityConfig {
 
     static final String VERIFY = "/audit/verify";
+    static final String RECORDS = "/audit/records";
     private static final String[] API_DOCUMENTATION = {"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"};
 
     @Bean
@@ -36,7 +37,7 @@ public class SecurityConfig {
                     if (publicApiDocumentation) {
                         requests.requestMatchers(API_DOCUMENTATION).permitAll();
                     }
-                    requests.requestMatchers(HttpMethod.GET, VERIFY).hasAuthority(Roles.AUDIT_READ)
+                    requests.requestMatchers(HttpMethod.GET, VERIFY, RECORDS).hasAuthority(Roles.AUDIT_READ)
                             .anyRequest().denyAll();
                 })
                 .oauth2ResourceServer(resourceServer -> resourceServer

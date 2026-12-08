@@ -1,6 +1,10 @@
 package io.github.egeozdemirr.corebank.audit.support;
 
+import io.github.egeozdemirr.corebank.audit.application.AuditRecordFilter;
+import io.github.egeozdemirr.corebank.audit.application.PageQuery;
+import io.github.egeozdemirr.corebank.audit.application.PageResult;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditChainHead;
+import io.github.egeozdemirr.corebank.audit.application.port.AuditRecordListing;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReader;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailWriter;
 import io.github.egeozdemirr.corebank.audit.application.port.ProcessedEvents;
@@ -16,7 +20,8 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 /** In-memory fake of every audit port, with ways to tamper with the stored chain the way an intruder would. */
-public final class InMemoryAuditTrail implements ProcessedEvents, AuditChainHead, AuditTrailWriter, AuditTrailReader {
+public final class InMemoryAuditTrail implements ProcessedEvents, AuditChainHead, AuditTrailWriter, AuditTrailReader,
+        AuditRecordListing {
 
     private final Set<UUID> processed = new HashSet<>();
     private final TreeMap<Long, AuditRecord> records = new TreeMap<>();
@@ -61,6 +66,18 @@ public final class InMemoryAuditTrail implements ProcessedEvents, AuditChainHead
         List<AuditRecord> page = records.tailMap(sequenceNumber, false).values().stream().limit(limit).toList();
         pageReads.add(page.size());
         return page;
+    }
+
+    @Override
+    public PageResult<AuditRecord> listNewestFirst(AuditRecordFilter filter, PageQuery pageQuery) {
+        List<AuditRecord> matching = records.descendingMap().values().stream()
+                .filter(record -> filter.correlationIdIfRestricted()
+                        .map(record.envelope().correlationId()::equals).orElse(true))
+                .filter(record -> filter.eventTypeIfRestricted()
+                        .map(record.envelope().eventType()::equals).orElse(true))
+                .toList();
+        List<AuditRecord> onPage = matching.stream().skip(pageQuery.offset()).limit(pageQuery.size()).toList();
+        return new PageResult<>(onPage, pageQuery.page(), pageQuery.size(), matching.size());
     }
 
     public List<AuditRecord> records() {

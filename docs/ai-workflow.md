@@ -538,9 +538,28 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   that other tests' accounts could fill. **Wrong:** the first version of that test compared the funding balance with a
   helper that sums whole postings, which is always zero for a balanced ledger; caught when reading the helper before
   the first run, and the test now compares with the single-account balance endpoint. **Dependencies:** none.
-- **Week 5 progress (2026-12-08):** PRs 1-8 merged (#33-#36, #38-#41, plus #37 for the compose port bindings), main
-  green after each. PR 9 opened after a green local `verify`; CI not watched and not merged, at the owner's request.
-  Next: check PR 9's CI and merge, then PR 10 (account list API).
+- **Audit records API (PR 11, ADR-0021):** **Checked rather than assumed:**
+  - The masking was tested with a real Tink cipher and a transfer message shaped like the contract.
+  - An IBAN inside an array is masked too, which a field-name rule alone would have missed.
+  - The JSON walk only copies and masks strings: amounts, nulls and booleans come back unchanged.
+  - The end-to-end test compares the whole answer with every name, TCKN and IBAN the run created, not only the
+    fields the test knows.
+  - `AuditRecordsIT` runs the query's `CAST(:x AS TEXT) IS NULL` filters against PostgreSQL, where an untyped null
+    parameter would fail.
+
+  **Wrong:**
+  - Two methods had four `return` statements, over Checkstyle's limit; one now uses a `switch` over the JSON node
+    type, the other a helper.
+  - A test read the response body with a call that throws a checked exception.
+
+  - The end-to-end test collected `eventType` with `findValuesAsString`, which also finds the copy inside each
+    message, so every type appeared twice. It now reads only the record-level field.
+
+  **Caught by:** Checkstyle and the compiler for the first two, before any test ran; the local end-to-end run for
+  the third. **Dependencies:** none.
+- **Week 5 progress (2026-12-08):** PRs 1-10 merged (#33-#36, #38-#43, plus #37 for the compose port bindings), main
+  green after each; PR 9 (#42) was left to CI at the owner's request while they were away and merged on their
+  return. PR 11 (audit records API) in progress.
 
 ## Week 6: notes
 
