@@ -1,0 +1,69 @@
+# promtool test rules infra/prometheus/tests/*.yml (CI job "Monitoring rules"). Times in the series are minutes of the
+# test's own clock, which starts at 0; "_" is a missed scrape (the service restarting).
+rule_files:
+  - ../rules/corebank-reconciliation.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: balanced books raise nothing, an imbalance alerts at once and ends with the next balanced run
+    interval: 1m
+    input_series:
+      # The run at minute 3 finds two accounts whose balance differs from their ledger; the run at minute 8 none.
+      - series: 'corebank_reconciliation_imbalances{service="account-service", instance="a", check="account_balance"}'
+        values: "0 0 0 2 2 2 2 2 0 0"
+      - series: 'corebank_reconciliation_imbalances{service="account-service", instance="a", check="posting_total"}'
+        values: "0+0x9"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: CorebankLedgerImbalance
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: CorebankLedgerImbalance
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: account-service
+              check: account_balance
+            exp_annotations:
+              summary: "The latest reconciliation found 2 imbalance(s) (account_balance)"
+              description: "The latest run of account-service's nightly reconciliation found 2 imbalance(s) of the check account_balance. Its ERROR log line names the run; GET /ops/reconciliation-runs/{runId} lists every difference. Correct them with new postings, never by editing the books."
+      - eval_time: 8m
+        alertname: CorebankLedgerImbalance
+        exp_alerts: []
+
+  - name: a restart does not end the alert, the value comes from the database
+    interval: 1m
+    input_series:
+      - series: 'corebank_reconciliation_imbalances{service="account-service", instance="a", check="currency_total"}'
+        values: "1 1 _ _ 1 1"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CorebankLedgerImbalance
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: account-service
+              check: currency_total
+            exp_annotations:
+              summary: "The latest reconciliation found 1 imbalance(s) (currency_total)"
+              description: "The latest run of account-service's nightly reconciliation found 1 imbalance(s) of the check currency_total. Its ERROR log line names the run; GET /ops/reconciliation-runs/{runId} lists every difference. Correct them with new postings, never by editing the books."
+
+  - name: several instances report the same run once
+    interval: 1m
+    input_series:
+      - series: 'corebank_reconciliation_imbalances{service="account-service", instance="a", check="posting_total"}'
+        values: "3 3"
+      - series: 'corebank_reconciliation_imbalances{service="account-service", instance="b", check="posting_total"}'
+        values: "3 3"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: CorebankLedgerImbalance
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: account-service
+              check: posting_total
+            exp_annotations:
+              summary: "The latest reconciliation found 3 imbalance(s) (posting_total)"
+              description: "The latest run of account-service's nightly reconciliation found 3 imbalance(s) of the check posting_total. Its ERROR log line names the run; GET /ops/reconciliation-runs/{runId} lists every difference. Correct them with new postings, never by editing the books."

@@ -1,0 +1,16 @@
+# Alerts about the nightly reconciliation of balances against the ledger (ADR-0023). The gauge is read from the
+# database at every scrape, so a restart neither resets nor raises it; whether the job ran at all is watched by
+# CorebankJobFailing and CorebankJobStale (task="reconciliation"). Tests in ../tests.
+groups:
+  - name: corebank-reconciliation
+    rules:
+      # The latest run found a stored balance that is not its ledger's sum, or ledger lines that do not add up to zero
+      # per currency or per posting. Money may have been created or lost; nothing corrects it on its own. The alert
+      # fires at once and stays until a later run finds the books balanced.
+      - alert: CorebankLedgerImbalance
+        expr: max by (service, check) (corebank_reconciliation_imbalances) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "The latest reconciliation found {{ $value }} imbalance(s) ({{ $labels.check }})"
+          description: "The latest run of {{ $labels.service }}'s nightly reconciliation found {{ $value }} imbalance(s) of the check {{ $labels.check }}. Its ERROR log line names the run; GET /ops/reconciliation-runs/{runId} lists every difference. Correct them with new postings, never by editing the books."

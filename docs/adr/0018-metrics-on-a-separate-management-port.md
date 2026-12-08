@@ -102,6 +102,7 @@ because Prometheus gives the label `job` to the scrape job.
 | `CorebankEventDeadLettered` (critical) | `corebank_consumer_dead_lettered_total` of audit- and notification-service | the counter rose in the last 24 hours |
 | `CorebankReviewQueueGrowing` (warning) | `corebank_review_queue_size{queue, reason}` of transfer-service | a queue is longer than at some point in the last 24 hours |
 | `CorebankReversalAwaitingApproval` (warning) | `corebank_reversals_awaiting_approval_oldest_age_seconds` | the oldest reversal request waits longer than `corebank.monitoring.reversal-approval-alert-after` (24 hours) |
+| `CorebankLedgerImbalance` (critical) | `corebank_reconciliation_imbalances{check}` of account-service, read from the database | the latest nightly reconciliation found a stored balance that differs from its ledger, or ledger lines that do not add up to zero (ADR-0023) |
 
 **Dead letters survive restarts.** The counter lives in memory and starts again at zero after a restart, so the alarm
 uses `increase`, which reads a fall to zero as a reset and counts on from there; comparing the current value, or
