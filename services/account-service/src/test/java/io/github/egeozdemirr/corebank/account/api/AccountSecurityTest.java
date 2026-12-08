@@ -8,11 +8,13 @@ import io.github.egeozdemirr.corebank.account.application.AccountDetails;
 import io.github.egeozdemirr.corebank.account.application.AccountQueryService;
 import io.github.egeozdemirr.corebank.account.application.LedgerQueryService;
 import io.github.egeozdemirr.corebank.account.application.OpenAccountService;
+import io.github.egeozdemirr.corebank.account.application.PageResult;
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
 import io.github.egeozdemirr.corebank.account.support.TestTokens;
 import io.github.egeozdemirr.corebank.account.support.WebSecurityTestConfiguration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -31,7 +33,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 @Import(WebSecurityTestConfiguration.class)
 class AccountSecurityTest {
 
-    private static final String ACCOUNT = "/api/v1/accounts/{id}";
+    private static final String ACCOUNTS = "/api/v1/accounts";
+    private static final String ACCOUNT = ACCOUNTS + "/{id}";
     private static final String OPENING_REQUEST = "{}";
 
     @Autowired
@@ -105,6 +108,17 @@ class AccountSecurityTest {
         given(accountQueryService.getAccount(any(), any())).willReturn(new AccountDetails(account, account.balance()));
 
         assertThat(mvc.get().uri(ACCOUNT, account.id().value())
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.customer(UUID.randomUUID())))
+                .exchange())
+                .hasStatus(HttpStatus.OK);
+    }
+
+    @Test
+    void listingAccounts_needsAValidToken() {
+        given(accountQueryService.listAccounts(any(), any())).willReturn(new PageResult<>(List.of(), 0, 20, 0));
+
+        assertThat(mvc.get().uri(ACCOUNTS).exchange()).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(mvc.get().uri(ACCOUNTS)
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.customer(UUID.randomUUID())))
                 .exchange())
                 .hasStatus(HttpStatus.OK);

@@ -43,6 +43,7 @@ public final class CorebankClient {
     private static final String TRANSFERS = "/api/v1/transfers/";
     private static final String REVERSALS = "/reversals";
     private static final String TRANSFER_LIST = "/api/v1/transfers?size=100";
+    private static final String ACCOUNT_LIST = "/api/v1/accounts?size=100";
     /** The staff queue of reversals across all transfers (ADR-0016). */
     private static final String REVERSAL_QUEUE = "/api/v1/reversals?size=100";
 
@@ -132,6 +133,21 @@ public final class CorebankClient {
     /** The realm user id of checker2, who decides the reversals. */
     public String reversalCheckerId() {
         return tokens.subjectOf(REVERSAL_CHECKER);
+    }
+
+    /** The newest accounts (up to 100), as accountadmin1 sees them: every account. */
+    public Response accounts() {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, ACCOUNT_LIST, bearer(ACCOUNT_ADMINISTRATOR));
+    }
+
+    /** The newest accounts (up to 100) customer1 sees: only their own. */
+    public Response accountsSeenByCustomer() {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, ACCOUNT_LIST, bearer(CUSTOMER));
+    }
+
+    /** Listed by checker1, staff without {@code ACCOUNT_ADMIN} and without a customer: sees none. */
+    public Response accountsSeenByChecker() {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, ACCOUNT_LIST, bearer(CHECKER));
     }
 
     public Response balance(String accountId) {

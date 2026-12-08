@@ -29,6 +29,7 @@ class AuthenticationE2EIT {
     private static final String CUSTOMER_ID = "a1000000-0000-4000-8000-000000000001";
     private static final String CHECKER_ID = "a1000000-0000-4000-8000-000000000003";
     private static final int UNAUTHORIZED = 401;
+    private static final int OK = 200;
     private static final int FORBIDDEN = 403;
 
     private final CorebankEnvironment environment = CorebankEnvironment.get();
@@ -121,6 +122,27 @@ class AuthenticationE2EIT {
 
         assertThat(balance.status()).isEqualTo(UNAUTHORIZED);
         assertThat(balance.text("errorCode")).isEqualTo("UNAUTHENTICATED");
+    }
+
+    /** The account list the management panel reads, through the gateway: who sees which accounts (ADR-0012). */
+    @Test
+    void accountList_showsAdministratorsEveryAccountAndCustomersOnlyTheirOwn() {
+        String own = client.openAccount("Ayla Sentetik Liste", SyntheticTckn.next(), null).text("accountId");
+        String foreign = client.openAccountOfAnotherCustomer("Cem Sentetik Liste", SyntheticTckn.next(), null)
+                .text("accountId");
+
+        Response everyAccount = client.accounts();
+        Response customers = client.accountsSeenByCustomer();
+        Response checkers = client.accountsSeenByChecker();
+
+        assertThat(everyAccount.status()).as(everyAccount.body().toString()).isEqualTo(OK);
+        assertThat(everyAccount.body().get("accounts").findValuesAsString("accountId")).contains(own, foreign);
+        assertThat(customers.body().get("accounts").findValuesAsString("accountId"))
+                .contains(own).doesNotContain(foreign);
+        assertThat(customers.body().toString()).doesNotContainIgnoringCase("tckn");
+        assertThat(checkers.status()).isEqualTo(OK);
+        assertThat(checkers.body().get("accounts").isEmpty()).isTrue();
+        assertThat(checkers.body().get("totalAccounts").asLong()).isZero();
     }
 
     @Test

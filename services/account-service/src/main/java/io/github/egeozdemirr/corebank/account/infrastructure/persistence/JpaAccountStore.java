@@ -1,11 +1,15 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.persistence;
 
+import io.github.egeozdemirr.corebank.account.application.PageQuery;
+import io.github.egeozdemirr.corebank.account.application.PageResult;
+import io.github.egeozdemirr.corebank.account.application.port.AccountListing;
 import io.github.egeozdemirr.corebank.account.application.port.AccountLocker;
 import io.github.egeozdemirr.corebank.account.application.port.AccountReader;
 import io.github.egeozdemirr.corebank.account.application.port.AccountWriter;
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.account.domain.account.AccountType;
+import io.github.egeozdemirr.corebank.account.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.account.domain.exception.AccountNotFoundException;
 import io.github.egeozdemirr.corebank.account.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.account.infrastructure.crypto.BlindIndex;
@@ -14,10 +18,12 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.Currency;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class JpaAccountStore implements AccountReader, AccountWriter, AccountLocker {
+class JpaAccountStore implements AccountReader, AccountWriter, AccountLocker, AccountListing {
 
     private final AccountJpaRepository repository;
     private final EntityManager entityManager;
@@ -48,6 +54,17 @@ class JpaAccountStore implements AccountReader, AccountWriter, AccountLocker {
                 .map(this::toDomain);
     }
 
+    @Override
+    public PageResult<Account> listAll(PageQuery pageQuery) {
+        return toPage(repository.findAllByOrderByOpenedAtDescIdDesc(pageRequest(pageQuery)), pageQuery);
+    }
+
+    @Override
+    public PageResult<Account> listOwnedBy(CustomerId customerId, PageQuery pageQuery) {
+        return toPage(repository.findByCustomerIdOrderByOpenedAtDescIdDesc(customerId.value(),
+                pageRequest(pageQuery)), pageQuery);
+    }
+
     /** Flushed at once so that a posting later in the same transaction can lock the new row. */
     @Override
     public void add(Account account) {
@@ -75,6 +92,15 @@ class JpaAccountStore implements AccountReader, AccountWriter, AccountLocker {
         entity.filter(candidate -> candidate.accountType().materialisesBalance())
                 .ifPresent(candidate -> entityManager.refresh(candidate, LockModeType.PESSIMISTIC_WRITE));
         return entity.map(this::toDomain);
+    }
+
+    private PageResult<Account> toPage(Page<AccountJpaEntity> found, PageQuery pageQuery) {
+        return new PageResult<>(found.map(this::toDomain).getContent(), pageQuery.page(), pageQuery.size(),
+                found.getTotalElements());
+    }
+
+    private static PageRequest pageRequest(PageQuery pageQuery) {
+        return PageRequest.of(pageQuery.page(), pageQuery.size());
     }
 
     private Account toDomain(AccountJpaEntity entity) {

@@ -38,7 +38,7 @@ public class SecurityConfig {
                         requests.requestMatchers(API_DOCUMENTATION).permitAll();
                     }
                     requests.requestMatchers(HttpMethod.POST, ACCOUNTS).hasAuthority(Roles.ACCOUNT_ADMIN)
-                            .requestMatchers(HttpMethod.GET, ACCOUNTS + "/**").authenticated()
+                            .requestMatchers(HttpMethod.GET, ACCOUNTS, ACCOUNTS + "/**").authenticated()
                             .anyRequest().denyAll();
                 })
                 .oauth2ResourceServer(resourceServer -> resourceServer
