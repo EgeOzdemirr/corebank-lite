@@ -46,6 +46,7 @@ public final class CorebankClient {
     private static final String REVERSALS = "/reversals";
     private static final String TRANSFER_LIST = "/api/v1/transfers?size=100";
     private static final String ACCOUNT_LIST = "/api/v1/accounts?size=100";
+    private static final String RECONCILIATION_RUNS = "/ops/reconciliation-runs";
     /** The staff queue of reversals across all transfers (ADR-0016). */
     private static final String REVERSAL_QUEUE = "/api/v1/reversals?size=100";
 
@@ -323,6 +324,26 @@ public final class CorebankClient {
     public Response auditRecordsAsAccountAdministrator(String correlationId) {
         return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/records?correlationId=" + correlationId,
                 bearer(ACCOUNT_ADMINISTRATOR));
+    }
+
+    /** The latest nightly reconciliation runs (ADR-0023), as auditor1 reads them. */
+    public Response reconciliationRuns() {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, RECONCILIATION_RUNS + "?size=100", bearer(AUDITOR));
+    }
+
+    /** One run with its differences, as auditor1 reads it. */
+    public Response reconciliationRun(String runId) {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, RECONCILIATION_RUNS + "/" + runId, bearer(AUDITOR));
+    }
+
+    /** The same list asked for by accountadmin1, who lacks {@code AUDIT_READ}. */
+    public Response reconciliationRunsAsAccountAdministrator() {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, RECONCILIATION_RUNS, bearer(ACCOUNT_ADMINISTRATOR));
+    }
+
+    /** The same list without any token. */
+    public Response reconciliationRunsWithoutToken() {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, RECONCILIATION_RUNS, Map.of());
     }
 
     /** Verification asked for by a user without {@code AUDIT_READ}. */

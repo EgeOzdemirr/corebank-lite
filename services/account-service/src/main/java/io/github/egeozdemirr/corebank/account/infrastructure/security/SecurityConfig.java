@@ -15,13 +15,14 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * Who may call which HTTP endpoint (ADR-0012). Every request needs a Keycloak access token; opening an account needs
  * {@code ACCOUNT_ADMIN}; reading one needs any valid token, and the application layer then hides accounts the caller
- * may not see. Anything not listed is denied.
+ * may not see. The reconciliation runs need {@code AUDIT_READ} (ADR-0023). Anything not listed is denied.
  */
 @Configuration
 @EnableConfigurationProperties(TokenProperties.class)
 public class SecurityConfig {
 
     static final String ACCOUNTS = "/api/v1/accounts";
+    static final String RECONCILIATION_RUNS = "/ops/reconciliation-runs";
     private static final String[] API_DOCUMENTATION = {"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"};
 
     @Bean
@@ -39,6 +40,8 @@ public class SecurityConfig {
                     }
                     requests.requestMatchers(HttpMethod.POST, ACCOUNTS).hasAuthority(Roles.ACCOUNT_ADMIN)
                             .requestMatchers(HttpMethod.GET, ACCOUNTS, ACCOUNTS + "/**").authenticated()
+                            .requestMatchers(HttpMethod.GET, RECONCILIATION_RUNS, RECONCILIATION_RUNS + "/**")
+                            .hasAuthority(Roles.AUDIT_READ)
                             .anyRequest().denyAll();
                 })
                 .oauth2ResourceServer(resourceServer -> resourceServer

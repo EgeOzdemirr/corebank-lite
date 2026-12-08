@@ -103,6 +103,30 @@ class GatewayIT {
         assertThat(services.received()).isEmpty();
     }
 
+    /** The nightly reconciliation's runs (ADR-0023) are account-service's; the service checks AUDIT_READ itself. */
+    @Test
+    void routesTheReconciliationRunsToTheAccountService() {
+        String token = TestTokens.validFor(newUser());
+        String runId = "6f1c2a40-8d1e-4f55-9a7e-0c2b3d4e5f60";
+
+        assertServedBy(get("/ops/reconciliation-runs?page=2&size=10", token), FakeServices.ACCOUNT_SERVICE,
+                "/ops/reconciliation-runs");
+        assertThat(services.lastReceived().query()).isEqualTo("page=2&size=10");
+        assertServedBy(get("/ops/reconciliation-runs/" + runId, token), FakeServices.ACCOUNT_SERVICE,
+                "/ops/reconciliation-runs/" + runId);
+    }
+
+    @Test
+    void otherOperationsPaths_areNotRouted() {
+        String token = TestTokens.validFor(newUser());
+
+        get("/ops", token).expectStatus().isForbidden();
+        get("/ops/reconciliation", token).expectStatus().isForbidden();
+        get("/ops/jobs", token).expectStatus().isForbidden();
+
+        assertThat(services.received()).isEmpty();
+    }
+
     /** Each service validates the token again (ADR-0015), so the gateway passes it on unchanged. */
     @Test
     void passesTheAccessTokenOnUnchanged() {

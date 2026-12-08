@@ -14,7 +14,8 @@ import org.springframework.http.HttpMethod;
  * The public API behind one entry point (ADR-0015). Paths are passed on unchanged, and so is the access token: each
  * service validates it again. Transfer writes (create, approve, reject: every POST under /api/v1/transfers) have a
  * stricter limit than everything else; their route is matched first. The reversal queue (/api/v1/reversals, a list
- * for staff) is served by the transfer service under the standard limit.
+ * for staff) is served by the transfer service under the standard limit, the nightly reconciliation's runs
+ * (/ops/reconciliation-runs, ADR-0023) by the account service. No other /ops path is routed.
  */
 @Configuration
 @EnableConfigurationProperties(RouteProperties.class)
@@ -26,10 +27,12 @@ public class RoutesConfig {
     private static final String TRANSFERS = TRANSFER_ROOT + "/**";
     private static final String REVERSAL_QUEUE = "/api/v1/reversals";
     private static final String AUDIT = "/audit/**";
+    private static final String RECONCILIATION_RUN_ROOT = "/ops/reconciliation-runs";
+    private static final String RECONCILIATION_RUNS = RECONCILIATION_RUN_ROOT + "/**";
 
     /** Every path the gateway routes; the security configuration denies all others. */
     public static final List<String> ROUTED_PATHS = List.of(ACCOUNT_ROOT, ACCOUNTS, TRANSFER_ROOT, TRANSFERS,
-            REVERSAL_QUEUE, AUDIT);
+            REVERSAL_QUEUE, AUDIT, RECONCILIATION_RUN_ROOT, RECONCILIATION_RUNS);
 
     private static final int TRANSFER_WRITES_FIRST = -1;
 
@@ -54,6 +57,9 @@ public class RoutesConfig {
                 .route("audit", route -> route.path(AUDIT)
                         .filters(filters -> filters.filter(standard))
                         .uri(destinations.auditService()))
+                .route("reconciliation-runs", route -> route.path(RECONCILIATION_RUN_ROOT, RECONCILIATION_RUNS)
+                        .filters(filters -> filters.filter(standard))
+                        .uri(destinations.accountService()))
                 .build();
     }
 }

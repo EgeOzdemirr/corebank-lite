@@ -276,6 +276,11 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
   IBAN cut to its last four digits and every name to the first letter of each part, and each read leaves one access
   log line in audit-service (who, which page and filter, how many; never content):
   `curl -s -H "Authorization: Bearer $(token auditor1)" "localhost:8083/audit/records?correlationId=<id>"`.
+- Read the nightly reconciliation runs (ADR-0023): `GET /ops/reconciliation-runs` lists them newest first for
+  `AUDIT_READ`, in pages, each with `balanced` and its number of imbalances per check, and
+  `GET /ops/reconciliation-runs/{runId}` shows every difference found. Locally the job runs at 02:00; set
+  `RECONCILIATION_CRON` (a Spring cron, e.g. `0 */5 * * * *`) in `.env` to see runs sooner:
+  `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconciliation-runs`.
 - Watch the notifications: notification-service logs one `Notification sent (simulated)` line per message, with
   identifiers only; the `notification` table in `corebank_notification` lists who was notified, how and of what.
 
@@ -405,7 +410,8 @@ Further decisions in code, each enforced by a test:
   compares every customer account's stored balance with the sum of its ledger lines and adds up the ledger per
   currency and per posting, all in one repeatable-read snapshot, so postings running meanwhile are never reported.
   Each run is recorded once, append-only, with every difference by account id, currency or posting id; nothing is
-  corrected automatically. `CorebankLedgerImbalance` fires while the latest run found a difference.
+  corrected automatically. `CorebankLedgerImbalance` fires while the latest run found a difference. Auditors read
+  the runs at `/ops/reconciliation-runs` through the gateway.
 - **Notifications (ADR-0010, ADR-0016):** notification-service consumes the posted, failed and reversed topics as
   `corebank.notification-service.transfer-notifications`. A posted transfer notifies the sender (e-mail and SMS) and
   the beneficiary (e-mail), a failed one only the sender; a reversed one tells the sender the money came back
@@ -547,5 +553,6 @@ kuralları Prometheus'ta, panolar Grafana'dadır (ADR-0018). Bir havale, outbox 
 `AUDIT_READ` rolüne sayfalı olarak listelenir; mesajlardaki IBAN'ların yalnız son dört hanesi ve adların yalnız baş
 harfleri görünür, her okuma içeriksiz bir erişim log satırı bırakır (ADR-0021). Her gece account-service, müşteri
 hesaplarının bakiyesini defterle karşılaştırır ve defteri para birimi ve kayıt başına toplar; her koşu
-değiştirilemez biçimde kaydedilir, bir fark bulunursa alarm verir, hiçbir şeyi kendiliğinden düzeltmez (ADR-0023).
+değiştirilemez biçimde kaydedilir, bir fark bulunursa alarm verir, hiçbir şeyi kendiliğinden düzeltmez; koşular
+`AUDIT_READ` rolüne gateway üzerinden `/ops/reconciliation-runs` adresinde sunulur (ADR-0023).
 **Kişisel veri işlenmez;** tüm veriler sentetiktir.

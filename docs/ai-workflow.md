@@ -705,3 +705,15 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 
   **Wrong:** the test (written with AI help in week 5) treated "every service has sent a span" as "the trace is
   complete". **Caught by:** CI on main, once, after passing on the PR.
+- **Reconciliation runs endpoint (PR 2, ADR-0023):** `GET /ops/reconciliation-runs` and `/{runId}` for
+  `AUDIT_READ`, routed by the gateway; every other `/ops` path stays unrouted. **Checked rather than assumed:**
+  - Both browser and CLI tokens already carry account-service as an audience, so `AUDIT_READ` works there without a
+    realm change.
+  - The job's schedule and its minimum lock time are both configurable, so the end-to-end test can run it every ten
+    seconds; with the one-minute minimum the lock alone would have spaced the runs a minute apart.
+
+  **Wrong:**
+  - The slice test checked that the list leaves out each run's differences with `extractingPath(...).isNull()`,
+    which fails on a path that does not exist at all; it uses `doesNotHavePath` now.
+
+  **Caught by:** the first run of `ReconciliationRunControllerTest`.

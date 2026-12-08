@@ -1,15 +1,22 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.persistence;
 
+import io.github.egeozdemirr.corebank.account.application.PageQuery;
+import io.github.egeozdemirr.corebank.account.application.PageResult;
 import io.github.egeozdemirr.corebank.account.application.port.ReconciliationRunReader;
 import io.github.egeozdemirr.corebank.account.application.port.ReconciliationRunWriter;
+import io.github.egeozdemirr.corebank.account.domain.money.Currencies;
+import io.github.egeozdemirr.corebank.account.domain.money.Money;
 import io.github.egeozdemirr.corebank.account.domain.reconciliation.Imbalance;
+import io.github.egeozdemirr.corebank.account.domain.reconciliation.ImbalanceCheck;
 import io.github.egeozdemirr.corebank.account.domain.reconciliation.ImbalanceCounts;
+import io.github.egeozdemirr.corebank.account.domain.reconciliation.ReconciliationFindings;
 import io.github.egeozdemirr.corebank.account.domain.reconciliation.ReconciliationRun;
 import io.github.egeozdemirr.corebank.account.domain.reconciliation.ReconciliationRunId;
 import io.github.egeozdemirr.corebank.account.domain.reconciliation.ReconciliationRunSummary;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.util.Currency;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,12 +44,27 @@ class JdbcReconciliationRunStore implements ReconciliationRunWriter, Reconciliat
             VALUES (:runId, :lineNumber, :checkType, :subject, :currency, :expected, :recorded)
             """;
 
-    private static final String SELECT_LATEST = """
+    private static final String RUN_COLUMNS = """
             SELECT id, started_at, finished_at, actor, accounts_checked, postings_checked,
                    account_imbalances, currency_imbalances, posting_imbalances
               FROM reconciliation_run
-             ORDER BY finished_at DESC, id DESC
-             LIMIT 1
+            """;
+
+    private static final String NEWEST_FIRST = " ORDER BY finished_at DESC, id DESC";
+
+    private static final String SELECT_LATEST = RUN_COLUMNS + NEWEST_FIRST + " LIMIT 1";
+
+    private static final String SELECT_PAGE = RUN_COLUMNS + NEWEST_FIRST + " LIMIT :limit OFFSET :offset";
+
+    private static final String SELECT_BY_ID = RUN_COLUMNS + " WHERE id = :id";
+
+    private static final String COUNT_RUNS = "SELECT COUNT(*) FROM reconciliation_run";
+
+    private static final String SELECT_IMBALANCES = """
+            SELECT check_type, subject, currency, expected, recorded
+              FROM reconciliation_imbalance
+             WHERE run_id = :runId
+             ORDER BY line_number
             """;
 
     private final JdbcClient jdbcClient;
@@ -78,6 +100,29 @@ class JdbcReconciliationRunStore implements ReconciliationRunWriter, Reconciliat
         return jdbcClient.sql(SELECT_LATEST).query((row, rowNumber) -> summary(row)).optional();
     }
 
+    @Override
+    public PageResult<ReconciliationRunSummary> listNewestFirst(PageQuery pageQuery) {
+        List<ReconciliationRunSummary> runs = jdbcClient.sql(SELECT_PAGE)
+                .param("limit", pageQuery.size())
+                .param("offset", (long) pageQuery.page() * pageQuery.size())
+                .query((row, rowNumber) -> summary(row))
+                .list();
+        long total = jdbcClient.sql(COUNT_RUNS).query(Long.class).single();
+        return new PageResult<>(runs, pageQuery.page(), pageQuery.size(), total);
+    }
+
+    /** The run row and its lines are read in one transaction, so they belong to the same committed run. */
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ReconciliationRun> findById(ReconciliationRunId runId) {
+        return jdbcClient.sql(SELECT_BY_ID).param("id", runId.value())
+                .query((row, rowNumber) -> summary(row))
+                .optional()
+                .map(summary -> new ReconciliationRun(summary.id(), summary.startedAt(), summary.finishedAt(),
+                        summary.actor(), new ReconciliationFindings(summary.accountsChecked(),
+                                summary.postingsChecked(), imbalancesOf(runId))));
+    }
+
     private void insertImbalance(ReconciliationRunId runId, int lineNumber, Imbalance imbalance) {
         jdbcClient.sql(INSERT_IMBALANCE)
                 .param("runId", runId.value())
@@ -88,6 +133,18 @@ class JdbcReconciliationRunStore implements ReconciliationRunWriter, Reconciliat
                 .param("expected", imbalance.expected().amount())
                 .param("recorded", imbalance.recorded().amount())
                 .update();
+    }
+
+    private List<Imbalance> imbalancesOf(ReconciliationRunId runId) {
+        return jdbcClient.sql(SELECT_IMBALANCES).param("runId", runId.value())
+                .query((row, rowNumber) -> imbalance(row))
+                .list();
+    }
+
+    private static Imbalance imbalance(ResultSet row) throws SQLException {
+        Currency currency = Currencies.fromCode(row.getString("currency"));
+        return new Imbalance(ImbalanceCheck.valueOf(row.getString("check_type")), row.getString("subject"),
+                Money.of(row.getBigDecimal("expected"), currency), Money.of(row.getBigDecimal("recorded"), currency));
     }
 
     private static ReconciliationRunSummary summary(ResultSet row) throws SQLException {
