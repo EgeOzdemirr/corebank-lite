@@ -1,0 +1,47 @@
+# The panel's server (ADR-0022). nginx's entrypoint writes this file to /etc/nginx/conf.d/ at start-up and replaces
+# only the PANEL_* variables (NGINX_ENVSUBST_FILTER); everything with a single $ is nginx's own.
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    # Where the panel finds Keycloak. Read on every start of the panel, never cached.
+    location = /config.json {
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Cache-Control "no-store" always;
+        default_type application/json;
+        return 200 '{"keycloakUrl":"${PANEL_KEYCLOAK_URL}","realm":"${PANEL_KEYCLOAK_REALM}","clientId":"${PANEL_KEYCLOAK_CLIENT_ID}"}';
+    }
+
+    # The gateway, on the panel's own origin: no CORS, and the access token never leaves for another address.
+    location ~ ^/(api|audit)/ {
+        proxy_pass ${PANEL_GATEWAY_URL};
+        proxy_http_version 1.1;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # The panel authenticates with its bearer token only; no browser cookie has any business at the gateway.
+        proxy_set_header Cookie "";
+    }
+
+    # Every response carries the nonce of this request, in the policy and in the page.
+    location = /index.html {
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Cache-Control "no-cache" always;
+        sub_filter_once off;
+        sub_filter __PANEL_CSP_NONCE__ $request_id;
+    }
+
+    # Scripts and styles have their content hash in the name (outputHashing), so they never change.
+    location ~* \.(?:js|css)$ {
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Any other path is a page of the panel: the router shows it.
+    location / {
+        include /etc/nginx/conf.d/security-headers.inc;
+        try_files $uri /index.html;
+    }
+}

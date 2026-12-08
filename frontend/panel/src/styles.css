@@ -1,0 +1,14 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: #1b1f24;
+}
+
+.duties dt {
+  font-weight: 600;
+  margin-top: 0.75rem;
+}
+
+.duties dd {
+  margin-left: 0;
+}

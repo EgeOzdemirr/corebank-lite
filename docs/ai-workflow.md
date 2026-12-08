@@ -557,9 +557,34 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 
   **Caught by:** Checkstyle and the compiler for the first two, before any test ran; the local end-to-end run for
   the third. **Dependencies:** none.
-- **Week 5 progress (2026-12-08):** PRs 1-10 merged (#33-#36, #38-#43, plus #37 for the compose port bindings), main
+- **Panel skeleton (PR 12, ADR-0022):** **Checked rather than assumed:**
+  - keycloak-angular's source, not only its README: its initializer only logs a failed `keycloak.init`, so the panel
+    would start with nobody signed in. The route guard therefore sends an unauthenticated visitor to a page that
+    offers to sign in again, and a test covers that case.
+  - The built `index.html` before writing the security policy: Angular's subresource integrity adds an inline import
+    map and critical-CSS inlining an inline event handler, both of which `script-src 'self'` would block. Both are off.
+  - A real login in a browser against a throwaway Keycloak with the realm file: the PKCE redirect, the token
+    exchange under the policy (no console error), the nonce-styled shell, nothing in local or session storage, and
+    sign-out ending the Keycloak session.
+  - The compose service with a read-only file system and no capabilities, reaching the host's gateway port.
+  - A unit test compares the panel's staff roles with the realm's scope mapping for `corebank-panel`.
+
+  **Wrong:**
+  - The smoke test looked for `ngCspNonce` with its capital letters; the built page has `ngcspnonce`, so a correct
+    image failed. The match is now case-insensitive.
+  - The first refusal checks ran `docker run` in the foreground: had the settings check ever let a bad value through,
+    the test would have hung on a running nginx instead of failing. They now run `nginx -t`, which exits either way,
+    and also check the refusal's message.
+  - A test helper took a union of two component types, which `TestBed.createComponent` does not accept.
+
+  **Caught by:** the smoke test's own first run for the first, reading the test for the second, the compiler for the
+  third. **Dependencies:** Angular 22.3 (MIT), keycloak-angular 22.0.0 (MIT), keycloak-js 26.2.5 (Apache-2.0),
+  RxJS (Apache-2.0), tslib (0BSD); development only TypeScript 6 (Apache-2.0), Vitest 5 and jsdom (MIT),
+  Prettier 3 (MIT); image `nginxinc/nginx-unprivileged:1.30.6-alpine` (Apache-2.0). Angular CLI 22.3 needs Node
+  24.15 or later; the local Node was 24.14, so the CLI ran in the `node:24.23.0-alpine` container.
+- **Week 5 progress (2026-12-08):** PRs 1-11 merged (#33-#36, #38-#44, plus #37 for the compose port bindings), main
   green after each; PR 9 (#42) was left to CI at the owner's request while they were away and merged on their
-  return. PR 11 (audit records API) in progress.
+  return. PR 12 (panel skeleton) in progress.
 
 ## Week 6: notes
 

@@ -227,6 +227,32 @@ services:
       - "127.0.0.1:${JAEGER_OTLP_HOST_PORT:-4318}:4318"
       - "127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}:16686"
 
+  # Management panel for staff (ADR-0020, ADR-0022) at http://localhost:4200, built from frontend/panel. Its nginx
+  # forwards /api/ and /audit/ to the gateway, which runs on the host like the services; the browser reaches Keycloak
+  # directly. Read-only, no capabilities, as nginx's unprivileged user; only the host's loopback interface reaches it.
+  panel:
+    build: ./frontend/panel
+    image: corebank-lite/panel:local
+    environment:
+      PANEL_KEYCLOAK_URL: http://localhost:${KEYCLOAK_HOST_PORT:-8180}
+      PANEL_GATEWAY_URL: http://host.docker.internal:${GATEWAY_PORT:-8083}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "127.0.0.1:${PANEL_HOST_PORT:-4200}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d:uid=101,gid=101
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/config.json"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
 volumes:
   postgres-data:
   prometheus-data:

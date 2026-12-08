@@ -1,0 +1,32 @@
+import { computed, DOCUMENT, inject, Injectable } from '@angular/core';
+import { KEYCLOAK_EVENT_SIGNAL } from 'keycloak-angular';
+import Keycloak from 'keycloak-js';
+import { StaffRole, staffRolesAmong } from './staff-role';
+
+/** The signed-in member of staff as the panel sees them: whether they are signed in, and their panel roles. */
+@Injectable({ providedIn: 'root' })
+export class StaffSession {
+  private readonly keycloak = inject(Keycloak);
+  private readonly keycloakEvents = inject(KEYCLOAK_EVENT_SIGNAL);
+  private readonly document = inject(DOCUMENT);
+
+  // Read again after every Keycloak event (sign-in, token refresh, sign-out), which may change both.
+  readonly signedIn = computed(() => {
+    this.keycloakEvents();
+    return this.keycloak.authenticated === true;
+  });
+
+  readonly roles = computed<readonly StaffRole[]>(() => {
+    this.keycloakEvents();
+    return staffRolesAmong(this.keycloak.realmAccess?.roles ?? []);
+  });
+
+  signIn(): Promise<void> {
+    return this.keycloak.login();
+  }
+
+  /** Ends the Keycloak session too, so the next visit asks for the password again. */
+  signOut(): Promise<void> {
+    return this.keycloak.logout({ redirectUri: `${this.document.location.origin}/` });
+  }
+}

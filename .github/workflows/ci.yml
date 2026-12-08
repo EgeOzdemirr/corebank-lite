@@ -61,6 +61,44 @@ jobs:
       - name: Check that the dashboards are valid JSON
         run: for dashboard in infra/grafana/dashboards/*.json; do python3 -m json.tool "$dashboard" > /dev/null; done
 
+  # The management panel (ADR-0022): formatting, unit tests, the production build and an audit of the runtime
+  # dependencies, then the image it ships in, started and checked by its smoke test. No Maven, so no Maven cache.
+  panel:
+    name: Panel (Angular)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend/panel
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/panel/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/panel/package-lock.json
+
+      - name: Install the locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check the formatting (Prettier)
+        run: npm run format:check
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      # Only what reaches the browser; a known high or critical vulnerability fails the job.
+      - name: Audit the runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Build the image and run its smoke test
+        run: |
+          docker build -t corebank-panel:ci .
+          scripts/smoke-test.sh corebank-panel:ci
+
   dependencies:
     name: Resolve dependencies
     runs-on: ubuntu-24.04
