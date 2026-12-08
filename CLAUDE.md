@@ -97,7 +97,9 @@ infrastructure (implements application ports)
 - API: `@WebMvcTest` slices. Persistence and messaging: Testcontainers (`*IT`, run by failsafe).
 - Architecture: `ArchitectureTest` (ArchUnit) guards the layer rules.
 - End-to-end: `e2e-tests` (`*E2EIT`) runs the services as containers built from their jars and `Dockerfile`s; only
-  with `-Pe2e` (`./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests`) and in the CI job "End-to-end tests".
+  with `-Pe2e` (`./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests`) and in the CI job "End-to-end tests". The panel's
+  browser test is Playwright in `e2e-tests/browser`, run by `PanelBrowserE2EIT` in the Playwright image; keep that
+  image's version equal to `@playwright/test`. If the job nears its 20-minute limit, move it to its own CI job.
 - `./mvnw verify` runs Checkstyle, PMD/CPD, SpotBugs, unit tests, integration tests and the JaCoCo gate (80% lines).
   Any violation fails the build. AI-written code goes through the same gates.
 

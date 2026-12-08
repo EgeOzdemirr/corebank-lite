@@ -19,8 +19,11 @@ import java.util.stream.Stream;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.testcontainers.containers.ContainerLaunchException;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
+import org.testcontainers.containers.output.ToStringConsumer;
+import org.testcontainers.containers.startupcheck.OneShotStartupCheckStrategy;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.images.builder.Transferable;
@@ -36,7 +39,7 @@ import org.testcontainers.utility.MountableFile;
  * docker-compose.yml. account-service serves its gRPC API over TLS with certificates from the repository's development
  * script, and transfer-service calls it with its service account token from Keycloak (ADR-0013). Redis runs the
  * repository's start script: TLS with a certificate from the same CA, the default user disabled, and the ACL users of
- * transfer-service and the gateway (ADR-0015).
+ * transfer-service and the gateway (ADR-0015). Every service sends its spans to Jaeger, as in compose (ADR-0019).
  *
  * <p>The services only talk to each other over the container network, under the names docker-compose.yml uses. The
  * tests reach the HTTP APIs, the management ports and the databases through mapped ports.
@@ -52,10 +55,11 @@ public final class CorebankEnvironment {
     public static final String NOTIFICATION_SERVICE = "notification-service";
     public static final String GATEWAY = "gateway";
     /**
-     * Where the management panel runs; the realm's panel client sends a login back only to this address (ADR-0020).
-     * No panel runs in this environment yet: the tests stop at the redirect and read the code from it.
+     * The management panel as its browser reaches it; the realm's panel client sends a login back only to this address
+     * (ADR-0020). The login tests stop at the redirect and read the code from it. The browser test's browser shares the
+     * panel container's network, so the panel is on localhost there: a secure context, which PKCE in keycloak-js needs.
      */
-    public static final String PANEL_URL = "http://localhost:4200";
+    public static final String PANEL_URL = "http://localhost:8080";
     /**
      * A second gateway with small buckets, for the test that reaches the limit; everything else goes through
      * {@link #GATEWAY}, which runs the application's own limits (ADR-0015).
@@ -71,6 +75,17 @@ public final class CorebankEnvironment {
     private static final String REDIS_IMAGE = "redis:8-alpine";
     private static final String KAFKA_IMAGE = "apache/kafka:4.3.1";
     private static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.8.2";
+    private static final String PANEL = "panel";
+    /** The panel's nginx port, which is also {@link #PANEL_URL}'s port. */
+    private static final int PANEL_PORT = 8080;
+    /** The panel's browser smoke test: Playwright with the browsers of its version (e2e-tests/browser). */
+    private static final String BROWSER_TESTS_DOCKERFILE = "e2e-tests/browser/Dockerfile";
+    private static final Duration BROWSER_TESTS_TIMEOUT = Duration.ofMinutes(3);
+    private static final String JAEGER_IMAGE = "jaegertracing/jaeger:2.23.0";
+    private static final String JAEGER = "jaeger";
+    private static final int JAEGER_QUERY_PORT = 16686;
+    /** Where every service sends its spans over OTLP/HTTP inside the network (ADR-0019). */
+    private static final String OTLP_TRACES_ENDPOINT = "http://" + JAEGER + ":4318/v1/traces";
     private static final int KEYCLOAK_HTTP_PORT = 8080;
     private static final int KEYCLOAK_MANAGEMENT_PORT = 9000;
     private static final String REALM_PATH = "/realms/corebank";
@@ -161,6 +176,9 @@ public final class CorebankEnvironment {
     private final GenericContainer<?> redisSmallLimits;
     private final KafkaContainer kafka;
     private final GenericContainer<?> keycloak;
+    private final GenericContainer<?> jaeger;
+    /** Built and started by the first browser test only, so the other tests do not wait for the panel's build. */
+    private final GenericContainer<?> panel;
     private final GenericContainer<?> accountService;
     private final GenericContainer<?> transferService;
     private final GenericContainer<?> auditService;
@@ -202,6 +220,11 @@ public final class CorebankEnvironment {
                 .withExposedPorts(KEYCLOAK_HTTP_PORT, KEYCLOAK_MANAGEMENT_PORT)
                 .waitingFor(Wait.forHttp("/health/ready").forPort(KEYCLOAK_MANAGEMENT_PORT)
                         .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
+
+        jaeger = new GenericContainer<>(DockerImageName.parse(JAEGER_IMAGE))
+                .withNetwork(network).withNetworkAliases(JAEGER)
+                .withExposedPorts(JAEGER_QUERY_PORT)
+                .waitingFor(Wait.forHttp("/").forPort(JAEGER_QUERY_PORT));
 
         accountService = service(ACCOUNT_SERVICE, ACCOUNT_HTTP_PORT, Map.of(
                 "ACCOUNT_DB_URL", jdbcUrlInNetwork(ACCOUNT_DATABASE),
@@ -245,11 +268,20 @@ public final class CorebankEnvironment {
                 "NOTIFICATION_DB_PASSWORD", databasePassword));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of(), certificates);
+        panel = new GenericContainer<>(new ImageFromDockerfile("corebank-e2e/" + PANEL)
+                .withDockerfile(repository.resolve("frontend/panel/Dockerfile")))
+                .withNetwork(network).withNetworkAliases(PANEL)
+                .withEnv(Map.of(
+                        "PANEL_KEYCLOAK_URL", KEYCLOAK_IN_NETWORK,
+                        "PANEL_GATEWAY_URL", "http://" + GATEWAY + ":" + GATEWAY_HTTP_PORT))
+                .withExposedPorts(PANEL_PORT)
+                .waitingFor(Wait.forHttp("/").forPort(PANEL_PORT));
         gatewaySmallLimits = gateway(GATEWAY_SMALL_LIMITS, gatewayImage, REDIS_SMALL_LIMITS,
                 Map.of("SPRING_APPLICATION_JSON", SMALL_RATE_LIMITS), certificates)
                 .dependsOn(redisSmallLimits);
 
-        Stream.of(postgres, redis, redisSmallLimits, kafka, keycloak).parallel().forEach(GenericContainer::start);
+        Stream.of(postgres, redis, redisSmallLimits, kafka, keycloak, jaeger).parallel()
+                .forEach(GenericContainer::start);
         createTopics();
         Stream.of(accountService, transferService, auditService, notificationService, gateway, gatewaySmallLimits)
                 .parallel().forEach(GenericContainer::start);
@@ -281,6 +313,41 @@ public final class CorebankEnvironment {
     public String managementUrl(String service) {
         GenericContainer<?> container = container(service);
         return "http://" + container.getHost() + ":" + container.getMappedPort(MANAGEMENT_PORTS.get(service));
+    }
+
+    /** A file or directory of the repository, such as the Prometheus rules the tests compare with the services. */
+    public Path repositoryPath(String relativePath) {
+        return repository.resolve(relativePath);
+    }
+
+    /** Jaeger's query API and UI as the tests reach it; every service sends its spans there. */
+    public String jaegerUrl() {
+        return "http://" + jaeger.getHost() + ":" + jaeger.getMappedPort(JAEGER_QUERY_PORT);
+    }
+
+    /**
+     * Runs the panel's browser smoke test (e2e-tests/browser) in the Playwright image, against the panel built from
+     * frontend/panel, the gateway and Keycloak. The browser shares the panel container's network (see
+     * {@link #PANEL_URL}) and reaches Keycloak under its name there. The settings name the staff user and what to look
+     * for; the run's output is returned whether it passed or not.
+     */
+    public synchronized BrowserTestRun runBrowserTests(Map<String, String> settings) {
+        if (!panel.isRunning()) {
+            panel.start();
+        }
+        ToStringConsumer output = new ToStringConsumer();
+        try (GenericContainer<?> browser = new GenericContainer<>(new ImageFromDockerfile("corebank-e2e/browser-tests")
+                .withDockerfile(repository.resolve(BROWSER_TESTS_DOCKERFILE)))
+                .withNetworkMode("container:" + panel.getContainerId())
+                .withEnv(settings)
+                .withEnv("PANEL_URL", PANEL_URL)
+                .withLogConsumer(output)
+                .withStartupCheckStrategy(new OneShotStartupCheckStrategy().withTimeout(BROWSER_TESTS_TIMEOUT))) {
+            browser.start();
+            return new BrowserTestRun(true, output.toUtf8String());
+        } catch (ContainerLaunchException exception) {
+            return new BrowserTestRun(false, output.toUtf8String());
+        }
     }
 
     /** The realm's token endpoint as the tests reach it; the tokens still name {@link #KEYCLOAK_ISSUER}. */
@@ -355,6 +422,9 @@ public final class CorebankEnvironment {
                     Files.writeString(directory.resolve(service + ".log"), logs(service), StandardCharsets.UTF_8);
                 }
             }
+            if (panel.isRunning()) {
+                Files.writeString(directory.resolve(PANEL + ".log"), panel.getLogs(), StandardCharsets.UTF_8);
+            }
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }
@@ -383,10 +453,8 @@ public final class CorebankEnvironment {
                 .withNetwork(network).withNetworkAliases(alias)
                 .withEnv(environment)
                 .withEnv("KAFKA_BOOTSTRAP_SERVERS", KAFKA_INTERNAL_LISTENER)
-                // No trace collector runs here: only the OTLP exporter is off, not export as a whole, because Spring
-                // Boot configures trace propagation only while export is on (ADR-0019).
-                .withEnv("MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED", "false")
-                .dependsOn(postgres, redis, kafka)
+                .withEnv("OTLP_TRACES_ENDPOINT", OTLP_TRACES_ENDPOINT)
+                .dependsOn(postgres, redis, kafka, jaeger)
                 .waitingFor(Wait.forLogMessage(".*Started \\w+Application in .*\\n", 1)
                         .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
         // The HTTP port first: baseUrl reads the first mapped port.

@@ -20,7 +20,9 @@ ENV NGINX_ENVSUBST_FILTER=^PANEL_ \
     PANEL_KEYCLOAK_CLIENT_ID=corebank-panel
 # The image's own server would answer next to the panel's; nginx's user owns the directory.
 RUN rm /etc/nginx/conf.d/default.conf
-COPY --chmod=0755 docker/05-require-panel-settings.sh /docker-entrypoint.d/
+# Executable as git keeps it. No --chmod: the end-to-end tests build this image without BuildKit (Testcontainers), and
+# nginx skips a script that is not executable, which the smoke test's refusal checks would catch.
+COPY docker/05-require-panel-settings.sh /docker-entrypoint.d/
 COPY nginx/ /etc/nginx/templates/
 COPY --from=build /panel/dist/panel/browser /usr/share/nginx/html
 EXPOSE 8080
