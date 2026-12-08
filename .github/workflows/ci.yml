@@ -93,8 +93,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/panel/package-lock.json
 
+      # No dependency's install script runs (SonarCloud githubactions:S6505): the panel's five packages that have one
+      # (esbuild, @parcel/watcher, and the optional fsevents, lmdb and msgpackr-extract) find their prebuilt platform
+      # packages without it. Same in the panel's and the browser test's Dockerfiles.
       - name: Install the locked dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Check the formatting (Prettier)
         run: npm run format:check

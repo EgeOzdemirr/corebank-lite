@@ -8,7 +8,8 @@ FROM node:24.23.0-alpine AS build
 ENV NG_CLI_ANALYTICS=false
 WORKDIR /panel
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# No dependency's install script runs; nothing here needs one (CI job "Panel (Angular)" says which packages have one).
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY angular.json tsconfig.json tsconfig.app.json ./
 COPY public public
 COPY src src

@@ -799,6 +799,13 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - **Duplication (10.0%):** every duplicated block has its copy in another service, none within one. ADR-0001's
     amendments record what follows: the encryption code became a library (next entry), the other technical copies
     move into one when they change, domain copies stay, and nothing is excluded from the analysis to hide them.
+  - **The PR's own analysis (gate red):** `githubactions:S6505`, `npm ci` without `--ignore-scripts` in the panel
+    job, lets every dependency's install script run in CI. All three installs (CI, the panel's and the browser
+    test's Dockerfiles) now skip them. The panel has five packages with one (esbuild, `@parcel/watcher` and the
+    optional `fsevents`, `lmdb`, `msgpackr-extract`); without the scripts the tests, the coverage and the production
+    build gave the same results on Debian and Alpine, and both images passed their checks, so no `npm rebuild` was
+    needed. The gate's second condition, 18.3% duplication in new code, came from fixing `NumberedKey` in both of its
+    copies; the owner chose to move the encryption code into a library first (next entry, ADR-0001).
 
   **Checked rather than assumed:** the issues, their rules and the duplication per file were read from SonarCloud's
   API, not guessed from the summary; the plugin's `help` goal resolves its libraries, so the analysis job can stay
