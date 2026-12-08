@@ -1,0 +1,41 @@
+import { HttpResourceRequest } from '@angular/common/http';
+import { accountPageRequest } from '../accounts/account';
+import { auditFilterFrom, auditRecordPageRequest } from '../audit/audit-record';
+import { reversalPageRequest } from '../reversals/reversal';
+import { transferPageRequest } from '../transfers/transfer';
+
+/**
+ * The only query parameters the panel sends, and the only ones the services' rule allows (ADR-0019): paging, a status,
+ * a correlation id and an event type. Paths and query strings reach access logs and browser history, so a filter by
+ * name, IBAN or TCKN never becomes a query parameter.
+ */
+const ALLOWED_QUERY_PARAMETERS = ['page', 'size', 'status', 'correlationId', 'eventType'];
+
+function queryParameterNames(request: HttpResourceRequest): string[] {
+  return Object.keys((request.params ?? {}) as Record<string, unknown>);
+}
+
+describe('query parameters sent to the services', () => {
+  it.each<[string, HttpResourceRequest]>([
+    ['accounts', accountPageRequest(3)],
+    ['transfers', transferPageRequest(3, 'POSTED')],
+    ['reversals', reversalPageRequest(3, 'APPROVED')],
+    [
+      'audit records',
+      auditRecordPageRequest(3, { correlationId: 'corr-1', eventType: 'TransferPosted' }),
+    ],
+  ])('the %s list sends only allowed parameters', (_list, request) => {
+    expect(queryParameterNames(request).length).toBeGreaterThan(0);
+    expect(ALLOWED_QUERY_PARAMETERS).toEqual(expect.arrayContaining(queryParameterNames(request)));
+  });
+
+  it.each(['ayse.sentetik@example.com', 'Ayşe Sentetik', 'TR12 9999 9000 0000 0000 0000 01'])(
+    'a correlation filter typed as %j is not sent',
+    (typed) => {
+      const filter = auditFilterFrom(typed, undefined);
+
+      expect(filter.correlationId).toBeUndefined();
+      expect(queryParameterNames(auditRecordPageRequest(0, filter))).not.toContain('correlationId');
+    },
+  );
+});

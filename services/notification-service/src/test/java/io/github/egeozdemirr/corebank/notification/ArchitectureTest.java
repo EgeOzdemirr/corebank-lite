@@ -86,6 +86,14 @@ class ArchitectureTest {
     static final ArchRule NO_ORM = noClasses().should().dependOnClassesThat()
             .resideInAnyPackage("jakarta.persistence..", "org.hibernate..");
 
+    /**
+     * This service puts nothing in the logging context, so no JSON line can carry a user id (ADR-0019). A service that
+     * needs the context excludes the actor from its lines first, as account-service and transfer-service do.
+     */
+    @ArchTest
+    static final ArchRule NOTHING_USES_THE_LOGGING_CONTEXT = noClasses()
+            .should().dependOnClassesThat().haveFullyQualifiedName("org.slf4j.MDC");
+
     @ArchTest
     static final ArchRule DEPENDENCIES_ARE_CONSTRUCTOR_INJECTED = NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
 

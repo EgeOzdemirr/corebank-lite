@@ -74,7 +74,10 @@ class AuditRecordsIT {
         assertThat(result).bodyText().doesNotContain(TestEvents.PERSONAL_DATA_MARKER);
         assertThat(output.getAll()).contains("Audit records read: reader=" + TestTokens.AUDITOR_USER
                 + ", page=0, size=20, correlationId=" + correlationId + ", eventType=any, returned=2")
-                .doesNotContain(TestEvents.PERSONAL_DATA_MARKER);
+                .doesNotContain(TestEvents.PERSONAL_DATA_MARKER)
+                // The reader is named on purpose (ADR-0021); no line carries the events' actors as a field (ADR-0019).
+                .contains("\"ecs\"")
+                .doesNotContain("\"actorUserId\"");
     }
 
     @Test
