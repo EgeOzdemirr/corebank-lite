@@ -1,26 +1,42 @@
-import { Routes } from '@angular/router';
+import { Route, Routes } from '@angular/router';
 import { NO_ACCESS_PATH, requireAnyRole } from './auth/staff-guard';
 import { STAFF_ROLES } from './auth/staff-role';
-import { ACCOUNTS_PAGE, TRANSFERS_PAGE } from './navigation';
+import {
+  ACCOUNTS_PAGE,
+  APPROVALS_PAGE,
+  PanelPage,
+  REVERSALS_PAGE,
+  TRANSFERS_PAGE,
+} from './navigation';
 import { HomePage } from './pages/home-page';
 import { NoAccessPage } from './pages/no-access-page';
 
 const TITLE = 'corebank-lite panel';
 
+/** A page loaded on first visit, opened only for its roles. */
+function guarded(page: PanelPage, loadComponent: Route['loadComponent']): Route {
+  return {
+    path: page.path,
+    loadComponent,
+    canActivate: [requireAnyRole(...page.roles)],
+    title: `${page.label} - ${TITLE}`,
+  };
+}
+
 export const routes: Routes = [
   { path: '', component: HomePage, canActivate: [requireAnyRole(...STAFF_ROLES)], title: TITLE },
-  {
-    path: ACCOUNTS_PAGE.path,
-    loadComponent: () => import('./accounts/accounts-page').then((page) => page.AccountsPage),
-    canActivate: [requireAnyRole(...ACCOUNTS_PAGE.roles)],
-    title: `${ACCOUNTS_PAGE.label} - ${TITLE}`,
-  },
-  {
-    path: TRANSFERS_PAGE.path,
-    loadComponent: () => import('./transfers/transfers-page').then((page) => page.TransfersPage),
-    canActivate: [requireAnyRole(...TRANSFERS_PAGE.roles)],
-    title: `${TRANSFERS_PAGE.label} - ${TITLE}`,
-  },
+  guarded(ACCOUNTS_PAGE, () =>
+    import('./accounts/accounts-page').then((page) => page.AccountsPage),
+  ),
+  guarded(TRANSFERS_PAGE, () =>
+    import('./transfers/transfers-page').then((page) => page.TransfersPage),
+  ),
+  guarded(APPROVALS_PAGE, () =>
+    import('./approvals/approvals-page').then((page) => page.ApprovalsPage),
+  ),
+  guarded(REVERSALS_PAGE, () =>
+    import('./reversals/reversals-page').then((page) => page.ReversalsPage),
+  ),
   { path: NO_ACCESS_PATH, component: NoAccessPage, title: `No access - ${TITLE}` },
   { path: '**', redirectTo: '' },
 ];

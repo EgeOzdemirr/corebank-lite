@@ -2,6 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { FakeKeycloak } from '../auth/testing/fake-keycloak';
 import { Transfer, TransferPage, transferStatusFrom } from './transfer';
 import { TransfersPage } from './transfers-page';
 
@@ -31,9 +32,14 @@ describe('TransfersPage', () => {
   let fixture: ComponentFixture<TransfersPage>;
   let http: HttpTestingController;
 
-  function open(status?: string): void {
+  function open(status?: string, roles: string[] = ['TRANSFER_APPROVE']): void {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        ...new FakeKeycloak(roles).providers(),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(TransfersPage);
@@ -100,6 +106,82 @@ describe('TransfersPage', () => {
         queryParamsHandling: 'merge',
       }),
     );
+  });
+});
+
+describe('TransfersPage reversal requests', () => {
+  const POSTED: Transfer = {
+    ...FAILED_TRANSFER,
+    transferId: '0b6b5f0e-0000-4000-8000-000000000002',
+    status: 'POSTED',
+    failureCode: null,
+  };
+
+  async function openAs(roles: string[]) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        ...new FakeKeycloak(roles).providers(),
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(TransfersPage);
+    TestBed.tick();
+    http
+      .expectOne((sent) => sent.url === '/api/v1/transfers')
+      .flush(page([POSTED, FAILED_TRANSFER]));
+    await fixture.whenStable();
+    return { http, fixture, view: fixture.nativeElement as HTMLElement };
+  }
+
+  it('are offered to a reverser for posted transfers only', async () => {
+    const { view, http } = await openAs(['TRANSFER_REVERSE']);
+
+    const rows = [...view.querySelectorAll('tbody tr')];
+    expect(rows[0].querySelector('button')?.textContent?.trim()).toBe('Reverse…');
+    expect(rows[1].querySelector('button')).toBeNull();
+    http.verify();
+  });
+
+  it('are not offered to a checker', async () => {
+    const { view, http } = await openAs(['TRANSFER_APPROVE']);
+
+    expect(view.querySelector('tbody button')).toBeNull();
+    http.verify();
+  });
+
+  it('send the chosen reason code only after it was chosen', async () => {
+    const { view, http, fixture } = await openAs(['TRANSFER_REVERSE']);
+    const row = () => view.querySelector('tbody tr') as HTMLElement;
+    const button = (label: string) =>
+      [...row().querySelectorAll('button')].find(
+        (candidate) => candidate.textContent?.trim() === label,
+      ) as HTMLButtonElement;
+
+    button('Reverse…').click();
+    await fixture.whenStable();
+    expect(button('Request reversal').disabled).toBe(true);
+    const reason = row().querySelector('select') as HTMLSelectElement;
+    reason.value = 'WRONG_BENEFICIARY';
+    reason.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    button('Request reversal').click();
+
+    const request = http.expectOne({
+      method: 'POST',
+      url: `/api/v1/transfers/${POSTED.transferId}/reversals`,
+    });
+    expect(request.request.body).toEqual({ reasonCode: 'WRONG_BENEFICIARY' });
+    request.flush({ status: 'PENDING_APPROVAL' }, { status: 201, statusText: 'Created' });
+    await vi.waitFor(() =>
+      http.expectOne((sent) => sent.url === '/api/v1/transfers').flush(page([POSTED])),
+    );
+    await fixture.whenStable();
+
+    expect(view.querySelector('[role=status]')?.textContent).toContain('Reversal requested');
+    http.verify();
   });
 });
 

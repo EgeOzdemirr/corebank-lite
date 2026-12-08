@@ -597,9 +597,24 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     happened to fit. Seen in the build output; the pattern now takes every hash character.
 
   **Dependencies:** none.
-- **Week 5 progress (2026-12-08):** PRs 1-12 merged (#33-#36, #38-#45, plus #37 for the compose port bindings), main
+- **Approval queue and reversal requests (PR 14, ADR-0022):** **Checked rather than assumed:**
+  - Read every write endpoint's answers before writing the panel. An approval answered 200 can be `FAILED`, and 202
+    means the outcome is unknown, so the panel reads the status, not the HTTP code.
+  - In a browser, against a stand-in gateway that answered the first approval with 502, the retry sent the same
+    Idempotency-Key and got the posted result.
+  - A reversal request sent only `{"reasonCode": ...}`.
+  - A reverser saw the reversal queue without any decision button.
+
+  **Wrong:**
+  - The panel called the 502 "refused", which would make a checker think nothing happened when the outcome was
+    unknown. It now says the outcome is unknown and that a retry is safe.
+  - Two tests reused one transfer id for two rows, which Angular reports as duplicate tracking keys.
+  - A test compared a button's text without trimming it.
+
+  **Caught by:** the browser check for the first, the test run for the other two. **Dependencies:** none.
+- **Week 5 progress (2026-12-08):** PRs 1-13 merged (#33-#36, #38-#46, plus #37 for the compose port bindings), main
   green after each; PR 9 (#42) was left to CI at the owner's request while they were away and merged on their
-  return. PR 13 (panel accounts and transfers) in progress.
+  return. PR 14 (approval queue and reversal requests) in progress.
 
 ## Week 6: notes
 

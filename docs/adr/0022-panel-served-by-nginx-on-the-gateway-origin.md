@@ -76,6 +76,23 @@ nginx does not name its version.
 `index.html` is revalidated on every load, so a new release takes effect on the next visit. Any other path serves
 `index.html`, and the router shows the page.
 
+**Writes: one Idempotency-Key per action, confirmed first, answer read for its status.** The panel's actions are
+approving or rejecting a transfer, requesting a reversal, and approving or rejecting a reversal. They follow ADR-0006
+and ADR-0016:
+
+- Each action gets a random key (`crypto.randomUUID()`), kept in memory for that action. When the outcome is unknown
+  (no answer, a 5xx, or `IDEMPOTENCY_REQUEST_IN_PROGRESS`), the next attempt sends the same key. The service then
+  answers with the first result instead of acting twice. A definite answer, success or refusal, ends the action: a
+  later attempt is a new one with a new key.
+- A decision asks once more before it is sent; the question names the amount.
+- The answer's status decides what the person is told. An approval answered 200 can still be `FAILED` with its code,
+  and 202 means the posting outcome is not known yet. A refusal is explained from its `errorCode`, never from the
+  response's text. The list is read again after every answer.
+- A reversal request offers only the fixed reason codes, never free text.
+- Buttons appear only for the roles the service accepts: decisions for `TRANSFER_APPROVE`, reversal requests for
+  `TRANSFER_REVERSE` on posted transfers. The service still enforces every rule, including that the maker, the
+  requester and the transfer's checker cannot decide.
+
 **Session in the browser.** keycloak-js starts with `login-required` and PKCE S256, with no login iframe (it needs
 third-party cookies). keycloak-angular's auto-refresh signs the person out after 30 minutes without activity, the
 realm's idle session time (ADR-0012). Sign-out ends the Keycloak session too.
