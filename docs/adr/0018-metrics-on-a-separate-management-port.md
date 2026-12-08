@@ -126,6 +126,23 @@ that fired for one evaluation would be gone before anyone looked at the Grafana 
 locally. Each of the two stays for 24 hours after its event; with Alertmanager in production a shorter window and
 delivery would replace that.
 
+### The gateway: server errors, latency and refused requests
+
+Every client request passes the gateway, so its `http_server_requests_seconds` is what clients experience. The timer
+counts requests the security filter refuses (401, 403) as well as routed ones, with their status, and keeps histogram
+buckets for percentiles (`GatewayRequestMetricsIT`). Actuator paths are left out of every rule. No label names a user
+or an address: the series carry only service, route, method and status.
+
+| Alarm | Fires when | Why so |
+| --- | --- | --- |
+| `CorebankGateway5xxRateHigh` (warning after 5 minutes, critical after 15) | more than 5% of the answers over 5 minutes are 5xx, at one request a second or more | A share, not a count, so a busy hour does not alarm on the same error rate a quiet one has; below one request a second a few errors would cross 5% |
+| `CorebankGatewayLatencyHigh` (warning, after 10 minutes) | the p95 over all instances' buckets is above one second | Includes the services behind the routes, so it is what a client waits; buckets, not per-instance percentiles, so instances add up |
+| `CorebankGatewayAuthFailureSurge` (warning, `category: security`, after 2 minutes) | 401 and 403 come at more than 30 a minute and more than three times the average of the hour before | Trying tokens and probing paths show as a jump; a fixed threshold alone would fire on a busy day's expired sessions, a ratio alone on three refusals instead of one |
+| `CorebankGatewayAuthFailuresHigh` (warning, `category: security`, after 30 minutes) | 401 and 403 stay above 30 a minute | The surge compares with the hour before, which catches up with a rate that stays high; this one keeps reporting it |
+
+The thresholds are the owner's decision for P1 (week 6, K20); production would set them from measured traffic. A
+counter reset by a restart is neither a surge nor a burst of errors (`rate` reads the fall as a reset; rule tests).
+
 ### Certificates
 
 Spring Boot reports every SSL bundle a service loaded, key store and trust store, as `ssl_chain_expiry_seconds`

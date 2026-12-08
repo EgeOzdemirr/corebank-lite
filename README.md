@@ -133,11 +133,12 @@ and the API ports and the gateway serve none of it. Prometheus scrapes these por
 `infra/prometheus/rules`: a service down, a scheduled job failing or not succeeding within its limit, an outbox event
 waiting more than 5 minutes for Kafka, the gateway's rate limiter failing open, an event sent to a dead-letter topic,
 a review queue growing, a reversal request waiting more than a day for a checker, a certificate expiring within 14
-days, a failing TLS handshake with Redis, or a nightly reconciliation that found the balances and the ledger apart
-(ADR-0023). Grafana's dashboard "corebank-lite
+days, a failing TLS handshake with Redis, a nightly reconciliation that found the balances and the ledger apart
+(ADR-0023), or at the gateway more than 5% server errors, a p95 above one second, or a surge of refused requests (401
+and 403, a security alarm). Grafana's dashboard "corebank-lite
 overview" shows the services, the firing alerts, HTTP traffic, latency and errors, memory, database connections, Kafka
 consumer lag, the scheduled jobs, the outbox backlog, the rate limiter, dead letters, the review queues, the
-oldest pending reversal, the certificates and the latest reconciliation. Locally no alert is delivered; in
+oldest pending reversal, the certificates, the latest reconciliation and the gateway's refused requests per minute. Locally no alert is delivered; in
 production Alertmanager would route them.
 
 **Traces and logs (ADR-0019).** Every service sends its spans to Jaeger, so one transfer can be followed from the
