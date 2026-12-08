@@ -9,7 +9,24 @@
 
 .product {
   font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+}
+
+.pages {
+  display: flex;
+  gap: 1rem;
   margin-right: auto;
+}
+
+.pages a {
+  color: #c9d5ec;
+  text-decoration: none;
+}
+
+.pages a.current {
+  color: #fff;
+  text-decoration: underline;
 }
 
 .roles {

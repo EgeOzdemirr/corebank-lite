@@ -40,6 +40,11 @@ CI runs all of them in the job "Panel (Angular)".
 - `src/main.ts` reads `/config.json` (nginx's answer, or `dev/config.json` in a development build), then starts
   Angular.
 - `src/app/auth/`: the staff roles, the signed-in session and the route guard `requireAnyRole`.
+- `src/app/navigation.ts`: the pages and the roles that open them; the menu and the routes both use it.
+- `src/app/accounts/`, `src/app/transfers/`: the lists, each with the shape of its service's response. They load
+  with `httpResource` and keep the page and filter in the address bar.
+- `src/app/shared/`: paging, error messages (never a response body) and amounts, which stay decimal strings and are
+  only grouped by thousands.
 - `src/app/app.config.ts`: Keycloak, the token for gateway calls only, the router.
 - `nginx/`: the server configuration and security headers, filled in from `PANEL_*` variables at start-up.
 - `docker/05-require-panel-settings.sh`: refuses to start with a missing or malformed setting.

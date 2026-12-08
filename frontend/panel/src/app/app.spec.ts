@@ -22,6 +22,16 @@ describe('App shell', () => {
     expect(keycloak.logout).toHaveBeenCalled();
   });
 
+  it('offers only the pages the roles open', async () => {
+    const shell = await render(new FakeKeycloak(['TRANSFER_APPROVE']));
+
+    const pages = [...shell.querySelectorAll('.pages a')].map((link) => [
+      link.textContent?.trim(),
+      link.getAttribute('href'),
+    ]);
+    expect(pages).toEqual([['Transfers', '/transfers']]);
+  });
+
   it('shows no roles and no sign-out button when nobody is signed in', async () => {
     const shell = await render(new FakeKeycloak(undefined, false));
 
