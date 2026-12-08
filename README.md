@@ -94,17 +94,18 @@ their outbox messages, and audit-service the message of every audit record, encr
 without its keys in `.env`, and Redis, transfer-service and the gateway need their Redis users' passwords:
 
 ```bash
-echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
-echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
-echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -base64 24)" >> .env
-echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
+grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
+grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^GRAFANA_ADMIN_PASSWORD=." .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
-The appended lines override the empty ones copied from `.env.example`. Keep these keys: data encrypted with a lost key
+Each line adds its key only if `.env` has no value for it yet, so running them again never replaces a key; the
+appended lines override the empty ones copied from `.env.example`. Keep these keys: data encrypted with a lost key
 cannot be read again. Rows written before ADR-0014 are encrypted by a migration on the next start; audit records are
 the exception: the trail is append-only, so records written before stay as they are (format v1) and only new records
 are encrypted (v2). Redis accepts only
@@ -438,6 +439,8 @@ Further decisions in code, each enforced by a test:
 | Line coverage of at least 80% | JaCoCo |
 | Secrets | gitleaks (pre-commit hook and CI) |
 | Prometheus configuration, alert rules and their unit tests | promtool (CI job "Monitoring rules") |
+| Documentation names only configuration that exists; `.env` commands add a key only if missing | `scripts/check-documented-env-names.sh` (CI job "Documentation checks") |
+| Shell scripts | ShellCheck (CI job "Documentation checks") |
 | Panel: formatting, unit tests, production build, runtime dependency audit, image smoke test | Prettier, Vitest, `npm audit`, `scripts/smoke-test.sh` (CI job "Panel (Angular)") |
 
 In CI only the job "Resolve dependencies" downloads from Maven Central, and only when a pom changed; the build and

@@ -40,6 +40,20 @@ jobs:
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 \
             git /repo --redact --verbose --exit-code 1
 
+  # The guides and ADRs name only configuration that exists, and every command that writes .env adds a key only if it
+  # is missing (scripts/check-documented-env-names.sh). ShellCheck checks every shell script the repository runs,
+  # this one included. No Maven, a few seconds.
+  documentation:
+    name: Documentation checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configuration names and .env commands in the documentation
+        run: scripts/check-documented-env-names.sh
+      - name: Shell scripts (ShellCheck)
+        run: |
+          git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.12.0
+
   # Prometheus configuration, alert rules and their unit tests (ADR-0018), with the same Prometheus image that compose
   # runs, the blackbox exporter's configuration with its compose image; the Grafana dashboards must at least be valid
   # JSON. No Maven, so no cache.

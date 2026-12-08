@@ -3,6 +3,8 @@
 # with a fresh nonce per response, caching, the page fallback, the gateway proxy, the unprivileged user, and refusing
 # to start without its settings. Usage: scripts/smoke-test.sh <image>
 set -euo pipefail
+# Checks read text through here-strings, not pipes: with pipefail, `grep -q` may exit at the first match while the
+# writer is still writing, the writer gets SIGPIPE, and the pipeline fails although the text was there (SC2337).
 
 image=${1:?usage: $0 <image>}
 keycloak_url=http://localhost:8180
@@ -41,28 +43,28 @@ page=$(curl -fsS -D "$headers" "$address/")
 policy=$(grep -i '^Content-Security-Policy:' "$headers" | tr -d '\r')
 nonce=$(printf '%s' "$policy" | sed -n "s/.*'nonce-\([0-9a-f]*\)'.*/\1/p")
 [ -n "$nonce" ] || fail "no nonce in the policy: $policy"
-printf '%s' "$page" | grep -qi "ngCspNonce=\"$nonce\"" || fail "the page does not carry the policy's nonce"
-printf '%s' "$page" | grep -q "__PANEL_CSP_NONCE__" && fail "the nonce placeholder was left in the page"
+grep -qi "ngCspNonce=\"$nonce\"" <<< "$page" || fail "the page does not carry the policy's nonce"
+grep -q "__PANEL_CSP_NONCE__" <<< "$page" && fail "the nonce placeholder was left in the page"
 second_nonce=$(header / Content-Security-Policy | sed -n "s/.*'nonce-\([0-9a-f]*\)'.*/\1/p")
 [ "$second_nonce" != "$nonce" ] || fail "two responses share a nonce"
 for directive in "script-src 'self';" "frame-ancestors 'none';" "connect-src 'self' $keycloak_url;" \
   "object-src 'none'"; do
-  printf '%s' "$policy" | grep -qF "$directive" || fail "the policy lacks $directive"
+  grep -qF "$directive" <<< "$policy" || fail "the policy lacks $directive"
 done
-printf '%s' "$policy" | grep -q "unsafe-inline" && fail "the policy allows inline code"
+grep -q "unsafe-inline" <<< "$policy" && fail "the policy allows inline code"
 [ "$(header / X-Content-Type-Options)" = "nosniff" ] || fail "no nosniff"
 [ "$(header / Referrer-Policy)" = "no-referrer" ] || fail "no Referrer-Policy"
 [ "$(header / Cache-Control)" = "no-cache" ] || fail "the page may be cached without revalidation"
-header / Server | grep -q '[0-9]' && fail "the Server header names a version"
+grep -q '[0-9]' <<< "$(header / Server)" && fail "the Server header names a version"
 
 script=$(printf '%s' "$page" | grep -o 'main-[A-Za-z0-9_-]*\.js' | head -n 1)
 [ -n "$script" ] || fail "no main script in the page"
-header "/$script" Cache-Control | grep -q immutable || fail "hashed scripts are not cached as immutable"
+grep -q immutable <<< "$(header "/$script" Cache-Control)" || fail "hashed scripts are not cached as immutable"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$address/missing-$script")" = "404" ] || fail "a missing script is not 404"
 
-curl -fsS "$address/approvals/some-page" | grep -q '<panel-root' || fail "a page path does not serve the panel"
+grep -q '<panel-root' <<< "$(curl -fsS "$address/approvals/some-page")" || fail "a page path does not serve the panel"
 # The audit page's path starts like the gateway's /audit/ but must still be the panel's own.
-curl -fsS "$address/audit-trail" | grep -q '<panel-root' || fail "/audit-trail is not served by the panel"
+grep -q '<panel-root' <<< "$(curl -fsS "$address/audit-trail")" || fail "/audit-trail is not served by the panel"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$address/api/v1/accounts")" = "502" ] \
   || fail "/api/ is not proxied to the gateway"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$address/audit/records")" = "502" ] \
@@ -75,7 +77,7 @@ refuses_to_start() { # refuses_to_start <reason> <docker run arguments...>
   if output=$(docker run --rm "$@" "$image" nginx -t 2>&1); then
     fail "the panel started $reason"
   fi
-  printf '%s' "$output" | grep -q "set PANEL_KEYCLOAK_URL" || fail "the panel did not say why it refused: $output"
+  grep -q "set PANEL_KEYCLOAK_URL" <<< "$output" || fail "the panel did not say why it refused: $output"
 }
 refuses_to_start "without PANEL_KEYCLOAK_URL" -e PANEL_GATEWAY_URL=http://127.0.0.1:9
 refuses_to_start "with a Keycloak address that would change its policy" \

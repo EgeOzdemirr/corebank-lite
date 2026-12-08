@@ -1,0 +1,4 @@
+CT_CONSTRUCTOR_THROW                    SpotBugs bug pattern, named in docs/ai-workflow.md
+MANAGEMENT_TRACING_EXPORT_ENABLED       Spring Boot's variable for management.tracing.export.enabled (ADR-0019)
+MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED  Spring Boot's variable for management.tracing.export.otlp.enabled (ADR-0019)
+SPRING_PROFILES_ACTIVE                  Spring Boot's variable for spring.profiles.active (README, local gRPC reflection)

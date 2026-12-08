@@ -100,6 +100,8 @@ infrastructure (implements application ports)
   with `-Pe2e` (`./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests`) and in the CI job "End-to-end tests". The panel's
   browser test is Playwright in `e2e-tests/browser`, run by `PanelBrowserE2EIT` in the Playwright image; keep that
   image's version equal to `@playwright/test`. If the job nears its 20-minute limit, move it to its own CI job.
+- Documentation names only configuration that exists, and `.env` commands add a key only if it has no value
+  (`grep -q "^NAME=." .env || echo "NAME=..." >> .env`); `scripts/check-documented-env-names.sh` checks both in CI.
 - `./mvnw verify` runs Checkstyle, PMD/CPD, SpotBugs, unit tests, integration tests and the JaCoCo gate (80% lines).
   Any violation fails the build. AI-written code goes through the same gates.
 
