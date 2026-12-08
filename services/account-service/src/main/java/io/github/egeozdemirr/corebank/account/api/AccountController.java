@@ -62,6 +62,16 @@ public class AccountController {
                 .body(AccountResponse.from(account));
     }
 
+    @GetMapping
+    @Operation(summary = "List accounts, newest first (ACCOUNT_ADMIN: every account; a customer: their own; "
+            + "anyone else: none)")
+    public AccountPageResponse listAccounts(
+            @AuthenticationPrincipal Requester requester,
+            @RequestParam(defaultValue = "0") @PositiveOrZero int page,
+            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int size) {
+        return AccountPageResponse.from(accountQueryService.listAccounts(new PageQuery(page, size), requester));
+    }
+
     @GetMapping("/{accountId}")
     @Operation(summary = "Get an account (ACCOUNT_ADMIN, or the customer who owns it; others get 404)")
     public AccountResponse getAccount(@PathVariable UUID accountId, @AuthenticationPrincipal Requester requester) {

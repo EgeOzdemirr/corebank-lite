@@ -54,6 +54,7 @@ check fails closed. Ownership is checked before the account's state, and before 
 | --- | --- |
 | `POST /api/v1/accounts` | `ACCOUNT_ADMIN` |
 | `GET /api/v1/accounts/{id}` (and `/balance`, `/ledger-entries`) | `ACCOUNT_ADMIN`, or the customer who owns it |
+| `GET /api/v1/accounts` (list) | any authenticated user; `ACCOUNT_ADMIN` sees every account, a customer their own, anyone else an empty page |
 | `POST /api/v1/transfers` | `TRANSFER_CREATE`, a `customer_id`, and ownership of the source account (403 otherwise; nothing is recorded) |
 | `POST /api/v1/transfers/{id}/approval`, `/rejection` | `TRANSFER_APPROVE`, not the maker |
 | `GET /api/v1/transfers/{id}` | the maker, `TRANSFER_APPROVE` or `TRANSFER_REVERSE` |

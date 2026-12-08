@@ -226,6 +226,46 @@ class AccountControllerTest {
     }
 
     @Test
+    void listAccounts_returnsThePageOfTheRequestersAccounts() {
+        Account account = TestAccounts.customerAccount("7.50");
+        given(accountQueryService.listAccounts(eq(new PageQuery(2, 5)), any()))
+                .willReturn(new PageResult<>(List.of(new AccountDetails(account, account.balance())), 2, 5, 11));
+
+        MvcTestResult result = get(ACCOUNTS + "?page=2&size=5").exchange();
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).bodyJson().extractingPath("$.accounts[0].accountId")
+                .isEqualTo(account.id().value().toString());
+        assertThat(result).bodyJson().extractingPath("$.accounts[0].balance.amount").isEqualTo("7.50");
+        assertThat(result).bodyJson().extractingPath("$.totalAccounts").isEqualTo(11);
+        assertThat(result).bodyJson().extractingPath("$.page").isEqualTo(2);
+        assertThat(result).bodyText().doesNotContain("Tckn", "tckn");
+    }
+
+    @Test
+    void listAccounts_defaultsToTheFirstPageAndPassesTheTokensRequester() {
+        UUID customerId = UUID.randomUUID();
+        given(accountQueryService.listAccounts(any(), any())).willReturn(new PageResult<>(List.of(), 0, 20, 0));
+
+        mvc.get().uri(ACCOUNTS)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.customer(customerId))).exchange();
+
+        ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
+        Mockito.verify(accountQueryService).listAccounts(eq(new PageQuery(0, 20)), requester.capture());
+        assertThat(requester.getValue().customerId().value()).isEqualTo(customerId);
+        assertThat(requester.getValue().accountAdministrator()).isFalse();
+    }
+
+    @Test
+    void listAccounts_withInvalidPaging_isBadRequest() {
+        assertThat(get(ACCOUNTS + "?page=-1").exchange()).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("INVALID_REQUEST");
+        assertThat(get(ACCOUNTS + "?size=0").exchange()).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(get(ACCOUNTS + "?size={size}", AccountController.MAX_PAGE_SIZE + 1).exchange())
+                .hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void getLedgerEntries_withPageSizeAboveLimit_isBadRequest() {
         MvcTestResult result = get(ACCOUNTS + "/{id}/ledger-entries?size={size}", UUID.randomUUID(),
                 AccountController.MAX_PAGE_SIZE + 1)

@@ -13,6 +13,7 @@ import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -161,6 +162,40 @@ class AccountApiIT {
     }
 
     @Test
+    void accountList_isNewestFirst_everyAccountForAdministrators_ownOnlyForCustomers() {
+        UUID customerId = UUID.randomUUID();
+        UUID older = idOf(openAccount(customerId, "TRY", null, "trace-it-7"));
+        UUID newer = idOf(openAccount(customerId, "TRY", "5.00", "trace-it-7"));
+        UUID foreign = idOf(openAccount("TRY", null, "trace-it-7"));
+        String customerToken = TestTokens.bearer(TestTokens.customer(customerId));
+
+        JsonNode everyAccount = read(get(ACCOUNTS + "?size=3").exchange());
+        JsonNode own = read(mvc.get().uri(ACCOUNTS).header(HttpHeaders.AUTHORIZATION, customerToken).exchange());
+        JsonNode ownSecondPage = read(mvc.get().uri(ACCOUNTS + "?page=1&size=1")
+                .header(HttpHeaders.AUTHORIZATION, customerToken).exchange());
+
+        assertThat(accountIdsOf(everyAccount)).containsExactly(foreign, newer, older);
+        assertThat(everyAccount.get("totalAccounts").asLong()).isGreaterThan(3);
+        assertThat(accountIdsOf(own)).containsExactly(newer, older);
+        assertThat(own.get("accounts").get(0).get("balance").get("amount").asString()).isEqualTo("5.00");
+        assertThat(own.get("totalAccounts").asLong()).isEqualTo(2);
+        assertThat(accountIdsOf(ownSecondPage)).containsExactly(older);
+        assertThat(own.toString()).doesNotContainIgnoringCase("tckn");
+    }
+
+    /** The seeded funding accounts are the oldest rows, so the last one-item page holds one of them. */
+    @Test
+    void accountList_showsAFundingAccountsLedgerBalanceToAdministrators() {
+        long total = read(get(ACCOUNTS + "?size=1").exchange()).get("totalAccounts").asLong();
+
+        JsonNode oldest = read(get(ACCOUNTS + "?size=1&page={page}", total - 1).exchange()).get("accounts").get(0);
+
+        assertThat(oldest.get("accountType").asString()).isEqualTo("FUNDING");
+        assertThat(new BigDecimal(oldest.get("balance").get("amount").asString()))
+                .isEqualByComparingTo(balanceOf(UUID.fromString(oldest.get("accountId").asString())));
+    }
+
+    @Test
     void withoutToken_nothingIsServed_notEvenTheApiDocument() {
         assertThat(mvc.get().uri(ACCOUNTS + "/{id}", TRY_FUNDING_ACCOUNT).exchange())
                 .hasStatus(HttpStatus.UNAUTHORIZED)
@@ -201,6 +236,15 @@ class AccountApiIT {
         return """
                 {"customerId": "%s", "holderName": "%s", "holderTckn": "%s", "currency": "%s"%s}
                 """.formatted(customerId, SyntheticData.fullName(), SyntheticData.tckn(), currency, depositField);
+    }
+
+    private UUID idOf(MvcTestResult opened) {
+        return UUID.fromString(read(opened).get("accountId").asString());
+    }
+
+    private static List<UUID> accountIdsOf(JsonNode page) {
+        return page.get("accounts").valueStream().map(account -> UUID.fromString(account.get("accountId").asString()))
+                .toList();
     }
 
     private JsonNode read(MvcTestResult result) {

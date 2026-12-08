@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.AccountId;
+import io.github.egeozdemirr.corebank.account.domain.account.AccountStatus;
 import io.github.egeozdemirr.corebank.account.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.account.domain.account.CustomerOwner;
 import io.github.egeozdemirr.corebank.account.domain.exception.AccountNotFoundException;
@@ -18,6 +19,7 @@ import io.github.egeozdemirr.corebank.account.domain.ledger.PostingType;
 import io.github.egeozdemirr.corebank.account.support.InMemoryAccountStore;
 import io.github.egeozdemirr.corebank.account.support.InMemoryLedger;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 class QueryServicesTest {
@@ -28,7 +30,7 @@ class QueryServicesTest {
 
     private final InMemoryLedger ledger = new InMemoryLedger();
     private final InMemoryAccountStore accounts = new InMemoryAccountStore(ledger);
-    private final AccountQueryService accountQueries = new AccountQueryService(accounts, accounts);
+    private final AccountQueryService accountQueries = new AccountQueryService(accounts, accounts, accounts);
     private final LedgerQueryService ledgerQueries = new LedgerQueryService(accounts, ledger);
 
     @Test
@@ -144,6 +146,63 @@ class QueryServicesTest {
     }
 
     @Test
+    void administrator_listsEveryAccountNewestFirstWithItsBalance() {
+        Account funding = TestAccounts.fundingAccount(TRY);
+        Account older = openedAt(OPENED_AT.plusSeconds(1), "3.00");
+        Account newer = openedAt(OPENED_AT.plusSeconds(2), "0.00");
+        accounts.add(funding);
+        accounts.add(older);
+        accounts.add(newer);
+        ledger.append(Posting.between(PostingId.newId(), PostingType.OPENING_DEPOSIT, funding.id(), older.id(),
+                money("3.00"), OPENED_AT));
+
+        PageResult<AccountDetails> page = accountQueries.listAccounts(FIRST_PAGE, ADMINISTRATOR);
+
+        assertThat(page.items()).extracting(AccountDetails::account).containsExactly(newer, older, funding);
+        assertThat(page.items()).extracting(AccountDetails::balance)
+                .containsExactly(money("0.00"), money("3.00"), money("-3.00"));
+        assertThat(page.totalItems()).isEqualTo(3);
+    }
+
+    @Test
+    void customer_listsOnlyTheirOwnAccounts() {
+        Account own = TestAccounts.customerAccount("12.00");
+        accounts.add(own);
+        accounts.add(TestAccounts.customerAccount("40.00"));
+        accounts.add(TestAccounts.fundingAccount(TRY));
+
+        PageResult<AccountDetails> page = accountQueries.listAccounts(FIRST_PAGE, customerRequester(own));
+
+        assertThat(page.items()).extracting(AccountDetails::account).containsExactly(own);
+        assertThat(page.totalItems()).isEqualTo(1);
+    }
+
+    @Test
+    void userWithoutAccountAdminOrCustomer_listsNothingAndLearnsNoTotal() {
+        accounts.add(TestAccounts.customerAccount("12.00"));
+        Requester staffWithoutRole = new Requester("a1000000-0000-4000-8000-000000000008", null, false);
+
+        PageResult<AccountDetails> page = accountQueries.listAccounts(new PageQuery(1, 5), staffWithoutRole);
+
+        assertThat(page.items()).isEmpty();
+        assertThat(page.totalItems()).isZero();
+        assertThat(page.page()).isEqualTo(1);
+        assertThat(page.size()).isEqualTo(5);
+    }
+
+    @Test
+    void listing_isPaged() {
+        for (int i = 0; i < 3; i++) {
+            accounts.add(openedAt(OPENED_AT.plusSeconds(i), "1.00"));
+        }
+
+        PageResult<AccountDetails> second = accountQueries.listAccounts(new PageQuery(1, 2), ADMINISTRATOR);
+
+        assertThat(second.items()).extracting(details -> details.account().openedAt()).containsExactly(OPENED_AT);
+        assertThat(second.totalItems()).isEqualTo(3);
+    }
+
+    @Test
     void requesterWithoutActor_isAProgrammingError() {
         assertThatThrownBy(() -> new Requester(null, null, true)).isInstanceOf(NullPointerException.class);
     }
@@ -152,6 +211,11 @@ class QueryServicesTest {
     void pageQuery_guardsAgainstProgrammingErrors() {
         assertThatThrownBy(() -> new PageQuery(-1, 10)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new PageQuery(0, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static Account openedAt(Instant openedAt, String balance) {
+        return Account.restore(AccountId.newId(), TestAccounts.nextIban(), TestAccounts.customerOwner(), openedAt,
+                AccountStatus.ACTIVE, money(balance));
     }
 
     private static Requester customerRequester(Account account) {

@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.account.application;
 
+import io.github.egeozdemirr.corebank.account.application.port.AccountListing;
 import io.github.egeozdemirr.corebank.account.application.port.AccountReader;
 import io.github.egeozdemirr.corebank.account.application.port.BalanceReader;
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
@@ -16,10 +17,13 @@ public class AccountQueryService {
 
     private final AccountReader accountReader;
     private final BalanceReader balanceReader;
+    private final AccountListing accountListing;
 
-    public AccountQueryService(AccountReader accountReader, BalanceReader balanceReader) {
+    public AccountQueryService(AccountReader accountReader, BalanceReader balanceReader,
+                               AccountListing accountListing) {
         this.accountReader = accountReader;
         this.balanceReader = balanceReader;
+        this.accountListing = accountListing;
     }
 
     /**
@@ -49,6 +53,31 @@ public class AccountQueryService {
     public AccountBalance getBalance(AccountId accountId, Requester requester) {
         visibleAccount(accountId, requester);
         return balanceOf(accountId);
+    }
+
+    /**
+     * The accounts the requester may see, newest first, by the rule of {@link Requester#maySee}: an account
+     * administrator every account, a customer their own, anyone else none (an empty page, not a refusal, so that the
+     * answer is the same as for a customer without accounts).
+     */
+    public PageResult<AccountDetails> listAccounts(PageQuery pageQuery, Requester requester) {
+        return accountsVisibleTo(requester, pageQuery).map(this::withBalance);
+    }
+
+    private PageResult<Account> accountsVisibleTo(Requester requester, PageQuery pageQuery) {
+        if (requester.accountAdministrator()) {
+            return accountListing.listAll(pageQuery);
+        }
+        if (requester.customerId() == null) {
+            return PageResult.empty(pageQuery);
+        }
+        return accountListing.listOwnedBy(requester.customerId(), pageQuery);
+    }
+
+    /** Only the few funding accounts derive their balance, so a page costs one extra query per funding account. */
+    private AccountDetails withBalance(Account account) {
+        return new AccountDetails(account,
+                account.materialisedBalance().orElseGet(() -> balanceOf(account.id()).balance()));
     }
 
     private Account visibleAccount(AccountId accountId, Requester requester) {

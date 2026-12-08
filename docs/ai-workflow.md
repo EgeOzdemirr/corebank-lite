@@ -527,6 +527,17 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   noticed when reading that test, and `ListingIT` now rejects what it leaves pending. **Wrong:** three test and fake
   lines exceeded 120 characters. **Caught by:** Checkstyle in the full `verify`, two runs before it passed. The
   end-to-end suite was not run locally for this PR; it was left to CI at the owner's request.
+- **Account list (PR 10, ADR-0012):** `GET /api/v1/accounts` follows the existing visibility rule of `Requester`:
+  account administrators every account, a customer their own, other staff an empty page with a total of zero, so the
+  answer reveals nothing. Two narrow listing methods (`listAll`, `listOwnedBy`) replace a nullable filter, so the
+  queries are Spring Data's derived queries with no null parameter. Customer balances come from the row; only the few
+  funding accounts read their ledger-derived balance, one query each. Migration V12 adds the list indexes and drops
+  the single-column customer index, which the new `(customer_id, opened_at, id)` index covers. **Checked rather than
+  assumed:** `AccountApiIT` checks the order, the customer's pages and a funding account's balance against PostgreSQL;
+  the funding account is found on the last one-item page (the seeded rows are the oldest) rather than on a first page
+  that other tests' accounts could fill. **Wrong:** the first version of that test compared the funding balance with a
+  helper that sums whole postings, which is always zero for a balanced ledger; caught when reading the helper before
+  the first run, and the test now compares with the single-account balance endpoint. **Dependencies:** none.
 - **Week 5 progress (2026-12-08):** PRs 1-8 merged (#33-#36, #38-#41, plus #37 for the compose port bindings), main
   green after each. PR 9 opened after a green local `verify`; CI not watched and not merged, at the owner's request.
   Next: check PR 9's CI and merge, then PR 10 (account list API).

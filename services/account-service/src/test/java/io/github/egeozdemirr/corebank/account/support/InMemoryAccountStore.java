@@ -1,6 +1,9 @@
 package io.github.egeozdemirr.corebank.account.support;
 
 import io.github.egeozdemirr.corebank.account.application.AccountBalance;
+import io.github.egeozdemirr.corebank.account.application.PageQuery;
+import io.github.egeozdemirr.corebank.account.application.PageResult;
+import io.github.egeozdemirr.corebank.account.application.port.AccountListing;
 import io.github.egeozdemirr.corebank.account.application.port.AccountLocker;
 import io.github.egeozdemirr.corebank.account.application.port.AccountReader;
 import io.github.egeozdemirr.corebank.account.application.port.AccountWriter;
@@ -8,21 +11,29 @@ import io.github.egeozdemirr.corebank.account.application.port.BalanceReader;
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.account.domain.account.AccountType;
+import io.github.egeozdemirr.corebank.account.domain.account.CustomerId;
+import io.github.egeozdemirr.corebank.account.domain.account.CustomerOwner;
 import io.github.egeozdemirr.corebank.account.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.account.domain.money.Money;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Currency;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Fake of the account ports. Like the real store it hands out copies, so a test only sees changes that were
  * explicitly written back with {@link #update}. Derived balances are summed from the given ledger, as in the real
  * {@link BalanceReader}.
  */
-public final class InMemoryAccountStore implements AccountReader, AccountWriter, AccountLocker, BalanceReader {
+public final class InMemoryAccountStore implements AccountReader, AccountWriter, AccountLocker, BalanceReader,
+        AccountListing {
+
+    private static final Comparator<Account> NEWEST_FIRST = Comparator.comparing(Account::openedAt)
+            .thenComparing(account -> account.id().value()).reversed();
 
     private final InMemoryLedger ledger;
     private final Map<AccountId, Account> accounts = new LinkedHashMap<>();
@@ -79,6 +90,17 @@ public final class InMemoryAccountStore implements AccountReader, AccountWriter,
                 .map(account -> new AccountBalance(account.id(), account.iban(), balanceOf(account)));
     }
 
+    @Override
+    public PageResult<Account> listAll(PageQuery pageQuery) {
+        return page(account -> true, pageQuery);
+    }
+
+    @Override
+    public PageResult<Account> listOwnedBy(CustomerId customerId, PageQuery pageQuery) {
+        return page(account -> account.owner() instanceof CustomerOwner owner
+                && owner.customerId().equals(customerId), pageQuery);
+    }
+
     public Account stored(AccountId accountId) {
         return copy(accounts.get(accountId));
     }
@@ -90,6 +112,13 @@ public final class InMemoryAccountStore implements AccountReader, AccountWriter,
 
     public List<AccountId> updateOrder() {
         return List.copyOf(updateOrder);
+    }
+
+    private PageResult<Account> page(Predicate<Account> included, PageQuery pageQuery) {
+        List<Account> matching = accounts.values().stream().filter(included).sorted(NEWEST_FIRST).toList();
+        List<Account> onPage = matching.stream().skip((long) pageQuery.page() * pageQuery.size())
+                .limit(pageQuery.size()).map(InMemoryAccountStore::copy).toList();
+        return new PageResult<>(onPage, pageQuery.page(), pageQuery.size(), matching.size());
     }
 
     private Money balanceOf(Account account) {

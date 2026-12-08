@@ -213,6 +213,9 @@ curl -s -X POST localhost:8080/api/v1/accounts \
 
 Then `GET /api/v1/accounts/{id}/balance` and `GET /api/v1/accounts/{id}/ledger-entries`, with the token of
 `accountadmin1` or of `customer1`, whose `customer_id` owns this account; `customer2` gets 404.
+`GET /api/v1/accounts` lists accounts newest first, one page at a time (`page` from 0, `size` 1-100, default 20; the
+answer carries `totalAccounts`): `accountadmin1` sees every account, the bank's funding accounts with their
+ledger-derived balance included, a customer only their own, and other staff none (an empty page, not 403).
 
 - Transfer money: `customer1` may debit only an account of its `customer_id` (403 `SOURCE_ACCOUNT_NOT_OWNED`
   otherwise, and nothing is recorded); above the approval threshold a checker approves:
@@ -479,10 +482,10 @@ yazılır, müşteri bakiyeleri hesap id sırasıyla satır kilidiyle korunur, f
 düşünülerek tasarlanmıştır (ADR-0001). Yayınlanan her olay audit-service tarafından bir kez, değiştirilemeyen bir
 SHA-256 hash zincirine kaydedilir; `GET /audit/verify` zincirdeki ilk değiştirilmiş, silinmiş ya da sondan kesilmiş
 kaydı bildirir (ADR-0010, ADR-0011). notification-service, sonuçlanan, başarısız olan ve ters kayda alınan
-havaleleri hesap sahiplerine maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Havaleler ve ters kayıt
-talepleri sayfalı listeler olarak okunur: personel her havaleyi ve ters kayıt kuyruğunu, müşteri yalnız kendi
-havalelerini görür. Sonuçlanmış bir havale
-30 gün içinde, her zaman maker-checker ile ve sabit bir gerekçe koduyla tam tutarı üzerinden ters kayda alınabilir;
+havaleleri hesap sahiplerine maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Hesaplar, havaleler ve
+ters kayıt talepleri sayfalı listeler olarak okunur: hesap yöneticisi her hesabı, onay ve ters kayıt rolleri her
+havaleyi ve ters kayıt kuyruğunu, müşteri yalnız kendi hesaplarını ve havalelerini görür. Sonuçlanmış bir havale 30 gün
+içinde, her zaman maker-checker ile ve sabit bir gerekçe koduyla tam tutarı üzerinden ters kayda alınabilir;
 gerekçe ve personel kimlikleri müşteriye gösterilmez (ADR-0016). Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
 token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
 atayamaz (ADR-0012). Yönetim paneli yalnız personel içindir; PKCE'li yetkilendirme kodu akışıyla kendi
