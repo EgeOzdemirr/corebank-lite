@@ -1,7 +1,40 @@
-# Local development infrastructure. Values come from .env (copy .env.example); nothing secret lives here.
-# Every published port listens on the host's loopback interface only (127.0.0.1): nothing here is reachable from the
-# local network. Containers reach each other over the compose network, and the services on the host use localhost.
+# The whole system for local runs: infrastructure and the five services (ADR-0024). Values come from .env (copy
+# .env.example); nothing secret lives here. `docker compose up -d --build --wait` builds the services from source and
+# returns once everything is healthy. Every published port listens on the host's loopback interface only (127.0.0.1):
+# nothing here is reachable from the local network. Containers reach each other by service name over the compose
+# network; a service run on the host instead (from the IDE) uses localhost.
 name: corebank-lite
+
+# Settings every service shares; none of them is a secret.
+x-service-environment: &service-environment
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+  TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+
+# Token check of the services with an API (ADR-0012): the issuer tokens name, as KC_HOSTNAME below sets it, and where
+# the realm's keys are fetched inside the network.
+x-token-check: &token-check
+  KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HOST_PORT:-8180}/realms/corebank
+  KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/certs
+
+# What a service with an API needs before it starts: its database, the topics and Keycloak. Jaeger only has to run;
+# without it the services drop their spans and keep working.
+x-backing-services: &backing-services
+  postgres:
+    condition: service_healthy
+  kafka-init:
+    condition: service_completed_successfully
+  keycloak:
+    condition: service_healthy
+  jaeger:
+    condition: service_started
+
+# Readiness on the management port (ADR-0018). The first start migrates the databases, so it may take a while.
+x-readiness: &readiness
+  interval: 10s
+  timeout: 3s
+  retries: 30
+  start_period: 60s
 
 services:
   postgres:
@@ -150,14 +183,28 @@ services:
     restart: "no"
 
   # Development certificates (ADR-0013), one CA for account-service's internal gRPC API and Redis, written to
-  # infra/tls/generated (ignored by git) for Redis and the services run with spring-boot:run. Kept while valid;
-  # replaced when they expire within 14 days. Reuses the Kafka image only because it ships OpenSSL.
+  # infra/tls/generated (ignored by git) for Redis and the services run on the host. Kept while valid; replaced when
+  # they expire within 14 days. Then copied for the services in compose, owned by root and readable by their group
+  # (the services' user is uid 10001 in group 0): the CA certificate for every service that checks a server, and
+  # account-service's certificate and key into a volume only account-service mounts. Reuses the Kafka image only
+  # because it ships OpenSSL.
   certs-init:
     image: apache/kafka:4.3.1
     user: "0"
-    entrypoint: ["/bin/sh", "/tls/generate-dev-certs.sh", "/tls/generated"]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        /bin/sh /tls/generate-dev-certs.sh /tls/generated
+        cp /tls/generated/ca.crt /service-ca/ca.crt
+        cp /tls/generated/server.crt /tls/generated/server.key /account-service-tls/
+        chown 0:0 /service-ca/ca.crt /account-service-tls/server.crt /account-service-tls/server.key
+        chmod 0444 /service-ca/ca.crt /account-service-tls/server.crt
+        chmod 0440 /account-service-tls/server.key
     volumes:
       - ./infra/tls:/tls
+      - service-ca:/service-ca
+      - account-service-tls:/account-service-tls
     restart: "no"
 
   # Probes Redis's TLS port for Prometheus and reports its certificate's expiry (ADR-0018). Reached only inside the
@@ -172,17 +219,14 @@ services:
       - ./infra/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
       - ./infra/tls/generated/ca.crt:/etc/blackbox/ca.crt:ro
 
-  # Metrics and alert rules (ADR-0018). It scrapes the services' management ports on the host through
-  # host.docker.internal (Docker Desktop provides the name; host-gateway adds it on Linux). Only the host's loopback
-  # interface can reach its UI, at http://localhost:9095.
+  # Metrics and alert rules (ADR-0018). It scrapes the services' management ports inside the compose network, where
+  # nothing else publishes them. Only the host's loopback interface can reach its UI, at http://localhost:9095.
   prometheus:
     image: prom/prometheus:v3.16.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-7d}
-    extra_hosts:
-      - host.docker.internal:host-gateway
     ports:
       - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9095}:9090"
     volumes:
@@ -218,26 +262,174 @@ services:
       - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
 
-  # Traces (ADR-0019). The services send spans over OTLP/HTTP to http://localhost:4318; the UI is at
-  # http://localhost:16686. Both only on the host's loopback interface. Spans are kept in memory and lost on restart:
-  # a local debugging aid, not a store.
+  # Traces (ADR-0019). The services send spans over OTLP/HTTP to jaeger:4318 (a service run on the host to
+  # http://localhost:4318); the UI is at http://localhost:16686. Both ports only on the host's loopback interface.
+  # Spans are kept in memory and lost on restart: a local debugging aid, not a store.
   jaeger:
     image: jaegertracing/jaeger:2.23.0
     ports:
       - "127.0.0.1:${JAEGER_OTLP_HOST_PORT:-4318}:4318"
       - "127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}:16686"
 
+  # The services (ADR-0024), built from source by the root Dockerfile, one target each. Each gets only its own secrets,
+  # named one by one (no env_file), so none of them sees another's keys or passwords. Inside the network they reach
+  # PostgreSQL, Kafka, Redis, Keycloak and Jaeger by service name. Tokens name Keycloak's host address as their issuer
+  # (KC_HOSTNAME), which the services check, while they fetch the realm's keys from keycloak:8080. Compose starts a
+  # service once those it calls are ready, judged on the management port's readiness group (ADR-0018); gRPC health
+  # would need a token (ADR-0013). The HTTP APIs are published on loopback like the rest; the management ports are not.
+  account-service:
+    build:
+      context: .
+      target: account-service
+    image: corebank-lite/account-service:local
+    depends_on:
+      <<: *backing-services
+      certs-init:
+        condition: service_completed_successfully
+    environment:
+      <<: [*service-environment, *token-check]
+      ACCOUNT_DB_URL: jdbc:postgresql://postgres:5432/${ACCOUNT_DB_NAME}
+      ACCOUNT_DB_USERNAME: ${ACCOUNT_DB_USERNAME}
+      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD}
+      ACCOUNT_PII_KEYS: ${ACCOUNT_PII_KEYS:?set ACCOUNT_PII_KEYS in .env}
+      ACCOUNT_TCKN_INDEX_KEY: ${ACCOUNT_TCKN_INDEX_KEY:?set ACCOUNT_TCKN_INDEX_KEY in .env}
+      COREBANK_SYNTHETIC_BANK_CODE: ${COREBANK_SYNTHETIC_BANK_CODE:-99999}
+      RECONCILIATION_CRON: ${RECONCILIATION_CRON:-0 0 2 * * *}
+      # Its gRPC certificate and key (ADR-0013), copied by certs-init into a volume only this service mounts.
+      GRPC_TLS_CERTIFICATE: file:/etc/corebank/tls/server.crt
+      GRPC_TLS_PRIVATE_KEY: file:/etc/corebank/tls/server.key
+    volumes:
+      - account-service-tls:/etc/corebank/tls:ro
+    ports:
+      - "127.0.0.1:${ACCOUNT_SERVICE_PORT:-8080}:8080"
+      - "127.0.0.1:${ACCOUNT_SERVICE_GRPC_PORT:-9090}:9090"
+    healthcheck:
+      <<: *readiness
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8090/actuator/health/readiness"]
+
+  transfer-service:
+    build:
+      context: .
+      target: transfer-service
+    image: corebank-lite/transfer-service:local
+    depends_on:
+      <<: *backing-services
+      redis:
+        condition: service_healthy
+      account-service:
+        condition: service_healthy
+    environment:
+      <<: [*service-environment, *token-check]
+      TRANSFER_DB_URL: jdbc:postgresql://postgres:5432/${TRANSFER_DB_NAME}
+      TRANSFER_DB_USERNAME: ${TRANSFER_DB_USERNAME}
+      TRANSFER_DB_PASSWORD: ${TRANSFER_DB_PASSWORD}
+      TRANSFER_PII_KEYS: ${TRANSFER_PII_KEYS:?set TRANSFER_PII_KEYS in .env}
+      TRANSFER_IDEMPOTENCY_HMAC_KEY: ${TRANSFER_IDEMPOTENCY_HMAC_KEY:?set TRANSFER_IDEMPOTENCY_HMAC_KEY in .env}
+      REDIS_HOST: redis
+      REDIS_TRANSFER_SERVICE_USERNAME: ${REDIS_TRANSFER_SERVICE_USERNAME}
+      REDIS_TRANSFER_SERVICE_PASSWORD: ${REDIS_TRANSFER_SERVICE_PASSWORD}
+      REDIS_TLS_CA: file:/etc/corebank/tls/ca.crt
+      ACCOUNT_SERVICE_GRPC_TARGET: static://account-service:9090
+      GRPC_TLS_CA: file:/etc/corebank/tls/ca.crt
+      TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token
+    volumes:
+      - service-ca:/etc/corebank/tls:ro
+    ports:
+      - "127.0.0.1:${TRANSFER_SERVICE_PORT:-8081}:8081"
+    healthcheck:
+      <<: *readiness
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8091/actuator/health/readiness"]
+
+  audit-service:
+    build:
+      context: .
+      target: audit-service
+    image: corebank-lite/audit-service:local
+    depends_on: *backing-services
+    environment:
+      <<: [*service-environment, *token-check]
+      AUDIT_DB_URL: jdbc:postgresql://postgres:5432/${AUDIT_DB_NAME}
+      AUDIT_DB_USERNAME: ${AUDIT_DB_USERNAME}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD}
+      AUDIT_PII_KEYS: ${AUDIT_PII_KEYS:?set AUDIT_PII_KEYS in .env}
+    ports:
+      - "127.0.0.1:${AUDIT_SERVICE_PORT:-8082}:8082"
+    healthcheck:
+      <<: *readiness
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8092/actuator/health/readiness"]
+
+  # No API: it only consumes events and has no token check.
+  notification-service:
+    build:
+      context: .
+      target: notification-service
+    image: corebank-lite/notification-service:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *service-environment
+      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/${NOTIFICATION_DB_NAME}
+      NOTIFICATION_DB_USERNAME: ${NOTIFICATION_DB_USERNAME}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
+    healthcheck:
+      <<: *readiness
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8094/actuator/health/readiness"]
+
+  # The single entry point (ADR-0015). A service run from the IDE instead is reached through host.docker.internal: set
+  # its address in .env, e.g. TRANSFER_SERVICE_URI=http://host.docker.internal:8081 (README, "Run it").
+  gateway:
+    build:
+      context: .
+      target: gateway
+    image: corebank-lite/gateway:local
+    depends_on:
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      account-service:
+        condition: service_healthy
+      transfer-service:
+        condition: service_healthy
+      audit-service:
+        condition: service_healthy
+    environment:
+      <<: [*service-environment, *token-check]
+      REDIS_HOST: redis
+      REDIS_GATEWAY_USERNAME: ${REDIS_GATEWAY_USERNAME}
+      REDIS_GATEWAY_PASSWORD: ${REDIS_GATEWAY_PASSWORD}
+      REDIS_TLS_CA: file:/etc/corebank/tls/ca.crt
+      ACCOUNT_SERVICE_URI: ${ACCOUNT_SERVICE_URI:-http://account-service:8080}
+      TRANSFER_SERVICE_URI: ${TRANSFER_SERVICE_URI:-http://transfer-service:8081}
+      AUDIT_SERVICE_URI: ${AUDIT_SERVICE_URI:-http://audit-service:8082}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      - service-ca:/etc/corebank/tls:ro
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8083}:8083"
+    healthcheck:
+      <<: *readiness
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8093/actuator/health/readiness"]
+
   # Management panel for staff (ADR-0020, ADR-0022) at http://localhost:4200, built from frontend/panel. Its nginx
-  # forwards /api/ and /audit/ to the gateway, which runs on the host like the services; the browser reaches Keycloak
-  # directly. Read-only, no capabilities, as nginx's unprivileged user; only the host's loopback interface reaches it.
+  # forwards /api/ and /audit/ to the gateway in the compose network; the browser reaches Keycloak directly. Read-only,
+  # no capabilities, as nginx's unprivileged user; only the host's loopback interface reaches it.
   panel:
     build: ./frontend/panel
     image: corebank-lite/panel:local
+    depends_on:
+      gateway:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
     environment:
       PANEL_KEYCLOAK_URL: http://localhost:${KEYCLOAK_HOST_PORT:-8180}
-      PANEL_GATEWAY_URL: http://host.docker.internal:${GATEWAY_PORT:-8083}
-    extra_hosts:
-      - host.docker.internal:host-gateway
+      PANEL_GATEWAY_URL: http://gateway:8083
     ports:
       - "127.0.0.1:${PANEL_HOST_PORT:-4200}:8080"
     read_only: true
@@ -257,3 +449,6 @@ volumes:
   postgres-data:
   prometheus-data:
   grafana-data:
+  # Filled by certs-init on every start (ADR-0024).
+  service-ca:
+  account-service-tls:

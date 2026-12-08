@@ -63,23 +63,43 @@ flowchart LR
 
 ## Run it
 
-Prerequisites: Docker, JDK 21.
+Prerequisites: Docker with Compose. A JDK 21 is needed only to run the tests or a service outside Docker.
 
 ```bash
-cp .env.example .env              # then change the passwords and generate the keys (see the comments)
-docker compose up -d              # PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the versioned topics,
-                                  # Keycloak 26, the development certificates in infra/tls/generated/,
-                                  # Prometheus, Grafana, Jaeger and the management panel
-./mvnw -q install -DskipTests     # builds contracts and the services
-./mvnw -pl services/account-service spring-boot:run     # in one terminal
-./mvnw -pl services/transfer-service spring-boot:run    # in another
-./mvnw -pl services/audit-service spring-boot:run       # and a third
-./mvnw -pl services/notification-service spring-boot:run   # and a fourth (no API, metrics only)
-./mvnw -pl services/gateway spring-boot:run             # and a fifth: the single entry point on 8083
+cp .env.example .env                  # then add the keys and passwords (the commands below)
+docker compose up -d --build --wait   # builds the five services from source and starts them with PostgreSQL 18,
+                                      # Redis 8 (TLS, ACL), Kafka 4 (KRaft), the versioned topics, Keycloak 26, the
+                                      # development certificates, Prometheus, Grafana, Jaeger and the management
+                                      # panel; returns once every service is healthy
 ```
 
-Every port docker compose publishes (PostgreSQL, Redis, Kafka, Keycloak, Prometheus, Grafana) listens on 127.0.0.1
-only, so the local network cannot reach them; Kafka tells clients on the host to connect to `localhost`.
+The services are built inside Docker by the root `Dockerfile` (ADR-0024); the first build downloads Maven's
+dependencies into a build cache and takes a few minutes, later ones reuse it. Each service gets only its own keys and
+passwords from `.env`, and compose waits for each one's readiness before starting those that call it. Every port
+docker compose publishes (the gateway and the three APIs, account-service's gRPC port, PostgreSQL, Redis, Kafka,
+Keycloak, Prometheus, Grafana, Jaeger, the panel) listens on 127.0.0.1 only, so the local network cannot reach them;
+Kafka tells clients on the host to connect to `localhost`.
+
+**One service from the IDE.** Stop its container and run it on the host, where it reads `.env` and reaches the
+infrastructure on the loopback ports:
+
+```bash
+docker compose stop transfer-service
+./mvnw -q install -DskipTests                          # once: contracts, libraries and services
+./mvnw -pl services/transfer-service spring-boot:run   # or its Application class in the IDE
+```
+
+The gateway in compose reaches it once its address is in `.env` (likewise `ACCOUNT_SERVICE_URI` with port 8080 and
+`AUDIT_SERVICE_URI` with 8082); delete the line and recreate the gateway to go back:
+
+```bash
+grep -q "^TRANSFER_SERVICE_URI=." .env || echo "TRANSFER_SERVICE_URI=http://host.docker.internal:8081" >> .env
+docker compose up -d gateway
+```
+
+transfer-service in compose calls account-service's gRPC API at `account-service:9090`, so run both on the host to
+debug account-service. For the gateway itself, run the panel with `npm start` in `frontend/panel`, which forwards to
+`localhost:8083`. Prometheus does not scrape a service on the host. `docker compose up -d` brings the containers back.
 
 PostgreSQL creates the transfer-service, audit-service and notification-service databases (`TRANSFER_DB_NAME`,
 `AUDIT_DB_NAME`, `NOTIFICATION_DB_NAME`) only on its first start. A data volume created before a service existed lacks its database: `docker compose down -v` recreates the
@@ -88,8 +108,9 @@ volume, which deletes local data.
 The internal gRPC API and Redis use TLS (ADR-0013, ADR-0006). The one-shot service `certs-init` creates a development
 CA and the account-service and Redis certificates (90 days) in `infra/tls/generated/`, which git ignores; it keeps
 valid files and renews a certificate within 14 days of expiry, so run `docker compose up -d` (or
-`docker compose run --rm certs-init`) again and restart account-service and Redis (`docker compose restart redis`)
-when it is due. transfer-service gets its token with `TRANSFER_SERVICE_CLIENT_SECRET`.
+`docker compose run --rm certs-init`) again and restart the services that read them
+(`docker compose restart redis account-service transfer-service gateway`) when it is due. transfer-service gets its
+token with `TRANSFER_SERVICE_CLIENT_SECRET`.
 
 account-service stores the holder's name and TCKN, transfer-service both IBANs and the beneficiary name, both
 their outbox messages, and audit-service the message of every audit record, encrypted (ADR-0014). None of them starts
@@ -127,12 +148,13 @@ TLS and named users; the `default` user is disabled (ADR-0006). To look inside, 
 | Blackbox exporter | not published; Prometheus reaches it in the compose network to probe Redis's TLS certificate | - |
 | Jaeger | `16686` (<http://localhost:16686>, traces); `4318` receives the services' spans (OTLP/HTTP) | - |
 
-**Metrics (ADR-0018).** Every service serves health and Prometheus metrics on a management port of its own, bound to
-127.0.0.1 and without a token: account-service `8090`, transfer-service `8091`, audit-service `8092`, gateway `8093`,
-notification-service `8094` (for example `curl localhost:8090/actuator/health`). Nothing else of Actuator is exposed,
-and the API ports and the gateway serve none of it. Prometheus scrapes these ports through `host.docker.internal`
-(on Linux, bind them to the Docker bridge, see `.env.example`) and evaluates the alert rules in
-`infra/prometheus/rules`: a service down, a scheduled job failing or not succeeding within its limit, an outbox event
+**Metrics (ADR-0018).** Every service serves health and Prometheus metrics on a management port of its own, without
+a token: account-service `8090`, transfer-service `8091`, audit-service `8092`, gateway `8093`, notification-service
+`8094` (for example `docker compose exec account-service curl -s localhost:8090/actuator/health`). Nothing else of
+Actuator is exposed, and the API ports and the gateway serve none of it. Compose publishes none of these ports;
+Prometheus scrapes them inside the compose network (ADR-0024), and a service run on the host binds its port to
+127.0.0.1. Prometheus evaluates the alert rules in `infra/prometheus/rules`: a service down, a scheduled job failing
+or not succeeding within its limit, an outbox event
 waiting more than 5 minutes for Kafka, the gateway's rate limiter failing open, an event sent to a dead-letter topic,
 a review queue growing, a reversal request waiting more than a day for a checker, a certificate expiring within 14
 days, a failing TLS handshake with Redis, a nightly reconciliation that found the balances and the ledger apart
@@ -315,9 +337,6 @@ paged and filtered through the address bar (`?page=`, `?status=`, `?correlationI
 the same view. The panel's nginx forwards `/api/` and `/audit/` to the gateway, so the browser talks to one origin;
 see [frontend/panel/README.md](frontend/panel/README.md) for development with live reload.
 
-Running the services themselves from `docker compose up` as well is planned for week 6, once each service has a
-non-root container image.
-
 ## Demo
 
 _A demo GIF will be added in week 6._
@@ -347,6 +366,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0021: Audit records are listed for viewers with IBANs and names masked, and every read is logged](docs/adr/0021-audit-records-api-masked-for-viewers.md)
 - [ADR-0022: The panel is served by nginx, which forwards the gateway's paths and reads its settings at start-up](docs/adr/0022-panel-served-by-nginx-on-the-gateway-origin.md)
 - [ADR-0023: A nightly reconciliation compares the balances with the ledger and records every run](docs/adr/0023-nightly-reconciliation-of-balances-and-ledger.md)
+- [ADR-0024: The services run in docker compose, built from source inside Docker](docs/adr/0024-services-run-in-compose-built-from-source.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -443,6 +463,7 @@ Further decisions in code, each enforced by a test:
 | Secrets | gitleaks (pre-commit hook and CI) |
 | Prometheus configuration, alert rules and their unit tests | promtool (CI job "Monitoring rules") |
 | Documentation names only configuration that exists; `.env` commands add a key only if missing | `scripts/check-documented-env-names.sh` (CI job "Documentation checks") |
+| The services' images in compose and in e2e have the same runtime lines | `scripts/check-service-images.sh` (CI job "Documentation checks", ADR-0024) |
 | Shell scripts | ShellCheck (CI job "Documentation checks") |
 | Panel: formatting, unit tests, production build, runtime dependency audit, image smoke test | Prettier, Vitest, `npm audit`, `scripts/smoke-test.sh` (CI job "Panel (Angular)") |
 | Bugs, vulnerabilities, code smells, duplication and coverage of the services and the panel, judged by the "Sonar way" quality gate | SonarCloud (CI job "SonarCloud analysis") |
@@ -530,8 +551,8 @@ Performance measurements (k6, p95 latency) will be added in week 6.
   SASL and ACLs come in week 6. Audit records written before ADR-0014 keep their plaintext message, because the trail
   is append-only. Locally the keys sit in `.env`; production would unwrap them with a KMS or HSM.
 - The development gRPC certificates expire (server 90 days, CA 365 days) and are read only at startup: renewing them
-  needs `docker compose up -d` again and a restart, and nothing warns before expiry (ADR-0013). Production would use
-  cert-manager or a service mesh, with mTLS added below the token check.
+  needs `docker compose up -d` again and a restart of the services, and nothing warns before expiry (ADR-0013).
+  Production would use cert-manager or a service mesh, with mTLS added below the token check.
 - Only PostgreSQL; the Oracle reporting profile comes later (the Oracle image needs extra care on Apple Silicon).
 
 ---
@@ -571,4 +592,7 @@ değiştirilemez biçimde kaydedilir, bir fark bulunursa alarm verir, hiçbir ş
 `AUDIT_READ` rolüne gateway üzerinden `/ops/reconciliation-runs` adresinde sunulur (ADR-0023).
 Her pull request ve main'e her push SonarCloud'da analiz edilir; kalite kapısı ("Sonar way", yeni kod) kırmızıysa CI
 kırılır. Servisler arası bilinçli kopyalar (yaklaşık %10 tekrar) analizden gizlenmez (ADR-0001).
+Bütün sistem tek komutla, `docker compose up -d --build --wait` ile çalışır: servisler Docker içinde kaynaktan
+derlenir, her biri `.env`'den yalnız kendi anahtar ve parolalarını alır ve çağırdıkları hazır olunca sırayla başlar
+(ADR-0024).
 **Kişisel veri işlenmez;** tüm veriler sentetiktir.

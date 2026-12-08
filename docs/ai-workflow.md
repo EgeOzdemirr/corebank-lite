@@ -862,3 +862,20 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   of behaviour moves a copied class into a library first; a mechanical change applied identically to every copy, such
   as deleting dead code, is made in the copies. The line went from both copies, which still differ only in their
   package names.
+- **Services in compose (week 6, PR 7, ADR-0024):** the five services run in docker compose, built from source by a
+  multi-stage root `Dockerfile` (one Maven run, BuildKit cache, one target per service); the end-to-end tests keep
+  the service Dockerfiles, and `scripts/check-service-images.sh` keeps the runtime lines of both equal. Each service
+  gets only its own secrets; health checks on the readiness group order the start. **Checked rather than assumed:**
+  - The services already separate the issuer they check from where they fetch keys (`KEYCLOAK_JWK_SET_URI`,
+    `KEYCLOAK_TOKEN_URI`), so no Java changed; a token fetched through compose's gateway named the host issuer.
+  - The development certificates already name `account-service` and `redis`, so TLS works by service name.
+  - Kafka already had an in-network listener (`kafka:29092`); the plan's `kafka:19092` would have been a second one.
+  - The runtime image ships `curl`, so the health checks need no extra package.
+  - The bind-mounted key is `0600` and owned by the host user, unreadable for the services' user on Linux;
+    `certs-init` copies it into a volume only account-service mounts, root-owned and readable by group 0 (`0440`).
+  - From a clean clone with a fresh `.env` and shifted ports (a separate compose project): one command started
+    everything healthy, the panel approved a transfer through the gateway, Prometheus and Grafana showed the five
+    services up, and one Jaeger trace covered all five.
+
+  **Wrong:** the first version of the check script piped into `grep -q` under `pipefail` (ShellCheck SC2337, a race
+  on the exit code). **Caught by:** ShellCheck in "Documentation checks", run locally before the commit.

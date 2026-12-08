@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+# The five services built from source inside Docker (ADR-0024): docker compose builds one target of this file per
+# service, so a host needs nothing but Docker. The end-to-end tests build services/<name>/Dockerfile from a jar instead;
+# scripts/check-service-images.sh keeps the runtime lines of both the same.
+
+# One Maven run builds every service. The cache mount keeps the dependencies and Maven itself between builds; the tests
+# and quality gates run in CI (./mvnw verify), not here. "locked": parallel builds never write the repository at once.
+FROM eclipse-temurin:21-jdk-noble AS build
+WORKDIR /workspace
+COPY . .
+RUN --mount=type=cache,target=/root/.m2,sharing=locked \
+    ./mvnw --batch-mode --quiet package -DskipTests -Dcheckstyle.skip --also-make \
+      --projects :account-service,:transfer-service,:audit-service,:notification-service,:gateway
+
+# A fixed non-root user. The jar belongs to root and is only readable, and nothing else is written, so the image also
+# runs under an arbitrary UID in group 0 (OpenShift's restricted policy).
+FROM eclipse-temurin:21-jre-noble AS runtime
+RUN useradd --uid 10001 --gid 0 --no-create-home --shell /usr/sbin/nologin corebank
+WORKDIR /app
+USER 10001
+# The management port (health, Prometheus) listens on every interface inside the container; who may reach it is the
+# network's decision (ADR-0018). Local runs outside a container bind it to the loopback interface only.
+ENV MANAGEMENT_BIND_ADDRESS=0.0.0.0
+# Sized by the container's memory limit, not the host's.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+
+FROM runtime AS account-service
+EXPOSE 8080 9090 8090
+COPY --from=build /workspace/services/account-service/target/*.jar /app/app.jar
+
+FROM runtime AS transfer-service
+EXPOSE 8081 8091
+COPY --from=build /workspace/services/transfer-service/target/*.jar /app/app.jar
+
+FROM runtime AS audit-service
+EXPOSE 8082 8092
+COPY --from=build /workspace/services/audit-service/target/*.jar /app/app.jar
+
+FROM runtime AS notification-service
+EXPOSE 8094
+COPY --from=build /workspace/services/notification-service/target/*.jar /app/app.jar
+
+FROM runtime AS gateway
+EXPOSE 8083 8093
+COPY --from=build /workspace/services/gateway/target/*.jar /app/app.jar

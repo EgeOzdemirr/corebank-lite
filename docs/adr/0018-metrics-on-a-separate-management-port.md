@@ -47,8 +47,9 @@ histogram buckets, so percentiles can be computed across instances.
 **Prometheus evaluates the alert rules; Grafana shows them; nothing delivers them locally.** Both run in compose and
 listen only on the host's loopback interface: Prometheus at 9095 (9090 is account-service's gRPC port), Grafana at
 3000 with an admin password from `.env`, no sign-up, no anonymous access, no usage reports. Prometheus reaches the
-services' management ports through `host.docker.internal` (Docker Desktop reaches 127.0.0.1 that way; on Linux the
-ports are bound to the Docker bridge instead, see `.env.example`). Rules live in `infra/prometheus/rules`, each with
+services' management ports by service name inside the compose network, where nothing publishes them (ADR-0024;
+before, the services ran on the host and Prometheus went through `host.docker.internal`). A service run on the host
+binds its management port to the loopback interface and is not scraped. Rules live in `infra/prometheus/rules`, each with
 a unit test in `infra/prometheus/tests`; CI's "Monitoring rules" job runs `promtool check config`, `check rules` and
 `test rules` with the same image compose runs. The Grafana data source and dashboards are provisioned from
 `infra/grafana`; the files are the source of truth and UI edits are not kept. The overview dashboard has a table of

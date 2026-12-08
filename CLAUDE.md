@@ -32,8 +32,10 @@ Context for AI assistants (and humans) working in this repository.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
   which forwards `/api/` and `/audit/` to the gateway (ADR-0020, ADR-0022). npm, not Maven; Node >= 24.15.
 - Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).
-- Infrastructure for local runs: `docker-compose.yml` (PostgreSQL with one database per service, Redis, Kafka in KRaft
-  mode, topic and dead-letter topic creation).
+- Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, Redis, Kafka in
+  KRaft mode, topic and dead-letter topic creation) and the five services, built from source by the root `Dockerfile`
+  (ADR-0024). Each service gets only its own secrets, named one by one (no `env_file`). The root `Dockerfile`'s
+  runtime lines must equal `services/<name>/Dockerfile`'s, which e2e builds (`scripts/check-service-images.sh`).
 - Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081, audit-service HTTP 8082, gateway 8083,
   panel 4200;
   management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8094; Prometheus 9095,

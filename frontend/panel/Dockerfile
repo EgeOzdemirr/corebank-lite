@@ -1,7 +1,7 @@
 # The management panel (ADR-0022): built with Node, served by nginx as an unprivileged user (uid 101) on port 8080.
 # Settings are read when the container starts, so the same image runs everywhere:
 #   PANEL_KEYCLOAK_URL  Keycloak as the browser reaches it, e.g. http://localhost:8180 (required)
-#   PANEL_GATEWAY_URL   the gateway as this container reaches it, e.g. http://host.docker.internal:8083 (required)
+#   PANEL_GATEWAY_URL   the gateway as this container reaches it, e.g. http://gateway:8083 (required)
 #   PANEL_KEYCLOAK_REALM, PANEL_KEYCLOAK_CLIENT_ID  default corebank and corebank-panel (ADR-0020)
 # Same Node version as .nvmrc (CI and local runs).
 FROM node:24.23.0-alpine AS build
