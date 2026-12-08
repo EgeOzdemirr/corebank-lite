@@ -870,6 +870,63 @@
           }
         ]
       }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Ledger reconciliation (latest run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 24,
+        "h": 5
+      },
+      "description": "Imbalances the latest nightly reconciliation found, per check (ADR-0023): stored balances that differ from their ledger, and ledger lines that do not add up to zero per currency or per posting. Anything above zero fires CorebankLedgerImbalance; GET /ops/reconciliation-runs/{runId} lists the differences.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (check) (corebank_reconciliation_imbalances{job=\"corebank-services\"})",
+          "legendFormat": "{{check}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      }
     }
   ],
   "description": "Health, HTTP traffic, resources, Kafka lag, scheduled jobs and the rate limiter of every service (ADR-0018). Provisioned from infra/grafana/dashboards; edits in the UI are not kept."

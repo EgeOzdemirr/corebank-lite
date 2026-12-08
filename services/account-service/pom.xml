@@ -98,6 +98,16 @@
             <artifactId>spring-boot-starter-kafka</artifactId>
         </dependency>
 
+        <!-- The nightly reconciliation runs on one instance at a time (ADR-0008, ADR-0023). -->
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-jdbc-template</artifactId>
+        </dependency>
+
         <!-- Encrypts personal data at rest and computes the TCKN blind index (ADR-0014). -->
         <dependency>
             <groupId>com.google.crypto.tink</groupId>

@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.security;
 
 import io.github.egeozdemirr.corebank.account.application.Requester;
+import io.github.egeozdemirr.corebank.account.application.SystemActor;
 import io.github.egeozdemirr.corebank.account.domain.account.CustomerId;
 import java.util.Collection;
 import java.util.List;
@@ -26,9 +27,6 @@ public class RequesterTokenConverter implements Converter<Jwt, RequesterAuthenti
     static final String ROLES_KEY = "roles";
     static final String CUSTOMER_ID_CLAIM = "customer_id";
 
-    /** Reserved for work the server starts itself (ADR-0008); a token may never claim it. */
-    static final String SYSTEM_PREFIX = "system:";
-
     /** The format the event envelope and the logs accept for an actor id. */
     private static final Pattern ACTOR_FORMAT = Pattern.compile("^[A-Za-z0-9._:-]{1,64}$");
 
@@ -43,7 +41,8 @@ public class RequesterTokenConverter implements Converter<Jwt, RequesterAuthenti
 
     private static String actorOf(Jwt token) {
         String subject = token.getSubject();
-        if (subject == null || !ACTOR_FORMAT.matcher(subject).matches() || subject.startsWith(SYSTEM_PREFIX)) {
+        if (subject == null || !ACTOR_FORMAT.matcher(subject).matches()
+                || subject.startsWith(SystemActor.SYSTEM_PREFIX)) {
             throw new InvalidBearerTokenException("The token's subject is not a user id");
         }
         return subject;

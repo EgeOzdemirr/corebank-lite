@@ -72,6 +72,7 @@ corebank:
       stale-after:
         outbox-relay: 5m        # runs every 500 ms
         outbox-cleanup: 3h      # hourly
+        reconciliation: 26h     # nightly at 02:00
   # Personal data at rest (ADR-0014): the holder's name and TCKN and the outbox messages are stored encrypted, the TCKN
   # also as a blind index. Without valid keys the service does not start; .env.example says how to generate them.
   crypto:
@@ -97,6 +98,14 @@ corebank:
       retention: 7d
       cleanup-interval: 1h
       cleanup-batch-size: 1000
+  reconciliation:
+    # The nightly balance check (ADR-0023), at 02:00 in the business zone, when few postings run. RECONCILIATION_CRON
+    # lets the end-to-end and load tests run it every few seconds.
+    cron: ${RECONCILIATION_CRON:0 0 2 * * *}
+    zone: Europe/Istanbul
+    # A crashed instance holds the lock at most this long; a run over the whole ledger takes seconds to minutes.
+    lock-at-most-for: 30m
+    lock-at-least-for: 1m
   account:
     iban:
       synthetic-bank-code: ${COREBANK_SYNTHETIC_BANK_CODE:99999}

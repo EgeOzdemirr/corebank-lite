@@ -132,10 +132,11 @@ and the API ports and the gateway serve none of it. Prometheus scrapes these por
 `infra/prometheus/rules`: a service down, a scheduled job failing or not succeeding within its limit, an outbox event
 waiting more than 5 minutes for Kafka, the gateway's rate limiter failing open, an event sent to a dead-letter topic,
 a review queue growing, a reversal request waiting more than a day for a checker, a certificate expiring within 14
-days or a failing TLS handshake with Redis. Grafana's dashboard "corebank-lite
+days, a failing TLS handshake with Redis, or a nightly reconciliation that found the balances and the ledger apart
+(ADR-0023). Grafana's dashboard "corebank-lite
 overview" shows the services, the firing alerts, HTTP traffic, latency and errors, memory, database connections, Kafka
 consumer lag, the scheduled jobs, the outbox backlog, the rate limiter, dead letters, the review queues, the
-oldest pending reversal and the certificates. Locally no alert is delivered; in
+oldest pending reversal, the certificates and the latest reconciliation. Locally no alert is delivered; in
 production Alertmanager would route them.
 
 **Traces and logs (ADR-0019).** Every service sends its spans to Jaeger, so one transfer can be followed from the
@@ -336,6 +337,7 @@ _A demo GIF will be added in week 6._
 - [ADR-0020: The management panel logs staff in with its own public client, authorization code and PKCE](docs/adr/0020-management-panel-login-pkce-staff-only.md)
 - [ADR-0021: Audit records are listed for viewers with IBANs and names masked, and every read is logged](docs/adr/0021-audit-records-api-masked-for-viewers.md)
 - [ADR-0022: The panel is served by nginx, which forwards the gateway's paths and reads its settings at start-up](docs/adr/0022-panel-served-by-nginx-on-the-gateway-origin.md)
+- [ADR-0023: A nightly reconciliation compares the balances with the ledger and records every run](docs/adr/0023-nightly-reconciliation-of-balances-and-ledger.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -399,6 +401,11 @@ Further decisions in code, each enforced by a test:
   TRUNCATE, and `GET /audit/verify` reports the first changed, missing or cut-off record. Invalid events go to
   `banking.dlt.audit-service` with an ERROR line (event id, topic, error type); database errors are retried without
   limit, so nothing is skipped silently.
+- **Nightly reconciliation (ADR-0023):** at 02:00 Istanbul time, on one instance under ShedLock, account-service
+  compares every customer account's stored balance with the sum of its ledger lines and adds up the ledger per
+  currency and per posting, all in one repeatable-read snapshot, so postings running meanwhile are never reported.
+  Each run is recorded once, append-only, with every difference by account id, currency or posting id; nothing is
+  corrected automatically. `CorebankLedgerImbalance` fires while the latest run found a difference.
 - **Notifications (ADR-0010, ADR-0016):** notification-service consumes the posted, failed and reversed topics as
   `corebank.notification-service.transfer-notifications`. A posted transfer notifies the sender (e-mail and SMS) and
   the beneficiary (e-mail), a failed one only the sender; a reversed one tells the sender the money came back
@@ -538,5 +545,7 @@ sağlık durumunu ve Prometheus metriklerini yalnız yerel arayüzde dinleyen ay
 kuralları Prometheus'ta, panolar Grafana'dadır (ADR-0018). Bir havale, outbox ve Kafka üzerinden de, tek bir iz
 (trace) olarak Jaeger'de izlenebilir; loglar `traceId` içeren JSON satırlarıdır (ADR-0019). Denetim kayıtları
 `AUDIT_READ` rolüne sayfalı olarak listelenir; mesajlardaki IBAN'ların yalnız son dört hanesi ve adların yalnız baş
-harfleri görünür, her okuma içeriksiz bir erişim log satırı bırakır (ADR-0021). **Kişisel veri işlenmez;** tüm
-veriler sentetiktir.
+harfleri görünür, her okuma içeriksiz bir erişim log satırı bırakır (ADR-0021). Her gece account-service, müşteri
+hesaplarının bakiyesini defterle karşılaştırır ve defteri para birimi ve kayıt başına toplar; her koşu
+değiştirilemez biçimde kaydedilir, bir fark bulunursa alarm verir, hiçbir şeyi kendiliğinden düzeltmez (ADR-0023).
+**Kişisel veri işlenmez;** tüm veriler sentetiktir.

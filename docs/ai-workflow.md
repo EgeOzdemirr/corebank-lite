@@ -662,3 +662,29 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 - **Nightly reconciliation first:** the nightly job that compares every account's balance with its ledger and the
   audited endpoint `/ops/reconciliation-runs` (project guide) are week 6's first task, with a metric of the last run
   and an alarm on any imbalance.
+
+## Week 6: reconciliation, operations and the close of P1
+
+- **Given:** the private project guide (week 6 scope and the definition of done), the week 6 plan approved by the
+  owner with its decisions (K1-K20; dead-letter retention 14 days, log collection left as a known limit, SonarCloud
+  keys), and the notes above.
+- **Nightly reconciliation (PR 1, ADR-0023):** **Checked rather than assumed:**
+  - account-service had no ShedLock and no lock table; both arrive with the job (V13), as in transfer-service.
+  - The checks that repeat the database's own triggers (per currency, per posting) are tested by writing a posting
+    with the triggers switched off for one transaction (`session_replication_role = replica`), as a superuser could,
+    and repairing it afterwards. The test class gets a database of its own, because other classes assert that the
+    whole ledger adds up to zero.
+  - Runs during 200 concurrent transfers never report a difference.
+
+  **Wrong:**
+  - The gauge's value function was declared `double`, which Checkstyle bans everywhere (money rule); it returns an
+    `int` now. The first version of the metrics class also had only a constructor and static methods, which
+    Checkstyle reports as a utility class.
+  - The SQL repeated the signed-amount `CASE` through `String.formatted` text blocks; SpotBugs flagged the format
+    strings (`\n` instead of `%n`). The view `ledger_signed_line` replaces both the formatting and the repetition.
+  - The test expected the adapter's `IllegalStateException`; `@Repository` translates it into Spring's
+    `InvalidDataAccessApiUsageException`. The test now checks the root cause and the message.
+  - The test opened accounts without an actor in the logging context, which account opening requires (ADR-0012).
+
+  **Caught by:** Checkstyle and SpotBugs in `./mvnw verify`, and the first run of `ReconciliationIT`.
+  **Dependencies:** ShedLock 7.11.0 (Apache-2.0), already used by transfer-service.
