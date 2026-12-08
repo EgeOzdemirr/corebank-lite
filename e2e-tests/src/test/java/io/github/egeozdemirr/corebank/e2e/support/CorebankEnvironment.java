@@ -96,6 +96,8 @@ public final class CorebankEnvironment {
     private static final String DATABASE_USER = "corebank";
     private static final String KAFKA_INTERNAL_LISTENER = "kafka:19092";
     private static final int ACCOUNT_HTTP_PORT = 8080;
+    private static final String RECONCILIATION_EVERY_TEN_SECONDS = "*/10 * * * * *";
+    private static final String RECONCILIATION_LOCK_AT_LEAST_FOR = "5s";
     private static final int TRANSFER_HTTP_PORT = 8081;
     private static final int AUDIT_HTTP_PORT = 8082;
     private static final int GATEWAY_HTTP_PORT = 8083;
@@ -234,7 +236,10 @@ public final class CorebankEnvironment {
                 "GRPC_TLS_CERTIFICATE", "file:" + TLS_DIRECTORY + DevelopmentCertificates.SERVER_CERTIFICATE,
                 "GRPC_TLS_PRIVATE_KEY", "file:" + TLS_DIRECTORY + DevelopmentCertificates.SERVER_PRIVATE_KEY,
                 "ACCOUNT_PII_KEYS", accountPiiKeys,
-                "ACCOUNT_TCKN_INDEX_KEY", accountTcknIndexKey))
+                "ACCOUNT_TCKN_INDEX_KEY", accountTcknIndexKey,
+                // The nightly reconciliation (ADR-0023) every ten seconds, so the tests can read its runs.
+                "RECONCILIATION_CRON", RECONCILIATION_EVERY_TEN_SECONDS,
+                "RECONCILIATION_LOCK_AT_LEAST_FOR", RECONCILIATION_LOCK_AT_LEAST_FOR))
                 .withCopyToContainer(readable(certificates, DevelopmentCertificates.SERVER_CERTIFICATE,
                         EVERYONE_READ), TLS_DIRECTORY + DevelopmentCertificates.SERVER_CERTIFICATE)
                 .withCopyToContainer(readable(certificates, DevelopmentCertificates.SERVER_PRIVATE_KEY,

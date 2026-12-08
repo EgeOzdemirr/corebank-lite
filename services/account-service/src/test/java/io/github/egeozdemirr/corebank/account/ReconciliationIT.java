@@ -6,7 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.egeozdemirr.corebank.account.application.LedgerPostingService;
 import io.github.egeozdemirr.corebank.account.application.OpenAccountCommand;
 import io.github.egeozdemirr.corebank.account.application.OpenAccountService;
+import io.github.egeozdemirr.corebank.account.application.PageQuery;
+import io.github.egeozdemirr.corebank.account.application.PageResult;
 import io.github.egeozdemirr.corebank.account.application.RunReconciliationService;
+import io.github.egeozdemirr.corebank.account.application.port.ReconciliationRunReader;
 import io.github.egeozdemirr.corebank.account.application.port.ReconciliationSnapshotReader;
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.AccountId;
@@ -17,6 +20,8 @@ import io.github.egeozdemirr.corebank.account.domain.ledger.Posting;
 import io.github.egeozdemirr.corebank.account.domain.ledger.PostingId;
 import io.github.egeozdemirr.corebank.account.domain.ledger.PostingType;
 import io.github.egeozdemirr.corebank.account.domain.reconciliation.ReconciliationRun;
+import io.github.egeozdemirr.corebank.account.domain.reconciliation.ReconciliationRunId;
+import io.github.egeozdemirr.corebank.account.domain.reconciliation.ReconciliationRunSummary;
 import io.github.egeozdemirr.corebank.account.infrastructure.context.AuthenticatedActorExtension;
 import io.github.egeozdemirr.corebank.account.infrastructure.scheduling.ReconciliationJob;
 import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfiguration;
@@ -73,6 +78,9 @@ class ReconciliationIT {
 
     @Autowired
     private ReconciliationSnapshotReader snapshotReader;
+
+    @Autowired
+    private ReconciliationRunReader runReader;
 
     @Autowired
     private OpenAccountService openAccountService;
@@ -211,6 +219,24 @@ class ReconciliationIT {
 
         assertThat(runsDuringTransfers).hasSizeGreaterThanOrEqualTo(RUNS_DURING_TRANSFERS)
                 .allSatisfy(run -> assertThat(run.imbalances()).isEmpty());
+    }
+
+    /** What GET /ops/reconciliation-runs reads (ADR-0023): the recorded run, as the job saw it. */
+    @Test
+    void recordedRun_isReadBackAsItWasFound() {
+        Account account = openAccount("75.00");
+        changeStoredBalance(account.id(), "0.05");
+        insertUnbalancedPosting("3.00", "2.50");
+
+        ReconciliationRun run = service.reconcile();
+
+        assertThat(run.imbalances()).hasSize(3);
+        assertThat(runReader.findById(run.id())).contains(run);
+        assertThat(runReader.findLatest()).contains(run.summary());
+        PageResult<ReconciliationRunSummary> firstPage = runReader.listNewestFirst(new PageQuery(0, 1));
+        assertThat(firstPage.items()).containsExactly(run.summary());
+        assertThat(firstPage.totalItems()).isEqualTo(recordedRuns());
+        assertThat(runReader.findById(ReconciliationRunId.newId())).isEmpty();
     }
 
     @Test

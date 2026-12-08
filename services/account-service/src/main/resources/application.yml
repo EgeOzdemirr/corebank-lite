@@ -100,12 +100,13 @@ corebank:
       cleanup-batch-size: 1000
   reconciliation:
     # The nightly balance check (ADR-0023), at 02:00 in the business zone, when few postings run. RECONCILIATION_CRON
-    # lets the end-to-end and load tests run it every few seconds.
+    # and RECONCILIATION_LOCK_AT_LEAST_FOR let the end-to-end and load tests run it every few seconds.
     cron: ${RECONCILIATION_CRON:0 0 2 * * *}
     zone: Europe/Istanbul
     # A crashed instance holds the lock at most this long; a run over the whole ledger takes seconds to minutes.
     lock-at-most-for: 30m
-    lock-at-least-for: 1m
+    # Keeps the lock past a fast run, so an instance whose clock is a little behind does not run the same night again.
+    lock-at-least-for: ${RECONCILIATION_LOCK_AT_LEAST_FOR:1m}
   account:
     iban:
       synthetic-bank-code: ${COREBANK_SYNTHETIC_BANK_CODE:99999}

@@ -14,7 +14,7 @@ ledger lines written while the triggers were switched off, as anyone with superu
 
 The project guide asks for a nightly balance check that compares the ledger with the balances, and for its results at
 an auditable endpoint, `/ops/reconciliation-runs`, which the monitoring component (P4) will read as an IT general
-control. This ADR covers the check, its record, its metric and its alarm; the endpoint follows in the next change.
+control. This ADR covers the check, its record, its metric, its alarm and the endpoint.
 
 ## Decision
 
@@ -61,6 +61,17 @@ finds the books balanced. A run that finds imbalances is still a successful job;
 failed one, and a night without a run is a stale job, both reported by the existing job alarms (`task="reconciliation"`,
 stale after 26 hours, ADR-0018). Grafana shows the latest run's counts per check.
 
+**The endpoint.** `GET /ops/reconciliation-runs` lists the recorded runs newest first, in pages (`page`, `size` up to
+100, `totalRuns`), each with its times, actor, checked counts, `balanced` and the number of imbalances per check.
+`GET /ops/reconciliation-runs/{runId}` adds every difference: check, subject, expected, recorded and their
+difference; an unknown id is 404 `RECONCILIATION_RUN_NOT_FOUND`. Both are read-only and need `AUDIT_READ`, the role
+that already reads the audit trail (ADR-0021): the runs are control evidence for auditors, not an operator's tool, and
+P4 reads them with an auditor's (or its own client's) token. Every other method under `/ops` is refused. The gateway
+routes exactly these two paths to account-service with the standard rate limit; any other `/ops` path stays unrouted
+(403), so the internal job names and operations that may come later are not reachable from outside by accident. The
+endpoint answers what was recorded and nothing more: it starts no run, because a run on request would let a caller
+load the database at will and would blur the nightly schedule the control relies on.
+
 ## Options considered
 
 | Option | For | Against |
@@ -94,6 +105,14 @@ stale after 26 hours, ADR-0018). Grafana shows the latest run's counts per check
   runs are going on are never reported; a run while another instance holds the lock does nothing; the lock is kept for
   a minute after a run; run records cannot be updated, deleted or truncated; the checks refuse to run outside a
   repeatable-read transaction.
+- `ReadReconciliationRunsServiceTest` (in-memory reader): pages pass through, an unknown run is not found.
+- `ReconciliationRunControllerTest` (`@WebMvcTest`): the list and one run as JSON, paging limits (400), unknown id
+  (404), no token (401), a token without `AUDIT_READ` (403), writes refused.
+- `ReconciliationIT` also reads a recorded run back by id and in the list, with its lines in order.
+- `GatewayIT`: both paths reach account-service with their query; `/ops` and other paths under it are not routed.
+- `ReconciliationE2EIT`: with the job every ten seconds, a run after a posted transfer is listed through the gateway as
+  balanced, by `system:reconciliation`, with no differences; an unknown run is 404; the account administrator gets 403
+  and a request without a token 401.
 - `infra/prometheus/tests/corebank-reconciliation.test.yml`: the alarm fires at once, survives a restart, reports
   several instances once and ends with a balanced run. `MetricsE2EIT` checks that a running account-service exports
   the metric.
