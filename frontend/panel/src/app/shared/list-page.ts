@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 
 /** Rows per page in every list; the services accept up to 100. */
 export const PAGE_SIZE = 20;
@@ -27,4 +28,17 @@ export function describeLoadError(error: unknown): string {
     default:
       return `The list could not be loaded (HTTP ${error.status}).`;
   }
+}
+
+/** Shows the list with other filters: the address changes, and a new filter starts again on the first page. */
+export function restartListWith(
+  router: Router,
+  route: ActivatedRoute,
+  filters: Params,
+): Promise<boolean> {
+  return router.navigate([], {
+    relativeTo: route,
+    queryParams: { ...filters, page: null },
+    queryParamsHandling: 'merge',
+  });
 }

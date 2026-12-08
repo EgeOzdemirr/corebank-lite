@@ -290,8 +290,15 @@ request is still running gets 409 with `Retry-After`. Use a new key for every ne
 
 **Management panel** (staff only, ADR-0020, ADR-0022): <http://localhost:4200> once the gateway and the services run.
 Sign in as `checker1`, `reverser1`, `accountadmin1` or `auditor1` with the demo password; a customer is refused. The
-menu shows only the pages the person's roles open: **Accounts** (`ACCOUNT_ADMIN`: every account with its balance)
-and **Transfers** (`TRANSFER_APPROVE`, `TRANSFER_REVERSE`: every transfer, filtered by status). Lists are paged
+menu shows only the pages the person's roles open:
+
+- **Accounts** (`ACCOUNT_ADMIN`): every account with its balance.
+- **Transfers** (`TRANSFER_APPROVE`, `TRANSFER_REVERSE`): every transfer, filtered by status. Reversers can request
+  the reversal of a posted transfer, with a fixed reason code.
+- **Approvals** (`TRANSFER_APPROVE`): the transfers waiting for a checker, to approve or reject.
+- **Reversals** (`TRANSFER_APPROVE`, `TRANSFER_REVERSE`): the reversal queue; checkers decide the pending ones.
+
+Every decision asks once more and sends an `Idempotency-Key`, which is reused when the outcome is unknown. Lists are paged
 through the address bar (`?page=`, `?status=`), so a link opens the same view. The panel's nginx forwards `/api/`
 and `/audit/` to the gateway, so the browser talks to one origin; see
 [frontend/panel/README.md](frontend/panel/README.md) for development with live reload.

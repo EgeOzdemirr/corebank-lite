@@ -51,3 +51,25 @@ td {
 .table-scroll {
   overflow-x: auto;
 }
+
+.actions {
+  white-space: nowrap;
+}
+
+.actions button,
+.confirm button {
+  margin-right: 0.25rem;
+}
+
+.notice {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.25rem;
+}
+
+.notice.done {
+  background: #e6f4ea;
+}
+
+.notice.failed {
+  background: #fbe9e9;
+}

@@ -19,7 +19,23 @@ export const TRANSFERS_PAGE: PanelPage = {
   roles: ['TRANSFER_APPROVE', 'TRANSFER_REVERSE'],
 };
 
-export const PANEL_PAGES: readonly PanelPage[] = [ACCOUNTS_PAGE, TRANSFERS_PAGE];
+export const APPROVALS_PAGE: PanelPage = {
+  path: 'approvals',
+  label: 'Approvals',
+  roles: ['TRANSFER_APPROVE'],
+};
+export const REVERSALS_PAGE: PanelPage = {
+  path: 'reversals',
+  label: 'Reversals',
+  roles: ['TRANSFER_APPROVE', 'TRANSFER_REVERSE'],
+};
+
+export const PANEL_PAGES: readonly PanelPage[] = [
+  ACCOUNTS_PAGE,
+  TRANSFERS_PAGE,
+  APPROVALS_PAGE,
+  REVERSALS_PAGE,
+];
 
 export function pagesFor(grantedRoles: readonly string[]): PanelPage[] {
   return PANEL_PAGES.filter((page) => page.roles.some((role) => grantedRoles.includes(role)));
