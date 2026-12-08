@@ -78,6 +78,11 @@ rules as the transfer writes (ADR-0006), and the gateway counts them in its tran
 | `POST /{reversalId}/rejection` | `TRANSFER_APPROVE` | 200, REJECTED with `REJECTED_BY_CHECKER` |
 | `GET /{reversalId}` | reviewers only | 200 for `TRANSFER_APPROVE` or `TRANSFER_REVERSE`; 404 for everyone else |
 
+`GET /api/v1/reversals` is the reversal queue across all transfers: newest first, optionally of one `status`, in
+pages (`page` from 0, `size` 1-100, default 20). It answers `TRANSFER_APPROVE` or `TRANSFER_REVERSE` and refuses
+everyone else with 403: unlike a single reversal, whose 404 must not reveal that one exists, the queue's path reveals
+nothing about a customer's transfer, so the usual refusal is enough.
+
 A reversal of another transfer than the one in the path is not found (404). Like a transfer, the database guards the
 idempotency key a second time: a key that already created a reversal answers 409 with the Location of that reversal,
 before any other rule is checked.
@@ -135,6 +140,9 @@ because it follows the event catalog (ADR-0010, ADR-0011).
   id as original posting id.
 - `kafka-init` creates the four topics; an existing local setup needs `docker compose up -d` once.
 - notification-service migration V2 allows the two reversal templates in `notification.template`.
+- The queue and the transfer list (migration V12 adds their indexes on `requested_at` and on status with
+  `requested_at`) are read by the management panel (ADR-0020); the gateway routes `/api/v1/reversals` with the standard
+  limit.
 
 ## Tests
 
@@ -167,4 +175,10 @@ because it follows the event catalog (ADR-0010, ADR-0011).
   POSTED and a new request is accepted; the customer reading a reversal gets exactly the 404 of a reversal that does not
   exist, not a 403; the requester deciding their own reversal gets 403 (the realm gives no one both roles, so the domain
   rule is covered by `TransferReversalTest` and `ReversalServicesTest`); the transfer's checker gets 422
-  `ORIGINAL_CHECKER_CANNOT_DECIDE_REVERSAL`; a customer cannot request a reversal; no log holds the personal data.
+  `ORIGINAL_CHECKER_CANNOT_DECIDE_REVERSAL`; a customer cannot request a reversal; a pending reversal is in checker2's
+  queue through the gateway, a customer gets 403 there, and the transfer list holds a customer's own transfer and
+  not another customer's; no log holds the personal data.
+- The lists: `ListingServicesTest` (fakes: newest first, the status filter, a customer's own transfers only, paging
+  totals, no reversals for a non-reviewer), `TransferControllerTest` and `ReversalQueueControllerTest` (parameters,
+  defaults, 400 for an invalid page or size, 401, 403), `ListingIT` (PostgreSQL: the optional filters of both queries,
+  newest first, a customer's pages), and `GatewayIT.routesTheListsWithTheirQueryUnchanged`.

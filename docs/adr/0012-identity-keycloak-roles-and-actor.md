@@ -57,9 +57,11 @@ check fails closed. Ownership is checked before the account's state, and before 
 | `POST /api/v1/transfers` | `TRANSFER_CREATE`, a `customer_id`, and ownership of the source account (403 otherwise; nothing is recorded) |
 | `POST /api/v1/transfers/{id}/approval`, `/rejection` | `TRANSFER_APPROVE`, not the maker |
 | `GET /api/v1/transfers/{id}` | the maker, `TRANSFER_APPROVE` or `TRANSFER_REVERSE` |
+| `GET /api/v1/transfers` (list) | any authenticated user; `TRANSFER_APPROVE` or `TRANSFER_REVERSE` see every transfer, anyone else only the transfers they made |
 | `POST /api/v1/transfers/{id}/reversals` | `TRANSFER_REVERSE` |
 | `POST /api/v1/transfers/{id}/reversals/{reversalId}/approval`, `/rejection` | `TRANSFER_APPROVE`, neither the reversal's requester nor the transfer's checker (ADR-0016) |
 | `GET /api/v1/transfers/{id}/reversals/{reversalId}` | `TRANSFER_APPROVE` or `TRANSFER_REVERSE`; 404 for everyone else, the customer included (ADR-0016) |
+| `GET /api/v1/reversals` (the reversal queue) | `TRANSFER_APPROVE` or `TRANSFER_REVERSE` (ADR-0016) |
 | `GET /audit/verify` | `AUDIT_READ` |
 | gRPC `corebank.ledger.v1.LedgerService/*` | `LEDGER_POSTING` |
 

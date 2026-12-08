@@ -2,6 +2,9 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.persistence;
 
 import io.github.egeozdemirr.corebank.transfer.application.DuplicateIdempotencyKeyException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
+import io.github.egeozdemirr.corebank.transfer.application.PageQuery;
+import io.github.egeozdemirr.corebank.transfer.application.PageResult;
+import io.github.egeozdemirr.corebank.transfer.application.port.ReversalListing;
 import io.github.egeozdemirr.corebank.transfer.application.port.ReversalLocker;
 import io.github.egeozdemirr.corebank.transfer.application.port.ReversalReader;
 import io.github.egeozdemirr.corebank.transfer.application.port.ReversalWriter;
@@ -20,11 +23,13 @@ import java.util.List;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 /** Reversals with the order of the transfer they reverse, read (and decrypted) from the transfer's row. */
 @Repository
-class JpaReversalStore implements ReversalReader, ReversalWriter, ReversalLocker {
+class JpaReversalStore implements ReversalReader, ReversalListing, ReversalWriter, ReversalLocker {
 
     /** Unique indexes of V9. */
     private static final String ACTIVE_REVERSAL_INDEX = "transfer_reversal_active_ux";
@@ -49,6 +54,14 @@ class JpaReversalStore implements ReversalReader, ReversalWriter, ReversalLocker
     @Override
     public Optional<TransferReversal> findById(ReversalId reversalId) {
         return repository.findById(reversalId.value()).map(this::toDomain);
+    }
+
+    @Override
+    public PageResult<TransferReversal> list(Optional<ReversalStatus> status, PageQuery page) {
+        Page<TransferReversalJpaEntity> found = repository.findNewestFirst(status.orElse(null),
+                PageRequest.of(page.page(), page.size()));
+        return new PageResult<>(found.map(this::toDomain).getContent(), page.page(), page.size(),
+                found.getTotalElements());
     }
 
     @Override

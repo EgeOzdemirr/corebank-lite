@@ -515,6 +515,21 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   after the fix still let them in because the container was restarted rather than recreated, and the import skips an
   existing realm. **Dependencies:** none in this PR; keycloak-angular (MIT) and keycloak-js (Apache-2.0) come with the
   panel skeleton.
+- **Transfer list and reversal queue (PR 9, ADR-0016):** **Checked rather than assumed:** the queries' optional
+  filters (`:status is null or ...`) were run against PostgreSQL in `ListingIT`, not only against the in-memory fakes,
+  because a null parameter of an enum type is where JPQL and the driver disagree most often; the gateway test checks
+  that the query string reaches transfer-service unchanged, since the panel's paging depends on it. The tests share one
+  database, so `ListingIT` gives each first-page test a day of its own instead of asserting totals. **Wrong:** the first
+  version of the reverser's test asserted that every listed reversal was REJECTED without creating one; run on its own
+  the list was empty and AssertJ's `containsOnly` fails on an empty list, so the test now rejects a reversal first and
+  checks that the pending one is absent. **Caught by:** running `ListingIT` alone. The first version also left pending
+  reversals behind, against the convention of `ManualWorkMetricsIT`, whose oldest-pending gauge reads the whole table;
+  noticed when reading that test, and `ListingIT` now rejects what it leaves pending. **Wrong:** three test and fake
+  lines exceeded 120 characters. **Caught by:** Checkstyle in the full `verify`, two runs before it passed. The
+  end-to-end suite was not run locally for this PR; it was left to CI at the owner's request.
+- **Week 5 progress (2026-12-08):** PRs 1-8 merged (#33-#36, #38-#41, plus #37 for the compose port bindings), main
+  green after each. PR 9 opened after a green local `verify`; CI not watched and not merged, at the owner's request.
+  Next: check PR 9's CI and merge, then PR 10 (account list API).
 
 ## Week 6: notes
 

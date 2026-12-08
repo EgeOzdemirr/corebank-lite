@@ -19,6 +19,8 @@ import io.github.egeozdemirr.corebank.transfer.application.CreateTransferCommand
 import io.github.egeozdemirr.corebank.transfer.application.CreateTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKeyAlreadyUsedException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyRejectedException;
+import io.github.egeozdemirr.corebank.transfer.application.PageQuery;
+import io.github.egeozdemirr.corebank.transfer.application.PageResult;
 import io.github.egeozdemirr.corebank.transfer.application.RejectTransferService;
 import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import io.github.egeozdemirr.corebank.transfer.application.TransferQueryService;
@@ -40,12 +42,15 @@ import io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency.InMemo
 import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import io.github.egeozdemirr.corebank.transfer.support.WebSecurityTestConfiguration;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -285,6 +290,56 @@ class TransferControllerTest {
         verify(transferQueryService).getTransfer(eq(transfer.id()), requester.capture());
         assertThat(requester.getValue().user()).isEqualTo(CHECKER);
         assertThat(requester.getValue().reviewer()).isTrue();
+    }
+
+    @Test
+    void listTransfers_passesStatusPageAndRequesterAndAnswersThePage() {
+        Transfer transfer = Transfer.request(TransferId.newId(), order("60000.00"), POLICY, NOW);
+        given(transferQueryService.listTransfers(any(), any(), any()))
+                .willReturn(new PageResult<>(List.of(transfer), 1, 5, 6));
+
+        MvcTestResult result = mvc.get().uri(TRANSFERS + "?status=PENDING_APPROVAL&page=1&size=5")
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value()))).exchange();
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).bodyJson().extractingPath("$.transfers[0].transferId")
+                .isEqualTo(transfer.id().value().toString());
+        assertThat(result).bodyJson().extractingPath("$.transfers[0].status").isEqualTo("PENDING_APPROVAL");
+        assertThat(result).bodyJson().extractingPath("$.totalTransfers").isEqualTo(6);
+        ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
+        verify(transferQueryService).listTransfers(eq(Optional.of(TransferStatus.PENDING_APPROVAL)),
+                eq(new PageQuery(1, 5)), requester.capture());
+        assertThat(requester.getValue().reviewer()).isTrue();
+    }
+
+    /** A customer may list too; the use case keeps the list to their own transfers. */
+    @Test
+    void listTransfers_withoutParameters_isTheFirstPageOfEveryStatusForAnyLogin() {
+        given(transferQueryService.listTransfers(any(), any(), any()))
+                .willReturn(new PageResult<>(List.of(), 0, 20, 0));
+
+        assertThat(mvc.get().uri(TRANSFERS)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.maker("maker-1"))).exchange())
+                .hasStatus(HttpStatus.OK);
+        ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
+        verify(transferQueryService).listTransfers(eq(Optional.empty()), eq(new PageQuery(0, 20)),
+                requester.capture());
+        assertThat(requester.getValue().reviewer()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"status=SENT", "page=-1", "size=0", "size=101", "size=many"})
+    void listTransfers_withAnInvalidParameter_isBadRequest(String query) {
+        assertThat(mvc.get().uri(TRANSFERS + "?" + query)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value()))).exchange())
+                .hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        verifyNoInteractions(transferQueryService);
+    }
+
+    @Test
+    void listTransfers_withoutToken_isUnauthorized() {
+        assertThat(mvc.get().uri(TRANSFERS).exchange()).hasStatus(HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(transferQueryService);
     }
 
     private MvcTestResult create(String actor, String body) {

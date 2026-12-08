@@ -22,6 +22,7 @@ path and passes the path, the body and the `Authorization` header on unchanged:
 | --- | --- | --- |
 | `POST /api/v1/transfers`, `POST /api/v1/transfers/**` (create, approve or reject a transfer; request, approve or reject a reversal) | transfer-service | transfer-write |
 | other `/api/v1/transfers`, `/api/v1/transfers/**` | transfer-service | standard |
+| `/api/v1/reversals` (the reversal queue, ADR-0016; nothing below it) | transfer-service | standard |
 | `/api/v1/accounts`, `/api/v1/accounts/**` | account-service | standard |
 | `/audit/**` | audit-service | standard |
 
