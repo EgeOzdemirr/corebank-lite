@@ -853,3 +853,12 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   exposing mutable state; `KeysetHandle` is immutable, and the existing exclusion for the services' key sources now
   covers the library's pair too, with the same reason.
   **Caught by:** PMD and SpotBugs in `./mvnw verify`.
+- **Dead null check in the outbox relay (after PR 6; ADR-0001's copies rule clarified):** SonarCloud's first CI
+  analysis of main reported two bugs (`java:S2583`, reliability C): `OutboxRelay.relayRound()` in account-service
+  and transfer-service checked `round == null` after `TransactionTemplate.execute`, which can never be true. The first,
+  automatic analysis had no classpath and missed it. **Checked rather than assumed:** Spring 7.0.11's bytecode
+  declares `<T extends @Nullable Object> T execute(...)`, so the result is nullable only when the callback's is, and
+  `publishClaimedBatch()` never returns null. No test reached the branch. The owner clarified ADR-0001's rule: a change
+  of behaviour moves a copied class into a library first; a mechanical change applied identically to every copy, such
+  as deleting dead code, is made in the copies. The line went from both copies, which still differ only in their
+  package names.
