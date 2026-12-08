@@ -12,3 +12,42 @@ body {
 .duties dd {
   margin-left: 0;
 }
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+
+th,
+td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid #d5dbe5;
+  text-align: left;
+}
+
+.amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.iban {
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+}
+
+.reason {
+  color: #8a1c1c;
+}
+
+.pager {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}

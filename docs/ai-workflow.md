@@ -582,9 +582,24 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   RxJS (Apache-2.0), tslib (0BSD); development only TypeScript 6 (Apache-2.0), Vitest 5 and jsdom (MIT),
   Prettier 3 (MIT); image `nginxinc/nginx-unprivileged:1.30.6-alpine` (Apache-2.0). Angular CLI 22.3 needs Node
   24.15 or later; the local Node was 24.14, so the CLI ran in the `node:24.23.0-alpine` container.
-- **Week 5 progress (2026-12-08):** PRs 1-11 merged (#33-#36, #38-#44, plus #37 for the compose port bindings), main
+- **Panel accounts and transfers (PR 13):** **Checked rather than assumed:**
+  - The pages in a browser against a throwaway Keycloak and a stand-in gateway that recorded each request. Every
+    list call reached it through nginx with a bearer token and without a cookie, with the page and status from the
+    address bar. A checker sent to the accounts page got the no-access page and sent no request.
+  - Amounts are never turned into numbers: the shown value is the service's decimal string grouped by thousands,
+    tested up to twenty digits.
+  - A status in the address that the service does not know is dropped rather than sent, so it cannot become a 400.
+
+  **Wrong:**
+  - The first tables ran off the edge of a narrow window; seen in the browser check, they now scroll sideways.
+  - The smoke test (PR 12) found the main script with `main-[A-Z0-9]*.js`, but Angular's file hashes may contain
+    lower-case letters and `-` (`chunk-D-hcnF-R.js` in this build); it passed only because this build's main hash
+    happened to fit. Seen in the build output; the pattern now takes every hash character.
+
+  **Dependencies:** none.
+- **Week 5 progress (2026-12-08):** PRs 1-12 merged (#33-#36, #38-#45, plus #37 for the compose port bindings), main
   green after each; PR 9 (#42) was left to CI at the owner's request while they were away and merged on their
-  return. PR 12 (panel skeleton) in progress.
+  return. PR 13 (panel accounts and transfers) in progress.
 
 ## Week 6: notes
 

@@ -290,7 +290,10 @@ request is still running gets 409 with `Retry-After`. Use a new key for every ne
 
 **Management panel** (staff only, ADR-0020, ADR-0022): <http://localhost:4200> once the gateway and the services run.
 Sign in as `checker1`, `reverser1`, `accountadmin1` or `auditor1` with the demo password; a customer is refused. The
-panel's nginx forwards `/api/` and `/audit/` to the gateway, so the browser talks to one origin; see
+menu shows only the pages the person's roles open: **Accounts** (`ACCOUNT_ADMIN`: every account with its balance)
+and **Transfers** (`TRANSFER_APPROVE`, `TRANSFER_REVERSE`: every transfer, filtered by status). Lists are paged
+through the address bar (`?page=`, `?status=`), so a link opens the same view. The panel's nginx forwards `/api/`
+and `/audit/` to the gateway, so the browser talks to one origin; see
 [frontend/panel/README.md](frontend/panel/README.md) for development with live reload.
 
 Running the services themselves from `docker compose up` as well is planned for week 6, once each service has a

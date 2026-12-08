@@ -55,7 +55,7 @@ printf '%s' "$policy" | grep -q "unsafe-inline" && fail "the policy allows inlin
 [ "$(header / Cache-Control)" = "no-cache" ] || fail "the page may be cached without revalidation"
 header / Server | grep -q '[0-9]' && fail "the Server header names a version"
 
-script=$(printf '%s' "$page" | grep -o 'main-[A-Z0-9]*\.js' | head -n 1)
+script=$(printf '%s' "$page" | grep -o 'main-[A-Za-z0-9_-]*\.js' | head -n 1)
 [ -n "$script" ] || fail "no main script in the page"
 header "/$script" Cache-Control | grep -q immutable || fail "hashed scripts are not cached as immutable"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$address/missing-$script")" = "404" ] || fail "a missing script is not 404"
