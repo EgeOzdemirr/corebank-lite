@@ -74,7 +74,7 @@ The filter values are safe to log because the API accepts only the formats above
 
 ## Consequences
 
-- audit-service now decrypts messages: it already held `AUDIT_PAYLOAD_KEYS` to encrypt, so no new key is needed.
+- audit-service now decrypts messages: it already held `AUDIT_PII_KEYS` to encrypt, so no new key is needed.
   `/audit/verify` still needs no key (ADR-0014).
 - Migration V3 adds `audit_record_event_type_ix (event_type, sequence_number DESC)`. The primary key serves the
   unfiltered list, and the correlation index from V1 serves a correlation's few records.

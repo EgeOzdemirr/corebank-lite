@@ -717,3 +717,30 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     which fails on a path that does not exist at all; it uses `doesNotHavePath` now.
 
   **Caught by:** the first run of `ReconciliationRunControllerTest`.
+- **Configuration names in the documentation (PR 3):** ADR-0021 named AUDIT_PAYLOAD_KEYS, a variable that never
+  existed (the key is `AUDIT_PII_KEYS`); the ADR review found it. `scripts/check-documented-env-names.sh` (CI job
+  "Documentation checks") now checks every tracked Markdown file: a name in backticks in UPPER_SNAKE_CASE must appear
+  outside the documentation, one with a configuration suffix must be defined in `.env.example`, compose, an
+  `application.yml`, CI, the end-to-end environment or `infra/`, and every command that appends to `.env` must first
+  check that the key has no value. The README's key commands now have that form (`^NAME=.`, because the lines copied
+  from `.env.example` exist with empty values), and every password hint says `openssl rand -hex 24`.
+  **Checked rather than assumed:**
+  - Run against the old ADR line, the script names `docs/adr/0021-...md:77`; an unguarded `echo ... >> .env` and a
+    suffixed name found only in Java code are reported too (tried with temporary edits, then reverted).
+  - Two names the first run reported are right: `MANAGEMENT_TRACING_EXPORT_ENABLED` and
+    `MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED` are Spring Boot 4.1's own variables (read from its configuration
+    metadata; the older `management.otlp.tracing.export.enabled` is deprecated with an error). They, Spring's
+    `SPRING_PROFILES_ACTIVE` and a SpotBugs pattern are listed with their reason in
+    `scripts/documented-external-names.txt` instead of being hidden by a looser pattern.
+  - This entry first wrote the wrong name in backticks, and the script reported it; the script's own comment, which
+    names it too, had counted as a definition. The script and its list are no longer searched.
+  - The script runs on macOS's bash 3.2 as well (no `mapfile`, no associative arrays). Run from outside a repository
+    it first reported success, because `cd "$(git rev-parse ...)"` goes on when git fails; the root is now assigned
+    first, which stops the script.
+  - ShellCheck 0.12.0 now checks every tracked shell script in the same job. It found a real race in the panel's
+    smoke test (SC2337): `printf ... | grep -q ...` under `pipefail` can fail although the text is there, because
+    `grep -q` exits at the first match and the writer gets SIGPIPE; a negative check (`... | grep -q ... && fail`)
+    could pass for the same reason. The checks read here-strings now.
+
+  **Dependencies:** ShellCheck 0.12.0 (GPL-3.0), run only as the `koalaman/shellcheck` image in CI; nothing is linked
+  or shipped.
