@@ -150,6 +150,8 @@ The smoke test checks:
   the route guard (`requireAnyRole`) both read it. Its data comes from the gateway through the HTTP client, so the
   token handling above applies without further code. The roles are those whose answer from the service is the full
   list: an auditor would get an empty account list and only their own transfers, so they see neither page.
+  A page path must not start with a gateway path (`/api/`, `/audit/`), or nginx and the dev server would send it to
+  the gateway; the audit trail is therefore `/audit-trail`, and a unit test checks every page path.
 - **Adding a staff role.** A new staff role is added to `STAFF_ROLES` as well as to the realm (ADR-0020). A unit test
   compares the list with the realm's scope mapping for `corebank-panel`.
 - **Production.** It needs HTTPS in front of nginx, with HSTS there. The policy's Keycloak address is then an

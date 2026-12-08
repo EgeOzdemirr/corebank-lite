@@ -1,0 +1,96 @@
+import { HttpResourceRequest } from '@angular/common/http';
+import { PAGE_SIZE } from '../shared/list-page';
+
+export const AUDIT_RECORDS_URL = '/audit/records';
+export const AUDIT_VERIFY_URL = '/audit/verify';
+
+/** The event types of the contracts (ADR-0001); the audit trail records every one of them. */
+export const EVENT_TYPES = [
+  'AccountOpened',
+  'TransferRequested',
+  'TransferApproved',
+  'TransferPosted',
+  'TransferFailed',
+  'TransferReversalRequested',
+  'TransferReversalApproved',
+  'TransferReversalRejected',
+  'TransferReversed',
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+/** The correlation ids the gateway and audit-service accept (ADR-0015, ADR-0021). */
+const CORRELATION_ID_FORMAT = /^[A-Za-z0-9._:-]{1,64}$/;
+
+/**
+ * As audit-service's AuditRecordResponse: the envelope as stored, the record's place in the chain, and the message
+ * with every IBAN and name masked by the service (ADR-0021). The panel never sees the unmasked message.
+ */
+export interface AuditRecord {
+  readonly sequenceNumber: number;
+  readonly eventId: string;
+  readonly eventType: string;
+  readonly schemaVersion: number;
+  readonly topic: string;
+  readonly occurredAt: string;
+  readonly correlationId: string;
+  readonly actorUserId: string;
+  readonly recordedAt: string;
+  readonly hashFormat: string;
+  readonly recordHash: string;
+  readonly messageReadable: boolean;
+  readonly message: unknown;
+}
+
+export interface AuditRecordPage {
+  readonly records: readonly AuditRecord[];
+  readonly page: number;
+  readonly size: number;
+  readonly totalRecords: number;
+}
+
+/** As ChainVerificationResponse: the break fields are null while the chain is valid. */
+export interface ChainVerification {
+  readonly status: 'VALID' | 'BROKEN';
+  readonly verifiedRecords: number;
+  readonly firstBrokenSequenceNumber: number | null;
+  readonly breakReason: string | null;
+}
+
+export interface AuditFilter {
+  readonly correlationId?: string;
+  readonly eventType?: EventType;
+}
+
+/** The filter from the address bar; a value the service would refuse is left out instead of sent. */
+export function auditFilterFrom(
+  correlationId: string | undefined,
+  eventType: string | undefined,
+): AuditFilter {
+  return {
+    correlationId:
+      correlationId !== undefined && CORRELATION_ID_FORMAT.test(correlationId)
+        ? correlationId
+        : undefined,
+    eventType: EVENT_TYPES.find((type) => type === eventType),
+  };
+}
+
+export function isCorrelationId(candidate: string): boolean {
+  return CORRELATION_ID_FORMAT.test(candidate);
+}
+
+export function auditRecordPageRequest(page: number, filter: AuditFilter): HttpResourceRequest {
+  const params: Record<string, string | number> = { page, size: PAGE_SIZE };
+  if (filter.correlationId !== undefined) {
+    params['correlationId'] = filter.correlationId;
+  }
+  if (filter.eventType !== undefined) {
+    params['eventType'] = filter.eventType;
+  }
+  return { url: AUDIT_RECORDS_URL, params };
+}
+
+/** The masked message as indented JSON, shown as text only. */
+export function formatMessage(message: unknown): string {
+  return JSON.stringify(message, null, 2);
+}

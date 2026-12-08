@@ -61,6 +61,8 @@ header "/$script" Cache-Control | grep -q immutable || fail "hashed scripts are 
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$address/missing-$script")" = "404" ] || fail "a missing script is not 404"
 
 curl -fsS "$address/approvals/some-page" | grep -q '<panel-root' || fail "a page path does not serve the panel"
+# The audit page's path starts like the gateway's /audit/ but must still be the panel's own.
+curl -fsS "$address/audit-trail" | grep -q '<panel-root' || fail "/audit-trail is not served by the panel"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$address/api/v1/accounts")" = "502" ] \
   || fail "/api/ is not proxied to the gateway"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$address/audit/records")" = "502" ] \
