@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/consents/consent-closed.v1.json",
+  "title": "ConsentClosed v1",
+  "description": "Published to banking.consents.closed.v1 when a third party's consent ends for good (ADR-0026): the customer rejected it, the customer revoked it, or its time ran out. One event per consent, at most once per consent. The envelope's actorUserId is the customer's id for a rejection or revocation and system:consent-expiry for an expiry. Partition key: payload.customerId, as for ConsentGranted. Identifiers only: no name, IBAN or TCKN (data minimisation, KVKK).",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": { "const": "ConsentClosed" },
+        "schemaVersion": { "const": 1 }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedPayloadV1",
+      "type": "object",
+      "properties": {
+        "consentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "customerId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The customer the consent was asked of."
+        },
+        "tppClientId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "The third party's client id in Keycloak."
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["REJECTED", "REVOKED", "EXPIRED"],
+          "description": "REJECTED: the customer refused it before authorising. REVOKED: the customer withdrew an authorised consent. EXPIRED: the authorisation window passed without an answer, or an authorised consent reached validUntil."
+        },
+        "previousStatus": {
+          "type": "string",
+          "enum": ["RECEIVED", "AUTHORISED"],
+          "description": "AUTHORISED means the third party had access until closedAt; RECEIVED means it never had any."
+        },
+        "closedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["consentId", "customerId", "tppClientId", "reason", "previousStatus", "closedAt"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["payload"],
+  "unevaluatedProperties": false
+}

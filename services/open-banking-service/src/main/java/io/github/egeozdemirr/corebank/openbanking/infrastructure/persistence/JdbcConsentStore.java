@@ -99,6 +99,39 @@ class JdbcConsentStore implements ConsentReader, ConsentWriter {
                 .optional();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<Consent> findByCustomer(CustomerId customer) {
+        return jdbc.sql("""
+                        SELECT * FROM consent WHERE customer_id = :customerId
+                         ORDER BY received_at DESC, id DESC LIMIT :limit
+                        """)
+                .param("customerId", customer.value())
+                .param("limit", MAX_LISTED)
+                .query((row, rowNumber) -> restore(row))
+                .list();
+    }
+
+    /** Each status has its own deadline column and partial index; the two index scans are merged by deadline. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ConsentId> findDueToExpire(Instant now, int limit) {
+        return jdbc.sql("""
+                        SELECT id FROM (
+                            SELECT id, authorisation_deadline AS due FROM consent
+                             WHERE status = 'RECEIVED' AND authorisation_deadline <= :now
+                            UNION ALL
+                            SELECT id, valid_until AS due FROM consent
+                             WHERE status = 'AUTHORISED' AND valid_until <= :now
+                        ) AS due_consent
+                         ORDER BY due, id LIMIT :limit
+                        """)
+                .param("now", Timestamp.from(now))
+                .param("limit", limit)
+                .query((row, rowNumber) -> new ConsentId(row.getObject("id", UUID.class)))
+                .list();
+    }
+
     private Consent restore(ResultSet row) throws SQLException {
         ConsentId id = new ConsentId(row.getObject("id", UUID.class));
         ConsentRequest request = ConsentRequest.of(new CustomerId(row.getObject("customer_id", UUID.class)),

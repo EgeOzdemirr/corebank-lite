@@ -15,5 +15,5 @@ USER 10001
 ENV MANAGEMENT_BIND_ADDRESS=0.0.0.0
 # Sized by the container's memory limit, not the host's.
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
-EXPOSE 8095
+EXPOSE 8084 8095
 COPY target/*.jar /app/app.jar

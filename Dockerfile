@@ -49,7 +49,7 @@ EXPOSE 8094
 COPY --from=build /workspace/services/notification-service/target/*.jar /app/app.jar
 
 FROM runtime AS open-banking-service
-EXPOSE 8095
+EXPOSE 8084 8095
 COPY --from=build /workspace/services/open-banking-service/target/*.jar /app/app.jar
 
 FROM runtime AS gateway

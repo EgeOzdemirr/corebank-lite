@@ -140,6 +140,8 @@ services:
       # Placeholders in realm-export.json; the import would keep a missing one as literal text, so they are required.
       COREBANK_DEMO_USER_PASSWORD: ${COREBANK_DEMO_USER_PASSWORD:?set COREBANK_DEMO_USER_PASSWORD in .env}
       TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET:?set TRANSFER_SERVICE_CLIENT_SECRET in .env}
+      OPEN_BANKING_SERVICE_CLIENT_SECRET: ${OPEN_BANKING_SERVICE_CLIENT_SECRET:?set OPEN_BANKING_SERVICE_CLIENT_SECRET in .env}
+      DEMO_TPP_CLIENT_SECRET: ${DEMO_TPP_CLIENT_SECRET:?set DEMO_TPP_CLIENT_SECRET in .env}
       # The management panel's address: the only place its login may redirect to (ADR-0020).
       COREBANK_PANEL_URL: ${COREBANK_PANEL_URL:-http://localhost:4200}
     ports:
@@ -201,6 +203,7 @@ services:
         banking.transfers.reversal-rejected.v1
         banking.transfers.reversed.v1
         banking.consents.granted.v1
+        banking.consents.closed.v1
       DEAD_LETTER_TOPICS: >-
         banking.dlt.audit-service
         banking.dlt.notification-service
@@ -440,19 +443,21 @@ services:
     image: corebank-lite/open-banking-service:local
     networks: [backend]
     depends_on:
-      postgres-databases:
-        condition: service_completed_successfully
-      kafka-init:
-        condition: service_completed_successfully
-      jaeger:
-        condition: service_started
+      <<: *backing-services
+      account-service:
+        condition: service_healthy
     environment:
-      <<: *service-environment
+      <<: [*service-environment, *token-check]
       OPEN_BANKING_DB_URL: jdbc:postgresql://postgres:5432/${OPEN_BANKING_DB_NAME}
       OPEN_BANKING_DB_USERNAME: ${OPEN_BANKING_DB_USERNAME}
       # The services share one database user (ADR-0026), so this is ACCOUNT_DB_PASSWORD's value.
       OPEN_BANKING_DB_PASSWORD: ${OPEN_BANKING_DB_PASSWORD}
       KAFKA_OPEN_BANKING_SERVICE_PASSWORD: ${KAFKA_OPEN_BANKING_SERVICE_PASSWORD:?set KAFKA_OPEN_BANKING_SERVICE_PASSWORD in .env}
+      # Account lookups only (ACCOUNT_LOOKUP), over TLS with this service's own client credentials token (ADR-0013).
+      ACCOUNT_SERVICE_GRPC_TARGET: static://account-service:9090
+      GRPC_TLS_CA: file:/etc/corebank/tls/ca.crt
+      OPEN_BANKING_SERVICE_CLIENT_SECRET: ${OPEN_BANKING_SERVICE_CLIENT_SECRET}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token
     volumes:
       - service-ca:/etc/corebank/tls:ro
     healthcheck:
@@ -478,6 +483,8 @@ services:
         condition: service_healthy
       audit-service:
         condition: service_healthy
+      open-banking-service:
+        condition: service_healthy
     environment:
       <<: [*service-environment, *token-check]
       REDIS_HOST: redis
@@ -487,6 +494,7 @@ services:
       ACCOUNT_SERVICE_URI: ${ACCOUNT_SERVICE_URI:-http://account-service:8080}
       TRANSFER_SERVICE_URI: ${TRANSFER_SERVICE_URI:-http://transfer-service:8081}
       AUDIT_SERVICE_URI: ${AUDIT_SERVICE_URI:-http://audit-service:8082}
+      OPEN_BANKING_SERVICE_URI: ${OPEN_BANKING_SERVICE_URI:-http://open-banking-service:8084}
       # The panel's nginx names the browser in X-Forwarded-For; the gateway believes only it (ADR-0015).
       GATEWAY_TRUSTED_PROXIES: panel
     extra_hosts:

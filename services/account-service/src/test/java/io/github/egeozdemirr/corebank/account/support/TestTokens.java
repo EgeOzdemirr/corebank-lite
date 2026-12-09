@@ -31,6 +31,8 @@ public final class TestTokens {
     public static final String ACCOUNT_ADMIN_USER = "a1000000-0000-4000-8000-000000000006";
     /** transfer-service's service account in the realm export. */
     public static final String SERVICE_ACCOUNT_USER = "a1000000-0000-4000-8000-000000000101";
+    /** The service account of the realm's open-banking-service client. */
+    public static final String OPEN_BANKING_SERVICE_ACCOUNT_USER = "a1000000-0000-4000-8000-000000000102";
 
     private static final int KEY_SIZE_BITS = 2048;
     private static final Duration LIFETIME = Duration.ofMinutes(5);
@@ -57,9 +59,14 @@ public final class TestTokens {
         return forUser(CUSTOMER_USER).roles("TRANSFER_CREATE").customerId(customerId.toString()).sign();
     }
 
-    /** transfer-service's client credentials token: {@code LEDGER_POSTING}, the only role the gRPC API accepts. */
+    /** transfer-service's client credentials token: {@code LEDGER_POSTING}, which allows every gRPC method. */
     public static String serviceAccount() {
         return forUser(SERVICE_ACCOUNT_USER).roles("LEDGER_POSTING").sign();
+    }
+
+    /** open-banking-service's client credentials token: {@code ACCOUNT_LOOKUP}, the gRPC lookups only (ADR-0013). */
+    public static String openBankingService() {
+        return forUser(OPEN_BANKING_SERVICE_ACCOUNT_USER).roles("ACCOUNT_LOOKUP").sign();
     }
 
     public static Builder forUser(String subject) {

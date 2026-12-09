@@ -19,8 +19,8 @@ import org.springframework.context.annotation.Import;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Until the consent API arrives, the web server carries only health and Prometheus metrics (ADR-0018). Nothing else of
- * the actuator, and no other path, answers.
+ * The management port carries health and Prometheus metrics only, without a token (ADR-0018); nothing else of the
+ * actuator answers. The API port serves the consent API and wants a token for everything, the actuator included.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
@@ -28,13 +28,17 @@ class ManagementEndpointsIT {
 
     private static final int OK = 200;
     private static final int NOT_FOUND = 404;
+    private static final int UNAUTHORIZED = 401;
     private static final String HEALTH = "/actuator/health";
     private static final String PROMETHEUS = "/actuator/prometheus";
 
     private final HttpClient http = HttpClient.newHttpClient();
 
-    @Value("${local.server.port}")
+    @Value("${local.management.port}")
     private int managementPort;
+
+    @Value("${local.server.port}")
+    private int apiPort;
 
     @Autowired
     private JsonMapper jsonMapper;
@@ -60,17 +64,28 @@ class ManagementEndpointsIT {
 
     @ParameterizedTest
     @ValueSource(strings = {"/actuator/env", "/actuator/beans", "/actuator/heapdump", "/actuator/threaddump",
-        "/actuator/metrics", "/actuator/loggers", "/consents", "/"})
+        "/actuator/metrics", "/actuator/loggers", "/api/v1/open-banking/consents", "/"})
     void nothingElse_answers(String path) throws Exception {
         HttpResponse<String> response = get(path);
 
-        assertThat(response.statusCode()).isEqualTo(NOT_FOUND);
+        // Paths that are no exposed endpoint fall to the API's chain, which asks for a token; none of them answers.
+        assertThat(response.statusCode()).isIn(UNAUTHORIZED, NOT_FOUND);
         // The error body names the path, so look for the endpoints' own JSON keys, not their names.
         assertThat(response.body()).doesNotContain("\"propertySources\"", "\"contexts\"", "\"threads\"");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/open-banking/customer/consents", "/actuator/health", "/actuator/prometheus"})
+    void apiPort_wantsATokenForEverything(String path) throws Exception {
+        assertThat(get(apiPort, path).statusCode()).isEqualTo(UNAUTHORIZED);
+    }
+
     private HttpResponse<String> get(String path) throws IOException, InterruptedException {
-        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + managementPort + path)).GET().build(),
+        return get(managementPort, path);
+    }
+
+    private HttpResponse<String> get(int port, String path) throws IOException, InterruptedException {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 }

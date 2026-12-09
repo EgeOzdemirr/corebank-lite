@@ -17,6 +17,10 @@ services:
     networks: [debug-ports]
     ports:
       - "127.0.0.1:${AUDIT_SERVICE_PORT:-8082}:8082"
+  open-banking-service:
+    networks: [debug-ports]
+    ports:
+      - "127.0.0.1:${OPEN_BANKING_SERVICE_PORT:-8084}:8084"
 
 networks:
   debug-ports:

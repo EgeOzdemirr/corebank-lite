@@ -17,12 +17,15 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Logs synthetic realm users in through the public command-line client (password grant, ADR-0012) and keeps each
- * user's access token until shortly before it expires, since a run lasts longer than one token.
+ * Logs synthetic realm users in through the public command-line client (password grant, ADR-0012), and the synthetic
+ * third party provider demo-tpp with its client credentials (ADR-0026). Each access token is kept until shortly before
+ * it expires, since a run lasts longer than one token.
  */
 final class RealmTokens {
 
     private static final String CLIENT_ID = "corebank-cli";
+    private static final String THIRD_PARTY = "demo-tpp";
+    private static final String THIRD_PARTY_KEY = "client:" + THIRD_PARTY;
     private static final Duration RENEW_BEFORE_EXPIRY = Duration.ofSeconds(30);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final int HTTP_OK = 200;
@@ -39,8 +42,18 @@ final class RealmTokens {
     }
 
     String accessToken(String username) {
-        return issued.compute(username, (user, token) -> token == null || token.expiresSoon() ? login(user) : token)
-                .value();
+        return issued.compute(username, (user, token) -> token == null || token.expiresSoon()
+                ? requestToken(user, Map.of("grant_type", "password", "client_id", CLIENT_ID, "username", user,
+                        "password", environment.demoUserPassword()))
+                : token).value();
+    }
+
+    /** demo-tpp's client credentials token: no user, realm role OB_TPP, its client id in {@code azp}. */
+    String thirdPartyAccessToken() {
+        return issued.compute(THIRD_PARTY_KEY, (client, token) -> token == null || token.expiresSoon()
+                ? requestToken(THIRD_PARTY, Map.of("grant_type", "client_credentials", "client_id", THIRD_PARTY,
+                        "client_secret", environment.demoTppClientSecret()))
+                : token).value();
     }
 
     /** The token's subject: the realm user id the services record as the actor. */
@@ -59,9 +72,8 @@ final class RealmTokens {
         return claims.path(claim).asString();
     }
 
-    private IssuedToken login(String username) {
-        String form = Map.of("grant_type", "password", "client_id", CLIENT_ID, "username", username,
-                        "password", environment.demoUserPassword()).entrySet().stream()
+    private IssuedToken requestToken(String username, Map<String, String> fields) {
+        String form = fields.entrySet().stream()
                 .map(field -> field.getKey() + "=" + URLEncoder.encode(field.getValue(), StandardCharsets.UTF_8))
                 .collect(Collectors.joining("&"));
         HttpRequest request = HttpRequest.newBuilder(URI.create(environment.tokenEndpoint()))

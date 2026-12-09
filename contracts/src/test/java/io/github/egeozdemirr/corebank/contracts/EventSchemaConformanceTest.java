@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
+import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.Scope;
@@ -258,6 +260,38 @@ class EventSchemaConformanceTest {
     }
 
     @Test
+    void consentClosed_generatedDto_conformsToSchema() {
+        String json = jsonMapper.writeValueAsString(consentClosed());
+
+        assertThat(validator.validate(EventCatalog.CONSENT_CLOSED_V1, json)).isEmpty();
+    }
+
+    @Test
+    void consentClosed_withPersonalData_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(consentClosed());
+        ((ObjectNode) tree.get("payload")).put("holderName", "Synthetic Holder");
+
+        assertThat(validator.validate(EventCatalog.CONSENT_CLOSED_V1, tree.toString())).isNotEmpty();
+    }
+
+    /** A consent closes only from an open status: REJECTED or EXPIRED cannot be the status it was in before. */
+    @Test
+    void consentClosed_fromAFinalStatus_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(consentClosed());
+        ((ObjectNode) tree.get("payload")).put("previousStatus", "REVOKED");
+
+        assertThat(validator.validate(EventCatalog.CONSENT_CLOSED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
+    void consentClosed_withUnknownReason_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(consentClosed());
+        ((ObjectNode) tree.get("payload")).put("reason", "DELETED");
+
+        assertThat(validator.validate(EventCatalog.CONSENT_CLOSED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
     void consentGranted_withUnknownScope_isRejected() {
         ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(consentGranted());
         ((ObjectNode) tree.get("payload")).putArray("scopes").add("FULL_ACCESS");
@@ -345,6 +379,23 @@ class EventSchemaConformanceTest {
                         .withAccountIds(List.of(UUID.randomUUID()))
                         .withValidUntil(NOW.plusSeconds(3600))
                         .withGrantedAt(NOW));
+    }
+
+    private static ConsentClosedV1 consentClosed() {
+        return new ConsentClosedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.CONSENT_CLOSED_V1.eventType())
+                .withSchemaVersion(EventCatalog.CONSENT_CLOSED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("system:consent-expiry")
+                .withPayload(new ConsentClosedPayloadV1()
+                        .withConsentId(UUID.randomUUID())
+                        .withCustomerId(UUID.randomUUID())
+                        .withTppClientId("synthetic-tpp")
+                        .withReason(ConsentClosedPayloadV1.Reason.EXPIRED)
+                        .withPreviousStatus(ConsentClosedPayloadV1.PreviousStatus.AUTHORISED)
+                        .withClosedAt(NOW));
     }
 
     private static TransferApprovedV1 transferApproved() {

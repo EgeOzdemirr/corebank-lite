@@ -25,7 +25,9 @@ flowchart LR
     gateway --> transfer[transfer-service]
     gateway --> customer[customer-service]
     gateway --> audit
+    gateway --> openBanking
     transfer -. gRPC .-> account
+    openBanking -. gRPC lookups .-> account
     keycloak[Keycloak<br/>realm corebank] -. JWT .-> gateway
 
     account --> accountDb[(PostgreSQL<br/>account, ledger_entry,<br/>outbox_event)]
@@ -62,7 +64,7 @@ flowchart LR
 | `services/gateway` | done | Single entry point: routing, rate limits per client address and per user in Redis, token check |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
-| `services/open-banking-service` | in progress | Customers' consents for third party providers: scopes, accounts, validity, life cycle; publishes granted consents (ADR-0026). The consent API follows |
+| `services/open-banking-service` | in progress | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published (ADR-0026). Account information follows |
 | `frontend/panel` | in progress | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
 | `services/aml-monitor` | reserved | Transaction monitoring and IT general controls (P4); added later, consumes `contracts` |
 | `tools/synthetic-generator` | reserved | Synthetic event generator so `aml-monitor` can run without P1 (P4) |
@@ -94,6 +96,8 @@ grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(opens
 grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^COREBANK_DEMO_USER_PASSWORD=." .env || echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^TRANSFER_SERVICE_CLIENT_SECRET=." .env || echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
+grep -q "^OPEN_BANKING_SERVICE_CLIENT_SECRET=." .env || echo "OPEN_BANKING_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
+grep -q "^DEMO_TPP_CLIENT_SECRET=." .env || echo "DEMO_TPP_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^GRAFANA_ADMIN_PASSWORD=." .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_ADMIN_PASSWORD=." .env || echo "KAFKA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_ACCOUNT_SERVICE_PASSWORD=." .env || echo "KAFKA_ACCOUNT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
@@ -209,8 +213,9 @@ The internal gRPC API and Redis use TLS (ADR-0013, ADR-0006). The one-shot servi
 CA and the account-service and Redis certificates (90 days) in `infra/tls/generated/`, which git ignores; it keeps
 valid files and renews a certificate within 14 days of expiry, so run `docker compose up -d` (or
 `docker compose run --rm certs-init`) again and restart the services that read them
-(`docker compose restart redis account-service transfer-service gateway`) when it is due. transfer-service gets its
-token with `TRANSFER_SERVICE_CLIENT_SECRET`.
+(`docker compose restart redis account-service transfer-service open-banking-service gateway`) when it is due.
+transfer-service gets its token with `TRANSFER_SERVICE_CLIENT_SECRET`, open-banking-service its lookup-only token with
+`OPEN_BANKING_SERVICE_CLIENT_SECRET`.
 
 account-service stores the holder's name and TCKN, transfer-service both IBANs and the beneficiary name, both
 their outbox messages, and audit-service the message of every audit record, encrypted (ADR-0014); none of them
@@ -224,10 +229,11 @@ Redis accepts only TLS and named users; the `default` user is disabled (ADR-0006
 
 | Service | HTTP | gRPC |
 | --- | --- | --- |
-| gateway | `8083`: the public entry point for the three APIs below (ADR-0015) | - |
+| gateway | `8083`: the public entry point for the four APIs below (ADR-0015) | - |
 | account-service | `8080`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, TLS + service token, ADR-0004, ADR-0013; same) |
 | transfer-service | `8081`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | - (client of account-service) |
 | audit-service | `8082`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
+| open-banking-service | `8084`, published only with `compose.debug.yml` | - (client of account-service's lookups) |
 | Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
 | Prometheus | `9095` (<http://localhost:9095>, alert rules under Alerts) | - |
 | Grafana | `3000` (<http://localhost:3000>, user `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env`) | - |
@@ -270,7 +276,9 @@ It has one synthetic login per role, all with the password `COREBANK_DEMO_USER_P
 | `useradmin1` | `USER_ADMIN` | manages members of `customers` only; cannot grant roles |
 | `auditor1` | `AUDIT_READ` | |
 
-account-service, transfer-service and audit-service accept only these tokens; the acting user is always the token's
+The synthetic third party provider `demo-tpp` is a confidential client with the role `OB_TPP` and the secret
+`DEMO_TPP_CLIENT_SECRET` (ADR-0026). account-service, transfer-service, audit-service and open-banking-service accept
+only these tokens; the acting user is always the token's
 subject, and an `X-Actor-User-Id` header is ignored. A token for scripts (development only; the password grant
 is disabled in production; tokens live 5 minutes; needs `jq`):
 
@@ -305,9 +313,9 @@ curl -s -H "Authorization: Bearer $(token accountadmin1)" localhost:8083/api/v1/
 ```
 
 Ports can be changed in `.env` (`GATEWAY_PORT`, and `ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`,
-`TRANSFER_SERVICE_PORT`, `AUDIT_SERVICE_PORT` for `compose.debug.yml` and the host; the gateway finds the services
-through `ACCOUNT_SERVICE_URI`,
-`TRANSFER_SERVICE_URI` and `AUDIT_SERVICE_URI`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the
+`TRANSFER_SERVICE_PORT`, `AUDIT_SERVICE_PORT`, `OPEN_BANKING_SERVICE_PORT` for `compose.debug.yml` and the host; the
+gateway finds the services through `ACCOUNT_SERVICE_URI`, `TRANSFER_SERVICE_URI`, `AUDIT_SERVICE_URI` and
+`OPEN_BANKING_SERVICE_URI`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the
 consumers where Kafka is (default `localhost:9093`).
 
 **Kafka (ADR-0025)** accepts only TLS with a SCRAM-SHA-512 user on both of its listeners, `kafka:19093` inside the
@@ -408,6 +416,25 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
   `GET /ops/reconciliation-runs/{runId}` shows every difference found. Locally the job runs at 02:00; set
   `RECONCILIATION_CRON` (a Spring cron, e.g. `0 */5 * * * *`) in `.env` to see runs sooner:
   `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconciliation-runs`.
+- Open banking consents (ADR-0026): `demo-tpp` asks `customer1` for a consent to read an account of theirs, with its
+  client credentials token; the third party is the token's client, never a value of the body:
+
+```bash
+TPP_TOKEN=$(curl -s -d client_id=demo-tpp -d grant_type=client_credentials \
+  --data-urlencode client_secret="$DEMO_TPP_CLIENT_SECRET" \
+  http://localhost:8180/realms/corebank/protocol/openid-connect/token | jq -r .access_token)
+curl -s -X POST localhost:8083/api/v1/open-banking/consents -H "Authorization: Bearer $TPP_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"customerId":"c1000000-0000-4000-8000-000000000001","scopes":["ACCOUNT_INFORMATION"],
+       "accountIds":["<accountId>"],"validUntil":"<an instant within 90 days, e.g. 2027-01-31T00:00:00Z>"}'
+```
+
+  `customer1` lists the consents asked of them (`GET /api/v1/open-banking/customer/consents`) and answers within 15
+  minutes with `POST /api/v1/open-banking/customer/consents/<consentId>/authorisation` (or `/rejection`), later
+  `/revocation`; open-banking-service first asks account-service that every account is theirs and open. An unanswered
+  consent expires. Each grant and each closing (with its reason) reaches the audit trail as `ConsentGranted` or
+  `ConsentClosed`, with the customer's id or `system:consent-expiry` as actor. The third party follows the status with
+  `GET /api/v1/open-banking/consents/<consentId>`; another customer or third party gets 404.
 - Watch the notifications: notification-service logs one `Notification sent (simulated)` line per message, with
   identifiers only; the `notification` table in `corebank_notification` lists who was notified, how and of what.
 
@@ -685,7 +712,7 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 ## Known limitations
 
 - account-service, transfer-service, audit-service, notification-service and the gateway are implemented;
-  open-banking-service has its consent model and event but no API yet; customer-service is a skeleton.
+  open-banking-service has its consent API but no account information yet; customer-service is a skeleton.
 - The limit per client address sees one address for every user behind a NAT, and locally Docker's bridge address
   for every browser, so it is set high: it stops floods, not one heavy user (ADR-0015). In compose only the gateway
   reaches the services; with `compose.debug.yml`, or a service run on the host, they can be called directly without

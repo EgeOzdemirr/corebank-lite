@@ -7,6 +7,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,11 +16,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The public HTTP APIs as a client uses them: account-service, transfer-service and audit-service, reached through the
- * gateway, the single public entry point (ADR-0015). Every call carries an access token of the realm user whose role
- * the endpoint needs (ADR-0012): accounts are opened by an account administrator for customer1 unless a test asks
- * otherwise, customer1 makes the transfers, checker1 approves and reads them, reverser1 requests reversals and
- * checker2 decides them (ADR-0016).
+ * The public HTTP APIs as a client uses them: account-service, transfer-service, audit-service and the consent API of
+ * open-banking-service, reached through the gateway, the single public entry point (ADR-0015). Every call carries an
+ * access token of the realm user whose role the endpoint needs (ADR-0012): accounts are opened by an account
+ * administrator for customer1 unless a test asks otherwise, customer1 makes the transfers, checker1 approves and reads
+ * them, reverser1 requests reversals and checker2 decides them (ADR-0016). The synthetic third party provider demo-tpp
+ * asks customer1 for consents, which customer1 answers (ADR-0026).
  *
  * <p>A 429 is returned like any other answer, never retried: outside the rate limit test it is a finding.
  */
@@ -49,6 +51,8 @@ public final class CorebankClient {
     private static final String RECONCILIATION_RUNS = "/ops/reconciliation-runs";
     /** The staff queue of reversals across all transfers (ADR-0016). */
     private static final String REVERSAL_QUEUE = "/api/v1/reversals?size=100";
+    private static final String TPP_CONSENTS = "/api/v1/open-banking/consents";
+    private static final String CUSTOMER_CONSENTS = "/api/v1/open-banking/customer/consents";
 
     private final CorebankEnvironment environment;
     /** The gateway every request is sent to, or empty to call each service directly. */
@@ -298,6 +302,63 @@ public final class CorebankClient {
     /** Asked for by customer1, who may see no reversal (ADR-0016). */
     public Response reversalQueueSeenByCustomer() {
         return get(CorebankEnvironment.TRANSFER_SERVICE, REVERSAL_QUEUE, bearer(CUSTOMER));
+    }
+
+    /** customer1's customer id, from the {@code customer_id} claim of the login. */
+    public String customerId() {
+        return tokens.customerIdOf(CUSTOMER);
+    }
+
+    /** demo-tpp asks a customer for a consent to read the given accounts until {@code validUntil}. */
+    public Response requestConsent(String customerId, List<String> accountIds, String validUntil) {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("customerId", customerId);
+        request.put("scopes", List.of("ACCOUNT_INFORMATION"));
+        request.put("accountIds", accountIds);
+        request.put("validUntil", validUntil);
+        return post(CorebankEnvironment.OPEN_BANKING_SERVICE, TPP_CONSENTS, request, thirdParty());
+    }
+
+    /** The consent as demo-tpp, which asked for it, reads it. */
+    public Response consentSeenByTpp(String consentId) {
+        return get(CorebankEnvironment.OPEN_BANKING_SERVICE, TPP_CONSENTS + "/" + consentId, thirdParty());
+    }
+
+    /** The consents asked of customer1, newest first. */
+    public Response consentsOfCustomer() {
+        return get(CorebankEnvironment.OPEN_BANKING_SERVICE, CUSTOMER_CONSENTS, bearer(CUSTOMER));
+    }
+
+    /** customer2 reads a consent asked of customer1. */
+    public Response consentSeenByAnotherCustomer(String consentId) {
+        return get(CorebankEnvironment.OPEN_BANKING_SERVICE, CUSTOMER_CONSENTS + "/" + consentId,
+                bearer(OTHER_CUSTOMER));
+    }
+
+    public Response authoriseConsent(String consentId) {
+        return answerConsent(consentId, "authorisation", CUSTOMER);
+    }
+
+    /** customer2 tries to authorise a consent asked of customer1. */
+    public Response authoriseConsentAsAnotherCustomer(String consentId) {
+        return answerConsent(consentId, "authorisation", OTHER_CUSTOMER);
+    }
+
+    public Response rejectConsent(String consentId) {
+        return answerConsent(consentId, "rejection", CUSTOMER);
+    }
+
+    public Response revokeConsent(String consentId) {
+        return answerConsent(consentId, "revocation", CUSTOMER);
+    }
+
+    private Response answerConsent(String consentId, String answer, String customerLogin) {
+        return post(CorebankEnvironment.OPEN_BANKING_SERVICE, CUSTOMER_CONSENTS + "/" + consentId + "/" + answer, null,
+                bearer(customerLogin));
+    }
+
+    private Map<String, String> thirdParty() {
+        return Map.of(AUTHORIZATION_HEADER, "Bearer " + tokens.thirdPartyAccessToken());
     }
 
     private static String reversalPath(String transferId, String reversalId) {

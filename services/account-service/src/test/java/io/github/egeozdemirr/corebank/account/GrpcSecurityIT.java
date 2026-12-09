@@ -7,8 +7,11 @@ import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfigura
 import io.github.egeozdemirr.corebank.account.support.TestCertificates;
 import io.github.egeozdemirr.corebank.account.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.account.support.TestTokens;
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.FindCustomerAccountByIbanRequest;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.GetCustomerAccountRequest;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.LedgerServiceGrpc;
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.PostTransferRequest;
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.ReverseTransferRequest;
 import io.grpc.ChannelCredentials;
 import io.grpc.Grpc;
 import io.grpc.InsecureChannelCredentials;
@@ -23,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.grpc.test.autoconfigure.LocalGrpcServerPort;
@@ -32,7 +36,8 @@ import org.springframework.grpc.client.interceptor.security.BearerTokenAuthentic
 
 /**
  * The internal gRPC API on its real network port (ADR-0013): TLS with the server certificate of
- * {@link TestCertificates#SERVICE}, and an access token with {@code LEDGER_POSTING} on every call. A call that passes
+ * {@link TestCertificates#SERVICE}, and on every call an access token with the method's role: {@code LEDGER_POSTING}
+ * for everything, {@code ACCOUNT_LOOKUP} for the two lookups only. A call that passes
  * both reaches the service, which answers NOT_FOUND for an unknown account; every other case stops before it.
  */
 @SpringBootTest
@@ -41,6 +46,8 @@ class GrpcSecurityIT {
 
     private static final String HOST = "localhost";
     private static final long SHUTDOWN_SECONDS = 5;
+    /** Algorithm-valid synthetic IBAN of the synthetic bank code 99999 that no account has. */
+    private static final String UNKNOWN_IBAN = "TR039999900000000000000999";
 
     @LocalGrpcServerPort
     private int port;
@@ -73,6 +80,44 @@ class GrpcSecurityIT {
 
         assertThat(statusOf(ledger(trusting(TestCertificates.SERVICE), accountAdministrator)))
                 .isEqualTo(Status.Code.PERMISSION_DENIED);
+    }
+
+    /** open-banking-service's role reaches both lookups (ADR-0026): the service answers, not the security layer. */
+    @Test
+    void accountLookupToken_reachesTheLookups() {
+        LedgerServiceGrpc.LedgerServiceBlockingStub ledger = ledger(trusting(TestCertificates.SERVICE),
+                TestTokens.openBankingService());
+
+        assertThat(statusOf(ledger)).isEqualTo(Status.Code.NOT_FOUND);
+        assertThat(statusOf(() -> ledger.findCustomerAccountByIban(FindCustomerAccountByIbanRequest.newBuilder()
+                .setIban(UNKNOWN_IBAN).build()))).isEqualTo(Status.Code.NOT_FOUND);
+    }
+
+    /** ACCOUNT_LOOKUP allows reading only: postings and reversals stop at the security layer. */
+    @Test
+    void accountLookupToken_cannotPostOrReverse() {
+        LedgerServiceGrpc.LedgerServiceBlockingStub ledger = ledger(trusting(TestCertificates.SERVICE),
+                TestTokens.openBankingService());
+
+        assertThat(statusOf(() -> ledger.postTransfer(PostTransferRequest.getDefaultInstance())))
+                .isEqualTo(Status.Code.PERMISSION_DENIED);
+        assertThat(statusOf(() -> ledger.reverseTransfer(ReverseTransferRequest.getDefaultInstance())))
+                .isEqualTo(Status.Code.PERMISSION_DENIED);
+    }
+
+    /**
+     * transfer-service's LEDGER_POSTING still reaches postings and reversals: an empty request passes the security
+     * layer and is refused by the service as invalid.
+     */
+    @Test
+    void serviceAccountToken_stillReachesPostingAndReversal() {
+        LedgerServiceGrpc.LedgerServiceBlockingStub ledger = ledger(trusting(TestCertificates.SERVICE),
+                TestTokens.serviceAccount());
+
+        assertThat(statusOf(() -> ledger.postTransfer(PostTransferRequest.getDefaultInstance())))
+                .isEqualTo(Status.Code.INVALID_ARGUMENT);
+        assertThat(statusOf(() -> ledger.reverseTransfer(ReverseTransferRequest.getDefaultInstance())))
+                .isEqualTo(Status.Code.INVALID_ARGUMENT);
     }
 
     @Test
@@ -128,8 +173,12 @@ class GrpcSecurityIT {
     private static Status.Code statusOf(LedgerServiceGrpc.LedgerServiceBlockingStub ledger) {
         GetCustomerAccountRequest unknownAccount = GetCustomerAccountRequest.newBuilder()
                 .setAccountId(UUID.randomUUID().toString()).build();
-        StatusRuntimeException failure = catchThrowableOfType(StatusRuntimeException.class,
-                () -> ledger.withDeadlineAfter(SHUTDOWN_SECONDS, TimeUnit.SECONDS).getCustomerAccount(unknownAccount));
+        return statusOf(() -> ledger.withDeadlineAfter(SHUTDOWN_SECONDS, TimeUnit.SECONDS)
+                .getCustomerAccount(unknownAccount));
+    }
+
+    private static Status.Code statusOf(ThrowingCallable call) {
+        StatusRuntimeException failure = catchThrowableOfType(StatusRuntimeException.class, call);
         assertThat(failure).as("the call must fail").isNotNull();
         return failure.getStatus().getCode();
     }
