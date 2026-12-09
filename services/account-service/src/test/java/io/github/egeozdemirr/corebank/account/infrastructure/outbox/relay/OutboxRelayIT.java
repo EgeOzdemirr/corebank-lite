@@ -1,6 +1,5 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay;
 
-import static io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay.TopicReader.eventIdsByKey;
 import static io.github.egeozdemirr.corebank.account.infrastructure.outbox.relay.TopicReader.header;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -12,28 +11,18 @@ import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.account.domain.account.HolderName;
 import io.github.egeozdemirr.corebank.account.domain.identity.Tckn;
-import io.github.egeozdemirr.corebank.account.infrastructure.monitoring.RunOutcome;
 import io.github.egeozdemirr.corebank.account.support.SyntheticData;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
 import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.crypto.FieldProtectionException;
-import java.time.Clock;
+import io.github.egeozdemirr.corebank.outbox.OutboxHeaders;
+import io.github.egeozdemirr.corebank.outbox.OutboxRelay;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,25 +35,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The relay against real PostgreSQL and Kafka: outages, ordering, contracts and cleanup (ADR-0007). */
+/**
+ * This service's events through the outbox library's relay, against real PostgreSQL and Kafka: encrypted in the outbox,
+ * valid contracts on their topics, no personal data in the log, and an undecryptable row never skipped. The relay's own
+ * behaviour (ordering, outages, row locks, metrics, cleanup) is tested in libs/outbox.
+ */
 @RelayIntegrationTest
 class OutboxRelayIT {
-
-    private static final int EVENTS_PER_KEY = 10;
-    /** Room for a slow test between reading the clock and the gauge reading it again. */
-    private static final long SLOW_TEST_SECONDS = 5;
 
     /** How Spring Kafka's logging producer listener prints message contents. */
     private static final String PAYLOAD_IN_LOG = "payload='";
 
     @Autowired
     private OutboxRelay relay;
-
-    @Autowired
-    private OutboxCleanup cleanup;
-
-    @Autowired
-    private OutboxBacklogMetrics backlog;
 
     @Autowired
     private OpenAccountService openAccountService;
@@ -82,9 +65,6 @@ class OutboxRelayIT {
     private JsonMapper jsonMapper;
 
     @Autowired
-    private Clock clock;
-
-    @Autowired
     private FieldCipher cipher;
 
     private OutboxRows rows;
@@ -94,68 +74,6 @@ class OutboxRelayIT {
     void setUp() {
         rows = new OutboxRows(jdbcClient, cipher);
         reader = new TopicReader(kafka.getBootstrapServers());
-    }
-
-    /** The backlog age is that of the oldest waiting event, and zero once the relay has published everything. */
-    /**
-     * The relay hands the event to Kafka in the trace of the request that wrote it, not in its own (ADR-0019); a Kafka
-     * template with observation on would replace the header with the relay's trace.
-     */
-    @Test
-    void tracedEvent_isPublishedWithTheTraceParentItWasWrittenIn() {
-        String traceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
-        String key = newKey();
-        rows.addUnpublishedTraced(key, traceParent);
-
-        relay.relayBacklog();
-
-        assertThat(header(reader.readKeys(OutboxRows.TOPIC, Set.of(key), 1).getFirst(), "traceparent"))
-                .isEqualTo(traceParent);
-    }
-
-    @Test
-    void backlogAge_isTheAgeOfTheOldestUnpublishedEvent() {
-        relay.relayBacklog();
-        assertThat(backlog.oldestUnpublishedAgeSeconds()).isZero();
-
-        rows.addUnpublished(newKey());
-        long expected = Duration.between(OutboxRows.OCCURRED_AT, clock.instant()).toSeconds();
-
-        assertThat(backlog.oldestUnpublishedAgeSeconds()).isBetween(expected, expected + SLOW_TEST_SECONDS);
-        relay.relayBacklog();
-        assertThat(backlog.oldestUnpublishedAgeSeconds()).isZero();
-    }
-
-    /** The runs while Kafka is down fail in the job metrics, although the relay itself handles the error (ADR-0018). */
-    @Test
-    void eventsWrittenWhileKafkaIsDown_accumulateAndArriveInOrderOnceItIsBack() {
-        rows.addUnpublished(newKey());
-        relay.relayBacklog();
-        List<String> keys = List.of(newKey(), newKey(), newKey());
-        Map<String, List<UUID>> written = new LinkedHashMap<>();
-
-        pause(kafka);
-        try {
-            for (int round = 0; round < EVENTS_PER_KEY; round++) {
-                keys.forEach(key -> written.computeIfAbsent(key, any -> new ArrayList<>())
-                        .add(rows.addUnpublished(key)));
-            }
-            assertThat(relay.relayBacklog()).isEqualTo(RunOutcome.FAILED);
-            assertThat(rows.countUnpublished(allOf(written))).isEqualTo(keys.size() * EVENTS_PER_KEY);
-        } finally {
-            unpause(kafka);
-        }
-
-        await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
-            relay.relayBacklog();
-            assertThat(rows.countUnpublished(allOf(written))).isZero();
-        });
-        assertThat(relay.relayBacklog()).isEqualTo(RunOutcome.SUCCEEDED);
-        Map<String, List<UUID>> delivered = eventIdsByKey(
-                reader.readKeys(OutboxRows.TOPIC, Set.copyOf(keys), keys.size() * EVENTS_PER_KEY));
-        // At least once: a duplicate may appear if an acknowledgement was lost, but never ahead of its predecessors.
-        keys.forEach(key -> assertThat(firstOccurrences(delivered.get(key)))
-                .containsExactlyElementsOf(written.get(key)));
     }
 
     /**
@@ -191,41 +109,6 @@ class OutboxRelayIT {
         });
     }
 
-    @Test
-    void eventHeldByAnotherInstance_holdsBackTheRestOfItsKeyButNoOtherKey() throws Exception {
-        String heldKey = newKey();
-        String freeKey = newKey();
-        UUID held = rows.addUnpublished(heldKey);
-        UUID behindHeld = rows.addUnpublished(heldKey);
-        UUID free = rows.addUnpublished(freeKey);
-        CountDownLatch locked = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        ExecutorService otherInstance = Executors.newSingleThreadExecutor();
-
-        Future<?> holder = otherInstance.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-            jdbcClient.sql("SELECT id FROM outbox_event WHERE id = :id FOR UPDATE").param("id", held)
-                    .query(UUID.class).single();
-            locked.countDown();
-            awaitQuietly(release);
-        }));
-        try {
-            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
-            relay.relayBacklog();
-
-            assertThat(rows.countUnpublished(List.of(free))).isZero();
-            assertThat(rows.countUnpublished(List.of(held, behindHeld))).isEqualTo(2);
-        } finally {
-            release.countDown();
-            holder.get(10, TimeUnit.SECONDS);
-            otherInstance.shutdown();
-        }
-
-        relay.relayBacklog();
-        assertThat(rows.countUnpublished(List.of(held, behindHeld))).isZero();
-        assertThat(eventIdsByKey(reader.readKeys(OutboxRows.TOPIC, Set.of(heldKey), 2)).get(heldKey))
-                .containsExactly(held, behindHeld);
-    }
-
     /**
      * The outbox row is encrypted (ADR-0014), the relay decrypts it, and the topic gets the contract in plaintext: a
      * known limit until Kafka is secured in week 6.
@@ -249,10 +132,10 @@ class OutboxRelayIT {
         ConsumerRecord<String, String> message = reader.readKeys(EventCatalog.ACCOUNT_OPENED_V1.topic(),
                 Set.of(partitionKey), 1).getFirst();
         assertThat(new ContractSchemaValidator().validate(EventCatalog.ACCOUNT_OPENED_V1, message.value())).isEmpty();
-        assertThat(header(message, KafkaOrderedSender.EVENT_TYPE_HEADER)).isEqualTo("AccountOpened");
-        assertThat(header(message, KafkaOrderedSender.SCHEMA_VERSION_HEADER)).isEqualTo("1");
+        assertThat(header(message, OutboxHeaders.EVENT_TYPE)).isEqualTo("AccountOpened");
+        assertThat(header(message, OutboxHeaders.SCHEMA_VERSION)).isEqualTo("1");
         assertThat(jsonMapper.readTree(message.value()).get("eventId").asString())
-                .isEqualTo(header(message, KafkaOrderedSender.EVENT_ID_HEADER));
+                .isEqualTo(header(message, OutboxHeaders.EVENT_ID));
         assertThat(jsonMapper.readTree(message.value()).get("payload").get("holderName").asString())
                 .isEqualTo(holderName);
     }
@@ -277,32 +160,8 @@ class OutboxRelayIT {
         relay.relayBacklog();
     }
 
-    @Test
-    void cleanup_deletesOnlyPublishedRowsOlderThanTheRetention() {
-        Instant now = clock.instant();
-        String partitionKey = newKey();
-        UUID expired = rows.addPublished(partitionKey, now.minus(Duration.ofDays(8)));
-        UUID recent = rows.addPublished(partitionKey, now.minus(Duration.ofDays(1)));
-        UUID waiting = rows.addUnpublished(newKey());
-
-        cleanup.deleteExpired();
-
-        assertThat(rows.exists(expired)).isFalse();
-        assertThat(rows.exists(recent)).isTrue();
-        assertThat(rows.exists(waiting)).isTrue();
-        relay.relayBacklog();
-    }
-
     private static String newKey() {
         return UUID.randomUUID().toString();
-    }
-
-    private static List<UUID> allOf(Map<String, List<UUID>> idsByKey) {
-        return idsByKey.values().stream().flatMap(List::stream).toList();
-    }
-
-    private static List<UUID> firstOccurrences(List<UUID> ids) {
-        return List.copyOf(new LinkedHashSet<>(ids));
     }
 
     private static void pause(KafkaContainer container) {
@@ -313,11 +172,4 @@ class OutboxRelayIT {
         container.getDockerClient().unpauseContainerCmd(container.getContainerId()).exec();
     }
 
-    private static void awaitQuietly(CountDownLatch latch) {
-        try {
-            latch.await(30, TimeUnit.SECONDS);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-        }
-    }
 }

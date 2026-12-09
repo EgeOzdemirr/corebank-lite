@@ -17,7 +17,11 @@ Context for AI assistants (and humans) working in this repository.
   account-service). Kept apart so event consumers do not depend on gRPC. See ADR-0004.
 - `libs/crypto/`: field encryption, keyed hashes and key loading (ADR-0014). Depends on the JDK and Tink only
   (ArchUnit); each service keeps its own settings, key port and list of encrypted columns.
-- Shared code is the two contract modules and small, security-critical technical libraries (today `libs/crypto`);
+- `libs/outbox/`: the outbox writer and the relay to Kafka, with cleanup and backlog metric (ADR-0007), as Spring Boot
+  auto-configuration. Knows no service, domain or contract (ArchUnit); each service provides `OutboxPayloadCodec`,
+  `OutboxJobs`, its `outbox_event` table and its `corebank.outbox.relay` settings.
+- Shared code is the two contract modules and small technical libraries whose mistakes are security problems or lose
+  or reorder events (today `libs/crypto` and `libs/outbox`);
   domain code is never shared between services (ADR-0001). A copied technical class moves into a library before a
   change of behaviour; a mechanical change applied identically to every copy (dead code, renaming) stays in the copies.
 - `services/account-service/`: accounts, double-entry ledger, balances, transactional outbox. PostgreSQL + Flyway.
@@ -66,7 +70,7 @@ infrastructure (implements application ports)
 - `api`: HTTP and gRPC translation only (request -> command, result -> response). One exception handler per protocol
   (`GlobalExceptionHandler`, `GrpcExceptionTranslator`), both mapping by `ErrorCategory`.
 - `infrastructure`: JPA/JDBC adapters, outbox, configuration. Only the outbox adapter knows the event contracts; only
-  the gRPC adapter knows the gRPC contracts; only the outbox relay talks to Kafka (ADR-0007).
+  the gRPC adapter knows the gRPC contracts; only the outbox library talks to Kafka (ADR-0007).
 
 ## P4 integration rules
 

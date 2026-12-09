@@ -68,3 +68,15 @@ in transfer-service by chance.
   every round. The age of the oldest unpublished event is a metric, alarmed above 5 minutes
   (`CorebankOutboxBacklogOld`); a relay run in which Kafka left an event unacknowledged counts as a failed run
   (ADR-0018).
+
+## Amendment: the relay is a shared library (2026-12-10)
+
+"Each service runs its own relay" still holds: every service that publishes events runs the relay over its own
+outbox, with its own settings. The code is no longer copied into each service: it is `libs/outbox` (ADR-0001,
+amendment of the same day), wired by Spring Boot auto-configuration, so a service gets the writer and the relay by
+depending on the library and providing `OutboxPayloadCodec` and `OutboxJobs`. The outbox row is now written with JDBC
+by `OutboxWriter`, inside the business transaction as before (it refuses to write outside one), instead of through
+each service's JPA entity; the table, its columns and the order of the rows are unchanged. The services' ArchUnit
+rule is now "no class of the service depends on Kafka". `OutboxRelayIT`, `OutboxRelayConcurrencyIT`,
+`OutboxWriterIT` and `KafkaOrderedSenderTest` run in the library against PostgreSQL and Kafka in containers; the
+services' `OutboxRelayIT` checks their own events through it.

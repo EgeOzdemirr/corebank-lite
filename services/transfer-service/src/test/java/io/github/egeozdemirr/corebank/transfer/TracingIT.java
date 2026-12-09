@@ -15,8 +15,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The trace of a request continues into the events it writes (ADR-0019): the outbox keeps the request's traceparent,
- * which the relay sends as a Kafka header (KafkaOrderedSenderTest, OutboxRelayIT). Its log lines are JSON with the
- * request's correlation id, and without the actor the logging context holds for the events.
+ * which the relay sends as a Kafka header (libs/outbox: KafkaOrderedSenderTest, OutboxRelayIT). Its log lines are JSON
+ * with the request's correlation id, and without the actor the logging context holds for the events.
  */
 class TracingIT extends TransferApiIntegrationTest {
 

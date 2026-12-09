@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.outbox.relay;
 
 import static org.awaitility.Awaitility.await;
 
+import io.github.egeozdemirr.corebank.outbox.OutboxHeaders;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -55,7 +56,7 @@ final class TopicReader {
     static Map<String, List<UUID>> eventIdsByKey(List<ConsumerRecord<String, String>> messages) {
         Map<String, List<UUID>> byKey = new LinkedHashMap<>();
         messages.forEach(message -> byKey.computeIfAbsent(message.key(), key -> new ArrayList<>())
-                .add(UUID.fromString(header(message, KafkaOrderedSender.EVENT_ID_HEADER))));
+                .add(UUID.fromString(header(message, OutboxHeaders.EVENT_ID))));
         return byKey;
     }
 

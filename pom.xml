@@ -22,6 +22,7 @@
         <module>contracts</module>
         <module>contracts-grpc</module>
         <module>libs/crypto</module>
+        <module>libs/outbox</module>
         <module>services/gateway</module>
         <module>services/customer-service</module>
         <module>services/account-service</module>
@@ -131,6 +132,12 @@
             <dependency>
                 <groupId>io.github.egeozdemirr</groupId>
                 <artifactId>crypto</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- The transactional outbox and its relay (ADR-0007), shared by the services that publish events (ADR-0001). -->
+            <dependency>
+                <groupId>io.github.egeozdemirr</groupId>
+                <artifactId>outbox</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>
