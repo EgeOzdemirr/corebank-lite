@@ -4,15 +4,17 @@ import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * The request rate limits per user (ADR-0015).
+ * The request rate limits (ADR-0015).
  *
- * @param standard      every routed request that is not a transfer write
- * @param transferWrite creating, approving and rejecting transfers
+ * @param clientAddress every request but the management endpoints, per client address, before the token is checked
+ * @param standard      every routed request that is not a transfer write, per user
+ * @param transferWrite creating, approving and rejecting transfers, per user
  */
 @ConfigurationProperties("corebank.gateway.rate-limit")
-public record RateLimitProperties(Limit standard, Limit transferWrite) {
+public record RateLimitProperties(Limit clientAddress, Limit standard, Limit transferWrite) {
 
     public RateLimitProperties {
+        Objects.requireNonNull(clientAddress, "corebank.gateway.rate-limit.client-address");
         Objects.requireNonNull(standard, "corebank.gateway.rate-limit.standard");
         Objects.requireNonNull(transferWrite, "corebank.gateway.rate-limit.transfer-write");
     }
@@ -20,8 +22,8 @@ public record RateLimitProperties(Limit standard, Limit transferWrite) {
     /**
      * A token bucket: it holds up to {@code burstCapacity} requests and refills {@code replenishRate} per second.
      *
-     * @param replenishRate requests per second a user may keep sending; at least one
-     * @param burstCapacity requests a user may send at once; at least the replenish rate
+     * @param replenishRate requests per second a user or client may keep sending; at least one
+     * @param burstCapacity requests a user or client may send at once; at least the replenish rate
      */
     public record Limit(int replenishRate, int burstCapacity) {
 

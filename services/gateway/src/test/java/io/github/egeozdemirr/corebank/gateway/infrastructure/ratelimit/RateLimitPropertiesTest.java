@@ -31,10 +31,12 @@ class RateLimitPropertiesTest {
     }
 
     @Test
-    void requiresBothLimits() {
-        assertThatNullPointerException().isThrownBy(() -> new RateLimitProperties(null, VALID))
+    void requiresEveryLimit() {
+        assertThatNullPointerException().isThrownBy(() -> new RateLimitProperties(null, VALID, VALID))
+                .withMessageContaining("client-address");
+        assertThatNullPointerException().isThrownBy(() -> new RateLimitProperties(VALID, null, VALID))
                 .withMessageContaining("standard");
-        assertThatNullPointerException().isThrownBy(() -> new RateLimitProperties(VALID, null))
+        assertThatNullPointerException().isThrownBy(() -> new RateLimitProperties(VALID, VALID, null))
                 .withMessageContaining("transfer-write");
     }
 }

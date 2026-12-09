@@ -3,7 +3,7 @@ package io.github.egeozdemirr.corebank.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.egeozdemirr.corebank.gateway.infrastructure.ratelimit.UserRateLimiter;
+import io.github.egeozdemirr.corebank.gateway.infrastructure.ratelimit.TokenBucketLimiter;
 import io.github.egeozdemirr.corebank.gateway.support.RedisTestContainer;
 import io.lettuce.core.RedisCommandExecutionException;
 import io.lettuce.core.ScriptOutputType;
@@ -18,7 +18,8 @@ import org.junit.jupiter.api.Test;
  */
 class GatewayRedisAccessControlIT {
 
-    private static final String OWN_KEY = UserRateLimiter.KEY_PREFIX + "{standard:access-control}.tokens";
+    private static final String OWN_KEY = TokenBucketLimiter.KEY_PREFIX + "{standard:access-control}.tokens";
+    private static final String CLIENT_ADDRESS_KEY = TokenBucketLimiter.KEY_PREFIX + "{client-address:10.1.2.3}.tokens";
     private static final String IDEMPOTENCY_KEY = "corebank:transfer-service:idempotency:access-control";
     private static final String GET_SCRIPT = "return redis.call('GET', KEYS[1])";
     private static final String SET_SCRIPT = "return redis.call('SET', KEYS[1], 'value')";
@@ -43,6 +44,9 @@ class GatewayRedisAccessControlIT {
             assertThat(redis.get(OWN_KEY)).isEqualTo("3");
             assertThat(redis.<String>eval(GET_SCRIPT, ScriptOutputType.VALUE, OWN_KEY)).isEqualTo("3");
             assertThat(redis.time()).hasSize(2);
+            // The limit per client address keeps its buckets under the same prefix (ADR-0015).
+            assertThat(redis.setex(CLIENT_ADDRESS_KEY, EXPIRY_SECONDS, "3")).isEqualTo("OK");
+            assertThat(redis.get(CLIENT_ADDRESS_KEY)).isEqualTo("3");
         });
     }
 

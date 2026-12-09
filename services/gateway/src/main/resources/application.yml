@@ -39,9 +39,15 @@ corebank:
     # often instead of trusting the DNS answer for its own TTL (ADR-0024).
     service-addresses:
       cache-max-time-to-live: 5s
-    # Token buckets per user (token subject), ADR-0015: a bucket holds burst-capacity requests and refills
-    # replenish-rate per second.
+    # Token buckets (ADR-0015): a bucket holds burst-capacity requests and refills replenish-rate per second.
     rate-limit:
+      # Per client address, before the token is checked: it stops a flood that never gets past the token check, which
+      # the limits per user cannot see. Generous, since one address may carry many staff (an office's NAT; locally the
+      # whole panel).
+      client-address:
+        replenish-rate: 50
+        burst-capacity: 100
+      # The rest are per user (token subject).
       standard:
         replenish-rate: 20
         burst-capacity: 40
@@ -50,6 +56,12 @@ corebank:
       transfer-write:
         replenish-rate: 5
         burst-capacity: 10
+    client-address:
+      # Proxies whose X-Forwarded-For the gateway believes: addresses, CIDR ranges or host names, comma-separated.
+      # None by default, so a request counts under the address it came from; compose trusts the panel's nginx.
+      trusted-proxies: ${GATEWAY_TRUSTED_PROXIES:}
+      # A recreated proxy container gets a new address (ADR-0024); host names are resolved again this often.
+      proxy-lookup-interval: 5s
   security:
     # Access tokens from the corebank realm (ADR-0012); keys are fetched from jwk-set-uri, which may name another host
     # than the issuer inside a container network. Tokens must name the gateway in aud (ADR-0015).

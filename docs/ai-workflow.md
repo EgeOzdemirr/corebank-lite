@@ -966,3 +966,20 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - The dead-letter retention setting is gone rather than given a new default: an existing `.env` copied the old
     30-day value from `.env.example`, and the `.env` commands never overwrite a key, so a default alone would not have
     applied the decision. (The documentation check then caught this entry naming the removed variable.)
+
+- **Limit per client address before the token check (PR 12).** A WebFilter in front of Spring Security counts every
+  request per client address with the existing token bucket script. `X-Forwarded-For` is believed only from trusted
+  proxies (compose: the panel's nginx, by host name), read right to left. **Checked rather than assumed:**
+  - `InetAddress.getByName` resolves anything it does not take for a literal, so a header value such as `999.1.1.1`
+    or a host name would have made the gateway query DNS for a name the client chose. Header values are matched
+    against strict literal patterns first; `ClientAddressResolverTest` asserts that no lookup happens.
+  - Spring Security's `IpAddressMatcher` would have been the obvious range matcher, but it implements a servlet
+    interface and the gateway's `ArchitectureTest` forbids servlet types; a small `AddressRange` does the CIDR check.
+  - The panel's nginx used `$proxy_add_x_forwarded_for`, which appends to what the browser sent; it now replaces the
+    header with `$remote_addr`, so the gateway's right-to-left walk is not even needed for the panel.
+  - The panel has no fixed address in compose (a fixed subnet would force existing stacks to recreate their network),
+    so it is trusted by host name, looked up again every 5 seconds off the event loop; an unresolved name trusts
+    nothing, so a missing panel fails safe.
+  - IPv6 clients are bucketed per /64: one host may use any address in it.
+  - The first test of the bucket's expiry called `TTL` as the gateway's Redis user and was refused by the ACL, which
+    is right; the test now checks only that the key is under the gateway's prefix.

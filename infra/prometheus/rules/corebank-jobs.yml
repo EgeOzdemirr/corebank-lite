@@ -71,4 +71,4 @@ groups:
           severity: warning
         annotations:
           summary: "The gateway lets {{ $labels.limit }} requests through unlimited"
-          description: "The gateway cannot reach Redis, so per-user rate limits are not enforced. Check Redis and the gateway's connection to it."
+          description: "The gateway cannot reach Redis, so its rate limits (per client address and per user) are not enforced. Check Redis and the gateway's connection to it."

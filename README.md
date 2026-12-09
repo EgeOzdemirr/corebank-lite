@@ -54,7 +54,7 @@ flowchart LR
 | `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox and its relay to Kafka, internal gRPC posting API |
 | `services/transfer-service` | in progress | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry, recovery of unknown posting outcomes, reversals with maker-checker |
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation |
-| `services/gateway` | done | Single entry point: routing, token check (`aud` gateway), per-user rate limit in Redis |
+| `services/gateway` | done | Single entry point: routing, rate limits per client address and per user in Redis, token check |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
 | `frontend/panel` | in progress | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
@@ -267,11 +267,13 @@ transfer-service with `TRANSFER_PUBLIC_API_DOCUMENTATION=true`, audit-service wi
 
 **Gateway (ADR-0015).** Clients call `http://localhost:8083` with the same paths as the services
 (`/api/v1/accounts/**`, `/api/v1/transfers/**`, `/api/v1/reversals`, `/audit/**`); any other path gets 403. The
-gateway validates the token first (`aud` must contain `gateway`; 401 otherwise), then limits requests per user (the
-token's subject) in Redis: 20 per second with a burst of 40, transfer writes (every POST under `/api/v1/transfers`) 5
-per second with a burst of 10. Over the limit the answer is 429 `RATE_LIMITED` with `Retry-After: 1`. If Redis is
-down, requests pass and a WARN line says so; transfer writes are still refused with 503 by transfer-service's
-idempotency check. The services check the token again, so the gateway adds a layer and replaces none:
+gateway first limits requests per client address (50 per second with a burst of 100, the panel's users by the address
+its nginx forwards), then validates the token (`aud` must contain `gateway`; 401 otherwise), then limits requests per
+user (the token's subject) in Redis: 20 per second with a burst of 40, transfer writes (every POST under
+`/api/v1/transfers`) 5 per second with a burst of 10. Over a limit the answer is 429 `RATE_LIMITED` with
+`Retry-After: 1`. If Redis is down, requests pass and a WARN line says so; transfer writes are still refused with 503
+by transfer-service's idempotency check. The services check the token again, so the gateway adds a layer and replaces
+none:
 
 ```bash
 curl -s -H "Authorization: Bearer $(token accountadmin1)" localhost:8083/api/v1/accounts/<id>/balance
@@ -658,9 +660,10 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 
 - account-service, transfer-service, audit-service, notification-service and the gateway are implemented;
   customer-service is a skeleton.
-- The gateway does not rate limit requests without a valid token (they get 401 before the limiter); an IP-based limit
-  comes in week 6 (ADR-0015). In compose only the gateway reaches the services; with `compose.debug.yml`, or a
-  service run on the host, they can be called directly without a limit, and their own token checks still apply.
+- The limit per client address sees one address for every user behind a NAT, and locally Docker's bridge address
+  for every browser, so it is set high: it stops floods, not one heavy user (ADR-0015). In compose only the gateway
+  reaches the services; with `compose.debug.yml`, or a service run on the host, they can be called directly without
+  a limit, and their own token checks still apply.
 - A pending reversal request does not expire (ADR-0016); an alarm fires once one has waited a day (ADR-0018).
 - Notifications are simulated: there is no customer contact data in P1, so addresses are derived from the account
   id and nothing is delivered. A message can go out twice if a send fails after an earlier one succeeded (at least
@@ -716,9 +719,10 @@ nonce'lu sıkı bir içerik güvenliği politikası gönderir (ADR-0022). İç g
 ve transfer-service'in servis hesabı token'ını taşır
 (ADR-0013). Hesap sahibinin adı ve TCKN'si veritabanında AES-256-GCM ile şifreli, TCKN ayrıca anahtarlı bir arama
 indeksiyle (HMAC-SHA256) tutulur; audit kayıtlarının mesajı da şifrelidir ve zincir anahtarsız doğrulanır (ADR-0014).
-İstemciler tek giriş noktası olan gateway'i (`8083`) kullanır: gateway önce token'ı doğrular, sonra kullanıcı başına
-istek sayısını Redis'te sınırlar (aşımda 429); servisler token'ı yine kendileri de doğrular (ADR-0015). Her servis
-sağlık durumunu ve Prometheus metriklerini yalnız yerel arayüzde dinleyen ayrı bir yönetim portunda sunar; alarm
+İstemciler tek giriş noktası olan gateway'i (`8083`) kullanır: gateway önce istemci adresi başına, token'ı doğruladıktan
+sonra da kullanıcı başına istek sayısını Redis'te sınırlar (aşımda 429); servisler token'ı yine kendileri de doğrular
+(ADR-0015). Her servis sağlık durumunu ve Prometheus metriklerini yalnız yerel arayüzde dinleyen ayrı bir yönetim
+portunda sunar; alarm
 kuralları Prometheus'ta, panolar Grafana'dadır (ADR-0018). Bir havale, outbox ve Kafka üzerinden de, tek bir iz
 (trace) olarak Jaeger'de izlenebilir; loglar `traceId` içeren JSON satırlarıdır (ADR-0019). Denetim kayıtları
 `AUDIT_READ` rolüne sayfalı olarak listelenir; mesajlardaki IBAN'ların yalnız son dört hanesi ve adların yalnız baş
