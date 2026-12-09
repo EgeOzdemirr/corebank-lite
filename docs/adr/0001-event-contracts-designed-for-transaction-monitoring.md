@@ -117,8 +117,10 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   checks; unlike it, it depends on Spring (JDBC, Kafka, scheduling) and Micrometer, because that is what it is. What
   stays in each service: its contracts and the messages built from them (`Outbox*EventPublisher`), how a message is
   stored (`OutboxPayloadCodec`: encrypted for its row in account- and transfer-service), how its jobs are monitored
-  (`OutboxJobs`, an adapter over the service's `ScheduledJobMetrics`), the `outbox_event` table in its own migrations,
+  (`OutboxJobs`, over the service's `ScheduledJobMetrics`), the `outbox_event` table in its own migrations,
   and the `corebank.outbox.relay` settings. The relay's behaviour tests (ordering across instances, row locks, Kafka
   outages, metrics, cleanup, the writer) moved into the library; each service keeps the tests of its own events:
   encrypted in the outbox, valid contracts on their topics, no personal data in the log, an undecryptable row never
-  skipped.
+  skipped. A service supplies the codec and the jobs as two beans built with the library's factories
+  (`OutboxPayloadCodec.of`, `OutboxJobs.of`) from its field cipher and its job metrics: an adapter class per service
+  would be the same class in every service, a copy this amendment exists to avoid.

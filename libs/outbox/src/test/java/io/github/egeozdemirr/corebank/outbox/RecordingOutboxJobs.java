@@ -20,15 +20,7 @@ final class RecordingOutboxJobs implements OutboxJobs {
     }
 
     @Override
-    public void run(String job, Runnable work) {
-        runReportingSuccess(job, () -> {
-            work.run();
-            return true;
-        });
-    }
-
-    @Override
-    public void runReportingSuccess(String job, BooleanSupplier work) {
+    public void run(String job, BooleanSupplier work) {
         requireMonitored(job);
         boolean succeeded = false;
         try {

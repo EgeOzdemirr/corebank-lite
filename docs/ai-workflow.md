@@ -1025,4 +1025,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     helper). Caught by listing the remaining test methods before building; redone with a brace-counting cut by exact
     signature, checked the same way.
   - The library first lacked `slf4j-api` (the services had it through their starters); the compiler caught it.
+  - AI gave each service two small adapter classes for the library's ports (the encrypting codec and the job
+    monitoring), the same in account- and transfer-service: new copies in the pull request that removed the old ones.
+    SonarCloud's gate caught them (3.6% duplicated new lines, limit 3%). The library now has factories, and each
+    service builds the two from its field cipher and job metrics in a few lines of its own configuration.
 

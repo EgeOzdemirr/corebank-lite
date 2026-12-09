@@ -44,7 +44,7 @@ public class OutboxRelay {
     @Scheduled(fixedDelayString = "${corebank.outbox.relay.poll-interval}")
     void relayOnSchedule() {
         if (properties.enabled()) {
-            jobs.runReportingSuccess(JOB_NAME, this::relayBacklog);
+            jobs.run(JOB_NAME, this::relayBacklog);
         }
     }
 

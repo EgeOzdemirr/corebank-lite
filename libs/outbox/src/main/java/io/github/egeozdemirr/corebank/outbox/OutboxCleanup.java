@@ -30,7 +30,10 @@ public class OutboxCleanup {
     @Scheduled(fixedDelayString = "${corebank.outbox.relay.cleanup-interval}")
     void cleanUpOnSchedule() {
         if (properties.enabled()) {
-            jobs.run(JOB_NAME, this::deleteExpired);
+            jobs.run(JOB_NAME, () -> {
+                deleteExpired();
+                return true;
+            });
         }
     }
 
