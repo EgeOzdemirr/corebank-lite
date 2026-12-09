@@ -88,8 +88,9 @@ address:
 
 The other calls between containers were checked too. transfer-service's gRPC channel to account-service resolves the
 name again when its connection fails (grpc-java's DNS resolver, through the JVM's cache of 30 s), and a transfer
-posted right after account-service came back at a new address. JDBC, Kafka, Redis (Lettuce), the token request and
-the trace exporter resolve through the JVM, whose cache keeps an answer 30 s. They need no change.
+posted right after account-service came back at a new address. JDBC, Kafka, the token request and the trace exporter
+resolve through the JVM, whose cache keeps an answer 30 s. They need no change. Redis was wrongly counted among them:
+see the next amendment.
 
 `scripts/compose-smoke.sh` recreates the gateway and account-service while placeholders hold their old addresses, then
 checks a request through the panel, one through the gateway and a transfer's gRPC posting. Before the change, the
@@ -117,6 +118,15 @@ tested, could not show it. The owner found it on their own stack.
   tree because compose recreates a container whose bind mount comes from another directory, which would hide such a
   fault. CI's "Compose upgrade test" runs it from the pull request's base, or from main before a push. Run from PR 10
   to PR 11 it fails as the owner's stack did; from main to this change it passes.
+
+The upgrade test found a second fault at once. Recreating Redis gave it a new address, and transfer-service's Redis
+client kept calling the old one, now Kafka's, so every transfer write got 503 from the idempotency check (ADR-0006).
+Lettuce 7 does not resolve through the JVM, as the first amendment assumed: it depends on Netty's own DNS resolver,
+which keeps an answer for its TTL, ten minutes with Docker's DNS. transfer-service and the gateway now build Lettuce's
+resolver as Lettuce does, with its cache capped at 5 s (`RedisAddressCacheConfig`;
+`corebank.transfer.redis.address-cache-max-time-to-live`, and for the gateway the routes' own
+`corebank.gateway.service-addresses.cache-max-time-to-live`). `compose-smoke.sh` now recreates Redis at a new address
+too and posts a transfer after it.
 
 The monitoring back ends keep their settings mounted from `infra/`: they are read at start, so a change needs a
 restart (README), and nothing else depends on them.

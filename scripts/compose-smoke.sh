@@ -2,11 +2,11 @@
 # Starts the whole system with docker compose and checks it the way a client and an attacker on the host would see it
 # (ADR-0015, ADR-0024): everything healthy, a request with a token through the gateway, none without one, no service
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
-# gateway and account-service at new addresses and checks that the panel, the gateway and transfer-service's gRPC
-# channel find them again, and loads the demo data (README, Demo). Needs a complete .env and curl and jq on the host;
-# it leaves the containers running with two accounts and one transfer of its own and the demo data (CI removes
-# everything with docker compose down -v). On Docker Engine for Linux, holding an old address needs configured
-# subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
+# gateway, account-service and Redis at new addresses and checks that the panel, the gateway, transfer-service's gRPC
+# channel and its Redis client find them again, and loads the demo data (README, Demo). Needs a complete .env and curl
+# and jq on the host; it leaves the containers running with two accounts and a few transfers of its own and the demo
+# data (CI removes everything with docker compose down -v). On Docker Engine for Linux, holding an old address needs
+# configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -155,7 +155,7 @@ open_account() { # open_account <customer id> <holder name> <TCKN>: prints the n
   curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" --header "Authorization: Bearer $token" \
     --header 'Content-Type: application/json' --data "$(jq --null-input --compact-output \
       --arg customer "$1" --arg holder "$2" --arg tckn "$3" \
-      '{customerId: $customer, holderName: $holder, holderTckn: $tckn, currency: "TRY", openingDeposit: "100.00"}')" \
+      '{customerId: $customer, holderName: $holder, holderTckn: $tckn, currency: "TRY", openingDeposit: "1000.00"}')" \
     "$gateway_url/api/v1/accounts"
 }
 source_account=$(open_account c1000000-0000-4000-8000-000000000001 "Zeynep Arslan" 10000000146)
@@ -164,17 +164,30 @@ customer_token=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
   --data client_id=corebank-cli --data grant_type=password --data username=customer1 \
   --data-urlencode "password=$(env_value COREBANK_DEMO_USER_PASSWORD '')" \
   "$keycloak_url$REALM_PATH" | jq --raw-output .access_token)
-# Below the approval threshold, so transfer-service posts it at once over gRPC (ADR-0004, ADR-0005).
-transfer_status=$(curl --silent --max-time "$CHECK_TIMEOUT_SECONDS" --header "Authorization: Bearer $customer_token" \
-  --header "Idempotency-Key: compose-smoke-$(date +%s)" --header 'Content-Type: application/json' \
-  --data "$(jq --null-input --compact-output --arg source "$(jq --raw-output .accountId <<<"$source_account")" \
-    --arg target "$(jq --raw-output .iban <<<"$target_account")" \
-    '{sourceAccountId: $source, targetIban: $target, beneficiaryName: "Mehmet Demir",
-      amount: {amount: "10.00", currency: "TRY"}, channel: "INTERNET_BANKING"}')" \
-  "$gateway_url/api/v1/transfers" | jq --raw-output .status)
+transfers_sent=0
+# Below the approval threshold, so transfer-service posts it at once over gRPC (ADR-0004, ADR-0005). Each one has an
+# idempotency key of its own, which transfer-service keeps in Redis (ADR-0006). Prints the transfer's status.
+post_transfer() {
+  transfers_sent=$((transfers_sent + 1))
+  curl --silent --max-time "$CHECK_TIMEOUT_SECONDS" --header "Authorization: Bearer $customer_token" \
+    --header "Idempotency-Key: compose-smoke-$(date +%s)-$transfers_sent" --header 'Content-Type: application/json' \
+    --data "$(jq --null-input --compact-output --arg source "$(jq --raw-output .accountId <<<"$source_account")" \
+      --arg target "$(jq --raw-output .iban <<<"$target_account")" \
+      '{sourceAccountId: $source, targetIban: $target, beneficiaryName: "Mehmet Demir",
+        amount: {amount: "10.00", currency: "TRY"}, channel: "INTERNET_BANKING"}')" \
+    "$gateway_url/api/v1/transfers" | jq --raw-output .status
+}
+transfer_status=$(post_transfer)
 [[ "$transfer_status" == POSTED ]] \
   || fail "a transfer after account-service was recreated ended $transfer_status, not POSTED (gRPC channel)"
 passed "transfer-service posts to account-service at its new address over gRPC"
+
+transfer_is_posted() {
+  [[ "$(post_transfer)" == POSTED ]]
+}
+recreate_at_new_addresses redis
+eventually "transfer-service did not reach the recreated Redis (idempotency store)" transfer_is_posted
+passed "transfer-service reaches Redis at its new address"
 
 # The demo container is a client on the edge network; the script checks the status of every transfer it makes.
 docker compose --profile demo run --rm demo-data >/dev/null || fail "the demo data did not load (README, Demo)"

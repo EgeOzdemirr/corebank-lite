@@ -192,6 +192,10 @@ corebank:
           approval-threshold: 2000.00
           single-transaction-limit: 5000.00
           daily-limit: 10000.00
+    redis:
+      # A recreated Redis container gets a new address; the Redis client looks it up again at least this often instead
+      # of trusting the DNS answer for its own TTL, ten minutes with Docker's DNS (ADR-0024).
+      address-cache-max-time-to-live: 5s
     idempotency:
       # A completed request is replayed for 24 hours; a running one holds its key for at most a minute, far above the
       # slowest request (5 s posting budget plus account lookups), so a crashed request does not block it for a day.
