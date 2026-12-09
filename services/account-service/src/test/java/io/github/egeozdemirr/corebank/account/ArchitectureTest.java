@@ -82,10 +82,12 @@ class ArchitectureTest {
             .that().resideOutsideOfPackage("..account.api.grpc..")
             .should().dependOnClassesThat().resideInAPackage("io.github.egeozdemirr.corebank.contracts.grpc..");
 
-    /** Kafka is an outbox detail: business code writes outbox rows and never talks to the broker (ADR-0007). */
+    /**
+     * Kafka is an outbox detail: the service writes outbox rows and the outbox library's relay publishes them; no class
+     * of the service talks to the broker (ADR-0007).
+     */
     @ArchTest
-    static final ArchRule ONLY_THE_OUTBOX_RELAY_KNOWS_KAFKA = noClasses()
-            .that().resideOutsideOfPackage("..account.infrastructure.outbox.relay..")
+    static final ArchRule ONLY_THE_OUTBOX_LIBRARY_KNOWS_KAFKA = noClasses()
             .should().dependOnClassesThat().resideInAnyPackage("org.apache.kafka..", "org.springframework.kafka..");
 
     /** No personal data in a path or a query string (ADR-0019). */

@@ -84,8 +84,8 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   account-service and transfer-service, because each service's domain may change on its own.
 
   **The other technical copies stay where they are for now:** the transactional outbox and its relay (ADR-0007: the
-  JDBC store, the ordered Kafka sender, the relay, its cleanup job, the outbox entity, the `traceparent` reader), the
-  scheduled job metrics (ADR-0018), the security error handlers and the requester authentication (ADR-0012), the
+  JDBC store, the ordered Kafka sender, the relay, its cleanup job, the outbox entity, the `traceparent` reader; moved
+  into `libs/outbox` on 2026-12-10, below), the scheduled job metrics (ADR-0018), the security error handlers and the requester authentication (ADR-0012), the
   logging context filter (ADR-0019), the migration that encrypted existing rows (ADR-0014), and the consumers' log
   fields and dead-letter recoverer (ADR-0010). **Rule:** a copied technical class that needs a change of behaviour
   moves into a library under the rules above first, instead of being changed in every copy; the move gets an
@@ -104,3 +104,23 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   a library instead.
   A change to a domain copy (`Money`, `Iban`) made in both services would turn it red as well; such a change is
   decided in its own pull request.
+- **2026-12-10: the outbox is the second library, `libs/outbox`.** open-banking-service (ADR-0026) publishes events
+  too, and a third copy of the outbox would put several hundred duplicated lines into one pull request, past the
+  gate's 3%. The owner decided to move the outbox into a library first, in a pull request of its own that changes no
+  behaviour, and widened the rule: a shared technical library may also be code whose mistakes lose or reorder
+  events, not only code whose mistakes are security problems. Domain code is still never shared.
+
+  `libs/outbox` holds the writer (`OutboxWriter`, which now writes the row with JDBC instead of each service's JPA
+  entity), the relay, the ordered Kafka sender, the cleanup job, the backlog metric, the `traceparent` reader, the
+  producer listener that keeps message contents out of the log, and their Spring wiring (`OutboxAutoConfiguration`).
+  Like `libs/crypto`, it knows no service, no domain and no event contract, which an ArchUnit rule in the library
+  checks; unlike it, it depends on Spring (JDBC, Kafka, scheduling) and Micrometer, because that is what it is. What
+  stays in each service: its contracts and the messages built from them (`Outbox*EventPublisher`), how a message is
+  stored (`OutboxPayloadCodec`: encrypted for its row in account- and transfer-service), how its jobs are monitored
+  (`OutboxJobs`, over the service's `ScheduledJobMetrics`), the `outbox_event` table in its own migrations,
+  and the `corebank.outbox.relay` settings. The relay's behaviour tests (ordering across instances, row locks, Kafka
+  outages, metrics, cleanup, the writer) moved into the library; each service keeps the tests of its own events:
+  encrypted in the outbox, valid contracts on their topics, no personal data in the log, an undecryptable row never
+  skipped. A service supplies the codec and the jobs as two beans built with the library's factories
+  (`OutboxPayloadCodec.of`, `OutboxJobs.of`) from its field cipher and its job metrics: an adapter class per service
+  would be the same class in every service, a copy this amendment exists to avoid.

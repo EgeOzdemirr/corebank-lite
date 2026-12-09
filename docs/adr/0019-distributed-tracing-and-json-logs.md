@@ -106,8 +106,8 @@ every container's log) still find them if they ever appear.
   spans of the gateway, transfer-service, the `LedgerService/PostTransfer` call on both sides, and the consumers in
   audit-service and notification-service. It waits until every service and both ends of the gRPC call are in the trace,
   since services export spans in batches and a span only when it ends. No span holds the transfer's names or IBANs.
-- `TracingIT` (transfer-service) and the outbox relay tests (`KafkaOrderedSenderTest`, `OutboxRelayIT` in both
-  services): a request's trace is stored with its events and sent as the Kafka header.
+- `TracingIT` (transfer-service) and the outbox relay tests (`KafkaOrderedSenderTest`, `OutboxRelayIT` in
+  `libs/outbox` since 2026-12-10): a request's trace is stored with its events and sent as the Kafka header.
 - `AuditTrailIT`, `NotificationIT`: a consumer's log lines carry the trace id of the request that caused the event.
 - `ArchitectureTest` in account-service, transfer-service and audit-service (`PersonalDataInUrlRules`, with
   `PersonalDataInUrlRulesTest` showing that it refuses an IBAN-named path variable, text in a path, a TCKN-named or

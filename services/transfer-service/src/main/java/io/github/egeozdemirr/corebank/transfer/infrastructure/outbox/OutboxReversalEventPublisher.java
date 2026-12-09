@@ -1,10 +1,11 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.outbox;
 
-import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.github.egeozdemirr.corebank.outbox.OutboxMessage;
+import io.github.egeozdemirr.corebank.outbox.OutboxWriter;
 import io.github.egeozdemirr.corebank.transfer.application.port.ReversalEventPublisher;
 import io.github.egeozdemirr.corebank.transfer.domain.reversal.ReversalEvent;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.context.RequestContext;
-import io.github.egeozdemirr.corebank.transfer.infrastructure.crypto.ProtectedColumn;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,20 +21,14 @@ class OutboxReversalEventPublisher implements ReversalEventPublisher {
 
     private static final String REVERSAL_AGGREGATE = "TransferReversal";
 
-    private final OutboxEventJpaRepository repository;
+    private final OutboxWriter writer;
     private final JsonMapper jsonMapper;
     private final RequestContext requestContext;
-    private final FieldCipher cipher;
-    private final CurrentTraceParent traceParent;
 
-    OutboxReversalEventPublisher(OutboxEventJpaRepository repository, JsonMapper jsonMapper,
-                                 RequestContext requestContext, FieldCipher cipher,
-                                 CurrentTraceParent traceParent) {
-        this.repository = repository;
+    OutboxReversalEventPublisher(OutboxWriter writer, JsonMapper jsonMapper, RequestContext requestContext) {
+        this.writer = writer;
         this.jsonMapper = jsonMapper;
         this.requestContext = requestContext;
-        this.cipher = cipher;
-        this.traceParent = traceParent;
     }
 
     /** MANDATORY: an outbox row written outside the business transaction would break the outbox guarantee. */
@@ -43,10 +38,9 @@ class OutboxReversalEventPublisher implements ReversalEventPublisher {
         UUID eventId = UUID.randomUUID();
         Object message = ReversalEventMapper.toMessage(event, eventId, requestContext.correlationId(),
                 requestContext.actorUserId());
-        byte[] payload = cipher.encrypt(jsonMapper.writeValueAsString(message), ProtectedColumn.OUTBOX_EVENT_PAYLOAD,
-                eventId);
-        repository.save(new OutboxEventJpaEntity(eventId, ReversalEventMapper.definitionOf(event), REVERSAL_AGGREGATE,
-                event.details().reversalId().value(), event.details().order().source().accountId().toString(),
-                payload, event.occurredAt(), traceParent.value().orElse(null)));
+        EventCatalog definition = ReversalEventMapper.definitionOf(event);
+        writer.append(new OutboxMessage(eventId, definition.eventType(), definition.schemaVersion(), definition.topic(),
+                event.details().order().source().accountId().toString(), REVERSAL_AGGREGATE,
+                event.details().reversalId().value(), jsonMapper.writeValueAsString(message), event.occurredAt()));
     }
 }

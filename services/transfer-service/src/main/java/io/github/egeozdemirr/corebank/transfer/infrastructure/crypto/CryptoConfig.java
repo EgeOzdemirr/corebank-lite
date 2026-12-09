@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.crypto;
 
 import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.crypto.KeyedHash;
+import io.github.egeozdemirr.corebank.outbox.OutboxPayloadCodec;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,5 +28,16 @@ class CryptoConfig {
     @Bean
     KeyedHash idempotencyHash(KeyMaterialSource keys) {
         return KeyedHash.fromKeyset(keys.idempotencyHmacKey(), CryptoProperties.IDEMPOTENCY_HMAC_KEY);
+    }
+
+    /**
+     * Outbox messages carry names and IBANs, so they are stored only as ciphertext bound to their row (ADR-0014); the
+     * relay decrypts them for Kafka, which carries them over TLS to its authorised users (ADR-0025).
+     */
+    @Bean
+    OutboxPayloadCodec outboxPayloadCodec(FieldCipher cipher) {
+        return OutboxPayloadCodec.of(
+                (message, eventId) -> cipher.encrypt(message, ProtectedColumn.OUTBOX_EVENT_PAYLOAD, eventId),
+                (stored, eventId) -> cipher.decrypt(stored, ProtectedColumn.OUTBOX_EVENT_PAYLOAD, eventId));
     }
 }

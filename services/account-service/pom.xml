@@ -118,6 +118,11 @@
             <groupId>io.github.egeozdemirr</groupId>
             <artifactId>crypto</artifactId>
         </dependency>
+        <!-- The transactional outbox and its relay to Kafka (ADR-0007). -->
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>outbox</artifactId>
+        </dependency>
         <!-- Validates Keycloak access tokens (ADR-0012). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
