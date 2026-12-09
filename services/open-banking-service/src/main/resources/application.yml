@@ -15,6 +15,39 @@ spring:
         logServerErrorDetail: false
   flyway:
     locations: classpath:db/migration
+  ssl:
+    bundle:
+      pem:
+        # The CA that signed account-service's gRPC certificate (ADR-0013); only this CA is trusted on that channel.
+        # The default is the development CA of infra/tls/generate-dev-certs.sh for a run from this module's directory.
+        grpc-account-service:
+          truststore:
+            certificate: ${GRPC_TLS_CA:file:../../infra/tls/generated/ca.crt}
+  security:
+    oauth2:
+      client:
+        # The service account of the realm's open-banking-service client; its token carries ACCOUNT_LOOKUP and
+        # aud=account-service, which reaches account-service's lookups only (ADR-0013, ADR-0026). The secret comes from
+        # .env or the environment, never from here.
+        registration:
+          account-service:
+            provider: corebank
+            client-id: open-banking-service
+            client-secret: ${OPEN_BANKING_SERVICE_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+        provider:
+          corebank:
+            token-uri: ${KEYCLOAK_TOKEN_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/token}
+  grpc:
+    client:
+      channel:
+        account-service:
+          # Internal ledger API of account-service (ADR-0004), over TLS with the service account token (ADR-0013).
+          # The host name must be one of the server certificate's names (account-service, localhost).
+          target: ${ACCOUNT_SERVICE_GRPC_TARGET:static://localhost:9090}
+          ssl:
+            enabled: true
+            bundle: grpc-account-service
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9093}
     # Kafka accepts only SASL_SSL with SCRAM-SHA-512 users (ADR-0025). This service's user and password; no default for
@@ -49,11 +82,37 @@ corebank:
       stale-after:
         outbox-relay: 5m        # runs every 500 ms
         outbox-cleanup: 3h      # hourly
+        consent-expiry: 10m     # every minute
   # Time limits of consents (ADR-0026). A received consent waits this long for the customer's answer, then expires; a
   # third party may ask for at most this validity, counted from receipt.
   consents:
     authorisation-window: 15m
     maximum-validity: 90d
+    # The job that closes consents whose time is up (ADR-0026): how often it runs and how many consents it reads at a
+    # time. A received consent's window is minutes, so a minute's delay is small next to it.
+    expiry:
+      interval: 1m
+      initial-delay: 1m
+      batch-size: 100
+      # Longest a run may hold the cluster-wide lock (ADR-0008); far longer than a run takes.
+      lock-at-most-for: 5m
+  account-service:
+    # The customer waits for these lookups when authorising a consent.
+    call-deadline: 2s
+  security:
+    # Access tokens from the corebank realm (ADR-0012); keys are fetched from jwk-set-uri, which may name another host
+    # than the issuer inside a container network.
+    token:
+      issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/corebank}
+      jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/certs}
+      audience: open-banking-service
+    # The service account token for account-service's gRPC API (ADR-0013), from libs/security.
+    service-token:
+      registration-id: account-service
+      # The token is fetched inside a gRPC call, before it is sent; Keycloak gets this long to connect and to answer.
+      request-timeout: 1s
+      # Tokens live 5 minutes; one is replaced a minute before it runs out.
+      refresh-before-expiry: 60s
   outbox:
     relay:
       enabled: true
@@ -64,13 +123,9 @@ corebank:
       cleanup-interval: 1h
       cleanup-batch-size: 1000
 
-# The consent API follows in the next roadmap step. Until then the web server carries only the management endpoints, on
-# the management port (ADR-0018); local runs bind it to the loopback interface only, the container image to every
-# interface. Not named MANAGEMENT_SERVER_ADDRESS: Spring would bind that variable to management.server.address, which a
-# service without a separate management port refuses to start with.
+# The consent API (ADR-0026), reached only through the gateway (ADR-0015).
 server:
-  port: ${OPEN_BANKING_SERVICE_MANAGEMENT_PORT:8095}
-  address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
+  port: ${OPEN_BANKING_SERVICE_PORT:8084}
 
 management:
   # Traces (ADR-0019): W3C trace context in and out over HTTP and Kafka; spans go to an OTLP collector over HTTP, Jaeger
@@ -83,6 +138,11 @@ management:
       export:
         otlp:
           endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  # Health and Prometheus only, without a token (ADR-0018); local runs bind it to the loopback interface only, the
+  # container image to every interface.
+  server:
+    port: ${OPEN_BANKING_SERVICE_MANAGEMENT_PORT:8095}
+    address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
   endpoints:
     web:
       exposure:
@@ -103,7 +163,3 @@ logging:
   structured:
     format:
       console: ecs
-    json:
-      # The actor sits in the logging context only to be copied into events (MdcRequestContext); log lines leave it out,
-      # so a line never ties a user to what went wrong.
-      exclude: actorUserId

@@ -38,7 +38,10 @@ Context for AI assistants (and humans) working in this repository.
   through simulated e-mail and SMS senders; masked IBANs only, never a reversal's reason or staff, no address or text
   stored; JDBC only, no HTTP API.
 - `services/open-banking-service/`: customers' consents for third party providers (ADR-0026): identifiers only, no
-  personal data; publishes `ConsentGranted` keyed by the customer through `libs/outbox`. JDBC only; its API follows.
+  personal data. Its consent API serves third parties (`OB_TPP`, named by the token's client) and customers
+  (`customer_id`); authorisation checks ownership over account-service's gRPC lookups (`ACCOUNT_LOOKUP` only,
+  ADR-0013); an expiry job runs under ShedLock. Publishes `ConsentGranted` and `ConsentClosed` keyed by the customer
+  through `libs/outbox`. JDBC only.
 - `services/{gateway,customer-service}/`: skeletons; each gets its dependencies in the roadmap week that implements it.
 - `e2e-tests/`: end-to-end tests of the whole system, in the `e2e` Maven profile only.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
@@ -58,7 +61,7 @@ Context for AI assistants (and humans) working in this repository.
   `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one.
   `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo).
 - Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081, audit-service HTTP 8082, gateway 8083,
-  panel 4200;
+  open-banking-service HTTP 8084, panel 4200;
   management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8095; Prometheus 9095,
   Grafana 3000 and Jaeger 16686 (UI) and 4318 (OTLP) in compose (all configurable through `.env`).
 - Tracing (ADR-0019): the outbox stores each event's `traceparent` and the relay sends it as a Kafka header; logs are

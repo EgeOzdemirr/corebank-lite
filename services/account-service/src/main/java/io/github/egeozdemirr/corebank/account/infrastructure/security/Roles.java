@@ -6,8 +6,13 @@ final class Roles {
     static final String ACCOUNT_ADMIN = "ACCOUNT_ADMIN";
     /** Reads the nightly reconciliation's runs (ADR-0023), as it reads the audit trail (ADR-0021). */
     static final String AUDIT_READ = "AUDIT_READ";
-    /** Held only by transfer-service's service account; needed for every internal gRPC call (ADR-0013). */
+    /** Held only by transfer-service's service account; allows every internal gRPC call (ADR-0013). */
     static final String LEDGER_POSTING = "LEDGER_POSTING";
+    /**
+     * Held only by open-banking-service's service account; allows the gRPC lookups of a customer account and nothing
+     * that writes (ADR-0013, ADR-0026).
+     */
+    static final String ACCOUNT_LOOKUP = "ACCOUNT_LOOKUP";
 
     private Roles() {
     }

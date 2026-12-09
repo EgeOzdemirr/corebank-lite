@@ -8,5 +8,7 @@ public enum ErrorCategory {
     INVALID_INPUT,
     NOT_FOUND,
     /** The request contradicts the consent's current state. */
-    CONFLICT
+    CONFLICT,
+    /** A service this one depends on did not answer; the request may be repeated later. */
+    UNAVAILABLE
 }

@@ -21,15 +21,16 @@ import java.time.ZonedDateTime;
 import java.util.Set;
 
 /**
- * Guards the layer rules in CLAUDE.md: application -> domain, infrastructure implements application ports, the domain
- * depends on nothing but the JDK, the application layer knows Spring only through its stereotype and transaction
- * annotations, the event contracts are known by the outbox adapter only, Kafka by the outbox library only, there is no
- * web layer yet, and time comes only from the Clock. The api layer and its rules come with the consent API.
+ * Guards the layer rules in CLAUDE.md: api -> application -> domain, infrastructure implements application ports, the
+ * domain depends on nothing but the JDK, the application layer knows Spring only through its stereotype and
+ * transaction annotations, the event contracts are known by the outbox adapter only, the gRPC contracts by the gRPC
+ * adapter only, Kafka by the outbox library only, and time comes only from the Clock.
  */
 @AnalyzeClasses(packages = "io.github.egeozdemirr.corebank.openbanking",
         importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
+    private static final String API = "..openbanking.api..";
     private static final String DOMAIN = "..openbanking.domain..";
     private static final String APPLICATION = "..openbanking.application..";
     private static final String INFRASTRUCTURE = "..openbanking.infrastructure..";
@@ -38,12 +39,14 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule LAYERS_RESPECT_DEPENDENCY_DIRECTION = layeredArchitecture()
             .consideringOnlyDependenciesInLayers()
+            .layer("Api").definedBy(API)
             .layer("Application").definedBy(APPLICATION)
             .layer("Domain").definedBy(DOMAIN)
             .layer("Infrastructure").definedBy(INFRASTRUCTURE)
+            .whereLayer("Api").mayNotBeAccessedByAnyLayer()
             .whereLayer("Infrastructure").mayNotBeAccessedByAnyLayer()
-            .whereLayer("Application").mayOnlyBeAccessedByLayers("Infrastructure")
-            .whereLayer("Domain").mayOnlyBeAccessedByLayers("Application", "Infrastructure");
+            .whereLayer("Application").mayOnlyBeAccessedByLayers("Api", "Infrastructure")
+            .whereLayer("Domain").mayOnlyBeAccessedByLayers("Api", "Application", "Infrastructure");
 
     @ArchTest
     static final ArchRule DOMAIN_IS_FRAMEWORK_FREE = classes().that().resideInAPackage(DOMAIN)
@@ -56,10 +59,19 @@ class ArchitectureTest {
                     "java..", "org.slf4j..", DOMAIN, APPLICATION,
                     "org.springframework.stereotype..", "org.springframework.transaction.annotation..");
 
-    /** The consent API is the next roadmap step; until then nothing is served but the management endpoints. */
+    /** HTTP stays in the api layer, plus the request filter and the security rules of infrastructure. */
     @ArchTest
-    static final ArchRule NO_WEB_LAYER = noClasses().should().dependOnClassesThat()
-            .resideInAnyPackage("org.springframework.web..", "jakarta.servlet..");
+    static final ArchRule WEB_ONLY_AT_THE_EDGE = noClasses()
+            .that().resideInAnyPackage(DOMAIN, APPLICATION)
+            .should().dependOnClassesThat().resideInAnyPackage("org.springframework.web..", "jakarta.servlet..",
+                    "org.springframework.http..", "org.springframework.security..");
+
+    /** Only the gRPC adapter knows account-service's contract (ADR-0004); the IBAN in its answers goes no further. */
+    @ArchTest
+    static final ArchRule ONLY_THE_GRPC_ADAPTER_KNOWS_THE_GRPC_CONTRACTS = noClasses()
+            .that().resideOutsideOfPackage("..openbanking.infrastructure.grpc..")
+            .should().dependOnClassesThat().resideInAnyPackage("io.github.egeozdemirr.corebank.contracts.grpc..",
+                    "io.grpc..");
 
     /** Only the outbox adapter translates the domain's events into the published contracts (ADR-0007). */
     @ArchTest
@@ -78,10 +90,7 @@ class ArchitectureTest {
     static final ArchRule NO_ORM = noClasses().should().dependOnClassesThat()
             .resideInAnyPackage("jakarta.persistence..", "org.hibernate..");
 
-    /**
-     * The logging context is read only to copy the request's correlation id and actor into events; the actor is left
-     * out of every log line (application.yml, ADR-0019).
-     */
+    /** The logging context carries only the request's correlation id, written and read by the request context. */
     @ArchTest
     static final ArchRule ONLY_THE_REQUEST_CONTEXT_READS_THE_LOGGING_CONTEXT = noClasses()
             .that().resideOutsideOfPackage("..openbanking.infrastructure.context..")

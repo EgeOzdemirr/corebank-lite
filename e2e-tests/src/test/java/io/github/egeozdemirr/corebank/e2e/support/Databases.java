@@ -39,6 +39,24 @@ public final class Databases {
                 .formatted(placeholders), correlationIds);
     }
 
+    /**
+     * The audit trail's records of one consent's events, in chain order. They are found through open-banking-service's
+     * outbox, whose rows name the consent and the event id: the expiry job's events have a correlation id of their own.
+     */
+    public List<Map<String, Object>> auditRecordsOfConsent(String consentId) {
+        String[] eventIds = query(CorebankEnvironment.OPEN_BANKING_DATABASE,
+                "SELECT id::text AS id FROM outbox_event WHERE aggregate_id = ?::uuid", consentId).stream()
+                .map(row -> (String) row.get("id")).toArray(String[]::new);
+        if (eventIds.length == 0) {
+            return List.of();
+        }
+        String placeholders = String.join(", ", Collections.nCopies(eventIds.length, "?::uuid"));
+        return query(CorebankEnvironment.AUDIT_DATABASE, """
+                SELECT sequence_number, event_type, actor_user_id, correlation_id
+                FROM audit_record WHERE event_id IN (%s) ORDER BY sequence_number""".formatted(placeholders),
+                eventIds);
+    }
+
     public List<Map<String, Object>> notificationsOfTransfer(String transferId) {
         return query(CorebankEnvironment.NOTIFICATION_DATABASE, """
                 SELECT template, channel, recipient_role, recipient_account_id::text AS recipient_account_id

@@ -1055,3 +1055,23 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - The library's handler test first used a plain `JsonMapper`, which writes a problem's properties under
     `properties` instead of at the top level as Spring Boot's mapper does; the test caught it and now registers the
     same mixin.
+
+- **The consent API, `ConsentClosed` and the expiry job (ADR-0026, ADR-0013).** The owner approved the file plan with
+  the third party naming the customer and the accounts, ownership checked over gRPC at authorisation, and added two
+  requirements: account-service checks the gRPC role per method, so open-banking-service's `ACCOUNT_LOOKUP` reaches
+  the lookups only, and every closing of a consent is published and audited (KVKK: when and by whom consent ended).
+  AI chose one `ConsentClosed` with a reason over one event per transition and wrote down why. **What AI got wrong and
+  how it was caught:**
+  - ADR-0026 had promised that a revocation never overtakes its grant; with closings on a topic of their own that is
+    not true. Caught while designing the closing event; the ADR now says consumers order a consent's events by time.
+  - The web slice test shared its in-memory fakes across tests through the cached Spring context, so one test's
+    "account-service down" made the next test's revocation fail with 409 and a listing see another test's consent.
+    The two failing tests caught it; the fakes are reset before each test.
+  - The management IT expected 404 for unexposed actuator paths; with the API on its own port they fall to the API's
+    security chain and answer 401, as in transfer-service. Caught by the IT and aligned with transfer-service's.
+  - SpotBugs caught the request and response records exposing their lists and the correlation id filter writing a
+    request header back, PMD a `null` assignment and a needless qualified name, Checkstyle five long lines (one in a
+    gateway test, found only by the full build).
+  - The test properties first left the gRPC channel's CA bundle at the development CA's path, which does not exist in
+    CI; no test reaches account-service over TLS (the end-to-end tests do, with real certificates), so the tests'
+    bundle now trusts nothing extra.

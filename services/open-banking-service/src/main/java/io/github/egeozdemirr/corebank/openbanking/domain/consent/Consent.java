@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.openbanking.domain.consent;
 
+import io.github.egeozdemirr.corebank.openbanking.domain.event.ConsentClosed;
 import io.github.egeozdemirr.corebank.openbanking.domain.event.ConsentGranted;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentStateTransitionException;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.InvalidConsentException;
@@ -68,21 +69,31 @@ public final class Consent {
     }
 
     /** The customer refuses a consent waiting for an answer. */
-    public void reject(Instant now) {
-        moveTo(ConsentStatus.REJECTED, now);
+    public ConsentClosed reject(Instant now) {
+        return close(ConsentStatus.REJECTED, now);
     }
 
     /** The customer withdraws an authorised consent before it expires. */
-    public void revoke(Instant now) {
-        moveTo(ConsentStatus.REVOKED, now);
+    public ConsentClosed revoke(Instant now) {
+        return close(ConsentStatus.REVOKED, now);
     }
 
     /** Ends a consent whose time is up: a received one's authorisation window, an authorised one's validity. */
-    public void expire(Instant now) {
+    public ConsentClosed expire(Instant now) {
         if (!isDueToExpire(now)) {
             throw new ConsentStateTransitionException(status, ConsentStatus.EXPIRED, "its time is not up");
         }
-        moveTo(ConsentStatus.EXPIRED, now);
+        return close(ConsentStatus.EXPIRED, now);
+    }
+
+    /** Whether this customer may see and answer the consent; anyone else is told it does not exist. */
+    public boolean belongsTo(CustomerId customer) {
+        return request.customerId().equals(customer);
+    }
+
+    /** Whether this third party asked for the consent; any other is told it does not exist. */
+    public boolean wasRequestedBy(TppClientId tpp) {
+        return request.tppClientId().equals(tpp);
     }
 
     public boolean isDueToExpire(Instant now) {
@@ -91,6 +102,12 @@ public final class Consent {
             case AUTHORISED -> !now.isBefore(request.validUntil());
             case REJECTED, REVOKED, EXPIRED -> false;
         };
+    }
+
+    private ConsentClosed close(ConsentStatus finalStatus, Instant now) {
+        ConsentStatus previous = status;
+        moveTo(finalStatus, now);
+        return new ConsentClosed(id, request.customerId(), request.tppClientId(), finalStatus, previous, now);
     }
 
     private void moveTo(ConsentStatus next, Instant now) {

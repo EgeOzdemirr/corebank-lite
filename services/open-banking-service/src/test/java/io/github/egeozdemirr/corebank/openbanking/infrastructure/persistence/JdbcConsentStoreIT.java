@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.openbanking.domain.consent.Consent;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.ConsentId;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.ConsentRules;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.ConsentStatus;
+import io.github.egeozdemirr.corebank.openbanking.domain.consent.CustomerId;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConcurrentConsentChangeException;
 import io.github.egeozdemirr.corebank.openbanking.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.openbanking.support.PostgresContainerConfiguration;
@@ -114,6 +115,41 @@ class JdbcConsentStoreIT {
     }
 
     @Test
+    void findByCustomer_listsOnlyThatCustomersConsents_newestFirst() {
+        CustomerId customer = new CustomerId(UUID.randomUUID());
+        Consent older = stored(TestConsents.received(rules, clock.instant().minusSeconds(60), customer));
+        Consent newer = stored(TestConsents.received(rules, clock.instant(), customer));
+        stored();
+
+        assertThat(reader.findByCustomer(customer)).extracting(Consent::id).containsExactly(newer.id(), older.id());
+    }
+
+    /**
+     * A received consent is due when its window ends, an authorised one when its validity ends; final ones never. The
+     * consents are received at a time no other test uses, so the other tests' consents are not due yet.
+     */
+    @Test
+    void findDueToExpire_returnsOpenConsentsPastTheirDeadline_earliestFirst() {
+        Instant base = Instant.parse("2001-01-01T00:00:00Z");
+        Consent unanswered = stored(TestConsents.received(rules, base));
+        Consent authorised = stored(TestConsents.received(rules, base.plusSeconds(60)));
+        Consent rejected = stored(TestConsents.received(rules, base.plusSeconds(120)));
+        transactions.executeWithoutResult(status -> {
+            authorised.authorise(base.plusSeconds(120));
+            writer.update(authorised);
+            rejected.reject(base.plusSeconds(180));
+            writer.update(rejected);
+        });
+        Instant afterWindows = base.plus(Duration.ofMinutes(20));
+        Instant afterValidity = base.plus(TestConsents.VALIDITY).plus(Duration.ofMinutes(2));
+
+        assertThat(reader.findDueToExpire(afterWindows, 10)).containsExactly(unanswered.id());
+        assertThat(reader.findDueToExpire(afterValidity, 10)).containsExactly(unanswered.id(), authorised.id());
+        assertThat(reader.findDueToExpire(afterValidity, 1)).containsExactly(unanswered.id());
+        assertThat(reader.findDueToExpire(base, 10)).isEmpty();
+    }
+
+    @Test
     void database_refusesAStatusTheDomainDoesNotKnow() {
         Consent consent = stored();
 
@@ -123,7 +159,10 @@ class JdbcConsentStoreIT {
     }
 
     private Consent stored() {
-        Consent consent = TestConsents.received(rules, clock.instant());
+        return stored(TestConsents.received(rules, clock.instant()));
+    }
+
+    private Consent stored(Consent consent) {
         transactions.executeWithoutResult(status -> writer.add(consent));
         return consent;
     }

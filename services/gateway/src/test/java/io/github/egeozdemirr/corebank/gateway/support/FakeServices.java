@@ -15,15 +15,16 @@ import java.util.concurrent.BlockingDeque;
 import java.util.concurrent.LinkedBlockingDeque;
 
 /**
- * Stand-ins for account-service, transfer-service and audit-service: each answers 200 with its own name and records
- * what it received, so a test sees where the gateway routed a request and which headers arrived. They know nothing
- * about tokens; the real services' checks are tested in their own modules.
+ * Stand-ins for account-service, transfer-service, audit-service and open-banking-service: each answers 200 with its
+ * own name and records what it received, so a test sees where the gateway routed a request and which headers arrived.
+ * They know nothing about tokens; the real services' checks are tested in their own modules.
  */
 public final class FakeServices implements AutoCloseable {
 
     public static final String ACCOUNT_SERVICE = "account-service";
     public static final String TRANSFER_SERVICE = "transfer-service";
     public static final String AUDIT_SERVICE = "audit-service";
+    public static final String OPEN_BANKING_SERVICE = "open-banking-service";
     /** The fakes answer with this header naming themselves. */
     public static final String SERVED_BY = "X-Served-By";
 
@@ -39,7 +40,8 @@ public final class FakeServices implements AutoCloseable {
         servers = Map.of(
                 ACCOUNT_SERVICE, start(ACCOUNT_SERVICE),
                 TRANSFER_SERVICE, start(TRANSFER_SERVICE),
-                AUDIT_SERVICE, start(AUDIT_SERVICE));
+                AUDIT_SERVICE, start(AUDIT_SERVICE),
+                OPEN_BANKING_SERVICE, start(OPEN_BANKING_SERVICE));
     }
 
     public URI uri(String service) {

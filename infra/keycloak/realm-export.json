@@ -86,6 +86,18 @@
         "description": "Service only: the internal gRPC ledger API of account-service. Never a person.",
         "composite": false,
         "clientRole": false
+      },
+      {
+        "name": "ACCOUNT_LOOKUP",
+        "description": "Service only: the account lookups of account-service's internal gRPC API, no posting (ADR-0013, ADR-0026). Never a person.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "OB_TPP",
+        "description": "A third party provider's client: asks customers for open banking consents and reads its own (ADR-0026). Never a person.",
+        "composite": false,
+        "clientRole": false
       }
     ]
   },
@@ -170,6 +182,19 @@
           "consentRequired": false,
           "config": {
             "included.custom.audience": "gateway",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience open-banking-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "open-banking-service",
             "access.token.claim": "true",
             "id.token.claim": "false",
             "introspection.token.claim": "true",
@@ -314,6 +339,91 @@
           "consentRequired": false,
           "config": {
             "included.custom.audience": "account-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "open-banking-service",
+      "name": "open-banking-service (service account)",
+      "description": "Asks account-service's internal gRPC API whose an account is, with a client credentials token that reaches the lookups only (ADR-0013, ADR-0026).",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OPEN_BANKING_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience account-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "account-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "demo-tpp",
+      "name": "demo-tpp (synthetic third party provider)",
+      "description": "A synthetic third party provider for demos and tests: asks customers for consents through the gateway with a client credentials token (ADR-0026).",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${DEMO_TPP_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience gateway",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "gateway",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience open-banking-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "open-banking-service",
             "access.token.claim": "true",
             "id.token.claim": "false",
             "introspection.token.claim": "true",
@@ -748,6 +858,26 @@
       "realmRoles": [
         "default-roles-corebank",
         "LEDGER_POSTING"
+      ]
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000102",
+      "username": "service-account-open-banking-service",
+      "enabled": true,
+      "serviceAccountClientId": "open-banking-service",
+      "realmRoles": [
+        "default-roles-corebank",
+        "ACCOUNT_LOOKUP"
+      ]
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000103",
+      "username": "service-account-demo-tpp",
+      "enabled": true,
+      "serviceAccountClientId": "demo-tpp",
+      "realmRoles": [
+        "default-roles-corebank",
+        "OB_TPP"
       ]
     }
   ],

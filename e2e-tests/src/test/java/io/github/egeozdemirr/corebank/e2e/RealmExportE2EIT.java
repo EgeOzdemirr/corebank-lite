@@ -31,10 +31,17 @@ class RealmExportE2EIT {
     private static final String USER_ADMIN = "USER_ADMIN";
     private static final String AUDIT_READ = "AUDIT_READ";
     private static final String LEDGER_POSTING = "LEDGER_POSTING";
+    private static final String ACCOUNT_LOOKUP = "ACCOUNT_LOOKUP";
+    private static final String OB_TPP = "OB_TPP";
+    /** Roles of clients, never of a person: services and the synthetic third party (ADR-0013, ADR-0026). */
+    private static final Map<String, Set<String>> CLIENT_ROLES = Map.of(
+            "transfer-service", Set.of(LEDGER_POSTING),
+            "open-banking-service", Set.of(ACCOUNT_LOOKUP),
+            "demo-tpp", Set.of(OB_TPP));
 
     /** Every role of the realm except Keycloak's own defaults (default-roles-corebank, offline_access, ...). */
     private static final Set<String> BUSINESS_ROLES = Set.of(TRANSFER_CREATE, TRANSFER_APPROVE, TRANSFER_REVERSE,
-            ACCOUNT_ADMIN, USER_ADMIN, AUDIT_READ, LEDGER_POSTING);
+            ACCOUNT_ADMIN, USER_ADMIN, AUDIT_READ, LEDGER_POSTING, ACCOUNT_LOOKUP, OB_TPP);
 
     /** Pairs one person must never hold together (segregation of duties); P4 adds users that break them on purpose. */
     private static final List<Set<String>> CONFLICTING_ROLES = List.of(
@@ -77,13 +84,14 @@ class RealmExportE2EIT {
         });
     }
 
+    /** Each service account holds its one role; open-banking-service may look accounts up, never post (ADR-0013). */
     @Test
-    void ledgerPostingBelongsToServiceAccountsOnly() {
-        assertThat(persons()).noneMatch(user -> allRolesOf(user).contains(LEDGER_POSTING));
-        assertThat(serviceAccounts()).singleElement()
-                .satisfies(account -> assertThat(account.path("serviceAccountClientId").asString())
-                        .isEqualTo("transfer-service"))
-                .satisfies(account -> assertThat(businessRolesOf(account)).containsExactly(LEDGER_POSTING));
+    void clientRolesBelongToTheirServiceAccountsOnly() {
+        Set<String> clientRoles = CLIENT_ROLES.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+        assertThat(persons()).noneMatch(user -> allRolesOf(user).stream().anyMatch(clientRoles::contains));
+        Map<String, Set<String>> rolesByClient = serviceAccounts().stream().collect(Collectors.toMap(
+                account -> account.path("serviceAccountClientId").asString(), this::businessRolesOf));
+        assertThat(rolesByClient).isEqualTo(CLIENT_ROLES);
     }
 
     @Test
@@ -150,16 +158,20 @@ class RealmExportE2EIT {
     }
 
     /**
-     * People's tokens name the gateway and the three services (ADR-0015, ADR-0012); transfer-service's own token names
-     * only account-service, so it is never accepted by the gateway or another service.
+     * People's tokens name the gateway and the services (ADR-0015, ADR-0012); the services' own tokens name only
+     * account-service, so they are never accepted by the gateway or another service. The third party's token names the
+     * gateway and the consent API only (ADR-0026). Staff do not answer consents, so the panel's tokens leave
+     * open-banking-service out.
      */
     @Test
-    void audiencesNameTheGatewayForPeopleAndOnlyAccountServiceForTransferService() {
-        assertThat(audiencesOf("corebank-cli"))
-                .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service");
+    void audiencesNameTheGatewayForPeopleAndOnlyAccountServiceForTheServices() {
+        assertThat(audiencesOf("corebank-cli")).containsExactlyInAnyOrder("gateway", "account-service",
+                "transfer-service", "audit-service", "open-banking-service");
         assertThat(audiencesOf(PANEL_CLIENT))
                 .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service");
         assertThat(audiencesOf("transfer-service")).containsExactly("account-service");
+        assertThat(audiencesOf("open-banking-service")).containsExactly("account-service");
+        assertThat(audiencesOf("demo-tpp")).containsExactlyInAnyOrder("gateway", "open-banking-service");
     }
 
     /** A browser cannot keep a secret: a public client, the code flow with S256 and nothing else (ADR-0020). */

@@ -26,8 +26,13 @@ public final class TestConsents {
 
     /** A consent for two accounts and both scopes, received now; instants in microseconds, like PostgreSQL's. */
     public static Consent received(ConsentRules rules, Instant now) {
+        return received(rules, now, new CustomerId(UUID.randomUUID()));
+    }
+
+    /** As {@link #received(ConsentRules, Instant)}, asked of the given customer. */
+    public static Consent received(ConsentRules rules, Instant now, CustomerId customer) {
         Instant receivedAt = now.truncatedTo(ChronoUnit.MICROS);
-        ConsentRequest request = ConsentRequest.of(new CustomerId(UUID.randomUUID()), TPP,
+        ConsentRequest request = ConsentRequest.of(customer, TPP,
                 Set.of(ConsentScope.ACCOUNT_INFORMATION, ConsentScope.PAYMENT_INITIATION),
                 List.of(new AccountId(UUID.randomUUID()), new AccountId(UUID.randomUUID())),
                 receivedAt.plus(VALIDITY));

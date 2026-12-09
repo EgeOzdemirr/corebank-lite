@@ -117,6 +117,13 @@ public final class CorebankEnvironment {
     private static final int TRANSFER_HTTP_PORT = 8081;
     private static final int AUDIT_HTTP_PORT = 8082;
     private static final int GATEWAY_HTTP_PORT = 8083;
+    private static final int OPEN_BANKING_HTTP_PORT = 8084;
+    /**
+     * Consents unanswered for 15 seconds expire, and the expiry job looks every second, so a test sees an expiry
+     * (ADR-0026). Still far longer than a test takes to authorise a consent it just requested.
+     */
+    private static final String FAST_CONSENT_EXPIRY = """
+            {"corebank":{"consents":{"authorisation-window":"15s","expiry":{"interval":"1s","initial-delay":"1s"}}}}""";
     /** Health and Prometheus metrics of each service, on a port of its own (ADR-0018). */
     private static final Map<String, Integer> MANAGEMENT_PORTS = Map.of(
             ACCOUNT_SERVICE, 8090,
@@ -179,6 +186,8 @@ public final class CorebankEnvironment {
     private final String demoUserPassword = "e2e-" + UUID.randomUUID();
     private final String keycloakAdminPassword = UUID.randomUUID().toString();
     private final String transferServiceClientSecret = UUID.randomUUID().toString();
+    private final String openBankingServiceClientSecret = UUID.randomUUID().toString();
+    private final String demoTppClientSecret = UUID.randomUUID().toString();
     /** account-service's field encryption and TCKN index keys (ADR-0014), new every run. */
     private final String accountPiiKeys = "1:" + newKey();
     private final String accountTcknIndexKey = newKey();
@@ -239,6 +248,8 @@ public final class CorebankEnvironment {
                         "KC_HEALTH_ENABLED", "true",
                         "COREBANK_DEMO_USER_PASSWORD", demoUserPassword,
                         "TRANSFER_SERVICE_CLIENT_SECRET", transferServiceClientSecret,
+                        "OPEN_BANKING_SERVICE_CLIENT_SECRET", openBankingServiceClientSecret,
+                        "DEMO_TPP_CLIENT_SECRET", demoTppClientSecret,
                         "COREBANK_PANEL_URL", PANEL_URL))
                 .withCopyFileToContainer(MountableFile.forHostPath(
                         repository.resolve("infra/keycloak/realm-export.json")),
@@ -293,10 +304,15 @@ public final class CorebankEnvironment {
                 "NOTIFICATION_DB_URL", jdbcUrlInNetwork(NOTIFICATION_DATABASE),
                 "NOTIFICATION_DB_USERNAME", DATABASE_USER,
                 "NOTIFICATION_DB_PASSWORD", databasePassword));
-        openBankingService = service(OPEN_BANKING_SERVICE, 0, Map.of(
+        openBankingService = service(OPEN_BANKING_SERVICE, OPEN_BANKING_HTTP_PORT, Map.of(
                 "OPEN_BANKING_DB_URL", jdbcUrlInNetwork(OPEN_BANKING_DATABASE),
                 "OPEN_BANKING_DB_USERNAME", DATABASE_USER,
-                "OPEN_BANKING_DB_PASSWORD", databasePassword));
+                "OPEN_BANKING_DB_PASSWORD", databasePassword,
+                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
+                "ACCOUNT_SERVICE_GRPC_TARGET", "static://" + ACCOUNT_SERVICE + ":9090",
+                "GRPC_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE,
+                "OPEN_BANKING_SERVICE_CLIENT_SECRET", openBankingServiceClientSecret,
+                "SPRING_APPLICATION_JSON", FAST_CONSENT_EXPIRY));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).
         gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL));
@@ -403,6 +419,11 @@ public final class CorebankEnvironment {
 
     private String keycloakAsReachedByTests() {
         return "http://" + keycloak.getHost() + ":" + keycloak.getMappedPort(KEYCLOAK_HTTP_PORT);
+    }
+
+    /** The secret of the realm's synthetic third party provider, demo-tpp, in this run (ADR-0026). */
+    public String demoTppClientSecret() {
+        return demoTppClientSecret;
     }
 
     /** The password every synthetic realm user got in this run. */
@@ -521,7 +542,7 @@ public final class CorebankEnvironment {
                 .withFileFromPath("target/" + jar.getFileName(), jar);
     }
 
-    /** A gateway in front of the three services, keeping its buckets in the named Redis. */
+    /** A gateway in front of the services with an API, keeping its buckets in the named Redis. */
     private GenericContainer<?> gateway(String alias, ImageFromDockerfile image, String redisHost,
                                         Map<String, String> settings) {
         Map<String, String> environment = new HashMap<>(Map.of(
@@ -532,7 +553,8 @@ public final class CorebankEnvironment {
                 "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
                 "ACCOUNT_SERVICE_URI", "http://" + ACCOUNT_SERVICE + ":" + ACCOUNT_HTTP_PORT,
                 "TRANSFER_SERVICE_URI", "http://" + TRANSFER_SERVICE + ":" + TRANSFER_HTTP_PORT,
-                "AUDIT_SERVICE_URI", "http://" + AUDIT_SERVICE + ":" + AUDIT_HTTP_PORT));
+                "AUDIT_SERVICE_URI", "http://" + AUDIT_SERVICE + ":" + AUDIT_HTTP_PORT,
+                "OPEN_BANKING_SERVICE_URI", "http://" + OPEN_BANKING_SERVICE + ":" + OPEN_BANKING_HTTP_PORT));
         environment.putAll(settings);
         return service(alias, image, GATEWAY_HTTP_PORT, environment);
     }

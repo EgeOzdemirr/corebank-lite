@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.openbanking.domain.consent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.openbanking.domain.event.ConsentClosed;
 import io.github.egeozdemirr.corebank.openbanking.domain.event.ConsentGranted;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentStateTransitionException;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.ErrorCategory;
@@ -91,19 +92,25 @@ class ConsentTest {
     void reject_endsAReceivedConsent() {
         Consent consent = received();
 
-        consent.reject(WITHIN_WINDOW);
+        ConsentClosed closed = consent.reject(WITHIN_WINDOW);
 
         assertThat(consent.status()).isEqualTo(ConsentStatus.REJECTED);
         assertThat(consent.statusChangedAt()).isEqualTo(WITHIN_WINDOW);
+        assertThat(closed).isEqualTo(new ConsentClosed(consent.id(), customer(), consent.request().tppClientId(),
+                ConsentStatus.REJECTED, ConsentStatus.RECEIVED, WITHIN_WINDOW));
     }
 
     @Test
     void revoke_endsAnAuthorisedConsent() {
         Consent consent = authorised();
 
-        consent.revoke(VALID_UNTIL.minusSeconds(1));
+        ConsentClosed closed = consent.revoke(VALID_UNTIL.minusSeconds(1));
 
         assertThat(consent.status()).isEqualTo(ConsentStatus.REVOKED);
+        assertThat(closed.reason()).isEqualTo(ConsentStatus.REVOKED);
+        assertThat(closed.previousStatus()).as("the third party had access until now")
+                .isEqualTo(ConsentStatus.AUTHORISED);
+        assertThat(closed.closedAt()).isEqualTo(VALID_UNTIL.minusSeconds(1));
     }
 
     @Test
@@ -123,9 +130,11 @@ class ConsentTest {
         assertThat(consent.isDueToExpire(WITHIN_WINDOW)).isFalse();
         assertThatThrownBy(() -> consent.expire(WITHIN_WINDOW)).isInstanceOf(ConsentStateTransitionException.class);
 
-        consent.expire(WINDOW_END);
+        ConsentClosed closed = consent.expire(WINDOW_END);
 
         assertThat(consent.status()).isEqualTo(ConsentStatus.EXPIRED);
+        assertThat(closed.reason()).isEqualTo(ConsentStatus.EXPIRED);
+        assertThat(closed.previousStatus()).isEqualTo(ConsentStatus.RECEIVED);
     }
 
     @Test
@@ -135,9 +144,31 @@ class ConsentTest {
         assertThat(consent.isDueToExpire(VALID_UNTIL.minusSeconds(1))).isFalse();
         assertThat(consent.isDueToExpire(VALID_UNTIL)).isTrue();
 
-        consent.expire(VALID_UNTIL);
+        ConsentClosed closed = consent.expire(VALID_UNTIL);
 
         assertThat(consent.status()).isEqualTo(ConsentStatus.EXPIRED);
+        assertThat(closed.previousStatus()).isEqualTo(ConsentStatus.AUTHORISED);
+    }
+
+    @Test
+    void belongsTo_onlyTheCustomerAskedAndWasRequestedBy_onlyTheAskingThirdParty() {
+        Consent consent = received();
+
+        assertThat(consent.belongsTo(customer())).isTrue();
+        assertThat(consent.belongsTo(new CustomerId(UUID.randomUUID()))).isFalse();
+        assertThat(consent.wasRequestedBy(new TppClientId("synthetic-tpp"))).isTrue();
+        assertThat(consent.wasRequestedBy(new TppClientId("other-tpp"))).isFalse();
+    }
+
+    @Test
+    void closedEvent_goesFromAnOpenStatusIntoAFinalOne() {
+        ConsentId id = ConsentId.newId();
+        TppClientId tpp = new TppClientId("synthetic-tpp");
+
+        assertThatThrownBy(() -> new ConsentClosed(id, customer(), tpp, ConsentStatus.AUTHORISED,
+                ConsentStatus.RECEIVED, NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ConsentClosed(id, customer(), tpp, ConsentStatus.EXPIRED,
+                ConsentStatus.REVOKED, NOW)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

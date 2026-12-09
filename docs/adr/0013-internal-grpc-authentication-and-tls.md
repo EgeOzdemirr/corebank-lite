@@ -22,13 +22,14 @@ the host it dialled (`account-service` in containers, `localhost` for a local ru
 confidential client `transfer-service` and sends it as `authorization: Bearer ...` on every call. The token's subject
 is the service account's id, its realm role `LEDGER_POSTING`, its audience `account-service`. account-service checks
 it with the same decoder as its HTTP API (signature, issuer, audience `account-service`, expiry, no `system:`
-subject) and requires `LEDGER_POSTING` on every method, reflection and health included. The token interceptor is
+subject) and requires `LEDGER_POSTING` on every method, reflection and health included (since 2026-12-10 the two
+lookups also accept `ACCOUNT_LOOKUP`, see the amendment). The token interceptor is
 attached to the `account-service` channel alone, so the token can never be sent to another gRPC target.
 
 | Failure on account-service | gRPC status | `ErrorInfo` reason |
 | --- | --- | --- |
 | no token, invalid, expired, wrong audience or issuer, `system:` subject | `UNAUTHENTICATED` | `UNAUTHENTICATED` |
-| valid token without `LEDGER_POSTING` | `PERMISSION_DENIED` | `FORBIDDEN` |
+| valid token without the method's role (`LEDGER_POSTING`; for a lookup also `ACCOUNT_LOOKUP`) | `PERMISSION_DENIED` | `FORBIDDEN` |
 | the realm's signing keys cannot be fetched | `UNAVAILABLE` | `TOKEN_VERIFICATION_UNAVAILABLE` |
 
 None of these is a definite rejection under ADR-0004, and none repeats what the token contained.
@@ -115,6 +116,8 @@ A token without TLS was rejected: anyone on the network could read the bearer to
 - account-service `GrpcSecurityIT` (real TLS port, certificates issued in the test): service token over TLS reaches
   the service; no token, wrong audience, foreign signature and `system:` subject are `UNAUTHENTICATED`; a token
   without `LEDGER_POSTING` is `PERMISSION_DENIED`; a plaintext client and a client trusting another CA cannot connect.
+  open-banking-service's `ACCOUNT_LOOKUP` token reaches both lookups and gets `PERMISSION_DENIED` from `PostTransfer`
+  and `ReverseTransfer`; transfer-service's `LEDGER_POSTING` token still reaches posting and reversal.
   `GrpcExceptionTranslatorTest` covers the three security codes.
 - `ServiceAccountTokenSupplierTest` (libs/security since 2026-12-10, ADR-0001): five calls share one token from one request, with the client's
   id and secret; the token is replaced inside the refresh window; an endpoint that errors, does not listen or never
@@ -125,3 +128,16 @@ A token without TLS was rejected: anyone on the network could read the bearer to
   approval answers 202 `APPROVED`, recovery counts attempts with its backoff, posts once Keycloak is back, and flags
   `RECOVERY_EXHAUSTED` after the last attempt.
 - End-to-end: every transfer runs over TLS with a real Keycloak token and certificates from the repository's script.
+
+## Amendments
+
+- **2026-12-10: the role is checked per method; the lookups also accept `ACCOUNT_LOOKUP`.** open-banking-service
+  (ADR-0026) must ask whose an account is and whether it is open before a customer authorises a consent, and nothing
+  more. Giving it `LEDGER_POSTING` would let a consent service move money. Instead account-service's gRPC rules name the
+  methods: `GetCustomerAccount` and `FindCustomerAccountByIban` need `LEDGER_POSTING` or `ACCOUNT_LOOKUP`;
+  `PostTransfer`, `ReverseTransfer` and everything else, reflection and health included, still need `LEDGER_POSTING`.
+  A method added later is posting-only until it is listed, so a new role never gains a method by accident.
+  `ACCOUNT_LOOKUP` is held only by the service account of the realm's `open-banking-service` client, whose token names
+  only `account-service` as its audience, like transfer-service's. open-banking-service gets its token from
+  `libs/security` (ADR-0001) and sends it on its `account-service` channel alone, over the same TLS. transfer-service's
+  calls are unchanged.

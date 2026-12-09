@@ -86,6 +86,17 @@ class GatewayIT {
         assertServedBy(get("/audit/verification", token), FakeServices.AUDIT_SERVICE, "/audit/verification");
     }
 
+    /** The consent API of open banking (ADR-0026), for third parties and customers, under the standard limit. */
+    @Test
+    void routesTheConsentApiToTheOpenBankingService() {
+        String token = TestTokens.validFor(newUser());
+
+        assertServedBy(get("/api/v1/open-banking/customer/consents", token), FakeServices.OPEN_BANKING_SERVICE,
+                "/api/v1/open-banking/customer/consents");
+        assertServedBy(get("/api/v1/open-banking/consents/7", token), FakeServices.OPEN_BANKING_SERVICE,
+                "/api/v1/open-banking/consents/7");
+    }
+
     @Test
     void routesCollectionPathsAndTransferWrites() {
         String user = newUser();
