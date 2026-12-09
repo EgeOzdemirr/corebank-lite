@@ -21,6 +21,7 @@ readonly SERVICE_USERS=(
   transfer-service:KAFKA_TRANSFER_SERVICE_PASSWORD
   audit-service:KAFKA_AUDIT_SERVICE_PASSWORD
   notification-service:KAFKA_NOTIFICATION_SERVICE_PASSWORD
+  open-banking-service:KAFKA_OPEN_BANKING_SERVICE_PASSWORD
 )
 
 fail() {

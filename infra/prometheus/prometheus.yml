@@ -27,6 +27,9 @@ scrape_configs:
       - targets: ["notification-service:8094"]
         labels:
           service: notification-service
+      - targets: ["open-banking-service:8095"]
+        labels:
+          service: open-banking-service
 
   # TLS servers whose certificate no service loads into an SSL bundle: Redis (ADR-0006, ADR-0013) and Kafka (ADR-0025).
   # The blackbox exporter in compose makes the connection; each target names its module, and the job keeps the target as

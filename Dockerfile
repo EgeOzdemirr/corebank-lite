@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     --mount=type=bind,from=maven-seed,target=/maven-seed \
     cp -a /maven-seed/. /root/.m2/ && \
     ./mvnw --batch-mode --quiet ${MAVEN_OFFLINE} package -DskipTests -Dcheckstyle.skip --also-make \
-      --projects :account-service,:transfer-service,:audit-service,:notification-service,:gateway
+      --projects :account-service,:transfer-service,:audit-service,:notification-service,:open-banking-service,:gateway
 
 # A fixed non-root user. The jar belongs to root and is only readable, and nothing else is written, so the image also
 # runs under an arbitrary UID in group 0 (OpenShift's restricted policy).
@@ -47,6 +47,10 @@ COPY --from=build /workspace/services/audit-service/target/*.jar /app/app.jar
 FROM runtime AS notification-service
 EXPOSE 8094
 COPY --from=build /workspace/services/notification-service/target/*.jar /app/app.jar
+
+FROM runtime AS open-banking-service
+EXPOSE 8095
+COPY --from=build /workspace/services/open-banking-service/target/*.jar /app/app.jar
 
 FROM runtime AS gateway
 EXPOSE 8083 8093

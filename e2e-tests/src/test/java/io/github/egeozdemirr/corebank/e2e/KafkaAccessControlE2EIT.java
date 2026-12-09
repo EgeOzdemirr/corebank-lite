@@ -21,6 +21,7 @@ class KafkaAccessControlE2EIT {
 
     private static final String POSTED = "banking.transfers.posted.v1";
     private static final String REQUESTED = "banking.transfers.requested.v1";
+    private static final String CONSENT_GRANTED = "banking.consents.granted.v1";
     private static final String AUDIT_DEAD_LETTERS = "banking.dlt.audit-service";
     private static final String NOTIFICATION_DEAD_LETTERS = "banking.dlt.notification-service";
     private static final String NOTIFICATION_GROUP = "corebank.notification-service.e2e-access-check";
@@ -61,6 +62,22 @@ class KafkaAccessControlE2EIT {
     @Test
     void accountServiceCannotPublishATransferEvent() {
         assertRefused(client.produce(as(CorebankEnvironment.ACCOUNT_SERVICE), POSTED));
+    }
+
+    @Test
+    void openBankingServiceCannotPublishATransferEvent() {
+        assertRefused(client.produce(as(CorebankEnvironment.OPEN_BANKING_SERVICE), POSTED));
+    }
+
+    @Test
+    void transferServiceCannotPublishAConsentEvent() {
+        assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), CONSENT_GRANTED));
+    }
+
+    /** audit-service keeps every catalog topic in its trail, the consent topic included (ADR-0026). */
+    @Test
+    void auditServiceReadsTheConsentTopic() {
+        assertConsumed(client.consumeOne(as(CorebankEnvironment.AUDIT_SERVICE), CONSENT_GRANTED, AUDIT_GROUP));
     }
 
     @Test

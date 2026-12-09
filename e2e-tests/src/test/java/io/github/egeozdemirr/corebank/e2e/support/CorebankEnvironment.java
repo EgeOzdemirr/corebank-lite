@@ -50,6 +50,7 @@ public final class CorebankEnvironment {
     public static final String TRANSFER_SERVICE = "transfer-service";
     public static final String AUDIT_SERVICE = "audit-service";
     public static final String NOTIFICATION_SERVICE = "notification-service";
+    public static final String OPEN_BANKING_SERVICE = "open-banking-service";
     public static final String GATEWAY = "gateway";
     /**
      * The management panel as its browser reaches it; the realm's panel client sends a login back only to this address
@@ -67,6 +68,7 @@ public final class CorebankEnvironment {
     static final String TRANSFER_DATABASE = "corebank_transfer";
     static final String AUDIT_DATABASE = "corebank_audit";
     static final String NOTIFICATION_DATABASE = "corebank_notification";
+    static final String OPEN_BANKING_DATABASE = "corebank_open_banking";
 
     private static final String POSTGRES_IMAGE = "postgres:18-alpine";
     private static final String REDIS_IMAGE = "redis:8-alpine";
@@ -107,7 +109,8 @@ public final class CorebankEnvironment {
             ACCOUNT_SERVICE, "KAFKA_ACCOUNT_SERVICE_PASSWORD",
             TRANSFER_SERVICE, "KAFKA_TRANSFER_SERVICE_PASSWORD",
             AUDIT_SERVICE, "KAFKA_AUDIT_SERVICE_PASSWORD",
-            NOTIFICATION_SERVICE, "KAFKA_NOTIFICATION_SERVICE_PASSWORD");
+            NOTIFICATION_SERVICE, "KAFKA_NOTIFICATION_SERVICE_PASSWORD",
+            OPEN_BANKING_SERVICE, "KAFKA_OPEN_BANKING_SERVICE_PASSWORD");
     private static final int ACCOUNT_HTTP_PORT = 8080;
     private static final String RECONCILIATION_EVERY_TEN_SECONDS = "*/10 * * * * *";
     private static final String RECONCILIATION_LOCK_AT_LEAST_FOR = "5s";
@@ -121,7 +124,8 @@ public final class CorebankEnvironment {
             AUDIT_SERVICE, 8092,
             GATEWAY, 8093,
             GATEWAY_SMALL_LIMITS, 8093,
-            NOTIFICATION_SERVICE, 8094);
+            NOTIFICATION_SERVICE, 8094,
+            OPEN_BANKING_SERVICE, 8095);
     private static final int REDIS_PORT = 6379;
     private static final String REDIS = "redis";
     /**
@@ -203,6 +207,7 @@ public final class CorebankEnvironment {
     private final GenericContainer<?> transferService;
     private final GenericContainer<?> auditService;
     private final GenericContainer<?> notificationService;
+    private final GenericContainer<?> openBankingService;
     private final GenericContainer<?> gateway;
     private final GenericContainer<?> gatewaySmallLimits;
 
@@ -211,10 +216,12 @@ public final class CorebankEnvironment {
                 .withNetwork(network).withNetworkAliases("postgres")
                 .withDatabaseName(ACCOUNT_DATABASE).withUsername(DATABASE_USER).withPassword(databasePassword)
                 .withEnv("SERVICE_DATABASES", String.join(" ", TRANSFER_DATABASE, AUDIT_DATABASE,
-                        NOTIFICATION_DATABASE))
+                        NOTIFICATION_DATABASE, OPEN_BANKING_DATABASE))
+                // docker compose runs the same script on every start (postgres-databases); here, from the init
+                // directory of a fresh database, over the local socket.
                 .withCopyFileToContainer(MountableFile.forHostPath(
-                                repository.resolve("infra/postgres/init/10-create-service-databases.sh")),
-                        "/docker-entrypoint-initdb.d/10-create-service-databases.sh");
+                                repository.resolve("infra/postgres/create-databases.sh")),
+                        "/docker-entrypoint-initdb.d/10-create-databases.sh");
         certificates = DevelopmentCertificates.generate(repository, KAFKA_IMAGE,
                 List.of(REDIS, REDIS_SMALL_LIMITS));
         redis = redis(REDIS);
@@ -286,6 +293,10 @@ public final class CorebankEnvironment {
                 "NOTIFICATION_DB_URL", jdbcUrlInNetwork(NOTIFICATION_DATABASE),
                 "NOTIFICATION_DB_USERNAME", DATABASE_USER,
                 "NOTIFICATION_DB_PASSWORD", databasePassword));
+        openBankingService = service(OPEN_BANKING_SERVICE, 0, Map.of(
+                "OPEN_BANKING_DB_URL", jdbcUrlInNetwork(OPEN_BANKING_DATABASE),
+                "OPEN_BANKING_DB_USERNAME", DATABASE_USER,
+                "OPEN_BANKING_DB_PASSWORD", databasePassword));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).
         gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL));
@@ -304,7 +315,8 @@ public final class CorebankEnvironment {
         Stream.of(postgres, redis, redisSmallLimits, kafka, keycloak, jaeger).parallel()
                 .forEach(GenericContainer::start);
         kafkaInit.start();
-        Stream.of(accountService, transferService, auditService, notificationService, gateway, gatewaySmallLimits)
+        Stream.of(accountService, transferService, auditService, notificationService, openBankingService, gateway,
+                        gatewaySmallLimits)
                 .parallel().forEach(GenericContainer::start);
     }
 
@@ -438,7 +450,7 @@ public final class CorebankEnvironment {
         try {
             Files.createDirectories(directory);
             for (String service : List.of(ACCOUNT_SERVICE, TRANSFER_SERVICE, AUDIT_SERVICE, NOTIFICATION_SERVICE,
-                    GATEWAY, GATEWAY_SMALL_LIMITS)) {
+                    OPEN_BANKING_SERVICE, GATEWAY, GATEWAY_SMALL_LIMITS)) {
                 if (container(service).isRunning()) {
                     Files.writeString(directory.resolve(service + ".log"), logs(service), StandardCharsets.UTF_8);
                 }
@@ -457,6 +469,7 @@ public final class CorebankEnvironment {
             case TRANSFER_SERVICE -> transferService;
             case AUDIT_SERVICE -> auditService;
             case NOTIFICATION_SERVICE -> notificationService;
+            case OPEN_BANKING_SERVICE -> openBankingService;
             case GATEWAY -> gateway;
             case GATEWAY_SMALL_LIMITS -> gatewaySmallLimits;
             default -> throw new IllegalArgumentException("Unknown service " + service);

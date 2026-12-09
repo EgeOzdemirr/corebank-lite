@@ -30,6 +30,7 @@
         <module>services/transfer-service</module>
         <module>services/audit-service</module>
         <module>services/notification-service</module>
+        <module>services/open-banking-service</module>
         <module>frontend/panel</module>
     </modules>
 

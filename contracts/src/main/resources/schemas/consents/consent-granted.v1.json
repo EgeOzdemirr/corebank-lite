@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/consents/consent-granted.v1.json",
+  "title": "ConsentGranted v1",
+  "description": "Published to banking.consents.granted.v1 when a customer authorises a third party's consent (ADR-0026). Partition key: payload.customerId, because one consent covers several accounts and a customer's consent events must stay in order. Identifiers only: no name, IBAN or TCKN (data minimisation, KVKK).",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": { "const": "ConsentGranted" },
+        "schemaVersion": { "const": 1 }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1",
+      "type": "object",
+      "properties": {
+        "consentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "customerId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The customer who authorised the consent and owns its accounts."
+        },
+        "tppClientId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "The third party's client id in Keycloak."
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["ACCOUNT_INFORMATION", "PAYMENT_INITIATION"]
+          },
+          "minItems": 1,
+          "description": "No duplicates; the producer's domain refuses them."
+        },
+        "accountIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minItems": 1,
+          "description": "No duplicates; the producer's domain refuses them."
+        },
+        "validUntil": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The consent expires at this instant unless it is revoked earlier."
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["consentId", "customerId", "tppClientId", "scopes", "accountIds", "validUntil", "grantedAt"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["payload"],
+  "unevaluatedProperties": false
+}

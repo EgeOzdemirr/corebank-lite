@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
+import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedV1;
+import io.github.egeozdemirr.corebank.contracts.events.consents.Scope;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
@@ -25,6 +28,7 @@ import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversa
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedV1;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -230,6 +234,38 @@ class EventSchemaConformanceTest {
     }
 
     @Test
+    void consentGranted_generatedDto_conformsToSchema() {
+        String json = jsonMapper.writeValueAsString(consentGranted());
+
+        assertThat(validator.validate(EventCatalog.CONSENT_GRANTED_V1, json)).isEmpty();
+    }
+
+    @Test
+    void consentGranted_withPersonalData_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(consentGranted());
+        ((ObjectNode) tree.get("payload")).put("iban", SOURCE_IBAN);
+
+        assertThat(validator.validate(EventCatalog.CONSENT_GRANTED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
+    void consentGranted_withoutAccounts_isRejected() {
+        ConsentGrantedV1 event = consentGranted();
+        event.getPayload().setAccountIds(List.of());
+
+        assertThat(validator.validate(EventCatalog.CONSENT_GRANTED_V1, jsonMapper.writeValueAsString(event)))
+                .isNotEmpty();
+    }
+
+    @Test
+    void consentGranted_withUnknownScope_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(consentGranted());
+        ((ObjectNode) tree.get("payload")).putArray("scopes").add("FULL_ACCESS");
+
+        assertThat(validator.validate(EventCatalog.CONSENT_GRANTED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
     void event_withoutEnvelopeField_isRejected() {
         String json = jsonMapper.writeValueAsString(accountOpened().withCorrelationId(null));
 
@@ -291,6 +327,24 @@ class EventSchemaConformanceTest {
                         .withHolderName("Ayşe Yılmaz")
                         .withCurrency("TRY")
                         .withOpenedAt(NOW));
+    }
+
+    private static ConsentGrantedV1 consentGranted() {
+        return new ConsentGrantedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.CONSENT_GRANTED_V1.eventType())
+                .withSchemaVersion(EventCatalog.CONSENT_GRANTED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("user-1")
+                .withPayload(new ConsentGrantedPayloadV1()
+                        .withConsentId(UUID.randomUUID())
+                        .withCustomerId(UUID.randomUUID())
+                        .withTppClientId("synthetic-tpp")
+                        .withScopes(List.of(Scope.ACCOUNT_INFORMATION))
+                        .withAccountIds(List.of(UUID.randomUUID()))
+                        .withValidUntil(NOW.plusSeconds(3600))
+                        .withGrantedAt(NOW));
     }
 
     private static TransferApprovedV1 transferApproved() {

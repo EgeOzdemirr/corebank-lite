@@ -14,6 +14,7 @@ readonly ADMIN_CLIENT_CONFIG="$2"
 readonly KAFKA_ACLS=/opt/kafka/bin/kafka-acls.sh
 readonly ACCOUNT_TOPICS=banking.accounts.
 readonly TRANSFER_TOPICS=banking.transfers.
+readonly CONSENT_TOPICS=banking.consents.
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
 
 allow() { # allow <user> <kafka-acls.sh arguments...>
@@ -52,10 +53,12 @@ consumer() { # consumer <user>
 
 producer account-service "$ACCOUNT_TOPICS"
 producer transfer-service "$TRANSFER_TOPICS"
+producer open-banking-service "$CONSENT_TOPICS"
 
 consumer audit-service
 allow audit-service --operation Read --topic "$ACCOUNT_TOPICS" --resource-pattern-type prefixed
 allow audit-service --operation Read --topic "$TRANSFER_TOPICS" --resource-pattern-type prefixed
+allow audit-service --operation Read --topic "$CONSENT_TOPICS" --resource-pattern-type prefixed
 
 consumer notification-service
 for topic in "${NOTIFIED_TOPICS[@]}"; do

@@ -1,0 +1,109 @@
+spring:
+  application:
+    name: open-banking-service
+  config:
+    # Local runs read secrets from the repository's .env (never committed); containers get real env variables.
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+  datasource:
+    url: ${OPEN_BANKING_DB_URL:jdbc:postgresql://localhost:5432/corebank_open_banking}
+    username: ${OPEN_BANKING_DB_USERNAME}
+    password: ${OPEN_BANKING_DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        # PostgreSQL copies the whole failing row ("Failing row contains ...") into constraint errors; keep row data out
+        # of logged stack traces as a rule.
+        logServerErrorDetail: false
+  flyway:
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9093}
+    # Kafka accepts only SASL_SSL with SCRAM-SHA-512 users (ADR-0025). This service's user and password; no default for
+    # the password, so the service does not start without it. Only the development CA is trusted; the default is the
+    # file of infra/tls/generate-dev-certs.sh for a run from this module's directory. Testcontainers' plain broker in
+    # the integration tests replaces the protocol with PLAINTEXT, so there these settings go unused.
+    security:
+      protocol: SASL_SSL
+    properties:
+      sasl.mechanism: SCRAM-SHA-512
+      sasl.jaas.config: org.apache.kafka.common.security.scram.ScramLoginModule required username="open-banking-service" password="${KAFKA_OPEN_BANKING_SERVICE_PASSWORD}";
+      ssl.truststore.type: PEM
+      ssl.truststore.location: ${KAFKA_TLS_CA:../../infra/tls/generated/ca.crt}
+    producer:
+      # Outbox relay (ADR-0007): a send counts only once every in-sync replica has the event, and the idempotent
+      # producer keeps one key's events in order inside a partition even when it retries.
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        linger.ms: 5
+        request.timeout.ms: 5000
+        # A send gives up after this; the event stays unpublished and is retried, in order, next round.
+        delivery.timeout.ms: 10000
+        # How long send() may wait for broker metadata while Kafka is unreachable.
+        max.block.ms: 5000
+
+corebank:
+  # How long each scheduled job may go without a successful run before the CorebankJobStale alarm fires (ADR-0018).
+  jobs:
+    monitoring:
+      stale-after:
+        outbox-relay: 5m        # runs every 500 ms
+        outbox-cleanup: 3h      # hourly
+  # Time limits of consents (ADR-0026). A received consent waits this long for the customer's answer, then expires; a
+  # third party may ask for at most this validity, counted from receipt.
+  consents:
+    authorisation-window: 15m
+    maximum-validity: 90d
+  outbox:
+    relay:
+      enabled: true
+      poll-interval: 500ms
+      batch-size: 100
+      send-timeout: 15s
+      retention: 7d
+      cleanup-interval: 1h
+      cleanup-batch-size: 1000
+
+# The consent API follows in the next roadmap step. Until then the web server carries only the management endpoints, on
+# the management port (ADR-0018); local runs bind it to the loopback interface only, the container image to every
+# interface. Not named MANAGEMENT_SERVER_ADDRESS: Spring would bind that variable to management.server.address, which a
+# service without a separate management port refuses to start with.
+server:
+  port: ${OPEN_BANKING_SERVICE_MANAGEMENT_PORT:8095}
+  address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
+
+management:
+  # Traces (ADR-0019): W3C trace context in and out over HTTP and Kafka; spans go to an OTLP collector over HTTP, Jaeger
+  # in compose. Every trace is kept locally; production would sample a share and keep errors.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  endpoints:
+    web:
+      exposure:
+        # Nothing else is reachable over HTTP: no env, beans, heap dump or thread dump.
+        include: health, prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      # Every series names its service, so one Prometheus can tell the services apart whatever their job is called.
+      application: ${spring.application.name}
+
+# One JSON object per line in Elastic Common Schema, with the trace and span id of the work that wrote it (ADR-0019).
+logging:
+  structured:
+    format:
+      console: ecs
+    json:
+      # The actor sits in the logging context only to be copied into events (MdcRequestContext); log lines leave it out,
+      # so a line never ties a user to what went wrong.
+      exclude: actorUserId
