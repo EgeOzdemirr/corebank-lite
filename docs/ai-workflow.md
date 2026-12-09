@@ -934,3 +934,18 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   file and run twice on a fresh copy, add each key once and give the four database passwords one value; the compose
   smoke test loads the demo data on every CI run, and the script fails unless each transfer ends in its expected
   status.
+
+- **Kafka TLS and SCRAM users (PR 10, ADR-0025).** Both client listeners are SASL_SSL with SCRAM-SHA-512, the
+  controller listens on Kafka's loopback only, and each service connects as its own user. **Checked rather than
+  assumed:**
+  - The `apache/kafka` image's start script formats the storage through its own wrapper, which cannot add a SCRAM
+    user; without one no client can log in to create users. `infra/kafka/start-kafka.sh` writes the settings itself
+    and adds `admin` with `kafka-storage.sh format --add-scram`.
+  - Whether the services' integration tests would follow the new `SASL_SSL` setting to their plain Testcontainers
+    broker: Spring Boot's Testcontainers connection details return `PLAINTEXT` (read from the class), and the full
+    `./mvnw verify` (361 integration tests) passed unchanged apart from a dummy password property.
+  - Before wiring compose, a throwaway broker showed the cases `KafkaSecurityE2EIT` now pins: a service user with its
+    password lists the topics, a wrong password fails with `SaslAuthenticationException`, TLS without SASL and
+    plaintext time out, and the controller port cannot be reached from another container.
+  - Kafka's key goes to Kafka through a volume `certs-init` fills (owner uid 1000, mode 0400), not the bind-mounted
+    `infra/tls/generated`: on Linux the host user owns that key with mode 600, which Kafka's user could not read.

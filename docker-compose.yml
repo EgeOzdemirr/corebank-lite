@@ -8,7 +8,9 @@ name: corebank-lite
 
 # Settings every service shares; none of them is a secret.
 x-service-environment: &service-environment
-  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  KAFKA_BOOTSTRAP_SERVERS: kafka:19093
+  # The development CA, which signed Kafka's certificate (ADR-0025).
+  KAFKA_TLS_CA: /etc/corebank/tls/ca.crt
   OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
   TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
 
@@ -123,43 +125,43 @@ services:
       retries: 30
       start_period: 20s
 
+  # Single-node KRaft broker (ADR-0025): every client listener is SASL_SSL with SCRAM-SHA-512 users, the controller
+  # listens on the container's loopback interface only, and no port accepts plaintext. infra/kafka/start-kafka.sh writes
+  # the settings and creates the admin user while formatting; the log directory lives in the container, so a new
+  # container starts empty and kafka-init creates the topics and users again.
   kafka:
     image: apache/kafka:4.3.1
     networks: [backend, infrastructure-ports]
+    entrypoint: ["bash", "/opt/corebank/start-kafka.sh"]
     environment:
-      # Single-node KRaft cluster: the same process is broker and controller, no ZooKeeper.
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
-      # Clients on the host are told to reconnect to localhost, which the loopback-only port mapping below serves.
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:${KAFKA_HOST_PORT:-9092}
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      # Topics are created explicitly by kafka-init with their partition count and retention.
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_ADMIN_PASSWORD: ${KAFKA_ADMIN_PASSWORD:?set KAFKA_ADMIN_PASSWORD in .env}
+      # Clients on the host are told to reconnect to localhost at this port, which the loopback-only mapping serves.
+      KAFKA_ADVERTISED_HOST_PORT: ${KAFKA_HOST_PORT:-9093}
+    depends_on:
+      certs-init:
+        condition: service_completed_successfully
     ports:
-      - "127.0.0.1:${KAFKA_HOST_PORT:-9092}:9092"
+      - "127.0.0.1:${KAFKA_HOST_PORT:-9093}:9093"
+    volumes:
+      - ./infra/kafka/start-kafka.sh:/opt/corebank/start-kafka.sh:ro
+      - kafka-tls:/etc/kafka/tls:ro
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 > /dev/null 2>&1"]
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties > /dev/null 2>&1"]
       interval: 10s
       timeout: 10s
       retries: 20
 
-  # Creates the versioned event topics. Retention is kept for days so that consumers added later (aml-monitor)
-  # can replay history with their own consumer group; the partition key is the account id.
-  # Each consumer service has a dead-letter topic for events it cannot process (ADR-0010). It keeps them longer, so an
-  # operator has time to fix the cause and reprocess them.
+  # Creates the versioned event topics and one SCRAM user per service (infra/kafka/init-kafka.sh). Retention is kept
+  # for days so that consumers added later (aml-monitor) can replay history with their own consumer group; the
+  # partition key is the account id. Each consumer service has a dead-letter topic for events it cannot process
+  # (ADR-0010). It keeps them longer, so an operator has time to fix the cause and reprocess them.
   kafka-init:
     image: apache/kafka:4.3.1
     networks: [backend]
     depends_on:
       kafka:
         condition: service_healthy
+    entrypoint: ["bash", "/opt/corebank/init-kafka.sh"]
     environment:
       TOPICS: >-
         banking.accounts.opened.v1
@@ -177,23 +179,23 @@ services:
       PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
       RETENTION_MS: ${KAFKA_TOPIC_RETENTION_MS:-604800000}
       DEAD_LETTER_RETENTION_MS: ${KAFKA_DEAD_LETTER_RETENTION_MS:-2592000000}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        create() {
-          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists \
-            --topic "$$1" --partitions "$$PARTITIONS" --replication-factor 1 --config retention.ms="$$2"
-        }
-        for topic in $$TOPICS; do create "$$topic" "$$RETENTION_MS"; done
-        for topic in $$DEAD_LETTER_TOPICS; do create "$$topic" "$$DEAD_LETTER_RETENTION_MS"; done
+      KAFKA_ADMIN_PASSWORD: ${KAFKA_ADMIN_PASSWORD:?set KAFKA_ADMIN_PASSWORD in .env}
+      KAFKA_ACCOUNT_SERVICE_PASSWORD: ${KAFKA_ACCOUNT_SERVICE_PASSWORD:?set KAFKA_ACCOUNT_SERVICE_PASSWORD in .env}
+      KAFKA_TRANSFER_SERVICE_PASSWORD: ${KAFKA_TRANSFER_SERVICE_PASSWORD:?set KAFKA_TRANSFER_SERVICE_PASSWORD in .env}
+      KAFKA_AUDIT_SERVICE_PASSWORD: ${KAFKA_AUDIT_SERVICE_PASSWORD:?set KAFKA_AUDIT_SERVICE_PASSWORD in .env}
+      KAFKA_NOTIFICATION_SERVICE_PASSWORD: ${KAFKA_NOTIFICATION_SERVICE_PASSWORD:?set KAFKA_NOTIFICATION_SERVICE_PASSWORD in .env}
+    volumes:
+      - ./infra/kafka/init-kafka.sh:/opt/corebank/init-kafka.sh:ro
+      - service-ca:/etc/kafka/tls:ro
     restart: "no"
 
-  # Development certificates (ADR-0013), one CA for account-service's internal gRPC API and Redis, written to
+  # Development certificates (ADR-0013), one CA for account-service's internal gRPC API, Redis and Kafka, written to
   # infra/tls/generated (ignored by git) for Redis and the services run on the host. Kept while valid; replaced when
   # they expire within 14 days. Then copied for the services in compose, owned by root and readable by their group
   # (the services' user is uid 10001 in group 0): the CA certificate for every service that checks a server, and
-  # account-service's certificate and key into a volume only account-service mounts. Reuses the Kafka image only
-  # because it ships OpenSSL.
+  # account-service's certificate and key (with the CA, for Kafka) into a volume only account-service mounts, and
+  # Kafka's into one only Kafka mounts, owned by the image's user (uid 1000). Reuses the Kafka image only because it
+  # ships OpenSSL.
   certs-init:
     image: apache/kafka:4.3.1
     network_mode: none
@@ -204,14 +206,19 @@ services:
         set -e
         /bin/sh /tls/generate-dev-certs.sh /tls/generated
         cp /tls/generated/ca.crt /service-ca/ca.crt
-        cp /tls/generated/server.crt /tls/generated/server.key /account-service-tls/
-        chown 0:0 /service-ca/ca.crt /account-service-tls/server.crt /account-service-tls/server.key
-        chmod 0444 /service-ca/ca.crt /account-service-tls/server.crt
+        cp /tls/generated/ca.crt /tls/generated/server.crt /tls/generated/server.key /account-service-tls/
+        chown 0:0 /service-ca/ca.crt /account-service-tls/ca.crt /account-service-tls/server.crt /account-service-tls/server.key
+        chmod 0444 /service-ca/ca.crt /account-service-tls/ca.crt /account-service-tls/server.crt
         chmod 0440 /account-service-tls/server.key
+        cp /tls/generated/ca.crt /tls/generated/kafka.crt /tls/generated/kafka.key /kafka-tls/
+        chown 1000:1000 /kafka-tls/ca.crt /kafka-tls/kafka.crt /kafka-tls/kafka.key
+        chmod 0444 /kafka-tls/ca.crt /kafka-tls/kafka.crt
+        chmod 0400 /kafka-tls/kafka.key
     volumes:
       - ./infra/tls:/tls
       - service-ca:/service-ca
       - account-service-tls:/account-service-tls
+      - kafka-tls:/kafka-tls
     restart: "no"
 
   # Probes Redis's TLS port for Prometheus and reports its certificate's expiry (ADR-0018). Reached only inside the
@@ -304,6 +311,7 @@ services:
       ACCOUNT_DB_URL: jdbc:postgresql://postgres:5432/${ACCOUNT_DB_NAME}
       ACCOUNT_DB_USERNAME: ${ACCOUNT_DB_USERNAME}
       ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD}
+      KAFKA_ACCOUNT_SERVICE_PASSWORD: ${KAFKA_ACCOUNT_SERVICE_PASSWORD:?set KAFKA_ACCOUNT_SERVICE_PASSWORD in .env}
       ACCOUNT_PII_KEYS: ${ACCOUNT_PII_KEYS:?set ACCOUNT_PII_KEYS in .env}
       ACCOUNT_TCKN_INDEX_KEY: ${ACCOUNT_TCKN_INDEX_KEY:?set ACCOUNT_TCKN_INDEX_KEY in .env}
       COREBANK_SYNTHETIC_BANK_CODE: ${COREBANK_SYNTHETIC_BANK_CODE:-99999}
@@ -334,6 +342,7 @@ services:
       TRANSFER_DB_URL: jdbc:postgresql://postgres:5432/${TRANSFER_DB_NAME}
       TRANSFER_DB_USERNAME: ${TRANSFER_DB_USERNAME}
       TRANSFER_DB_PASSWORD: ${TRANSFER_DB_PASSWORD}
+      KAFKA_TRANSFER_SERVICE_PASSWORD: ${KAFKA_TRANSFER_SERVICE_PASSWORD:?set KAFKA_TRANSFER_SERVICE_PASSWORD in .env}
       TRANSFER_PII_KEYS: ${TRANSFER_PII_KEYS:?set TRANSFER_PII_KEYS in .env}
       TRANSFER_IDEMPOTENCY_HMAC_KEY: ${TRANSFER_IDEMPOTENCY_HMAC_KEY:?set TRANSFER_IDEMPOTENCY_HMAC_KEY in .env}
       REDIS_HOST: redis
@@ -363,6 +372,9 @@ services:
       AUDIT_DB_USERNAME: ${AUDIT_DB_USERNAME}
       AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD}
       AUDIT_PII_KEYS: ${AUDIT_PII_KEYS:?set AUDIT_PII_KEYS in .env}
+      KAFKA_AUDIT_SERVICE_PASSWORD: ${KAFKA_AUDIT_SERVICE_PASSWORD:?set KAFKA_AUDIT_SERVICE_PASSWORD in .env}
+    volumes:
+      - service-ca:/etc/corebank/tls:ro
     healthcheck:
       <<: *readiness
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8092/actuator/health/readiness"]
@@ -384,6 +396,9 @@ services:
       NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/${NOTIFICATION_DB_NAME}
       NOTIFICATION_DB_USERNAME: ${NOTIFICATION_DB_USERNAME}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
+      KAFKA_NOTIFICATION_SERVICE_PASSWORD: ${KAFKA_NOTIFICATION_SERVICE_PASSWORD:?set KAFKA_NOTIFICATION_SERVICE_PASSWORD in .env}
+    volumes:
+      - service-ca:/etc/corebank/tls:ro
     healthcheck:
       <<: *readiness
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8094/actuator/health/readiness"]
@@ -485,6 +500,7 @@ volumes:
   # Filled by certs-init on every start (ADR-0024).
   service-ca:
   account-service-tls:
+  kafka-tls:
 
 # Only the gateway reaches the services (ADR-0015, ADR-0024). The services, their databases, Redis, Kafka and the
 # monitoring back ends talk on backend, which is internal: no route to the host or the internet, and nothing on it is

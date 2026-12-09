@@ -1,6 +1,7 @@
 #!/bin/sh
 # Development PKI (ADR-0013): one certificate authority and the server certificates it signs, for account-service's
-# internal gRPC API (server.crt) and for Redis (redis.crt, ADR-0006). Clients trust only this CA. Development and tests
+# internal gRPC API (server.crt), for Redis (redis.crt, ADR-0006) and for Kafka (kafka.crt, ADR-0025). Clients trust
+# only this CA. Development and tests
 # only: in production the platform issues and rotates the certificates (cert-manager or a service mesh), and no CA key
 # lives next to the services.
 #
@@ -17,6 +18,7 @@ RENEW_WITHIN_DAYS="${RENEW_WITHIN_DAYS:-14}"
 # Names the clients dial: the compose/e2e host name and a local run.
 SERVER_NAMES="${SERVER_NAMES:-DNS:account-service,DNS:localhost,IP:127.0.0.1}"
 REDIS_NAMES="${REDIS_NAMES:-DNS:redis,DNS:localhost,IP:127.0.0.1}"
+KAFKA_NAMES="${KAFKA_NAMES:-DNS:kafka,DNS:localhost,IP:127.0.0.1}"
 SECONDS_PER_DAY=86400
 
 mkdir -p "$OUT"
@@ -36,7 +38,7 @@ new_ca() {
   openssl req -new -key ca.key -subj "/CN=corebank-lite development CA" -out ca.csr
   printf 'basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n' > ca.ext
   openssl x509 -req -in ca.csr -signkey ca.key -days "$CA_DAYS" -sha256 -extfile ca.ext -out ca.crt 2> /dev/null
-  rm -f ca.csr ca.ext server.crt redis.crt
+  rm -f ca.csr ca.ext server.crt redis.crt kafka.crt
   echo "New development CA, valid for $CA_DAYS days: $OUT/ca.crt"
 }
 
@@ -66,11 +68,12 @@ if ! valid_for_a_while ca.crt || [ ! -f ca.key ]; then
 fi
 ensure_server_certificate server account-service "$SERVER_NAMES"
 ensure_server_certificate redis redis "$REDIS_NAMES"
+ensure_server_certificate kafka kafka "$KAFKA_NAMES"
 
 # The certificates are public; the keys stay readable by their owner only. In the certs-init container the script
 # runs as root, so the files are handed to whoever owns the output directory on the host.
-chmod 644 ca.crt server.crt redis.crt
-chmod 600 ca.key server.key redis.key
+chmod 644 ca.crt server.crt redis.crt kafka.crt
+chmod 600 ca.key server.key redis.key kafka.key
 if [ "$(id -u)" = "0" ]; then
-  chown "$(stat -c '%u:%g' .)" ca.crt ca.key server.crt server.key redis.crt redis.key
+  chown "$(stat -c '%u:%g' .)" ca.crt ca.key server.crt server.key redis.crt redis.key kafka.crt kafka.key
 fi

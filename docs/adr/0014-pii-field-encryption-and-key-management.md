@@ -143,7 +143,8 @@ retention period itself is a decision for the bank's legal and compliance functi
 ## Known limits
 
 - **Kafka carries personal data in plaintext.** Topics keep it for 7 days, the dead-letter topics for 30 (ADR-0010).
-  Consumers, P4 among them, need the names. Kafka TLS, SASL and ACLs come in roadmap week 6.
+  Consumers, P4 among them, need the names. Since ADR-0025 it travels only over TLS to authenticated users; the
+  broker still stores it unencrypted, and the ACLs follow in roadmap week 6.
 - **Older copies keep the plaintext.** WAL, backups and replicas taken before `V10` keep their copies until they expire.
   `V10` rewrites the tables under an exclusive lock, which is short for this data; a large production table would need
   an online tool (for example `pg_repack`) and a maintenance window.

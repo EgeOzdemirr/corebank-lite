@@ -370,6 +370,10 @@ jobs:
             echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)"
             echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)"
             echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)"
+            for name in KAFKA_ADMIN_PASSWORD KAFKA_ACCOUNT_SERVICE_PASSWORD KAFKA_TRANSFER_SERVICE_PASSWORD \
+                KAFKA_AUDIT_SERVICE_PASSWORD KAFKA_NOTIFICATION_SERVICE_PASSWORD; do
+              echo "$name=$(openssl rand -hex 24)"
+            done
           } >> .env
 
       - name: Start everything and check it from the host

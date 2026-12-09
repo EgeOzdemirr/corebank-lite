@@ -28,16 +28,20 @@ scrape_configs:
         labels:
           service: notification-service
 
-  # TLS servers whose certificate no service loads into an SSL bundle: Redis (ADR-0006, ADR-0013). The blackbox exporter
-  # in compose makes the connection; this job hands it the target and keeps the target as the instance label.
+  # TLS servers whose certificate no service loads into an SSL bundle: Redis (ADR-0006, ADR-0013) and Kafka (ADR-0025).
+  # The blackbox exporter in compose makes the connection; each target names its module, and the job keeps the target as
+  # the instance label.
   - job_name: corebank-tls-probes
     metrics_path: /probe
-    params:
-      module: [redis_tls]
     static_configs:
       - targets: ["redis:6379"]
         labels:
           service: redis
+          __param_module: redis_tls
+      - targets: ["kafka:19093"]
+        labels:
+          service: kafka
+          __param_module: kafka_tls
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
