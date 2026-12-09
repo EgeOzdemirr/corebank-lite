@@ -1,0 +1,115 @@
+package io.github.egeozdemirr.corebank.e2e;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
+import io.github.egeozdemirr.corebank.e2e.support.KafkaClient;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.Container.ExecResult;
+
+/**
+ * Kafka's access control lists (ADR-0025, infra/kafka/acls.sh): a service may write only its own topics and its own
+ * dead-letter topic, and read only the topics it consumes, as a member of a group under its own prefix
+ * {@code corebank.<service>.} (ADR-0010). Each refusal has an allowed counterpart, so a refusal never passes because
+ * the client failed for another reason. Nothing is written to an event topic: a test message there would reach
+ * audit-service and notification-service as an invalid event.
+ */
+class KafkaAccessControlE2EIT {
+
+    private static final String POSTED = "banking.transfers.posted.v1";
+    private static final String REQUESTED = "banking.transfers.requested.v1";
+    private static final String AUDIT_DEAD_LETTERS = "banking.dlt.audit-service";
+    private static final String NOTIFICATION_DEAD_LETTERS = "banking.dlt.notification-service";
+    private static final String NOTIFICATION_GROUP = "corebank.notification-service.e2e-access-check";
+    /** Not under notification-service's prefix, though it names the service. */
+    private static final String FOREIGN_GROUP = "notification-service-e2e-access-check";
+    private static final String AUDIT_GROUP = "corebank.audit-service.e2e-access-check";
+    private static final Pattern REFUSED = Pattern.compile("(?i)authorization(Exception| failed)");
+    private static final String CONSUMED = "Processed a total of";
+
+    private static final CorebankEnvironment ENVIRONMENT = CorebankEnvironment.get();
+    private static KafkaClient client;
+
+    @BeforeAll
+    static void startClient() {
+        client = KafkaClient.start(ENVIRONMENT);
+    }
+
+    @AfterAll
+    static void stopClient() {
+        client.close();
+    }
+
+    @Test
+    void aConsumerWritesItsOwnDeadLetterTopic() {
+        assertAllowed(client.produce(as(CorebankEnvironment.AUDIT_SERVICE), AUDIT_DEAD_LETTERS));
+    }
+
+    @Test
+    void aConsumerCannotWriteAnotherServicesDeadLetterTopic() {
+        assertRefused(client.produce(as(CorebankEnvironment.AUDIT_SERVICE), NOTIFICATION_DEAD_LETTERS));
+    }
+
+    @Test
+    void notificationServiceCannotPublishATransferEvent() {
+        assertRefused(client.produce(as(CorebankEnvironment.NOTIFICATION_SERVICE), POSTED));
+    }
+
+    @Test
+    void accountServiceCannotPublishATransferEvent() {
+        assertRefused(client.produce(as(CorebankEnvironment.ACCOUNT_SERVICE), POSTED));
+    }
+
+    @Test
+    void notificationServiceReadsANotifiedTopicInItsOwnGroup() {
+        assertConsumed(client.consumeOne(as(CorebankEnvironment.NOTIFICATION_SERVICE), POSTED, NOTIFICATION_GROUP));
+    }
+
+    @Test
+    void notificationServiceCannotReadInAGroupOutsideItsPrefix() {
+        assertRefused(client.consumeOne(as(CorebankEnvironment.NOTIFICATION_SERVICE), POSTED, FOREIGN_GROUP));
+    }
+
+    @Test
+    void notificationServiceCannotReadATopicItDoesNotConsume() {
+        assertRefused(client.consumeOne(as(CorebankEnvironment.NOTIFICATION_SERVICE), REQUESTED,
+                NOTIFICATION_GROUP));
+    }
+
+    @Test
+    void auditServiceReadsAnEventTopic() {
+        assertConsumed(client.consumeOne(as(CorebankEnvironment.AUDIT_SERVICE), POSTED, AUDIT_GROUP));
+    }
+
+    @Test
+    void auditServiceCannotReadNotificationServicesDeadLetters() {
+        assertRefused(client.consumeOne(as(CorebankEnvironment.AUDIT_SERVICE), NOTIFICATION_DEAD_LETTERS,
+                AUDIT_GROUP));
+    }
+
+    private static String as(String service) {
+        return KafkaClient.scram(service, ENVIRONMENT.kafkaPassword(service));
+    }
+
+    private static void assertAllowed(ExecResult result) {
+        assertThat(output(result)).doesNotContainPattern(REFUSED);
+        assertThat(result.getExitCode()).as(output(result)).isZero();
+    }
+
+    /** The topic may be empty when this runs; a consumer let in reports how many it read, possibly none. */
+    private static void assertConsumed(ExecResult result) {
+        assertAllowed(result);
+        assertThat(output(result)).contains(CONSUMED);
+    }
+
+    private static void assertRefused(ExecResult result) {
+        assertThat(output(result)).containsPattern(REFUSED);
+    }
+
+    private static String output(ExecResult result) {
+        return result.getStdout() + result.getStderr();
+    }
+}

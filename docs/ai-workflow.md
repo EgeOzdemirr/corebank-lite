@@ -949,3 +949,20 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     plaintext time out, and the controller port cannot be reached from another container.
   - Kafka's key goes to Kafka through a volume `certs-init` fills (owner uid 1000, mode 0400), not the bind-mounted
     `infra/tls/generated`: on Linux the host user owns that key with mode 600, which Kafka's user could not read.
+
+- **Kafka ACLs and 14-day dead letters (PR 11).** KRaft's `StandardAuthorizer` with no default allow; `acls.sh`
+  grants each service its own topics (by prefix), its consumed topics, its group prefix and its own dead-letter topic;
+  dead-letter retention is fixed at 14 days (owner's K10 decision, KVKK storage limitation). **Checked rather than
+  assumed:**
+  - The super users include `ANONYMOUS`, which looks like a hole: the broker registers with its controller over the
+    plaintext controller listener without a name, so without it the broker cannot start under the authorizer. That
+    listener is bound to the container's loopback and every client listener authenticates, so no client can be
+    `ANONYMOUS`; `KafkaSecurityE2EIT` already pins that the controller port is unreachable.
+  - On a throwaway broker, before the tests: transfer-service writes `posted`, notification-service and
+    account-service cannot; notification-service reads `posted` only under its group prefix and not `requested`;
+    audit-service cannot read or write notification-service's dead-letter topic. `KafkaAccessControlE2EIT` pins these.
+  - The allowed producer check writes only to audit-service's own dead-letter topic: a test message on an event topic
+    would reach both consumers as an invalid event and land in their dead-letter topics, an alarm in a real run.
+  - The dead-letter retention setting is gone rather than given a new default: an existing `.env` copied the old
+    30-day value from `.env.example`, and the `.env` commands never overwrite a key, so a default alone would not have
+    applied the decision. (The documentation check then caught this entry naming the removed variable.)
