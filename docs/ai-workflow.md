@@ -963,6 +963,6 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     audit-service cannot read or write notification-service's dead-letter topic. `KafkaAccessControlE2EIT` pins these.
   - The allowed producer check writes only to audit-service's own dead-letter topic: a test message on an event topic
     would reach both consumers as an invalid event and land in their dead-letter topics, an alarm in a real run.
-  - `KAFKA_DEAD_LETTER_RETENTION_MS` is gone rather than given a new default: an existing `.env` copied the old 30-day
-    value from `.env.example`, and the `.env` commands never overwrite a key, so a default alone would not have
-    applied the decision.
+  - The dead-letter retention setting is gone rather than given a new default: an existing `.env` copied the old
+    30-day value from `.env.example`, and the `.env` commands never overwrite a key, so a default alone would not have
+    applied the decision. (The documentation check then caught this entry naming the removed variable.)
