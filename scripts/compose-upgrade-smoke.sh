@@ -11,8 +11,9 @@
 set -euo pipefail
 
 readonly WAIT_SECONDS=600
-# The branch or commit this script was started on; set before the first checkout.
-current=""
+# Where this script was started: the branch to return to at the end (a commit when detached, as in CI) and its commit.
+start_ref=""
+start_commit=""
 
 main() {
   local base="${1:?usage: compose-upgrade-smoke.sh <earlier revision>}"
@@ -20,21 +21,35 @@ main() {
   if ! git diff --quiet || ! git diff --cached --quiet; then
     fail "the working tree has changes; this script checks out $base in it, so commit or stash them first"
   fi
-  current=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
-  # Back to where it started, also when a step fails.
-  trap 'git checkout --quiet "$current"' EXIT
+  start_ref=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
+  start_commit=$(git rev-parse HEAD)
+  trap 'git checkout --quiet "$start_ref"' EXIT
+  docker compose version
 
   git checkout --quiet --detach "$base"
   docker compose up --detach --build --wait --wait-timeout "$WAIT_SECONDS" || fail "the earlier revision did not start"
-  echo "ok: the earlier revision runs ($(git rev-parse --short HEAD))"
+  echo "ok: the earlier revision runs ($(git rev-parse HEAD))"
   if grep -qx demo-data <<< "$(docker compose --profile demo config --services)"; then
     docker compose --profile demo run --rm demo-data > /dev/null || fail "the earlier revision's demo data did not load"
     echo "ok: the earlier revision's demo data is loaded"
   fi
+  show_images
 
-  git checkout --quiet "$current"
-  echo "upgrading to $(git rev-parse --short HEAD) with compose-smoke.sh"
+  # The commit, not the branch: a branch may have moved meanwhile, and CI starts on a detached merge commit.
+  git checkout --quiet --detach "$start_commit"
+  [[ "$(git rev-parse HEAD)" == "$start_commit" ]] || fail "could not check out $start_commit again"
+  echo "upgrading to $start_commit with compose-smoke.sh"
   scripts/compose-smoke.sh
+}
+
+# What each container built from source runs, to compare with the images the update builds.
+show_images() {
+  local container
+  for container in $(docker compose ps --all --quiet); do
+    docker inspect --format \
+      '{{index .Config.Labels "com.docker.compose.service"}} {{.Image}} {{index .Config.Labels "com.docker.compose.image"}}' \
+      "$container"
+  done | grep -E '^(kafka|kafka-init|redis|keycloak|panel|[a-z]+-service|gateway) ' | sort
 }
 
 fail() {

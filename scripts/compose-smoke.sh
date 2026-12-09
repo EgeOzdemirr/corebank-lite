@@ -52,8 +52,27 @@ keycloak_url="http://localhost:$(env_value KEYCLOAK_HOST_PORT 8180)"
 panel_url="http://localhost:$(env_value PANEL_HOST_PORT 4200)"
 readonly gateway_url keycloak_url panel_url
 
+# Every container of a service built from this tree, with the image it runs and the one its tag names now, one per line.
+built_containers() {
+  local service image container
+  docker compose config --format json \
+    | jq --raw-output '.services | to_entries[] | select(.value.build) | "\(.key) \(.value.image)"' \
+    | while read -r service image; do
+        for container in $(docker compose ps --all --quiet "$service"); do
+          echo "$service $(docker inspect --format '{{.Image}}' "$container") $(docker image inspect --format '{{.Id}}' "$image")"
+        done
+      done
+}
+
 docker compose up --detach --build --wait --wait-timeout "$WAIT_SECONDS"
 passed "every service is running and healthy"
+
+# A container left running on an earlier image runs old code although the build succeeded (an update after "git pull").
+images=$(built_containers)
+stale=$(awk '$2 != $3 { print $1 }' <<< "$images")
+[[ -z "$stale" ]] || echo "service, image of its container, image of its tag:"$'\n'"$images" >&2
+[[ -z "$stale" ]] || fail "these containers still run an earlier image: ${stale//$'\n'/ }"
+passed "every container runs the image built from this tree"
 
 token=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
   --data client_id=corebank-cli --data grant_type=password --data username=accountadmin1 \
