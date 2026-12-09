@@ -287,7 +287,8 @@ public final class CorebankEnvironment {
                 "NOTIFICATION_DB_USERNAME", DATABASE_USER,
                 "NOTIFICATION_DB_PASSWORD", databasePassword));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
-        gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of());
+        // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).
+        gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL));
         panel = new GenericContainer<>(new ImageFromDockerfile("corebank-e2e/" + PANEL)
                 .withDockerfile(repository.resolve("frontend/panel/Dockerfile")))
                 .withNetwork(network).withNetworkAliases(PANEL)

@@ -2,7 +2,7 @@ package io.github.egeozdemirr.corebank.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.egeozdemirr.corebank.gateway.infrastructure.ratelimit.UserRateLimiter;
+import io.github.egeozdemirr.corebank.gateway.infrastructure.ratelimit.TokenBucketLimiter;
 import io.github.egeozdemirr.corebank.gateway.support.FakeServices;
 import io.github.egeozdemirr.corebank.gateway.support.FakeServices.ReceivedRequest;
 import io.github.egeozdemirr.corebank.gateway.support.FakeServicesConfiguration;
@@ -385,7 +385,7 @@ class GatewayIT {
     }
 
     private static String bucketTokensKey(String limit, String user) {
-        return UserRateLimiter.KEY_PREFIX + "{" + limit + ":" + user + "}.tokens";
+        return TokenBucketLimiter.KEY_PREFIX + "{" + limit + ":" + user + "}.tokens";
     }
 
     private static String newUser() {

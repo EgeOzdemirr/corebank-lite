@@ -87,9 +87,7 @@ Redis is down they get 503 from transfer-service whatever the gateway lets throu
 
 ## Known limits
 
-- **Requests without a valid token are not rate limited.** They are refused with 401 before the limiter, as they must
-  be (see above), but nothing limits how many of them arrive. Each one costs a signature check against cached keys
-  and never reaches a service or the database. An IP-based limit in front of the token check is noted for week 6.
+- **Requests without a valid token were not rate limited** until the limit per client address (amendment below).
 - **Only the gateway reaches the services in docker compose (amended with ADR-0024).** The services sit on an
   internal network, `backend`, that publishes nothing and has no route out; people reach the gateway, the panel,
   Keycloak and the monitoring UIs on `edge`, and only the gateway (with Keycloak, Prometheus and Jaeger) is on both.
@@ -116,3 +114,44 @@ Redis is down they get 503 from transfer-service whatever the gateway lets throu
   three services through the gateway with realm tokens, 401, 429). Every other end-to-end test also goes through a
   gateway with the application's own limits, so a 429 there is a finding and is never retried; the limit test uses a
   second gateway with small buckets and a Redis of its own, since one Redis would share the buckets.
+
+## Amendment: a limit per client address before the token check (2026-12-09)
+
+The limit per user cannot see a request without a valid token, so nothing limited how many of those arrived. Each one
+cost a signature check and a 401. A second limit now runs in front of the token check, keyed by the client's address,
+not by anything the request claims. That order would be wrong for the limit per user (see above) but is right here:
+the key is checked before anything else, and nobody can spend another client's bucket without sending from its
+address.
+
+- **Filter** `ClientAddressRateLimitFilter`, a WebFilter right after the correlation id filter and before Spring
+  Security's chain, so a refused request still carries `X-Correlation-Id`. Every request counts except the management
+  endpoints, which Prometheus and the container platform call all the time. It uses the same token bucket script
+  (`TokenBucketLimiter`, formerly `UserRateLimiter`) and the same 429 `RATE_LIMITED` with `Retry-After: 1`. Over the
+  limit, a request is refused with 429 even with a valid token, and never reaches a service.
+- **Limit** (`corebank.gateway.rate-limit.client-address`): 50 per second with a burst of 100. It is generous because
+  one address may carry many staff (an office's NAT), and locally every browser reaches the panel from Docker's one
+  bridge address. It is a guard against floods, not a fairness rule; fairness is the limit per user.
+- **Who is the client.** The connection's peer, unless it is a trusted proxy
+  (`corebank.gateway.client-address.trusted-proxies`, `GATEWAY_TRUSTED_PROXIES`). Then `X-Forwarded-For` is read
+  from the right as long as each hop is trusted; the first untrusted hop is the client. Entries left of it were
+  written by the client and are ignored, so a client cannot pick a fresh bucket. A hop that is not an IP literal stops
+  the walk at the last trusted proxy, and no header value is ever looked up in DNS. Compose trusts only the panel's
+  nginx, by host name, looked up again every 5 seconds because a recreated container gets a new address (ADR-0024).
+  An unresolved name trusts nothing. The panel replaces the browser's own header with `$remote_addr` rather than
+  appending to it. Nothing else is trusted: a client calling the gateway directly is counted under its own address,
+  whatever header it sends.
+- **IPv6** clients are counted per /64, since one host may use any address of its /64 and would otherwise multiply
+  its limit.
+- **Personal data (owner's decision K11).** An IP address is personal data. The raw address is used only in the Redis
+  key `corebank:gateway:rate-limit:{client-address:<address>}`, which the script expires with its bucket (at most
+  four seconds with these limits), and Redis keeps nothing on disk. It is in no log line, metric label or span: the
+  fail-open WARN line names the limit and the error type only, and the gateway's server spans carry the URL. Hashing
+  the key (a new secret) would add nothing while the key lives for seconds in a Redis that only the gateway's ACL user
+  may read.
+- **Redis down**: fails open like the user limits, counted under `limit="client-address"`; the existing
+  `CorebankRateLimitFailingOpen` alarm covers it.
+- **Tests**: `ClientAddressRateLimitIT` (429 instead of 401 over the limit, a valid token does not get past it, a
+  bucket per client, a client's own `X-Forwarded-For` entries ignored, management endpoints not counted),
+  `ClientAddressResolverTest` and `TrustedProxiesTest` (whose header is believed, no DNS for header values, /64,
+  ranges, host names that move), `GatewayRedisAccessControlIT` (the key is the gateway user's) and `RedisUnavailableIT`
+  (fails open per limit).

@@ -433,6 +433,8 @@ services:
       ACCOUNT_SERVICE_URI: ${ACCOUNT_SERVICE_URI:-http://account-service:8080}
       TRANSFER_SERVICE_URI: ${TRANSFER_SERVICE_URI:-http://transfer-service:8081}
       AUDIT_SERVICE_URI: ${AUDIT_SERVICE_URI:-http://audit-service:8082}
+      # The panel's nginx names the browser in X-Forwarded-For; the gateway believes only it (ADR-0015).
+      GATEWAY_TRUSTED_PROXIES: panel
     extra_hosts:
       - host.docker.internal:host-gateway
     volumes:
