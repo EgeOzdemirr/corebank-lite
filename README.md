@@ -88,6 +88,11 @@ grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(ope
 grep -q "^COREBANK_DEMO_USER_PASSWORD=." .env || echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^TRANSFER_SERVICE_CLIENT_SECRET=." .env || echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^GRAFANA_ADMIN_PASSWORD=." .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_ADMIN_PASSWORD=." .env || echo "KAFKA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_ACCOUNT_SERVICE_PASSWORD=." .env || echo "KAFKA_ACCOUNT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_TRANSFER_SERVICE_PASSWORD=." .env || echo "KAFKA_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_AUDIT_SERVICE_PASSWORD=." .env || echo "KAFKA_AUDIT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATION_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
 The appended lines override the empty ones copied from `.env.example`. The four database passwords are equal because
@@ -275,10 +280,19 @@ curl -s -H "Authorization: Bearer $(token accountadmin1)" localhost:8083/api/v1/
 Ports can be changed in `.env` (`GATEWAY_PORT`, and `ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`,
 `TRANSFER_SERVICE_PORT`, `AUDIT_SERVICE_PORT` for `compose.debug.yml` and the host; the gateway finds the services
 through `ACCOUNT_SERVICE_URI`,
-`TRANSFER_SERVICE_URI` and `AUDIT_SERVICE_URI`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the consumers where Kafka is (default
-`localhost:9092`). Published events can be
-watched with `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092
---topic banking.accounts.opened.v1 --from-beginning --formatter-property print.key=true`. gRPC reflection is off by
+`TRANSFER_SERVICE_URI` and `AUDIT_SERVICE_URI`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the
+consumers where Kafka is (default `localhost:9093`).
+
+**Kafka (ADR-0025)** accepts only TLS with a SCRAM-SHA-512 user on both of its listeners, `kafka:19093` inside the
+compose network and `localhost:9093` (`KAFKA_HOST_PORT`) for the host; no port accepts plaintext, and the controller
+listens inside Kafka's container only. Each service connects as its own user with its password from `.env` and trusts
+only the development CA; `certs-init` makes Kafka's certificate along with the others. Published events can be watched
+as admin, whose client settings Kafka's container keeps:
+`docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19093
+--command-config /tmp/kafka/admin.properties --topic banking.accounts.opened.v1 --from-beginning
+--formatter-property print.key=true`.
+
+gRPC reflection is off by
 default; run with `SPRING_PROFILES_ACTIVE=local` to let tools such as `grpcurl` discover the internal API. Port 9090 is
 published only with `compose.debug.yml`. Every gRPC call, reflection included, needs the CA and the service account's
 token:
@@ -481,6 +495,7 @@ Delete the `RECONCILIATION_CRON` line from `.env` and recreate account-service t
 - [ADR-0022: The panel is served by nginx, which forwards the gateway's paths and reads its settings at start-up](docs/adr/0022-panel-served-by-nginx-on-the-gateway-origin.md)
 - [ADR-0023: A nightly reconciliation compares the balances with the ledger and records every run](docs/adr/0023-nightly-reconciliation-of-balances-and-ledger.md)
 - [ADR-0024: The services run in docker compose, built from source inside Docker](docs/adr/0024-services-run-in-compose-built-from-source.md)
+- [ADR-0025: Kafka accepts only TLS with a SCRAM user per service](docs/adr/0025-kafka-tls-and-scram-users.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -661,10 +676,14 @@ Performance measurements (k6, p95 latency) will be added in week 6.
   ADR-0003 measurement). A funding account's balance is a sum over its ledger lines; periodic snapshots are the
   planned answer if that read becomes slow.
 - Redis has no persistence and one instance; its passwords reach the containers as environment variables (ADR-0006).
-- Kafka still carries holder and beneficiary names and IBANs in plaintext (7 days, dead-letter topics 30 days); the
-  databases of account-service and transfer-service, Redis and new audit records no longer do (ADR-0014). Kafka TLS,
-  SASL and ACLs come in week 6. Audit records written before ADR-0014 keep their plaintext message, because the trail
-  is append-only. Locally the keys sit in `.env`; production would unwrap them with a KMS or HSM.
+- Kafka's events still carry holder and beneficiary names and IBANs unencrypted (7 days, dead-letter topics 30 days);
+  the databases of account-service and transfer-service, Redis and new audit records no longer do (ADR-0014). Kafka
+  encrypts them in transit and lets only its SCRAM users in (ADR-0025), but stores them as they are, and every user may
+  still read every topic until the ACLs come. Audit records written before ADR-0014 keep their plaintext message,
+  because the trail is append-only. Locally the keys sit in `.env`; production would unwrap them with a KMS or HSM.
+- Kafka is one broker without TLS between client and broker certificates (no mTLS): a client proves itself with its
+  SCRAM password, which reaches the containers as an environment variable, and the broker keeps its log in the
+  container, so recreating it deletes the events (ADR-0025).
 - The development gRPC certificates expire (server 90 days, CA 365 days) and are read only at startup: renewing them
   needs `docker compose up -d` again and a restart of the services, and nothing warns before expiry (ADR-0013).
   Production would use cert-manager or a service mesh, with mTLS added below the token check.
@@ -710,6 +729,8 @@ kırılır. Servisler arası bilinçli kopyalar (yaklaşık %10 tekrar) analizde
 Bütün sistem tek komutla, `docker compose up -d --build --wait` ile çalışır: servisler Docker içinde kaynaktan
 derlenir, her biri `.env`'den yalnız kendi anahtar ve parolalarını alır ve çağırdıkları hazır olunca sırayla başlar
 (ADR-0024). Servisler dışarıya kapalı bir iç ağdadır; onlara yalnız gateway ulaşır (ADR-0015).
+Kafka yalnız TLS ve servis başına bir SCRAM-SHA-512 kullanıcısıyla bağlantı kabul eder; düz metin port yoktur, parolalar
+`.env`'dedir (ADR-0025).
 Yerelde çalıştırmak için `.env.example` kopyalanır, README'deki komutlar yalnız eksik anahtar ve parolaları `openssl`
 ile üretir ve tek komut her şeyi başlatır; durdurma ve temizleme komutları da oradadır. `docker compose --profile demo
 run --rm demo-data` gateway üzerinden sentetik hesaplar ve havaleler açar; "Demo" bölümü panelde onay ve ters kayıt,

@@ -38,7 +38,18 @@ spring:
       timeout: 1s
       connect-timeout: 1s
   kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9093}
+    # Kafka accepts only SASL_SSL with SCRAM-SHA-512 users (ADR-0025). This service's user and password; no default for
+    # the password, so the service does not start without it. Only the development CA is trusted; the default is the
+    # file of infra/tls/generate-dev-certs.sh for a run from this module's directory. Testcontainers' plain broker in
+    # the integration tests replaces the protocol with PLAINTEXT, so there these settings go unused.
+    security:
+      protocol: SASL_SSL
+    properties:
+      sasl.mechanism: SCRAM-SHA-512
+      sasl.jaas.config: org.apache.kafka.common.security.scram.ScramLoginModule required username="transfer-service" password="${KAFKA_TRANSFER_SERVICE_PASSWORD}";
+      ssl.truststore.type: PEM
+      ssl.truststore.location: ${KAFKA_TLS_CA:../../infra/tls/generated/ca.crt}
     producer:
       # Outbox relay (ADR-0007): a send counts only once every in-sync replica has the event, and the idempotent
       # producer keeps one key's events in order inside a partition even when it retries.

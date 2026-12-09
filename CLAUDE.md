@@ -34,7 +34,8 @@ Context for AI assistants (and humans) working in this repository.
 - Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, Redis, Kafka in
   KRaft mode, topic and dead-letter topic creation) and the five services, built from source by the root `Dockerfile`
-  (ADR-0024). Each service gets only its own secrets, named one by one (no `env_file`). The root `Dockerfile`'s
+  (ADR-0024). Each service gets only its own secrets, named one by one (no `env_file`). Kafka accepts only SASL_SSL
+  with one SCRAM user per service (`infra/kafka/`, ADR-0025); the Testcontainers ITs use a plain broker. The root `Dockerfile`'s
   runtime lines must equal `services/<name>/Dockerfile`'s, which e2e builds (`scripts/check-service-images.sh`).
   The services are on the internal `backend` network and publish no port; only the gateway reaches them (ADR-0015).
   `compose.debug.yml` publishes their APIs for debugging; `scripts/compose-smoke.sh` (CI) checks the whole setup.

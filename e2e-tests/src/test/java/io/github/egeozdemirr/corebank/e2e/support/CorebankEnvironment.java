@@ -12,13 +12,9 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.apache.kafka.clients.admin.Admin;
-import org.apache.kafka.clients.admin.AdminClientConfig;
-import org.apache.kafka.clients.admin.NewTopic;
 import org.testcontainers.containers.ContainerLaunchException;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
@@ -27,7 +23,6 @@ import org.testcontainers.containers.startupcheck.OneShotStartupCheckStrategy;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.images.builder.Transferable;
-import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
@@ -39,7 +34,9 @@ import org.testcontainers.utility.MountableFile;
  * docker-compose.yml. account-service serves its gRPC API over TLS with certificates from the repository's development
  * script, and transfer-service calls it with its service account token from Keycloak (ADR-0013). Redis runs the
  * repository's start script: TLS with a certificate from the same CA, the default user disabled, and the ACL users of
- * transfer-service and the gateway (ADR-0015). Every service sends its spans to Jaeger, as in compose (ADR-0019).
+ * transfer-service and the gateway (ADR-0015). Kafka runs the repository's start and set-up scripts: SASL_SSL with a
+ * certificate from the same CA and one SCRAM user per service, no plaintext listener (ADR-0025). Every service sends
+ * its spans to Jaeger, as in compose (ADR-0019).
  *
  * <p>The services only talk to each other over the container network, under the names docker-compose.yml uses. The
  * tests reach the HTTP APIs, the management ports and the databases through mapped ports.
@@ -94,7 +91,23 @@ public final class CorebankEnvironment {
     /** Tokens name this issuer however they were requested; it is the address the services reach Keycloak at. */
     private static final String KEYCLOAK_ISSUER = KEYCLOAK_IN_NETWORK + REALM_PATH;
     private static final String DATABASE_USER = "corebank";
-    private static final String KAFKA_INTERNAL_LISTENER = "kafka:19092";
+    private static final String KAFKA = "kafka";
+    /** The listener the services use inside the network: SASL_SSL with SCRAM-SHA-512 (ADR-0025). */
+    private static final String KAFKA_INTERNAL_LISTENER = KAFKA + ":19093";
+    private static final String KAFKA_SCRIPTS_DIRECTORY = "/opt/corebank/";
+    /** Where infra/kafka's scripts look for the certificates, as docker-compose.yml mounts them. */
+    private static final String KAFKA_TLS_DIRECTORY = "/etc/kafka/tls/";
+    /** As docker-compose.yml's defaults: a week, and 30 days for the dead-letter topics. */
+    private static final String TOPIC_RETENTION_MS = "604800000";
+    private static final String DEAD_LETTER_RETENTION_MS = "2592000000";
+    private static final Duration KAFKA_INIT_TIMEOUT = Duration.ofMinutes(2);
+    private static final Duration KAFKA_CLIENT_LIFETIME = Duration.ofMinutes(10);
+    /** The variable that holds each Kafka user's password, as in docker-compose.yml and init-kafka.sh. */
+    private static final Map<String, String> KAFKA_PASSWORD_VARIABLES = Map.of(
+            ACCOUNT_SERVICE, "KAFKA_ACCOUNT_SERVICE_PASSWORD",
+            TRANSFER_SERVICE, "KAFKA_TRANSFER_SERVICE_PASSWORD",
+            AUDIT_SERVICE, "KAFKA_AUDIT_SERVICE_PASSWORD",
+            NOTIFICATION_SERVICE, "KAFKA_NOTIFICATION_SERVICE_PASSWORD");
     private static final int ACCOUNT_HTTP_PORT = 8080;
     private static final String RECONCILIATION_EVERY_TEN_SECONDS = "*/10 * * * * *";
     private static final String RECONCILIATION_LOCK_AT_LEAST_FOR = "5s";
@@ -124,7 +137,6 @@ public final class CorebankEnvironment {
     /** Only root reads it in the Redis container; the start script hands Redis its own copy. */
     private static final int OWNER_READ = 0400;
     private static final int PARTITIONS = 3;
-    private static final short REPLICATION_FACTOR = 1;
     private static final List<String> DEAD_LETTER_TOPICS = List.of("banking.dlt.audit-service",
             "banking.dlt.notification-service");
     private static final Duration SERVICE_STARTUP_TIMEOUT = Duration.ofMinutes(3);
@@ -172,11 +184,17 @@ public final class CorebankEnvironment {
     private final String transferIdempotencyHmacKey = newKey();
     private final String redisPassword = newKey();
     private final String redisGatewayPassword = newKey();
+    /** Kafka's admin and one password per service user (ADR-0025), new every run. */
+    private final String kafkaAdminPassword = newKey();
+    private final Map<String, String> kafkaPasswords = KAFKA_PASSWORD_VARIABLES.keySet().stream()
+            .collect(Collectors.toUnmodifiableMap(service -> service, service -> newKey()));
+    private final Path certificates;
     private final Network network = Network.newNetwork();
     private final PostgreSQLContainer postgres;
     private final GenericContainer<?> redis;
     private final GenericContainer<?> redisSmallLimits;
-    private final KafkaContainer kafka;
+    private final GenericContainer<?> kafka;
+    private final GenericContainer<?> kafkaInit;
     private final GenericContainer<?> keycloak;
     private final GenericContainer<?> jaeger;
     /** Built and started by the first browser test only, so the other tests do not wait for the panel's build. */
@@ -197,13 +215,12 @@ public final class CorebankEnvironment {
                 .withCopyFileToContainer(MountableFile.forHostPath(
                                 repository.resolve("infra/postgres/init/10-create-service-databases.sh")),
                         "/docker-entrypoint-initdb.d/10-create-service-databases.sh");
-        Path certificates = DevelopmentCertificates.generate(repository, KAFKA_IMAGE,
+        certificates = DevelopmentCertificates.generate(repository, KAFKA_IMAGE,
                 List.of(REDIS, REDIS_SMALL_LIMITS));
-        redis = redis(REDIS, certificates);
-        redisSmallLimits = redis(REDIS_SMALL_LIMITS, certificates);
-        kafka = new KafkaContainer(DockerImageName.parse(KAFKA_IMAGE))
-                .withNetwork(network).withNetworkAliases("kafka").withListener(KAFKA_INTERNAL_LISTENER)
-                .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
+        redis = redis(REDIS);
+        redisSmallLimits = redis(REDIS_SMALL_LIMITS);
+        kafka = kafka();
+        kafkaInit = kafkaInit();
 
         keycloak = new GenericContainer<>(DockerImageName.parse(KEYCLOAK_IMAGE))
                 .withNetwork(network).withNetworkAliases("keycloak")
@@ -258,9 +275,7 @@ public final class CorebankEnvironment {
                 Map.entry("TRANSFER_SERVICE_CLIENT_SECRET", transferServiceClientSecret),
                 Map.entry("GRPC_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE),
                 Map.entry("TRANSFER_PII_KEYS", transferPiiKeys),
-                Map.entry("TRANSFER_IDEMPOTENCY_HMAC_KEY", transferIdempotencyHmacKey)))
-                .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE,
-                        EVERYONE_READ), TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
+                Map.entry("TRANSFER_IDEMPOTENCY_HMAC_KEY", transferIdempotencyHmacKey)));
         auditService = service(AUDIT_SERVICE, AUDIT_HTTP_PORT, Map.of(
                 "AUDIT_DB_URL", jdbcUrlInNetwork(AUDIT_DATABASE),
                 "AUDIT_DB_USERNAME", DATABASE_USER,
@@ -272,7 +287,7 @@ public final class CorebankEnvironment {
                 "NOTIFICATION_DB_USERNAME", DATABASE_USER,
                 "NOTIFICATION_DB_PASSWORD", databasePassword));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
-        gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of(), certificates);
+        gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of());
         panel = new GenericContainer<>(new ImageFromDockerfile("corebank-e2e/" + PANEL)
                 .withDockerfile(repository.resolve("frontend/panel/Dockerfile")))
                 .withNetwork(network).withNetworkAliases(PANEL)
@@ -282,12 +297,12 @@ public final class CorebankEnvironment {
                 .withExposedPorts(PANEL_PORT)
                 .waitingFor(Wait.forHttp("/").forPort(PANEL_PORT));
         gatewaySmallLimits = gateway(GATEWAY_SMALL_LIMITS, gatewayImage, REDIS_SMALL_LIMITS,
-                Map.of("SPRING_APPLICATION_JSON", SMALL_RATE_LIMITS), certificates)
+                Map.of("SPRING_APPLICATION_JSON", SMALL_RATE_LIMITS))
                 .dependsOn(redisSmallLimits);
 
         Stream.of(postgres, redis, redisSmallLimits, kafka, keycloak, jaeger).parallel()
                 .forEach(GenericContainer::start);
-        createTopics();
+        kafkaInit.start();
         Stream.of(accountService, transferService, auditService, notificationService, gateway, gatewaySmallLimits)
                 .parallel().forEach(GenericContainer::start);
     }
@@ -451,17 +466,26 @@ public final class CorebankEnvironment {
         return service(name, image(name), httpPort, environment);
     }
 
-    /** A container of the image under the given network alias, which is also the name tests and logs use. */
+    /**
+     * A container of the image under the given network alias, which is also the name tests and logs use. Every
+     * service gets the development CA; a service with a Kafka user gets its password.
+     */
     private GenericContainer<?> service(String alias, ImageFromDockerfile image, int httpPort,
                                         Map<String, String> environment) {
         GenericContainer<?> container = new GenericContainer<>(image)
                 .withNetwork(network).withNetworkAliases(alias)
                 .withEnv(environment)
                 .withEnv("KAFKA_BOOTSTRAP_SERVERS", KAFKA_INTERNAL_LISTENER)
+                .withEnv("KAFKA_TLS_CA", TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE)
                 .withEnv("OTLP_TRACES_ENDPOINT", OTLP_TRACES_ENDPOINT)
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE, EVERYONE_READ),
+                        TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE)
                 .dependsOn(postgres, redis, kafka, jaeger)
                 .waitingFor(Wait.forLogMessage(".*Started \\w+Application in .*\\n", 1)
                         .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
+        if (kafkaPasswords.containsKey(alias)) {
+            container.withEnv(KAFKA_PASSWORD_VARIABLES.get(alias), kafkaPasswords.get(alias));
+        }
         // The HTTP port first: baseUrl reads the first mapped port.
         if (httpPort > 0) {
             container.withExposedPorts(httpPort, MANAGEMENT_PORTS.get(alias));
@@ -485,7 +509,7 @@ public final class CorebankEnvironment {
 
     /** A gateway in front of the three services, keeping its buckets in the named Redis. */
     private GenericContainer<?> gateway(String alias, ImageFromDockerfile image, String redisHost,
-                                        Map<String, String> settings, Path certificates) {
+                                        Map<String, String> settings) {
         Map<String, String> environment = new HashMap<>(Map.of(
                 "REDIS_HOST", redisHost,
                 "REDIS_GATEWAY_USERNAME", REDIS_GATEWAY_USERNAME,
@@ -496,16 +520,14 @@ public final class CorebankEnvironment {
                 "TRANSFER_SERVICE_URI", "http://" + TRANSFER_SERVICE + ":" + TRANSFER_HTTP_PORT,
                 "AUDIT_SERVICE_URI", "http://" + AUDIT_SERVICE + ":" + AUDIT_HTTP_PORT));
         environment.putAll(settings);
-        return service(alias, image, GATEWAY_HTTP_PORT, environment)
-                .withCopyToContainer(readable(certificates, DevelopmentCertificates.CA_CERTIFICATE, EVERYONE_READ),
-                        TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
+        return service(alias, image, GATEWAY_HTTP_PORT, environment);
     }
 
     /**
      * Redis with the repository's start script: TLS with a certificate from the development CA, the default user
      * disabled, and the ACL users of transfer-service and the gateway.
      */
-    private GenericContainer<?> redis(String alias, Path certificates) {
+    private GenericContainer<?> redis(String alias) {
         return new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE))
                 .withNetwork(network).withNetworkAliases(alias).withExposedPorts(REDIS_PORT)
                 .withEnv(Map.of(
@@ -544,21 +566,82 @@ public final class CorebankEnvironment {
         return "jdbc:postgresql://postgres:5432/" + database;
     }
 
-    /** As kafka-init in docker-compose.yml: the catalog topics and the dead-letter topics, several partitions each. */
-    private void createTopics() {
-        Properties properties = new Properties();
-        properties.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
-        try (Admin admin = Admin.create(properties)) {
-            List<NewTopic> topics = Stream.concat(Stream.of(EventCatalog.values()).map(EventCatalog::topic),
-                            DEAD_LETTER_TOPICS.stream())
-                    .map(topic -> new NewTopic(topic, PARTITIONS, REPLICATION_FACTOR))
-                    .toList();
-            admin.createTopics(topics).all().get();
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while creating the topics", exception);
-        } catch (ExecutionException exception) {
-            throw new IllegalStateException("Could not create the topics", exception);
+    /**
+     * Kafka with the repository's start script (ADR-0025). The image's user reads the key: this run's own key in a
+     * container that lives only as long as the run, so it is readable by anyone there.
+     */
+    private GenericContainer<?> kafka() {
+        return new GenericContainer<>(DockerImageName.parse(KAFKA_IMAGE))
+                .withNetwork(network).withNetworkAliases(KAFKA)
+                .withEnv("KAFKA_ADMIN_PASSWORD", kafkaAdminPassword)
+                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/kafka/start-kafka.sh")),
+                        KAFKA_SCRIPTS_DIRECTORY + "start-kafka.sh")
+                .withCopyToContainer(kafkaTlsFile(DevelopmentCertificates.CA_CERTIFICATE),
+                        KAFKA_TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE)
+                .withCopyToContainer(kafkaTlsFile(DevelopmentCertificates.KAFKA_CERTIFICATE),
+                        KAFKA_TLS_DIRECTORY + DevelopmentCertificates.KAFKA_CERTIFICATE)
+                .withCopyToContainer(kafkaTlsFile(DevelopmentCertificates.KAFKA_PRIVATE_KEY),
+                        KAFKA_TLS_DIRECTORY + DevelopmentCertificates.KAFKA_PRIVATE_KEY)
+                .withCreateContainerCmdModifier(command -> command.withEntrypoint("bash",
+                        KAFKA_SCRIPTS_DIRECTORY + "start-kafka.sh"))
+                .waitingFor(Wait.forLogMessage(".*Kafka Server started.*\\n", 1)
+                        .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
+    }
+
+    /** As kafka-init in docker-compose.yml: the topics and the services' users, by infra/kafka/init-kafka.sh. */
+    private GenericContainer<?> kafkaInit() {
+        Map<String, String> environment = new HashMap<>(Map.of(
+                "KAFKA_ADMIN_PASSWORD", kafkaAdminPassword,
+                "TOPICS", Stream.of(EventCatalog.values()).map(EventCatalog::topic).collect(Collectors.joining(" ")),
+                "DEAD_LETTER_TOPICS", String.join(" ", DEAD_LETTER_TOPICS),
+                "PARTITIONS", String.valueOf(PARTITIONS),
+                "RETENTION_MS", TOPIC_RETENTION_MS,
+                "DEAD_LETTER_RETENTION_MS", DEAD_LETTER_RETENTION_MS));
+        kafkaPasswords.forEach((service, password) -> environment.put(KAFKA_PASSWORD_VARIABLES.get(service), password));
+        return kafkaTools()
+                .withEnv(environment)
+                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/kafka/init-kafka.sh")),
+                        KAFKA_SCRIPTS_DIRECTORY + "init-kafka.sh")
+                .withCreateContainerCmdModifier(command -> command.withEntrypoint("bash",
+                        KAFKA_SCRIPTS_DIRECTORY + "init-kafka.sh"))
+                .withStartupCheckStrategy(new OneShotStartupCheckStrategy().withTimeout(KAFKA_INIT_TIMEOUT))
+                .dependsOn(kafka);
+    }
+
+    /**
+     * A container of the Kafka image on the network, with Kafka's command-line tools and the development CA at
+     * {@code /etc/kafka/tls/ca.crt}, not started: the end-to-end tests run clients in it (ADR-0025). Its default
+     * command keeps it running for them.
+     */
+    public GenericContainer<?> newKafkaClient() {
+        return kafkaTools()
+                .withCreateContainerCmdModifier(command -> command.withEntrypoint("sleep"))
+                .withCommand(String.valueOf(KAFKA_CLIENT_LIFETIME.toSeconds()));
+    }
+
+    /** The Kafka image on the network with the development CA, for the set-up and the tests' clients. */
+    private GenericContainer<?> kafkaTools() {
+        return new GenericContainer<>(DockerImageName.parse(KAFKA_IMAGE))
+                .withNetwork(network)
+                .withCopyToContainer(kafkaTlsFile(DevelopmentCertificates.CA_CERTIFICATE),
+                        KAFKA_TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
+    }
+
+    /** The listener the services use, as a client in {@link #newKafkaClient()} reaches it. */
+    public String kafkaInternalListener() {
+        return KAFKA_INTERNAL_LISTENER;
+    }
+
+    /** The Kafka password of a service's user, made for this run. */
+    public String kafkaPassword(String service) {
+        String password = kafkaPasswords.get(service);
+        if (password == null) {
+            throw new IllegalArgumentException(service + " has no Kafka user");
         }
+        return password;
+    }
+
+    private Transferable kafkaTlsFile(String file) {
+        return readable(certificates, file, EVERYONE_READ);
     }
 }

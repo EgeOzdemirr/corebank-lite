@@ -14,8 +14,8 @@ import org.testcontainers.utility.MountableFile;
 
 /**
  * Runs infra/tls/generate-dev-certs.sh in the Kafka image, as docker compose's certs-init does, so the run uses the
- * repository's own development PKI (ADR-0013): the CA for transfer-service, the certificates and keys for
- * account-service and Redis. The CA key never leaves the throwaway container; the other files go to a temporary
+ * repository's own development PKI (ADR-0013): the CA for the clients, the certificates and keys for account-service,
+ * Redis and Kafka (ADR-0025). The CA key never leaves the throwaway container; the other files go to a temporary
  * directory. The Redis certificate names every Redis host of the run, since clients check the host name.
  */
 final class DevelopmentCertificates {
@@ -25,6 +25,8 @@ final class DevelopmentCertificates {
     static final String SERVER_PRIVATE_KEY = "server.key";
     static final String REDIS_CERTIFICATE = "redis.crt";
     static final String REDIS_PRIVATE_KEY = "redis.key";
+    static final String KAFKA_CERTIFICATE = "kafka.crt";
+    static final String KAFKA_PRIVATE_KEY = "kafka.key";
 
     private static final String SCRIPT = "infra/tls/generate-dev-certs.sh";
     private static final String SCRIPT_IN_CONTAINER = "/opt/generate-dev-certs.sh";
@@ -49,7 +51,7 @@ final class DevelopmentCertificates {
             }
             Path directory = Files.createTempDirectory("corebank-e2e-tls");
             for (String file : List.of(CA_CERTIFICATE, SERVER_CERTIFICATE, SERVER_PRIVATE_KEY,
-                    REDIS_CERTIFICATE, REDIS_PRIVATE_KEY)) {
+                    REDIS_CERTIFICATE, REDIS_PRIVATE_KEY, KAFKA_CERTIFICATE, KAFKA_PRIVATE_KEY)) {
                 openssl.copyFileFromContainer(OUTPUT_IN_CONTAINER + "/" + file, directory.resolve(file).toString());
             }
             return directory;
