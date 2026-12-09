@@ -3,9 +3,10 @@
 # (ADR-0015, ADR-0024): everything healthy, a request with a token through the gateway, none without one, no service
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
 # gateway and account-service at new addresses and checks that the panel, the gateway and transfer-service's gRPC
-# channel find them again. Needs a complete .env and curl and jq on the host; it leaves the containers running and
-# opens two accounts with one transfer (CI removes everything with docker compose down -v). On Docker Engine for Linux,
-# holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
+# channel find them again, and loads the demo data (README, Demo). Needs a complete .env and curl and jq on the host;
+# it leaves the containers running with two accounts and one transfer of its own and the demo data (CI removes
+# everything with docker compose down -v). On Docker Engine for Linux, holding an old address needs configured
+# subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -174,3 +175,7 @@ transfer_status=$(curl --silent --max-time "$CHECK_TIMEOUT_SECONDS" --header "Au
 [[ "$transfer_status" == POSTED ]] \
   || fail "a transfer after account-service was recreated ended $transfer_status, not POSTED (gRPC channel)"
 passed "transfer-service posts to account-service at its new address over gRPC"
+
+# The demo container is a client on the edge network; the script checks the status of every transfer it makes.
+docker compose --profile demo run --rm demo-data >/dev/null || fail "the demo data did not load (README, Demo)"
+passed "the demo data loads through the gateway"

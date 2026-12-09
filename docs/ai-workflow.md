@@ -921,3 +921,16 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   CI run and checks the panel, the gateway and a gRPC posting; `ServiceAddressConfigTest` and `GatewayIT` check the
   limit on the client Spring Cloud Gateway builds; the panel's smoke test refuses a resolver value with extra nginx
   parameters.
+
+- **Run it and the demo (PR 9).** The README's Run it section now starts with a Docker-only path: copy `.env.example`,
+  generate every empty secret with `grep -q ... || echo ... >> .env` lines, one `docker compose up`, the addresses to
+  open, and how to stop and clean up. `docker compose --profile demo run --rm demo-data` runs `scripts/demo-data.sh`
+  in a small container on the edge network, so the demo data goes through Keycloak and the gateway like any client;
+  the Demo section walks through approval, reversal, the audit trail, Jaeger, Grafana and a reconciliation run.
+  **Found while writing:** `.env.example` gave seven secrets (the database passwords, Keycloak's admin password, the
+  demo users' password and transfer-service's client secret) the value `change-me`, which the guarded commands treat
+  as a value, so a fresh clone would have run with them; the README listed no command for them either. They are now
+  empty in `.env.example` and generated like the other keys. **Checked:** the README's commands, extracted from the
+  file and run twice on a fresh copy, add each key once and give the four database passwords one value; the compose
+  smoke test loads the demo data on every CI run, and the script fails unless each transfer ends in its expected
+  status.
