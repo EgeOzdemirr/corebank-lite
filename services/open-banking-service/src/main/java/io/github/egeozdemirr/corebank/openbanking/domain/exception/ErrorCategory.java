@@ -1,0 +1,12 @@
+package io.github.egeozdemirr.corebank.openbanking.domain.exception;
+
+/**
+ * Coarse classification of a domain failure. The API layer maps each category to one HTTP status, so a new
+ * exception only has to pick a category and never requires a change to the global error handler.
+ */
+public enum ErrorCategory {
+    INVALID_INPUT,
+    NOT_FOUND,
+    /** The request contradicts the consent's current state. */
+    CONFLICT
+}

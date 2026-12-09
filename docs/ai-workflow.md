@@ -1030,3 +1030,16 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     SonarCloud's gate caught them (3.6% duplicated new lines, limit 3%). The library now has factories, and each
     service builds the two from its field cipher and job metrics in a few lines of its own configuration.
 
+
+- **open-banking-service: consents and `ConsentGranted` (ADR-0026).** The owner chose the customer id as the partition
+  key, the states `RECEIVED`, `AUTHORISED`, `REJECTED`, `REVOKED` and `EXPIRED` with a configured authorisation
+  window, identifiers only, and asked that a new database be created on an existing volume without a new password.
+  **What AI got wrong and how it was caught:**
+  - The schema first marked the scopes and accounts `uniqueItems`, for which the code generator emits a Jackson 2
+    annotation the project does not have; the compiler caught it. The domain refuses duplicates instead.
+  - The scope enum was first given its own `javaType` name; the generator wrote it only on a clean build, so a second
+    `install` failed to compile. Caught by building twice; the enum is now nested in the payload class.
+  - The publishing IT read the topic at the default `localhost:9092` instead of the test container's address, so the
+    event never arrived; caught by the IT's 30-second timeout and the consumer's log lines.
+  - Checkstyle (seven constructor parameters), PMD (an assignment inside an expression), SpotBugs (a class exposing
+    its list) and ArchUnit (a rule on a layer that does not exist yet) each caught a first version.

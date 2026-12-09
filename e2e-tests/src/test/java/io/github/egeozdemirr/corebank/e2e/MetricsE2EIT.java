@@ -53,7 +53,8 @@ class MetricsE2EIT {
     private static final Pattern COREBANK_METRIC = Pattern.compile("\\bcorebank_[a-z_]+");
     private static final List<String> SERVICES = List.of(CorebankEnvironment.ACCOUNT_SERVICE,
             CorebankEnvironment.TRANSFER_SERVICE, CorebankEnvironment.AUDIT_SERVICE,
-            CorebankEnvironment.NOTIFICATION_SERVICE, CorebankEnvironment.GATEWAY);
+            CorebankEnvironment.NOTIFICATION_SERVICE, CorebankEnvironment.OPEN_BANKING_SERVICE,
+            CorebankEnvironment.GATEWAY);
 
     private static final PersonalData PERSONAL_DATA = new PersonalData();
 
@@ -80,7 +81,8 @@ class MetricsE2EIT {
     @ParameterizedTest
     @Order(2)
     @ValueSource(strings = {CorebankEnvironment.ACCOUNT_SERVICE, CorebankEnvironment.TRANSFER_SERVICE,
-        CorebankEnvironment.AUDIT_SERVICE, CorebankEnvironment.NOTIFICATION_SERVICE, CorebankEnvironment.GATEWAY})
+        CorebankEnvironment.AUDIT_SERVICE, CorebankEnvironment.NOTIFICATION_SERVICE,
+        CorebankEnvironment.OPEN_BANKING_SERVICE, CorebankEnvironment.GATEWAY})
     void managementPort_servesMetricsWithoutPersonalData(String service) {
         HttpResponse<String> metrics = get(environment.managementUrl(service) + PROMETHEUS);
 
@@ -95,7 +97,8 @@ class MetricsE2EIT {
     @ParameterizedTest
     @Order(2)
     @ValueSource(strings = {CorebankEnvironment.ACCOUNT_SERVICE, CorebankEnvironment.TRANSFER_SERVICE,
-        CorebankEnvironment.AUDIT_SERVICE, CorebankEnvironment.NOTIFICATION_SERVICE, CorebankEnvironment.GATEWAY})
+        CorebankEnvironment.AUDIT_SERVICE, CorebankEnvironment.NOTIFICATION_SERVICE,
+        CorebankEnvironment.OPEN_BANKING_SERVICE, CorebankEnvironment.GATEWAY})
     void managementPort_reportsHealthWithoutDetails(String service) {
         HttpResponse<String> health = get(environment.managementUrl(service) + HEALTH);
 

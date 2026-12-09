@@ -1,4 +1,4 @@
-# The whole system for local runs: infrastructure and the five services (ADR-0024). Values come from .env (copy
+# The whole system for local runs: infrastructure and the six services (ADR-0024). Values come from .env (copy
 # .env.example); nothing secret lives here. `docker compose up -d --build --wait` builds the services from source and
 # returns once everything is healthy. Every published port listens on the host's loopback interface only (127.0.0.1):
 # nothing here is reachable from the local network. Containers reach each other by service name over the networks at
@@ -23,8 +23,8 @@ x-token-check: &token-check
 # What a service with an API needs before it starts: its database, the topics and Keycloak. Jaeger only has to run;
 # without it the services drop their spans and keep working.
 x-backing-services: &backing-services
-  postgres:
-    condition: service_healthy
+  postgres-databases:
+    condition: service_completed_successfully
   kafka-init:
     condition: service_completed_successfully
   keycloak:
@@ -56,22 +56,39 @@ services:
       POSTGRES_DB: ${ACCOUNT_DB_NAME:?set ACCOUNT_DB_NAME in .env}
       POSTGRES_USER: ${ACCOUNT_DB_USERNAME:?set ACCOUNT_DB_USERNAME in .env}
       POSTGRES_PASSWORD: ${ACCOUNT_DB_PASSWORD:?set ACCOUNT_DB_PASSWORD in .env}
-      # Databases of the other services, created on the first start by infra/postgres/init. A database added here
-      # later needs a fresh volume: docker compose down -v (deletes all local data).
-      SERVICE_DATABASES: >-
-        ${TRANSFER_DB_NAME:?set TRANSFER_DB_NAME in .env}
-        ${AUDIT_DB_NAME:?set AUDIT_DB_NAME in .env}
-        ${NOTIFICATION_DB_NAME:?set NOTIFICATION_DB_NAME in .env}
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
-      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Creates the other services' databases that are missing (infra/postgres/create-databases.sh, ADR-0026), on every
+  # "up" and before any service starts: on the first start, and on an existing data volume when a service with a new
+  # database arrives. An existing database is left as it is. Every database belongs to the one user the services share.
+  postgres-databases:
+    build: ./infra/postgres
+    image: corebank-lite/postgres-databases:local
+    pull_policy: build
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "/opt/corebank/create-databases.sh"]
+    environment:
+      PGHOST: postgres
+      POSTGRES_DB: ${ACCOUNT_DB_NAME}
+      POSTGRES_USER: ${ACCOUNT_DB_USERNAME}
+      PGPASSWORD: ${ACCOUNT_DB_PASSWORD}
+      SERVICE_DATABASES: >-
+        ${TRANSFER_DB_NAME:?set TRANSFER_DB_NAME in .env}
+        ${AUDIT_DB_NAME:?set AUDIT_DB_NAME in .env}
+        ${NOTIFICATION_DB_NAME:?set NOTIFICATION_DB_NAME in .env}
+        ${OPEN_BANKING_DB_NAME:?set OPEN_BANKING_DB_NAME in .env}
+    restart: "no"
 
   # Idempotency store of transfer-service (ADR-0006). TLS only, with a certificate from the development CA of
   # certs-init; the default user is disabled and every user comes from .env (infra/redis/start-redis.sh). No
@@ -162,7 +179,7 @@ services:
 
   # Creates the versioned event topics, one SCRAM user per service and their access control lists (infra/kafka/,
   # ADR-0025). Retention is kept for days so that consumers added later (aml-monitor) can replay history with their own
-  # consumer group; the partition key is the account id. Each consumer service has a dead-letter topic for events it
+  # consumer group; the partition key is the account id, for consent events the customer id (ADR-0026). Each consumer service has a dead-letter topic for events it
   # cannot process (ADR-0010), kept 14 days: they hold names and IBANs unencrypted, so not longer than an operator needs
   # to fix the cause and reprocess them, even across a long public holiday. A storage limit, so not a setting.
   kafka-init:
@@ -183,6 +200,7 @@ services:
         banking.transfers.reversal-approved.v1
         banking.transfers.reversal-rejected.v1
         banking.transfers.reversed.v1
+        banking.consents.granted.v1
       DEAD_LETTER_TOPICS: >-
         banking.dlt.audit-service
         banking.dlt.notification-service
@@ -194,6 +212,7 @@ services:
       KAFKA_TRANSFER_SERVICE_PASSWORD: ${KAFKA_TRANSFER_SERVICE_PASSWORD:?set KAFKA_TRANSFER_SERVICE_PASSWORD in .env}
       KAFKA_AUDIT_SERVICE_PASSWORD: ${KAFKA_AUDIT_SERVICE_PASSWORD:?set KAFKA_AUDIT_SERVICE_PASSWORD in .env}
       KAFKA_NOTIFICATION_SERVICE_PASSWORD: ${KAFKA_NOTIFICATION_SERVICE_PASSWORD:?set KAFKA_NOTIFICATION_SERVICE_PASSWORD in .env}
+      KAFKA_OPEN_BANKING_SERVICE_PASSWORD: ${KAFKA_OPEN_BANKING_SERVICE_PASSWORD:?set KAFKA_OPEN_BANKING_SERVICE_PASSWORD in .env}
     volumes:
       - service-ca:/etc/kafka/tls:ro
     restart: "no"
@@ -396,8 +415,8 @@ services:
     image: corebank-lite/notification-service:local
     networks: [backend]
     depends_on:
-      postgres:
-        condition: service_healthy
+      postgres-databases:
+        condition: service_completed_successfully
       kafka-init:
         condition: service_completed_successfully
     environment:
@@ -411,6 +430,34 @@ services:
     healthcheck:
       <<: *readiness
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8094/actuator/health/readiness"]
+
+  # Customers' consents for third parties (ADR-0026). Until its API arrives in the next roadmap step it serves only its
+  # management port, and publishes granted consents through its outbox.
+  open-banking-service:
+    build:
+      context: .
+      target: open-banking-service
+    image: corebank-lite/open-banking-service:local
+    networks: [backend]
+    depends_on:
+      postgres-databases:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+      jaeger:
+        condition: service_started
+    environment:
+      <<: *service-environment
+      OPEN_BANKING_DB_URL: jdbc:postgresql://postgres:5432/${OPEN_BANKING_DB_NAME}
+      OPEN_BANKING_DB_USERNAME: ${OPEN_BANKING_DB_USERNAME}
+      # The services share one database user (ADR-0026), so this is ACCOUNT_DB_PASSWORD's value.
+      OPEN_BANKING_DB_PASSWORD: ${OPEN_BANKING_DB_PASSWORD}
+      KAFKA_OPEN_BANKING_SERVICE_PASSWORD: ${KAFKA_OPEN_BANKING_SERVICE_PASSWORD:?set KAFKA_OPEN_BANKING_SERVICE_PASSWORD in .env}
+    volumes:
+      - service-ca:/etc/corebank/tls:ro
+    healthcheck:
+      <<: *readiness
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8095/actuator/health/readiness"]
 
   # The single entry point (ADR-0015). A service run from the IDE instead is reached through host.docker.internal: set
   # its address in .env, e.g. TRANSFER_SERVICE_URI=http://host.docker.internal:8081 (README, "Run it").

@@ -37,6 +37,8 @@ flowchart LR
     audit --> auditDb[(PostgreSQL<br/>audit_record hash chain,<br/>processed_events)]
     kafka --> notification[notification-service]
     notification --> notificationDb[(PostgreSQL<br/>notification,<br/>processed_events)]
+    openBanking[open-banking-service] --> openBankingDb[(PostgreSQL<br/>consent,<br/>outbox_event)]
+    openBankingDb -->|outbox relay| kafka
     kafka -. own consumer group .-> aml[services/aml-monitor<br/><i>reserved for P4</i>]
     generator[tools/synthetic-generator<br/><i>reserved for P4</i>] -.-> aml
 
@@ -59,6 +61,7 @@ flowchart LR
 | `services/gateway` | done | Single entry point: routing, rate limits per client address and per user in Redis, token check |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
+| `services/open-banking-service` | in progress | Customers' consents for third party providers: scopes, accounts, validity, life cycle; publishes granted consents (ADR-0026). The consent API follows |
 | `frontend/panel` | in progress | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
 | `services/aml-monitor` | reserved | Transaction monitoring and IT general controls (P4); added later, consumes `contracts` |
 | `tools/synthetic-generator` | reserved | Synthetic event generator so `aml-monitor` can run without P1 (P4) |
@@ -79,6 +82,7 @@ grep -q "^ACCOUNT_DB_PASSWORD=." .env || echo "ACCOUNT_DB_PASSWORD=$(openssl ran
 grep -q "^TRANSFER_DB_PASSWORD=." .env || echo "TRANSFER_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
 grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
 grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
+grep -q "^OPEN_BANKING_DB_PASSWORD=." .env || echo "OPEN_BANKING_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
 grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
@@ -95,17 +99,18 @@ grep -q "^KAFKA_ACCOUNT_SERVICE_PASSWORD=." .env || echo "KAFKA_ACCOUNT_SERVICE_
 grep -q "^KAFKA_TRANSFER_SERVICE_PASSWORD=." .env || echo "KAFKA_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_AUDIT_SERVICE_PASSWORD=." .env || echo "KAFKA_AUDIT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATION_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
-The appended lines override the empty ones copied from `.env.example`. The four database passwords are equal because
-every service uses the one PostgreSQL user. Keep the keys: data encrypted with a lost key cannot be read again
+The appended lines override the empty ones copied from `.env.example`. The five database passwords are equal because
+every service uses the one PostgreSQL user (ADR-0026). Keep the keys: data encrypted with a lost key cannot be read again
 (ADR-0014). Then start everything with one command:
 
 ```bash
 docker compose up -d --build --wait
 ```
 
-It builds the five services from source and starts them with PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the
+It builds the six services from source and starts them with PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the
 versioned topics, Keycloak 26, the development certificates, Prometheus, Grafana, Jaeger and the management panel, and
 returns once every one is healthy. The services are built inside Docker by the root `Dockerfile` (ADR-0024); the first
 build downloads Maven's dependencies into a build cache and takes a few minutes, later ones reuse it. Each service gets
@@ -194,9 +199,10 @@ debug account-service; transfer-service on the host reaches account-service in c
 `compose.debug.yml`. For the gateway itself, run the panel with `npm start` in `frontend/panel`, which forwards to
 `localhost:8083`. Prometheus does not scrape a service on the host. `docker compose up -d` brings the containers back.
 
-PostgreSQL creates the transfer-service, audit-service and notification-service databases (`TRANSFER_DB_NAME`,
-`AUDIT_DB_NAME`, `NOTIFICATION_DB_NAME`) only on its first start. A data volume created before a service existed lacks its database: `docker compose down -v` recreates the
-volume, which deletes local data.
+The one-shot service `postgres-databases` creates the other services' databases (`TRANSFER_DB_NAME`, `AUDIT_DB_NAME`,
+`NOTIFICATION_DB_NAME`, `OPEN_BANKING_DB_NAME`) on every `docker compose up`, before any service starts: a database that
+is missing is created for the shared database user, one that exists is left as it is (ADR-0026). A data volume created
+before a service existed therefore gets that service's database without losing anything.
 
 The internal gRPC API and Redis use TLS (ADR-0013, ADR-0006). The one-shot service `certs-init` creates a development
 CA and the account-service and Redis certificates (90 days) in `infra/tls/generated/`, which git ignores; it keeps
@@ -229,7 +235,7 @@ Redis accepts only TLS and named users; the `default` user is disabled (ADR-0006
 
 **Metrics (ADR-0018).** Every service serves health and Prometheus metrics on a management port of its own, without
 a token: account-service `8090`, transfer-service `8091`, audit-service `8092`, gateway `8093`, notification-service
-`8094` (for example `docker compose exec account-service curl -s localhost:8090/actuator/health`). Nothing else of
+`8094`, open-banking-service `8095` (for example `docker compose exec account-service curl -s localhost:8090/actuator/health`). Nothing else of
 Actuator is exposed, and the API ports and the gateway serve none of it. Compose publishes none of these ports;
 Prometheus scrapes them inside the compose network (ADR-0024), and a service run on the host binds its port to
 127.0.0.1. Prometheus evaluates the alert rules in `infra/prometheus/rules`: a service down, a scheduled job failing
@@ -518,6 +524,7 @@ Delete the `RECONCILIATION_CRON` line from `.env` and recreate account-service t
 - [ADR-0023: A nightly reconciliation compares the balances with the ledger and records every run](docs/adr/0023-nightly-reconciliation-of-balances-and-ledger.md)
 - [ADR-0024: The services run in docker compose, built from source inside Docker](docs/adr/0024-services-run-in-compose-built-from-source.md)
 - [ADR-0025: Kafka accepts only TLS with a SCRAM user per service](docs/adr/0025-kafka-tls-and-scram-users.md)
+- [ADR-0026: Open banking consents in their own service](docs/adr/0026-open-banking-consents.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -677,7 +684,7 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 ## Known limitations
 
 - account-service, transfer-service, audit-service, notification-service and the gateway are implemented;
-  customer-service is a skeleton.
+  open-banking-service has its consent model and event but no API yet; customer-service is a skeleton.
 - The limit per client address sees one address for every user behind a NAT, and locally Docker's bridge address
   for every browser, so it is set high: it stops floods, not one heavy user (ADR-0015). In compose only the gateway
   reaches the services; with `compose.debug.yml`, or a service run on the host, they can be called directly without

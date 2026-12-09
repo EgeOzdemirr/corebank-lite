@@ -4,7 +4,8 @@ package io.github.egeozdemirr.corebank.contracts;
  * Single source of truth for every published event: its type, schema version, topic and schema file.
  *
  * <p>Topic names carry the schema version so that a breaking change opens a new topic while consumers of the old
- * one keep running. Producers use the account id as the partition key so that one account's events stay ordered.
+ * one keep running. Producers use the account id as the partition key so that one account's events stay ordered;
+ * consent events, which cover several accounts, use the customer id (ADR-0026).
  */
 public enum EventCatalog {
 
@@ -20,7 +21,9 @@ public enum EventCatalog {
             "transfers/transfer-reversal-approved.v1.json"),
     TRANSFER_REVERSAL_REJECTED_V1("TransferReversalRejected", 1, "banking.transfers.reversal-rejected.v1",
             "transfers/transfer-reversal-rejected.v1.json"),
-    TRANSFER_REVERSED_V1("TransferReversed", 1, "banking.transfers.reversed.v1", "transfers/transfer-reversed.v1.json");
+    TRANSFER_REVERSED_V1("TransferReversed", 1, "banking.transfers.reversed.v1", "transfers/transfer-reversed.v1.json"),
+    /** Keyed by the customer, not an account: one consent covers several accounts (ADR-0026). */
+    CONSENT_GRANTED_V1("ConsentGranted", 1, "banking.consents.granted.v1", "consents/consent-granted.v1.json");
 
     /** Base of every schema {@code $id}; schemas are packaged on the classpath under {@link #SCHEMA_CLASSPATH_ROOT}. */
     public static final String SCHEMA_ID_BASE = "https://egeozdemirr.github.io/corebank-lite/schemas/";

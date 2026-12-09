@@ -16,6 +16,8 @@ services:
     build: *maven-seed
   notification-service:
     build: *maven-seed
+  open-banking-service:
+    build: *maven-seed
   gateway:
     build: *maven-seed
 

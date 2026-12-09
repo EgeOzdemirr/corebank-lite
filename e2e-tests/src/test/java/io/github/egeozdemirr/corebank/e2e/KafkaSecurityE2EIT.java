@@ -42,7 +42,8 @@ class KafkaSecurityE2EIT {
 
     @ParameterizedTest
     @ValueSource(strings = {CorebankEnvironment.ACCOUNT_SERVICE, CorebankEnvironment.TRANSFER_SERVICE,
-            CorebankEnvironment.AUDIT_SERVICE, CorebankEnvironment.NOTIFICATION_SERVICE})
+            CorebankEnvironment.AUDIT_SERVICE, CorebankEnvironment.NOTIFICATION_SERVICE,
+            CorebankEnvironment.OPEN_BANKING_SERVICE})
     void eachServiceUserWithItsPasswordIsLetIn(String service) {
         ExecResult result = client.listTopics(KafkaClient.INTERNAL_LISTENER,
                 KafkaClient.scram(service, ENVIRONMENT.kafkaPassword(service)));

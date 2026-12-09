@@ -23,6 +23,7 @@ readonly UNPUBLISHED_PORTS=(
   transfer-service:8081 transfer-service:8091
   audit-service:8082 audit-service:8092
   notification-service:8094
+  open-banking-service:8095
   gateway:8093
 )
 
