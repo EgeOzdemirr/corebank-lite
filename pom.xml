@@ -23,6 +23,7 @@
         <module>contracts-grpc</module>
         <module>libs/crypto</module>
         <module>libs/outbox</module>
+        <module>libs/jobs</module>
         <module>services/gateway</module>
         <module>services/customer-service</module>
         <module>services/account-service</module>
@@ -138,6 +139,12 @@
             <dependency>
                 <groupId>io.github.egeozdemirr</groupId>
                 <artifactId>outbox</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- Monitoring of scheduled jobs (ADR-0018), shared by the services that run them (ADR-0001). -->
+            <dependency>
+                <groupId>io.github.egeozdemirr</groupId>
+                <artifactId>jobs</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

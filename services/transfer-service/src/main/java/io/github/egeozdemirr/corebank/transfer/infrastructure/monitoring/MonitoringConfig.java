@@ -1,5 +1,7 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.monitoring;
 
+import io.github.egeozdemirr.corebank.jobs.RunOutcome;
+import io.github.egeozdemirr.corebank.jobs.ScheduledJobMetrics;
 import io.github.egeozdemirr.corebank.outbox.OutboxJobs;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -9,14 +11,8 @@ import org.springframework.context.annotation.Configuration;
 
 /** Metrics of the scheduled jobs and of the work waiting for a person (ADR-0018). */
 @Configuration
-@EnableConfigurationProperties({ScheduledJobMonitoringProperties.class, ManualWorkMonitoringProperties.class})
+@EnableConfigurationProperties(ManualWorkMonitoringProperties.class)
 class MonitoringConfig {
-
-    @Bean
-    ScheduledJobMetrics scheduledJobMetrics(MeterRegistry meters, Clock clock,
-                                            ScheduledJobMonitoringProperties properties) {
-        return new ScheduledJobMetrics(meters, clock, properties);
-    }
 
     @Bean
     ManualWorkMetrics manualWorkMetrics(ManualWorkStatistics statistics, Clock clock,

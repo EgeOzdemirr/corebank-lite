@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.scheduling;
 
+import io.github.egeozdemirr.corebank.jobs.ScheduledJobMetrics;
 import io.github.egeozdemirr.corebank.transfer.application.ExpireOverdueApprovalsService;
-import io.github.egeozdemirr.corebank.transfer.infrastructure.monitoring.ScheduledJobMetrics;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
