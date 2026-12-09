@@ -456,6 +456,28 @@ services:
       timeout: 3s
       retries: 10
 
+  # Synthetic demo data (README, Demo), only with the demo profile: `docker compose --profile demo run --rm demo-data`.
+  # A client on the edge network: it reaches Keycloak and the gateway, never a service, so every rule applies.
+  demo-data:
+    profiles: [demo]
+    build: ./infra/demo
+    image: corebank-lite/demo-data:local
+    networks: [edge]
+    depends_on:
+      gateway:
+        condition: service_healthy
+    environment:
+      GATEWAY_URL: http://gateway:8083
+      # Tokens name localhost as their issuer wherever they were requested (KC_HOSTNAME), so the gateway accepts them.
+      KEYCLOAK_URL: http://keycloak:8080
+      COREBANK_DEMO_USER_PASSWORD: ${COREBANK_DEMO_USER_PASSWORD:?set COREBANK_DEMO_USER_PASSWORD in .env}
+    volumes:
+      - ./scripts/demo-data.sh:/opt/demo/demo-data.sh:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   postgres-data:
   prometheus-data:

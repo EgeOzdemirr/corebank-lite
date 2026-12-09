@@ -63,19 +63,79 @@ flowchart LR
 
 ## Run it
 
-Prerequisites: Docker with Compose. A JDK 21 is needed only to run the tests or a service outside Docker.
+Prerequisites: Docker with Compose, and `openssl` for the keys. A JDK 21 is needed only to run the tests or a service
+outside Docker; `curl` and `jq` only for the API examples below.
+
+### Start everything
+
+Create `.env` from the example and generate every key and password it leaves empty. Each line adds its key only if
+`.env` has no value for it yet, so running the lines again never replaces one:
 
 ```bash
-cp .env.example .env                  # then add the keys and passwords (the commands below)
-docker compose up -d --build --wait   # builds the five services from source and starts them with PostgreSQL 18,
-                                      # Redis 8 (TLS, ACL), Kafka 4 (KRaft), the versioned topics, Keycloak 26, the
-                                      # development certificates, Prometheus, Grafana, Jaeger and the management
-                                      # panel; returns once every service is healthy
+[ -f .env ] || cp .env.example .env
+grep -q "^ACCOUNT_DB_PASSWORD=." .env || echo "ACCOUNT_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^TRANSFER_DB_PASSWORD=." .env || echo "TRANSFER_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
+grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
+grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
+grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
+grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
+grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^COREBANK_DEMO_USER_PASSWORD=." .env || echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^TRANSFER_SERVICE_CLIENT_SECRET=." .env || echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
+grep -q "^GRAFANA_ADMIN_PASSWORD=." .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
-The services are built inside Docker by the root `Dockerfile` (ADR-0024); the first build downloads Maven's
-dependencies into a build cache and takes a few minutes, later ones reuse it. Each service gets only its own keys and
-passwords from `.env`, and compose waits for each one's readiness before starting those that call it.
+The appended lines override the empty ones copied from `.env.example`. The four database passwords are equal because
+every service uses the one PostgreSQL user. Keep the keys: data encrypted with a lost key cannot be read again
+(ADR-0014). Then start everything with one command:
+
+```bash
+docker compose up -d --build --wait
+```
+
+It builds the five services from source and starts them with PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the
+versioned topics, Keycloak 26, the development certificates, Prometheus, Grafana, Jaeger and the management panel, and
+returns once every one is healthy. The services are built inside Docker by the root `Dockerfile` (ADR-0024); the first
+build downloads Maven's dependencies into a build cache and takes a few minutes, later ones reuse it. Each service gets
+only its own keys and passwords from `.env`, and compose waits for each one's readiness before starting those that
+call it. [Demo](#demo) walks through the system from here.
+
+| Open | Address | Sign in with |
+| --- | --- | --- |
+| Management panel (staff) | <http://localhost:4200> | `checker1`, `reverser1`, `accountadmin1`, `auditor1` and `COREBANK_DEMO_USER_PASSWORD` |
+| Gateway (the API for clients) | <http://localhost:8083> | a token of a demo user (Identity, below) |
+| Keycloak admin console | <http://localhost:8180> | `admin` and `KEYCLOAK_ADMIN_PASSWORD` (master realm) |
+| Grafana | <http://localhost:3000> | `admin` and `GRAFANA_ADMIN_PASSWORD` |
+| Prometheus (alert rules under Alerts) | <http://localhost:9095> | - |
+| Jaeger (traces) | <http://localhost:16686> | - |
+
+The passwords are in `.env`: `grep '^COREBANK_DEMO_USER_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-` prints the demo
+users' one.
+
+### Stop and clean up
+
+```bash
+docker compose stop        # stops everything; `docker compose up -d --wait` starts it again with its data
+```
+
+```bash
+docker compose down        # removes the containers and networks, keeps the data volumes
+```
+
+```bash
+docker compose down -v     # also deletes the volumes: the databases and Prometheus's and Grafana's data
+```
+
+Kafka and Keycloak keep nothing in a volume: removing Kafka's container deletes its events (`kafka-init` creates the
+topics again), and Keycloak imports its realm again on every start. The development certificates stay
+in `infra/tls/generated/` until they are renewed or deleted.
+
+### Inside the setup
 
 Only the gateway reaches the services (ADR-0015): they sit on an internal network that publishes nothing, so clients
 use the gateway at `localhost:8083`. Every port docker compose publishes (the gateway, the panel, Keycloak, Prometheus,
@@ -123,26 +183,12 @@ valid files and renews a certificate within 14 days of expiry, so run `docker co
 token with `TRANSFER_SERVICE_CLIENT_SECRET`.
 
 account-service stores the holder's name and TCKN, transfer-service both IBANs and the beneficiary name, both
-their outbox messages, and audit-service the message of every audit record, encrypted (ADR-0014). None of them starts
-without its keys in `.env`, and Redis, transfer-service and the gateway need their Redis users' passwords:
+their outbox messages, and audit-service the message of every audit record, encrypted (ADR-0014); none of them
+starts without its keys. Rows written before ADR-0014 are encrypted by a migration on the next start; audit records
+are the exception: the trail is append-only, so records written before stay as they are (format v1) and only new
+records are encrypted (v2).
 
-```bash
-grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
-grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
-grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^GRAFANA_ADMIN_PASSWORD=." .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
-```
-
-Each line adds its key only if `.env` has no value for it yet, so running them again never replaces a key; the
-appended lines override the empty ones copied from `.env.example`. Keep these keys: data encrypted with a lost key
-cannot be read again. Rows written before ADR-0014 are encrypted by a migration on the next start; audit records are
-the exception: the trail is append-only, so records written before stay as they are (format v1) and only new records
-are encrypted (v2). Redis accepts only
-TLS and named users; the `default` user is disabled (ADR-0006). To look inside, set the optional read-only
+Redis accepts only TLS and named users; the `default` user is disabled (ADR-0006). To look inside, set the optional read-only
 `REDIS_INSPECTOR_USERNAME` and `REDIS_INSPECTOR_PASSWORD`, recreate Redis, and use
 `redis-cli --tls --cacert infra/tls/generated/ca.crt --user <name> --askpass`.
 
@@ -351,7 +397,63 @@ see [frontend/panel/README.md](frontend/panel/README.md) for development with li
 
 ## Demo
 
-_A demo GIF will be added in week 6._
+A walk through the system after [Run it](#run-it), about ten minutes, with synthetic data only.
+
+**1. Load the demo data.** One command opens three accounts and makes four transfers through the gateway, as a client
+would ([scripts/demo-data.sh](scripts/demo-data.sh)); it runs in a container of its own, so the host needs no tools:
+
+```bash
+docker compose --profile demo run --rm demo-data
+```
+
+It prints each account and transfer with its id and status: `accountadmin1` opens two accounts for `customer1`
+(Zeynep Arslan) and one for `customer2` (Mehmet Demir); `customer1` sends 1250.00 and 750.00 TRY to Mehmet, both below
+the approval threshold of 50000.00 TRY and therefore `POSTED` at once, and 60000.00 TRY to her own savings account,
+which waits for a checker (`PENDING_APPROVAL`); Mehmet sends 300.00 TRY back (`POSTED`). Every request carries a
+correlation id starting with the run's `demo-<time>` prefix, printed first. Each run opens new accounts, so running it
+again adds another set.
+
+**2. Approve the large transfer (maker-checker).** Open the panel at <http://localhost:4200> and sign in as
+`checker1` with the demo password. **Approvals** lists the 60000.00 transfer; approve it, confirm, and it is `POSTED`.
+The maker can never approve their own transfer, and a customer cannot sign in to the panel at all.
+
+**3. Reverse a transfer (maker-checker again, ADR-0016).** Sign out, sign in as `reverser1`, open **Transfers**,
+filter by `POSTED`, and request the reversal of the 750.00 transfer with the reason `DUPLICATE_TRANSFER`. Sign in as
+`checker2`: **Reversals** shows the pending request; approve it. The reversal is `POSTED` and the transfer `REVERSED`:
+a new posting moves the money back, and the ledger keeps both (ADR-0002).
+
+**4. See the balances.** As `accountadmin1`, **Accounts** shows every account with its balance, Zeynep's and Mehmet's
+after the four transfers and the reversal.
+
+**5. Check the audit trail (ADR-0010, ADR-0011, ADR-0021).** As `auditor1`, **Audit trail** lists every event of the
+steps above, newest first, IBANs cut to their last four digits and names to initials. Filter by a correlation id the
+script printed (for example `demo-<time>-duplicate`) to see one transfer's events, then **Verify the chain**:
+`VALID`, with the number of records checked.
+
+**6. Follow a transfer in Jaeger (ADR-0019).** At <http://localhost:16686>, search service `gateway` for
+`POST /api/v1/transfers`: one trace runs from the gateway through transfer-service and the gRPC posting in
+account-service, then through the outbox and Kafka to audit-service and notification-service.
+
+**7. Look at Grafana (ADR-0018).** At <http://localhost:3000> (user `admin`, `GRAFANA_ADMIN_PASSWORD`), the dashboard
+"corebank-lite overview" shows the traffic of the steps above, latency, the outbox, the review queues and the firing
+alerts; Prometheus at <http://localhost:9095> lists the alert rules.
+
+**8. Run the reconciliation (ADR-0023).** It compares every balance with the ledger at 02:00. To see a run now, let it
+run every five minutes and recreate account-service:
+
+```bash
+grep -q "^RECONCILIATION_CRON=." .env || echo "RECONCILIATION_CRON=0 */5 * * * *" >> .env
+docker compose up -d --wait account-service
+```
+
+Within five minutes Grafana shows the latest run as balanced, and so does the API (with the `token` helper of
+Identity, below, and `COREBANK_DEMO_USER_PASSWORD` exported from `.env`):
+
+```bash
+curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconciliation-runs | jq '.runs[0]'
+```
+
+Delete the `RECONCILIATION_CRON` line from `.env` and recreate account-service to go back to the nightly run.
 
 ## Technical decisions
 
@@ -608,4 +710,8 @@ kırılır. Servisler arası bilinçli kopyalar (yaklaşık %10 tekrar) analizde
 Bütün sistem tek komutla, `docker compose up -d --build --wait` ile çalışır: servisler Docker içinde kaynaktan
 derlenir, her biri `.env`'den yalnız kendi anahtar ve parolalarını alır ve çağırdıkları hazır olunca sırayla başlar
 (ADR-0024). Servisler dışarıya kapalı bir iç ağdadır; onlara yalnız gateway ulaşır (ADR-0015).
+Yerelde çalıştırmak için `.env.example` kopyalanır, README'deki komutlar yalnız eksik anahtar ve parolaları `openssl`
+ile üretir ve tek komut her şeyi başlatır; durdurma ve temizleme komutları da oradadır. `docker compose --profile demo
+run --rm demo-data` gateway üzerinden sentetik hesaplar ve havaleler açar; "Demo" bölümü panelde onay ve ters kayıt,
+denetim izi ve zincir doğrulama, Jaeger'de iz, Grafana ve mutabakat koşusunu adım adım gösterir.
 **Kişisel veri işlenmez;** tüm veriler sentetiktir.
