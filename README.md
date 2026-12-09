@@ -122,6 +122,20 @@ call it. [Demo](#demo) walks through the system from here.
 The passwords are in `.env`: `grep '^COREBANK_DEMO_USER_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-` prints the demo
 users' one.
 
+### Update after `git pull`
+
+```bash
+docker compose up -d --build --wait
+```
+
+The same command updates a running system and keeps its data volumes: compose rebuilds what changed and recreates the
+containers whose image or settings changed. Kafka, Redis and Keycloak run small images with the repository's scripts
+and realm inside (`infra/kafka`, `infra/redis`, `infra/keycloak`); like the panel, they are rebuilt on every `up`, even
+without `--build` (`pull_policy: build`, from the build cache when nothing changed), so a changed script or realm
+always reaches its container (ADR-0024). CI's "Compose upgrade test" starts the previous revision with its demo data
+and runs this command over it. Prometheus's, Grafana's and the blackbox exporter's settings are mounted from `infra/`
+and read at start: after a change there, `docker compose restart prometheus grafana blackbox-exporter`.
+
 ### Stop and clean up
 
 ```bash

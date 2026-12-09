@@ -39,6 +39,9 @@ Context for AI assistants (and humans) working in this repository.
   runtime lines must equal `services/<name>/Dockerfile`'s, which e2e builds (`scripts/check-service-images.sh`).
   The services are on the internal `backend` network and publish no port; only the gateway reaches them (ADR-0015).
   `compose.debug.yml` publishes their APIs for debugging; `scripts/compose-smoke.sh` (CI) checks the whole setup.
+  Kafka, Redis and Keycloak run small images with their scripts and realm inside (`pull_policy: build`), so a changed
+  script recreates its container; never bind-mount a script that configures a long-running container.
+  `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one.
   `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo).
 - Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081, audit-service HTTP 8082, gateway 8083,
   panel 4200;

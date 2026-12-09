@@ -95,6 +95,32 @@ the trace exporter resolve through the JVM, whose cache keeps an answer 30 s. Th
 checks a request through the panel, one through the gateway and a transfer's gRPC posting. Before the change, the
 panel answered 502 and the gateway 500 in the same situation.
 
+## Amendment: a running system takes changed scripts on update (2026-12-09)
+
+Kafka ran the stock image with `start-kafka.sh` mounted from the repository. When the access control lists came
+(ADR-0025), the script changed but compose's view of the service did not, so `docker compose up -d --wait` on a
+running system kept the old broker, without an authorizer, and the new `kafka-init` stopped with exit code 1 and no
+reason: `kafka-acls.sh` prints its errors on standard output, which `acls.sh` discarded. A clean start, all that CI
+tested, could not show it. The owner found it on their own stack.
+
+- **Scripts go into images.** Kafka and `kafka-init` (`infra/kafka/Dockerfile`: the start, set-up and ACL scripts),
+  Redis (`infra/redis/Dockerfile`: its start script) and Keycloak (`infra/keycloak/Dockerfile`: the realm) run small
+  images built from the stock ones. With `pull_policy: build` compose builds them on every `up`, from the build cache
+  when nothing changed; a changed file makes a new image, and compose recreates exactly the containers that run it.
+  The panel, built from source already, gets `pull_policy: build` too, so its nginx template reaches a running stack
+  without `--build`. compose's own `configs` were tried first: outside Swarm they are bind mounts, and a changed file
+  does not recreate the container. A content hash in a label would need a wrapper around compose.
+- **Failures say why.** `acls.sh` and the retention step of `init-kafka.sh` keep the tools' output and print the
+  error line when a step fails; a broker without an authorizer gets the command that recreates it.
+- **An upgrade is tested.** `scripts/compose-upgrade-smoke.sh` starts an earlier revision with its demo data in the
+  same working tree, then runs this revision's `compose-smoke.sh` over the running containers. In the same working
+  tree because compose recreates a container whose bind mount comes from another directory, which would hide such a
+  fault. CI's "Compose upgrade test" runs it from the pull request's base, or from main before a push. Run from PR 10
+  to PR 11 it fails as the owner's stack did; from main to this change it passes.
+
+The monitoring back ends keep their settings mounted from `infra/`: they are read at start, so a change needs a
+restart (README), and nothing else depends on them.
+
 ## Known limits
 
 - The gateway fetches Keycloak's keys with its own client, which keeps Keycloak's address for Docker's TTL. The keys

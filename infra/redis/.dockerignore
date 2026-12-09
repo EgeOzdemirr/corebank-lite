@@ -1,0 +1,3 @@
+# Only the files the image copies.
+*
+!start-redis.sh
