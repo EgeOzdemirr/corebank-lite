@@ -10,6 +10,7 @@ import static io.github.egeozdemirr.corebank.transfer.support.TestTransfers.orde
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.security.ServiceAccountTokenSupplier;
 import io.github.egeozdemirr.corebank.transfer.application.AccountServiceUnavailableException;
 import io.github.egeozdemirr.corebank.transfer.application.CustomerAccount;
 import io.github.egeozdemirr.corebank.transfer.application.PostingOutcome;
@@ -57,7 +58,7 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 class AccountServiceClientIT {
 
     private static final String SERVICE_TOKEN_REGISTRATION = "account-service";
-    private static final String SERVICE_TOKEN_PRINCIPAL = "transfer-service";
+    private static final String SERVICE_TOKEN_PRINCIPAL = ServiceAccountTokenSupplier.PRINCIPAL;
     private static final Duration POSTING_BUDGET = Duration.ofMillis(800);
     /** Time for the in-process call and the scheduler on a busy CI machine, beyond the budget itself. */
     private static final Duration SCHEDULING_ALLOWANCE = Duration.ofMillis(700);

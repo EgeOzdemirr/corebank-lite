@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.audit.support;
 
-import io.github.egeozdemirr.corebank.audit.infrastructure.security.TokenProperties;
-import io.github.egeozdemirr.corebank.audit.infrastructure.security.TokenRules;
+import io.github.egeozdemirr.corebank.security.TokenProperties;
+import io.github.egeozdemirr.corebank.security.TokenRules;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;

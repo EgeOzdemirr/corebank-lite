@@ -86,7 +86,8 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   **The other technical copies stay where they are for now:** the transactional outbox and its relay (ADR-0007: the
   JDBC store, the ordered Kafka sender, the relay, its cleanup job, the outbox entity, the `traceparent` reader; moved
   into `libs/outbox` on 2026-12-10, below), the scheduled job metrics (ADR-0018; moved into `libs/jobs` on 2026-12-10,
-  below), the security error handlers and the requester authentication (ADR-0012), the logging context filter
+  below), the security error handlers (moved into `libs/security` on 2026-12-10, below) and the requester
+  authentication (ADR-0012), the logging context filter
   (ADR-0019), the migration that encrypted existing rows (ADR-0014), and the consumers' log
   fields and dead-letter recoverer (ADR-0010). **Rule:** a copied technical class that needs a change of behaviour
   moves into a library under the rules above first, instead of being changed in every copy; the move gets an
@@ -134,3 +135,20 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   Mistakes there hide a stuck job, which is why it qualifies under the rule above. Like the other libraries it knows no
   service and no domain (ArchUnit); each service keeps the list of its jobs in its settings and its job classes, and
   `ScheduledJobMetricsTest` moved into the library. The meter names, tags and alarms (ADR-0018) are unchanged.
+- **2026-12-10: the access token handling is the fourth library, `libs/security`.** open-banking-service (ADR-0026)
+  gets an HTTP API and calls account-service's gRPC API, so it needs what account-, transfer- and audit-service already
+  had as identical copies: the token rules (`TokenRules`, `TokenProperties`) and decoder, the problem details of a
+  missing or refused token (`ProblemDetailSecurityHandler`), the management endpoints' filter chain (ADR-0018), and
+  transfer-service's service account token for internal gRPC calls (`ServiceAccountTokenSupplier`,
+  `ServiceTokenProperties`, ADR-0013). A fourth copy would have put about 500 duplicated lines into one pull request.
+  Mistakes there are security problems, which is why it qualifies under the rule above. The owner decided to move them
+  first, in a pull request of its own that changes no behaviour, with two Spring Boot auto-configurations:
+  `ResourceServerAutoConfiguration` (servlet services: the decoder, the problem handler and the management chain) and
+  `ServiceTokenAutoConfiguration` (services that set `corebank.security.service-token.registration-id`; its OAuth2
+  client and gRPC dependencies are optional, so services without an internal client do not get them). The roles of the
+  realm are read by `RealmRoles`, used by each service's own token converter. Each service keeps its endpoint rules
+  (`SecurityConfig`), its token converter and its client registration. transfer-service's token settings moved from
+  `corebank.transfer.account-service.service-token` to `corebank.security.service-token` (same values), and its token
+  is now kept in Spring Boot's authorized client service instead of an identical bean of its own. The gateway is
+  reactive and keeps its own token classes. Like the other libraries it knows no service and no domain (ArchUnit);
+  `ServiceAccountTokenSupplierTest` moved into the library.

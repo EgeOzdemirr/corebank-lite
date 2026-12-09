@@ -116,7 +116,7 @@ A token without TLS was rejected: anyone on the network could read the bearer to
   the service; no token, wrong audience, foreign signature and `system:` subject are `UNAUTHENTICATED`; a token
   without `LEDGER_POSTING` is `PERMISSION_DENIED`; a plaintext client and a client trusting another CA cannot connect.
   `GrpcExceptionTranslatorTest` covers the three security codes.
-- transfer-service `ServiceAccountTokenSupplierTest`: five calls share one token from one request, with the client's
+- `ServiceAccountTokenSupplierTest` (libs/security since 2026-12-10, ADR-0001): five calls share one token from one request, with the client's
   id and secret; the token is replaced inside the refresh window; an endpoint that errors, does not listen or never
   answers fails within the timeout as `UNAVAILABLE`; a failure is not cached.
 - transfer-service `AccountServiceClientIT`, `AccountServiceTlsIT`, `PostingRecoveryJobIT`, `TransferFlowIT`: every

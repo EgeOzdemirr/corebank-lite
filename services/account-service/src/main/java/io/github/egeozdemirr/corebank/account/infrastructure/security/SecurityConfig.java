@@ -1,15 +1,13 @@
 package io.github.egeozdemirr.corebank.account.infrastructure.security;
 
+import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
@@ -18,7 +16,6 @@ import org.springframework.security.web.SecurityFilterChain;
  * may not see. The reconciliation runs need {@code AUDIT_READ} (ADR-0023). Anything not listed is denied.
  */
 @Configuration
-@EnableConfigurationProperties(TokenProperties.class)
 public class SecurityConfig {
 
     static final String ACCOUNTS = "/api/v1/accounts";
@@ -52,13 +49,5 @@ public class SecurityConfig {
                         .authenticationEntryPoint(problemHandler)
                         .accessDeniedHandler(problemHandler))
                 .build();
-    }
-
-    /** Keys are fetched from the realm on first use and cached, so the service starts while Keycloak is down. */
-    @Bean
-    JwtDecoder jwtDecoder(TokenProperties properties) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwkSetUri().toString()).build();
-        decoder.setJwtValidator(TokenRules.validator(properties));
-        return decoder;
     }
 }

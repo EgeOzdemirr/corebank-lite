@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.transfer.infrastructure.grpc;
+package io.github.egeozdemirr.corebank.security;
 
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -23,36 +23,40 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * transfer-service's client credentials token for account-service (ADR-0013). The token is kept in the authorized
+ * A service's client credentials token for another service's internal API (ADR-0013), sent by a gRPC client's
+ * {@code BearerTokenAuthenticationInterceptor}. The token is kept in the authorized
  * client service and requested again only once it expires within {@code refresh-before-expiry}, so Keycloak sees one
  * request per token lifetime, not one per call; Spring gRPC's own {@code ClientCredentialsTokenSupplier} requests a
  * new token for every call. When several calls find the token expiring at the same moment, each may request one; the
  * last answer is kept.
  *
- * <p>If no token can be had, the call is not sent: the failure becomes UNAVAILABLE without account-service's
- * {@code ErrorInfo}, so a posting's outcome stays unknown (the transfer stays APPROVED and recovery retries it) and a
- * lookup answers 503 (ADR-0004, ADR-0005). The ERROR line names only the exception type: messages of the token
- * client can quote Keycloak's answer.
+ * <p>If no token can be had, the call is not sent: the failure becomes UNAVAILABLE without the called service's
+ * {@code ErrorInfo}, which a caller treats as the called service being unreachable (for transfer-service: a posting's
+ * outcome stays unknown and a lookup answers 503, ADR-0004, ADR-0005). The ERROR line names only the exception type:
+ * messages of the token client can quote Keycloak's answer.
  */
-final class ServiceAccountTokenSupplier implements TokenSupplier {
+public final class ServiceAccountTokenSupplier implements TokenSupplier {
 
     /** The authorized client is stored under this name; there is no user behind a client credentials token. */
-    static final String PRINCIPAL = "transfer-service";
+    public static final String PRINCIPAL = "service-account";
 
     private static final Logger LOG = LoggerFactory.getLogger(ServiceAccountTokenSupplier.class);
 
     private final OAuth2AuthorizedClientManager authorizedClients;
     private final OAuth2AuthorizeRequest request;
+    /** The called service, named by the client registration; only used in the failure's log line and status. */
+    private final String target;
 
     ServiceAccountTokenSupplier(OAuth2AuthorizedClientManager authorizedClients, String registrationId) {
         this.authorizedClients = authorizedClients;
         this.request = OAuth2AuthorizeRequest.withClientRegistrationId(registrationId).principal(PRINCIPAL).build();
+        this.target = registrationId;
     }
 
     /** The production wiring, also used by the tests with their own clock and token endpoint. */
-    static ServiceAccountTokenSupplier create(ClientRegistrationRepository registrations,
-                                              OAuth2AuthorizedClientService authorizedClientService,
-                                              ServiceTokenProperties properties, Clock clock) {
+    public static ServiceAccountTokenSupplier create(ClientRegistrationRepository registrations,
+                                                     OAuth2AuthorizedClientService authorizedClientService,
+                                                     ServiceTokenProperties properties, Clock clock) {
         RestClientClientCredentialsTokenResponseClient tokenClient =
                 new RestClientClientCredentialsTokenResponseClient();
         tokenClient.setRestClient(tokenRestClient(properties));
@@ -74,17 +78,17 @@ final class ServiceAccountTokenSupplier implements TokenSupplier {
             client = authorizedClients.authorize(request);
         } catch (OAuth2AuthorizationException | RestClientException | IllegalArgumentException failure) {
             // Keycloak refused or did not answer, or the registration is unknown.
-            throw unavailable(failure.getClass().getSimpleName(), failure);
+            throw unavailable(target, failure.getClass().getSimpleName(), failure);
         }
         if (client == null) {
-            throw unavailable("NoAuthorizedClient", null);
+            throw unavailable(target, "NoAuthorizedClient", null);
         }
         return client.getAccessToken().getTokenValue();
     }
 
-    private static StatusRuntimeException unavailable(String errorType, Throwable cause) {
-        LOG.error("Service account token unavailable, account-service not called: errorType={}", errorType);
-        return Status.UNAVAILABLE.withDescription("No service account token for account-service").withCause(cause)
+    private static StatusRuntimeException unavailable(String target, String errorType, Throwable cause) {
+        LOG.error("Service account token unavailable, {} not called: errorType={}", target, errorType);
+        return Status.UNAVAILABLE.withDescription("No service account token for " + target).withCause(cause)
                 .asRuntimeException();
     }
 

@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.transfer.infrastructure.security;
+package io.github.egeozdemirr.corebank.security;
 
 import java.net.URI;
 import java.util.Objects;

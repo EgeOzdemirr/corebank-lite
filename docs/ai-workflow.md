@@ -1043,3 +1043,15 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     event never arrived; caught by the IT's 30-second timeout and the consumer's log lines.
   - Checkstyle (seven constructor parameters), PMD (an assignment inside an expression), SpotBugs (a class exposing
     its list) and ArchUnit (a rule on a layer that does not exist yet) each caught a first version.
+
+- **The access token handling becomes `libs/security` (before the consent API).** AI found that the consent API would
+  need a fourth copy of the token rules, the 401/403 handler, the management chain and the service account token
+  (about 500 duplicated lines, past SonarCloud's 3% gate) and asked the owner, who chose a library first. **What AI
+  got wrong and how it was caught:**
+  - The script that switched the three services' token converters to `RealmRoles` removed the imports it knew about
+    but left two that only audit-service's converter had; Checkstyle caught them.
+  - The script that added an import to three transfer-service ITs inserted it before every matching import line (15
+    times in one file); caught by counting the lines before building.
+  - The library's handler test first used a plain `JsonMapper`, which writes a problem's properties under
+    `properties` instead of at the top level as Spring Boot's mapper does; the test caught it and now registers the
+    same mixin.

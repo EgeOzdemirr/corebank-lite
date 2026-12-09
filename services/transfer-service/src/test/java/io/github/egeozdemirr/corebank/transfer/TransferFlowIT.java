@@ -5,6 +5,7 @@ import static io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService.
 import static io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService.slow;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.security.ServiceAccountTokenSupplier;
 import io.github.egeozdemirr.corebank.transfer.support.FakeTokenEndpoint;
 import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
@@ -179,7 +180,7 @@ class TransferFlowIT extends TransferApiIntegrationTest {
     /** ADR-0013: without a service account token the lookups cannot run; 503 and nothing recorded. */
     @Test
     void keycloakUnreachable_createIsUnavailableAndLeavesNoTrace() {
-        serviceAccountTokens.removeAuthorizedClient("account-service", "transfer-service");
+        serviceAccountTokens.removeAuthorizedClient("account-service", ServiceAccountTokenSupplier.PRINCIPAL);
         tokenEndpoint.switchOff();
         try {
             assertThat(create("10.00")).hasStatus(HttpStatus.SERVICE_UNAVAILABLE)

@@ -135,6 +135,13 @@ corebank:
       audience: transfer-service
     # Swagger UI without a token; only for a developer machine.
     public-api-documentation: ${TRANSFER_PUBLIC_API_DOCUMENTATION:false}
+    # The service account token for account-service's gRPC API (ADR-0013), from libs/security.
+    service-token:
+      registration-id: account-service
+      # The token is fetched inside a gRPC call, before it is sent; Keycloak gets this long to connect and to answer.
+      request-timeout: 1s
+      # Tokens live 5 minutes; one is replaced a minute before it runs out.
+      refresh-before-expiry: 60s
   outbox:
     relay:
       enabled: true
@@ -205,12 +212,6 @@ corebank:
       call-deadline: 2s
       # All attempts of one posting together; when it is spent the outcome is unknown (HTTP 202, ADR-0005).
       posting-budget: 5s
-      service-token:
-        registration-id: account-service
-        # The token is fetched inside a gRPC call, before it is sent; Keycloak gets this long to connect and to answer.
-        request-timeout: 1s
-        # Tokens live 5 minutes; one is replaced a minute before it runs out.
-        refresh-before-expiry: 60s
       retry:
         # Only CONCURRENT_MODIFICATION (ABORTED) is retried.
         max-retries: 3

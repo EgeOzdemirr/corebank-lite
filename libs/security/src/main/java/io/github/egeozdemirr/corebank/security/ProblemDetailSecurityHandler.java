@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.account.infrastructure.security;
+package io.github.egeozdemirr.corebank.security;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,7 +13,6 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthen
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
-import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -21,7 +20,6 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code errorCode} as every other error, keeping the standard {@code WWW-Authenticate} header (RFC 6750). The detail
  * never repeats what the token contained.
  */
-@Component
 public class ProblemDetailSecurityHandler implements AuthenticationEntryPoint, AccessDeniedHandler {
 
     static final String ERROR_CODE_PROPERTY = "errorCode";

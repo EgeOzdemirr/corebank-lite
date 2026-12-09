@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.transfer;
 import static io.github.egeozdemirr.corebank.transfer.support.FakeLedgerService.failWith;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.security.ServiceAccountTokenSupplier;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.scheduling.PostingRecoveryJob;
 import io.github.egeozdemirr.corebank.transfer.support.FakeTokenEndpoint;
 import io.github.egeozdemirr.corebank.transfer.support.OutboxMessages;
@@ -188,7 +189,7 @@ class PostingRecoveryJobIT extends TransferApiIntegrationTest {
 
     /** Drops the cached token, so the next call must ask the (switched off) token endpoint. */
     private void withoutServiceAccountToken() {
-        serviceAccountTokens.removeAuthorizedClient("account-service", "transfer-service");
+        serviceAccountTokens.removeAuthorizedClient("account-service", ServiceAccountTokenSupplier.PRINCIPAL);
         tokenEndpoint.switchOff();
     }
 
