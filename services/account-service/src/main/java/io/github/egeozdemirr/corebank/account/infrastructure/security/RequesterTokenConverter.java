@@ -3,9 +3,8 @@ package io.github.egeozdemirr.corebank.account.infrastructure.security;
 import io.github.egeozdemirr.corebank.account.application.Requester;
 import io.github.egeozdemirr.corebank.account.application.SystemActor;
 import io.github.egeozdemirr.corebank.account.domain.account.CustomerId;
-import java.util.Collection;
+import io.github.egeozdemirr.corebank.security.RealmRoles;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.core.convert.converter.Converter;
@@ -23,8 +22,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class RequesterTokenConverter implements Converter<Jwt, RequesterAuthentication> {
 
-    static final String REALM_ACCESS_CLAIM = "realm_access";
-    static final String ROLES_KEY = "roles";
     static final String CUSTOMER_ID_CLAIM = "customer_id";
 
     /** The format the event envelope and the logs accept for an actor id. */
@@ -33,7 +30,7 @@ public class RequesterTokenConverter implements Converter<Jwt, RequesterAuthenti
     @Override
     public RequesterAuthentication convert(Jwt token) {
         String actor = actorOf(token);
-        List<GrantedAuthority> roles = rolesOf(token);
+        List<GrantedAuthority> roles = RealmRoles.of(token);
         boolean accountAdministrator = roles.contains(new SimpleGrantedAuthority(Roles.ACCOUNT_ADMIN));
         return new RequesterAuthentication(new Requester(actor, customerOf(token), accountAdministrator), token,
                 roles);
@@ -58,16 +55,5 @@ public class RequesterTokenConverter implements Converter<Jwt, RequesterAuthenti
         } catch (IllegalArgumentException exception) {
             throw new InvalidBearerTokenException("The token's customer_id is not a UUID", exception);
         }
-    }
-
-    private static List<GrantedAuthority> rolesOf(Jwt token) {
-        Map<String, Object> realmAccess = token.getClaimAsMap(REALM_ACCESS_CLAIM);
-        if (realmAccess == null || !(realmAccess.get(ROLES_KEY) instanceof Collection<?> roles)) {
-            return List.of();
-        }
-        return roles.stream()
-                .filter(String.class::isInstance)
-                .map(role -> (GrantedAuthority) new SimpleGrantedAuthority((String) role))
-                .toList();
     }
 }

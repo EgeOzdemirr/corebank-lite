@@ -97,6 +97,11 @@
             <groupId>io.github.egeozdemirr</groupId>
             <artifactId>crypto</artifactId>
         </dependency>
+        <!-- Access token rules, problem details and the management chain (ADR-0012, ADR-0018). -->
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>security</artifactId>
+        </dependency>
         <!-- The transactional outbox and its relay to Kafka (ADR-0007). -->
         <dependency>
             <groupId>io.github.egeozdemirr</groupId>

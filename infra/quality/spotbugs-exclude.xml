@@ -27,7 +27,10 @@
     <!-- The same holds for the security handlers, which receive the application's shared JSON mapper (ADR-0012). -->
     <Match>
         <Bug pattern="EI_EXPOSE_REP2"/>
-        <Class name="~io\.github\.egeozdemirr\.corebank\.[a-z]+\.infrastructure\.security\.[A-Za-z]+Handler"/>
+        <Or>
+            <Class name="~io\.github\.egeozdemirr\.corebank\.[a-z]+\.infrastructure\.security\.[A-Za-z]+Handler"/>
+            <Class name="io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler"/>
+        </Or>
     </Match>
 
     <!--

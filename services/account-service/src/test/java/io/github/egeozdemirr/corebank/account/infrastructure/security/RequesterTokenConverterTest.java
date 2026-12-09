@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.account.application.Requester;
+import io.github.egeozdemirr.corebank.security.RealmRoles;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -22,8 +23,8 @@ class RequesterTokenConverterTest {
     @Test
     void subjectBecomesTheActor_andRealmRolesBecomeAuthorities() {
         RequesterAuthentication authentication = converter.convert(token(SUBJECT, Map.of(
-                RequesterTokenConverter.REALM_ACCESS_CLAIM,
-                Map.of(RequesterTokenConverter.ROLES_KEY, List.of("ACCOUNT_ADMIN", "default-roles")))));
+                RealmRoles.REALM_ACCESS_CLAIM,
+                Map.of(RealmRoles.ROLES_KEY, List.of("ACCOUNT_ADMIN", "default-roles")))));
 
         Requester requester = (Requester) authentication.getPrincipal();
         assertThat(requester.actorUserId()).isEqualTo(SUBJECT);
@@ -49,8 +50,8 @@ class RequesterTokenConverterTest {
     @Test
     void missingOrMalformedRoles_grantNothing() {
         assertThat(converter.convert(token(SUBJECT, Map.of())).getAuthorities()).isEmpty();
-        assertThat(converter.convert(token(SUBJECT, Map.of(RequesterTokenConverter.REALM_ACCESS_CLAIM,
-                Map.of(RequesterTokenConverter.ROLES_KEY, "ACCOUNT_ADMIN")))).getAuthorities()).isEmpty();
+        assertThat(converter.convert(token(SUBJECT, Map.of(RealmRoles.REALM_ACCESS_CLAIM,
+                Map.of(RealmRoles.ROLES_KEY, "ACCOUNT_ADMIN")))).getAuthorities()).isEmpty();
     }
 
     @Test

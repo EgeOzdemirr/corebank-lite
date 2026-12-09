@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.security.RealmRoles;
 import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import java.time.Instant;
@@ -27,8 +28,8 @@ class RequesterTokenConverterTest {
         UUID customerId = UUID.randomUUID();
 
         RequesterAuthentication authentication = converter.convert(token(SUBJECT, Map.of(
-                RequesterTokenConverter.REALM_ACCESS_CLAIM,
-                Map.of(RequesterTokenConverter.ROLES_KEY, List.of("TRANSFER_CREATE")),
+                RealmRoles.REALM_ACCESS_CLAIM,
+                Map.of(RealmRoles.ROLES_KEY, List.of("TRANSFER_CREATE")),
                 RequesterTokenConverter.CUSTOMER_ID_CLAIM, customerId.toString())));
 
         Requester requester = authentication.getPrincipal();
@@ -43,8 +44,8 @@ class RequesterTokenConverterTest {
     @ParameterizedTest
     @ValueSource(strings = {"TRANSFER_APPROVE", "TRANSFER_REVERSE"})
     void reviewingRoles_mayReadEveryTransfer(String role) {
-        Requester requester = converter.convert(token(SUBJECT, Map.of(RequesterTokenConverter.REALM_ACCESS_CLAIM,
-                Map.of(RequesterTokenConverter.ROLES_KEY, List.of(role))))).getPrincipal();
+        Requester requester = converter.convert(token(SUBJECT, Map.of(RealmRoles.REALM_ACCESS_CLAIM,
+                Map.of(RealmRoles.ROLES_KEY, List.of(role))))).getPrincipal();
 
         assertThat(requester.reviewer()).isTrue();
         assertThat(requester.customerId()).isNull();
@@ -53,8 +54,8 @@ class RequesterTokenConverterTest {
     @Test
     void missingOrMalformedRoles_grantNothing() {
         assertThat(converter.convert(token(SUBJECT, Map.of())).getAuthorities()).isEmpty();
-        assertThat(converter.convert(token(SUBJECT, Map.of(RequesterTokenConverter.REALM_ACCESS_CLAIM,
-                Map.of(RequesterTokenConverter.ROLES_KEY, "TRANSFER_APPROVE")))).getPrincipal().reviewer()).isFalse();
+        assertThat(converter.convert(token(SUBJECT, Map.of(RealmRoles.REALM_ACCESS_CLAIM,
+                Map.of(RealmRoles.ROLES_KEY, "TRANSFER_APPROVE")))).getPrincipal().reviewer()).isFalse();
     }
 
     @ParameterizedTest

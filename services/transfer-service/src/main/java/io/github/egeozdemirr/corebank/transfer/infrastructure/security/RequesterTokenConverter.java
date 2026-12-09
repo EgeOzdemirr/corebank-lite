@@ -1,16 +1,14 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.security;
 
+import io.github.egeozdemirr.corebank.security.RealmRoles;
 import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import io.github.egeozdemirr.corebank.transfer.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.InvalidUserIdException;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.stereotype.Component;
@@ -24,13 +22,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class RequesterTokenConverter implements Converter<Jwt, RequesterAuthentication> {
 
-    static final String REALM_ACCESS_CLAIM = "realm_access";
-    static final String ROLES_KEY = "roles";
     static final String CUSTOMER_ID_CLAIM = "customer_id";
 
     @Override
     public RequesterAuthentication convert(Jwt token) {
-        List<GrantedAuthority> roles = rolesOf(token);
+        List<GrantedAuthority> roles = RealmRoles.of(token);
         boolean reviewer = roles.stream().map(GrantedAuthority::getAuthority).anyMatch(Roles.REVIEWERS::contains);
         return new RequesterAuthentication(new Requester(userOf(token), customerOf(token), reviewer), token, roles);
     }
@@ -57,16 +53,5 @@ public class RequesterTokenConverter implements Converter<Jwt, RequesterAuthenti
         } catch (IllegalArgumentException exception) {
             throw new InvalidBearerTokenException("The token's customer_id is not a UUID", exception);
         }
-    }
-
-    private static List<GrantedAuthority> rolesOf(Jwt token) {
-        Map<String, Object> realmAccess = token.getClaimAsMap(REALM_ACCESS_CLAIM);
-        if (realmAccess == null || !(realmAccess.get(ROLES_KEY) instanceof Collection<?> roles)) {
-            return List.of();
-        }
-        return roles.stream()
-                .filter(String.class::isInstance)
-                .map(role -> (GrantedAuthority) new SimpleGrantedAuthority((String) role))
-                .toList();
     }
 }

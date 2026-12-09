@@ -1,10 +1,8 @@
-package io.github.egeozdemirr.corebank.transfer.infrastructure.grpc;
+package io.github.egeozdemirr.corebank.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.egeozdemirr.corebank.transfer.support.FakeTokenEndpoint;
-import io.github.egeozdemirr.corebank.transfer.support.MutableClock;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.io.IOException;

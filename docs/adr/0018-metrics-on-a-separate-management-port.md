@@ -29,7 +29,8 @@ week 6's container platform) and `prometheus`. Health never shows details or com
 127.0.0.1 (`MANAGEMENT_BIND_ADDRESS`); docker compose never publishes it and the gateway never routes it. The
 images set `0.0.0.0`, because in a container the platform's network rules decide who reaches it (week 6). Spring Boot
 applies a service's security filter chains to the management port too, so each service has a
-`ManagementSecurityConfig`, a chain matched only on Actuator paths and ordered first, that lets `health` and
+`ManagementSecurityConfig` (in `libs/security` for the servlet services since 2026-12-10, ADR-0001), a chain matched
+only on Actuator paths and ordered first, that lets `health` and
 `prometheus` through and denies everything else. On the API port Actuator paths do not exist: they fall to the API's
 own chain and answer 401 (no token), 403 or 404. `ManagementEndpointsIT` in every service checks both ports.
 

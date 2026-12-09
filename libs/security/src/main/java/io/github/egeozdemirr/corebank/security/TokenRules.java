@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.account.infrastructure.security;
+package io.github.egeozdemirr.corebank.security;
 
 import java.util.List;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;

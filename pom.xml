@@ -24,6 +24,7 @@
         <module>libs/crypto</module>
         <module>libs/outbox</module>
         <module>libs/jobs</module>
+        <module>libs/security</module>
         <module>services/gateway</module>
         <module>services/customer-service</module>
         <module>services/account-service</module>
@@ -146,6 +147,11 @@
             <dependency>
                 <groupId>io.github.egeozdemirr</groupId>
                 <artifactId>jobs</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.egeozdemirr</groupId>
+                <artifactId>security</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

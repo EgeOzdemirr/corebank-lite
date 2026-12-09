@@ -20,10 +20,14 @@ Context for AI assistants (and humans) working in this repository.
 - `libs/outbox/`: the outbox writer and the relay to Kafka, with cleanup and backlog metric (ADR-0007), as Spring Boot
   auto-configuration. Knows no service, domain or contract (ArchUnit); each service provides `OutboxPayloadCodec`,
   `OutboxJobs`, its `outbox_event` table and its `corebank.outbox.relay` settings.
+- `libs/security/`: access tokens of the servlet services (ADR-0012, ADR-0013, ADR-0018) as Spring Boot
+  auto-configuration: token rules and decoder, realm roles, 401/403 problem details, the management chain, and the
+  service account token for internal gRPC calls. Knows no service or domain (ArchUnit); each service keeps its endpoint
+  rules, token converter and client registration. The gateway is reactive and keeps its own.
 - `libs/jobs/`: metrics of scheduled jobs (`ScheduledJobMetrics`, ADR-0018) as Spring Boot auto-configuration. Knows
   no service or domain (ArchUnit); each service lists its jobs in `corebank.jobs.monitoring.stale-after`.
 - Shared code is the two contract modules and small technical libraries whose mistakes are security problems or lose
-  or reorder events or hide a stuck job (today `libs/crypto`, `libs/outbox` and `libs/jobs`);
+  or reorder events or hide a stuck job (today `libs/crypto`, `libs/outbox`, `libs/jobs` and `libs/security`);
   domain code is never shared between services (ADR-0001). A copied technical class moves into a library before a
   change of behaviour; a mechanical change applied identically to every copy (dead code, renaming) stays in the copies.
 - `services/account-service/`: accounts, double-entry ledger, balances, transactional outbox. PostgreSQL + Flyway.

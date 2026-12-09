@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.audit.infrastructure.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.security.RealmRoles;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -21,8 +22,8 @@ class AccessTokenConverterTest {
     @Test
     void subjectNamesTheAuthentication_andRealmRolesBecomeAuthorities() {
         JwtAuthenticationToken authentication = converter.convert(token(AUDITOR, Map.of(
-                AccessTokenConverter.REALM_ACCESS_CLAIM,
-                Map.of(AccessTokenConverter.ROLES_KEY, List.of("AUDIT_READ", "default-roles")))));
+                RealmRoles.REALM_ACCESS_CLAIM,
+                Map.of(RealmRoles.ROLES_KEY, List.of("AUDIT_READ", "default-roles")))));
 
         assertThat(authentication.getName()).isEqualTo(AUDITOR);
         assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority)
@@ -32,8 +33,8 @@ class AccessTokenConverterTest {
     @Test
     void missingOrMalformedRoles_grantNothing() {
         assertThat(converter.convert(token(AUDITOR, Map.of())).getAuthorities()).isEmpty();
-        assertThat(converter.convert(token(AUDITOR, Map.of(AccessTokenConverter.REALM_ACCESS_CLAIM,
-                Map.of(AccessTokenConverter.ROLES_KEY, "AUDIT_READ")))).getAuthorities()).isEmpty();
+        assertThat(converter.convert(token(AUDITOR, Map.of(RealmRoles.REALM_ACCESS_CLAIM,
+                Map.of(RealmRoles.ROLES_KEY, "AUDIT_READ")))).getAuthorities()).isEmpty();
     }
 
     @Test
