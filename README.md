@@ -286,7 +286,9 @@ consumers where Kafka is (default `localhost:9093`).
 **Kafka (ADR-0025)** accepts only TLS with a SCRAM-SHA-512 user on both of its listeners, `kafka:19093` inside the
 compose network and `localhost:9093` (`KAFKA_HOST_PORT`) for the host; no port accepts plaintext, and the controller
 listens inside Kafka's container only. Each service connects as its own user with its password from `.env` and trusts
-only the development CA; `certs-init` makes Kafka's certificate along with the others. Published events can be watched
+only the development CA; `certs-init` makes Kafka's certificate along with the others. Access control lists let each
+service write only its own topics and read only those it consumes, in groups under its own prefix; only admin reads
+the dead-letter topics, which keep 14 days (ADR-0010). Published events can be watched
 as admin, whose client settings Kafka's container keeps:
 `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19093
 --command-config /tmp/kafka/admin.properties --topic banking.accounts.opened.v1 --from-beginning
@@ -676,10 +678,10 @@ Performance measurements (k6, p95 latency) will be added in week 6.
   ADR-0003 measurement). A funding account's balance is a sum over its ledger lines; periodic snapshots are the
   planned answer if that read becomes slow.
 - Redis has no persistence and one instance; its passwords reach the containers as environment variables (ADR-0006).
-- Kafka's events still carry holder and beneficiary names and IBANs unencrypted (7 days, dead-letter topics 30 days);
+- Kafka's events still carry holder and beneficiary names and IBANs unencrypted (7 days, dead-letter topics 14 days);
   the databases of account-service and transfer-service, Redis and new audit records no longer do (ADR-0014). Kafka
-  encrypts them in transit and lets only its SCRAM users in (ADR-0025), but stores them as they are, and every user may
-  still read every topic until the ACLs come. Audit records written before ADR-0014 keep their plaintext message,
+  encrypts them in transit and lets in only its SCRAM users, each limited by ACLs to its own topics (ADR-0025), but
+  stores the events as they are. Audit records written before ADR-0014 keep their plaintext message,
   because the trail is append-only. Locally the keys sit in `.env`; production would unwrap them with a KMS or HSM.
 - Kafka is one broker without TLS between client and broker certificates (no mTLS): a client proves itself with its
   SCRAM password, which reaches the containers as an environment variable, and the broker keeps its log in the
@@ -730,7 +732,8 @@ Bütün sistem tek komutla, `docker compose up -d --build --wait` ile çalışı
 derlenir, her biri `.env`'den yalnız kendi anahtar ve parolalarını alır ve çağırdıkları hazır olunca sırayla başlar
 (ADR-0024). Servisler dışarıya kapalı bir iç ağdadır; onlara yalnız gateway ulaşır (ADR-0015).
 Kafka yalnız TLS ve servis başına bir SCRAM-SHA-512 kullanıcısıyla bağlantı kabul eder; düz metin port yoktur, parolalar
-`.env`'dedir (ADR-0025).
+`.env`'dedir. ACL'ler her servise yalnız kendi topic'lerine yazma ve tükettiği topic'leri kendi grup önekiyle okuma izni
+verir; dead-letter topic'leri yalnız admin okur ve 14 gün saklanır (ADR-0025, ADR-0010).
 Yerelde çalıştırmak için `.env.example` kopyalanır, README'deki komutlar yalnız eksik anahtar ve parolaları `openssl`
 ile üretir ve tek komut her şeyi başlatır; durdurma ve temizleme komutları da oradadır. `docker compose --profile demo
 run --rm demo-data` gateway üzerinden sentetik hesaplar ve havaleler açar; "Demo" bölümü panelde onay ve ters kayıt,

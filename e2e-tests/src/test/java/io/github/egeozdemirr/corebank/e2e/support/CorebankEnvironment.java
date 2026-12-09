@@ -97,9 +97,9 @@ public final class CorebankEnvironment {
     private static final String KAFKA_SCRIPTS_DIRECTORY = "/opt/corebank/";
     /** Where infra/kafka's scripts look for the certificates, as docker-compose.yml mounts them. */
     private static final String KAFKA_TLS_DIRECTORY = "/etc/kafka/tls/";
-    /** As docker-compose.yml's defaults: a week, and 30 days for the dead-letter topics. */
+    /** As docker-compose.yml: a week by default, and 14 days for the dead-letter topics (ADR-0010). */
     private static final String TOPIC_RETENTION_MS = "604800000";
-    private static final String DEAD_LETTER_RETENTION_MS = "2592000000";
+    private static final String DEAD_LETTER_RETENTION_MS = "1209600000";
     private static final Duration KAFKA_INIT_TIMEOUT = Duration.ofMinutes(2);
     private static final Duration KAFKA_CLIENT_LIFETIME = Duration.ofMinutes(10);
     /** The variable that holds each Kafka user's password, as in docker-compose.yml and init-kafka.sh. */
@@ -588,7 +588,7 @@ public final class CorebankEnvironment {
                         .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
     }
 
-    /** As kafka-init in docker-compose.yml: the topics and the services' users, by infra/kafka/init-kafka.sh. */
+    /** As kafka-init in docker-compose.yml: the topics, the services' users and their ACLs (infra/kafka). */
     private GenericContainer<?> kafkaInit() {
         Map<String, String> environment = new HashMap<>(Map.of(
                 "KAFKA_ADMIN_PASSWORD", kafkaAdminPassword,
@@ -602,6 +602,8 @@ public final class CorebankEnvironment {
                 .withEnv(environment)
                 .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/kafka/init-kafka.sh")),
                         KAFKA_SCRIPTS_DIRECTORY + "init-kafka.sh")
+                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/kafka/acls.sh")),
+                        KAFKA_SCRIPTS_DIRECTORY + "acls.sh")
                 .withCreateContainerCmdModifier(command -> command.withEntrypoint("bash",
                         KAFKA_SCRIPTS_DIRECTORY + "init-kafka.sh"))
                 .withStartupCheckStrategy(new OneShotStartupCheckStrategy().withTimeout(KAFKA_INIT_TIMEOUT))
@@ -625,11 +627,6 @@ public final class CorebankEnvironment {
                 .withNetwork(network)
                 .withCopyToContainer(kafkaTlsFile(DevelopmentCertificates.CA_CERTIFICATE),
                         KAFKA_TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
-    }
-
-    /** The listener the services use, as a client in {@link #newKafkaClient()} reaches it. */
-    public String kafkaInternalListener() {
-        return KAFKA_INTERNAL_LISTENER;
     }
 
     /** The Kafka password of a service's user, made for this run. */

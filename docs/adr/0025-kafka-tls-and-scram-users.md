@@ -48,9 +48,7 @@ plaintext client are refused on both listeners, and that the controller cannot b
 
 ## Consequences
 
-- Reading or writing a topic needs a password from `.env` and the CA. An authenticated user may still do anything:
-  Kafka authorises nothing yet, so the ACLs that give each service only its own topics and groups come next (P1 week
-  6, this ADR is amended then).
+- Reading or writing a topic needs a password from `.env` and the CA, and since the amendment below an ACL as well.
 - The events are encrypted in transit only; the broker stores them unencrypted (ADR-0014's known limit stands).
 - The broker keeps its log in the container: recreating it deletes the events, `kafka-init` recreates topics and
   users, and the outboxes do not resend what was published. A volume would keep the data but also the formatted
@@ -59,3 +57,32 @@ plaintext client are refused on both listeners, and that the controller cannot b
   and `KAFKA_BOOTSTRAP_SERVERS` now default to 9093; an `.env` that names 9092 keeps working, the number is only a port.
 - The passwords reach the containers as environment variables, like the other stores' (ADR-0006); production would use
   the platform's secret store, mTLS or OAUTHBEARER, and a managed or replicated cluster.
+
+## Amendment: access control lists (2026-12-09)
+
+Authentication alone let every service user read and write every topic: notification-service's password could
+publish a fake posted transfer, which the audit trail would record as real. Kafka now authorises each request with
+KRaft's `StandardAuthorizer` and `allow.everyone.if.no.acl.found=false`: what no ACL allows is refused.
+`infra/kafka/acls.sh`, run by `kafka-init` after the users, grants:
+
+| User | May |
+| --- | --- |
+| `account-service` | write topics starting `banking.accounts.`; idempotent writes |
+| `transfer-service` | write topics starting `banking.transfers.`; idempotent writes |
+| `audit-service` | read topics starting `banking.accounts.` and `banking.transfers.` in groups starting `corebank.audit-service.`; write `banking.dlt.audit-service` |
+| `notification-service` | read `banking.transfers.posted.v1`, `.failed.v1` and `.reversed.v1` in groups starting `corebank.notification-service.`; write `banking.dlt.notification-service` |
+
+Producers get their area by prefix, so a new event version (`.v2`, ADR-0001) needs no new ACL; the consumers' group
+prefix is ADR-0010's naming rule. Nobody but `admin` reads a dead-letter topic: reprocessing is an operator's task. P4's
+`aml-monitor` gets no user and no ACL now; it will need read on the topics it monitors in groups starting
+`corebank.aml-monitor.`, which the P4 handover notes list.
+
+The super users are `admin` and `ANONYMOUS`. The broker registers with its own controller over the plaintext
+controller listener, where it has no name; that listener is bound to `127.0.0.1` inside Kafka's container, and every
+client listener authenticates, so no client can be `ANONYMOUS`. A controller listener with SCRAM would need the
+credentials before the metadata that holds them is loaded, and one with TLS client certificates a second kind of
+credential; neither adds protection while the controller cannot be reached from outside the container.
+
+`KafkaAccessControlE2EIT` pins each grant with a refused counterpart: notification-service and account-service cannot
+publish a transfer event, a consumer cannot write another service's dead-letter topic or read it, and
+notification-service cannot read outside its group prefix or a topic it does not consume.

@@ -151,10 +151,11 @@ services:
       timeout: 10s
       retries: 20
 
-  # Creates the versioned event topics and one SCRAM user per service (infra/kafka/init-kafka.sh). Retention is kept
-  # for days so that consumers added later (aml-monitor) can replay history with their own consumer group; the
-  # partition key is the account id. Each consumer service has a dead-letter topic for events it cannot process
-  # (ADR-0010). It keeps them longer, so an operator has time to fix the cause and reprocess them.
+  # Creates the versioned event topics, one SCRAM user per service and their access control lists (infra/kafka/,
+  # ADR-0025). Retention is kept for days so that consumers added later (aml-monitor) can replay history with their own
+  # consumer group; the partition key is the account id. Each consumer service has a dead-letter topic for events it
+  # cannot process (ADR-0010), kept 14 days: they hold names and IBANs unencrypted, so not longer than an operator needs
+  # to fix the cause and reprocess them, even across a long public holiday. A storage limit, so not a setting.
   kafka-init:
     image: apache/kafka:4.3.1
     networks: [backend]
@@ -178,7 +179,7 @@ services:
         banking.dlt.notification-service
       PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
       RETENTION_MS: ${KAFKA_TOPIC_RETENTION_MS:-604800000}
-      DEAD_LETTER_RETENTION_MS: ${KAFKA_DEAD_LETTER_RETENTION_MS:-2592000000}
+      DEAD_LETTER_RETENTION_MS: "1209600000"
       KAFKA_ADMIN_PASSWORD: ${KAFKA_ADMIN_PASSWORD:?set KAFKA_ADMIN_PASSWORD in .env}
       KAFKA_ACCOUNT_SERVICE_PASSWORD: ${KAFKA_ACCOUNT_SERVICE_PASSWORD:?set KAFKA_ACCOUNT_SERVICE_PASSWORD in .env}
       KAFKA_TRANSFER_SERVICE_PASSWORD: ${KAFKA_TRANSFER_SERVICE_PASSWORD:?set KAFKA_TRANSFER_SERVICE_PASSWORD in .env}
@@ -186,6 +187,7 @@ services:
       KAFKA_NOTIFICATION_SERVICE_PASSWORD: ${KAFKA_NOTIFICATION_SERVICE_PASSWORD:?set KAFKA_NOTIFICATION_SERVICE_PASSWORD in .env}
     volumes:
       - ./infra/kafka/init-kafka.sh:/opt/corebank/init-kafka.sh:ro
+      - ./infra/kafka/acls.sh:/opt/corebank/acls.sh:ro
       - service-ca:/etc/kafka/tls:ro
     restart: "no"
 

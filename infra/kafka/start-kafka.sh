@@ -4,7 +4,10 @@
 # network and EXTERNAL (localhost, port KAFKA_ADVERTISED_HOST_PORT) for the host. The controller listens on the
 # container's loopback interface only, so nothing outside the container reaches it, and no listener accepts plaintext.
 # The broker's own user, admin, is created while the storage is formatted, because SCRAM users live in the cluster
-# metadata and no client can authenticate before one exists; kafka-init creates the services' users (init-kafka.sh).
+# metadata and no client can authenticate before one exists; kafka-init creates the services' users and their access
+# control lists (init-kafka.sh, acls.sh). Only what an ACL allows is permitted. The super users are admin and
+# ANONYMOUS: the broker registers with its controller over the plaintext controller listener, where it has no name,
+# and that listener is bound to the container's loopback interface, so no other client can ever be ANONYMOUS.
 #
 # Needs KAFKA_ADMIN_PASSWORD, and kafka.crt, kafka.key and ca.crt in KAFKA_TLS_DIRECTORY (certs-init,
 # infra/tls/generate-dev-certs.sh). Writes the broker's settings and an admin client's settings
@@ -66,6 +69,9 @@ ssl.keystore.location=$KEYSTORE
 ssl.truststore.type=PEM
 ssl.truststore.location=$TLS_DIRECTORY/ca.crt
 ssl.client.auth=none
+authorizer.class.name=org.apache.kafka.metadata.authorizer.StandardAuthorizer
+allow.everyone.if.no.acl.found=false
+super.users=User:$ADMIN_USER;User:ANONYMOUS
 log.dirs=$LOG_DIRECTORY
 num.partitions=1
 offsets.topic.replication.factor=1

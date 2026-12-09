@@ -53,8 +53,8 @@ would stall the consumer without a trace.
 `banking.dlt.notification-service`). They are not versioned: one topic holds failed messages of every source topic,
 with Spring Kafka's headers naming the original topic, partition and offset (`kafka_dlt-original-*`) and the exception
 (`kafka_dlt-exception-*`). The message keeps its key, value and headers, including `eventId`. Kafka picks the
-partition from the key. They keep messages for 30 days (`KAFKA_DEAD_LETTER_RETENTION_MS`), longer than the event topics,
-so there is time to fix the cause. A message counts as handled only once the dead-letter topic acknowledged it
+partition from the key. They keep messages for 14 days, longer than the event topics, so there is time to fix the
+cause (see the amendment below; first 30 days). A message counts as handled only once the dead-letter topic acknowledged it
 (`acks=all`, idempotent producer); if the dead-letter topic cannot be reached, the event stays in place and is tried
 again.
 
@@ -136,3 +136,13 @@ until the event is reprocessed.
   on with the next one, so one account's events would be recorded out of order.
 - **Logging and skipping invalid events.** The event would be gone; the dead-letter topic keeps a copy that can be
   examined and reprocessed.
+
+## Amendment: dead-letter topics keep 14 days and only their service writes them (2026-12-09)
+
+The dead-letter topics kept messages for 30 days, configurable. A dead-lettered transfer event holds the holder's and
+the beneficiary's names and IBANs unencrypted (ADR-0014), and KVKK's storage limitation asks to keep personal data no
+longer than its purpose needs. The purpose here is to fix the cause and reprocess; 14 days covers that even when a long
+public holiday (up to nine days with the bridge days) falls between the failure and the operator's return. The
+retention is fixed at 14 days in docker-compose.yml, no longer a setting, and kafka-init applies it to an existing
+topic as well. Since ADR-0025's access control lists, only the consuming service writes its dead-letter topic and
+nobody but Kafka's admin reads one.
