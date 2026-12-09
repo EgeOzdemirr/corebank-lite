@@ -88,12 +88,59 @@ address:
 
 The other calls between containers were checked too. transfer-service's gRPC channel to account-service resolves the
 name again when its connection fails (grpc-java's DNS resolver, through the JVM's cache of 30 s), and a transfer
-posted right after account-service came back at a new address. JDBC, Kafka, Redis (Lettuce), the token request and
-the trace exporter resolve through the JVM, whose cache keeps an answer 30 s. They need no change.
+posted right after account-service came back at a new address. JDBC, Kafka, the token request and the trace exporter
+resolve through the JVM, whose cache keeps an answer 30 s. They need no change. Redis was wrongly counted among them:
+see the next amendment.
 
 `scripts/compose-smoke.sh` recreates the gateway and account-service while placeholders hold their old addresses, then
 checks a request through the panel, one through the gateway and a transfer's gRPC posting. Before the change, the
 panel answered 502 and the gateway 500 in the same situation.
+
+## Amendment: a running system takes changed scripts on update (2026-12-09)
+
+Kafka ran the stock image with `start-kafka.sh` mounted from the repository. When the access control lists came
+(ADR-0025), the script changed but compose's view of the service did not, so `docker compose up -d --wait` on a
+running system kept the old broker, without an authorizer, and the new `kafka-init` stopped with exit code 1 and no
+reason: `kafka-acls.sh` prints its errors on standard output, which `acls.sh` discarded. A clean start, all that CI
+tested, could not show it. The owner found it on their own stack.
+
+- **Scripts go into images.** Kafka and `kafka-init` (`infra/kafka/Dockerfile`: the start, set-up and ACL scripts),
+  Redis (`infra/redis/Dockerfile`: its start script) and Keycloak (`infra/keycloak/Dockerfile`: the realm) run small
+  images built from the stock ones. With `pull_policy: build` compose builds them on every `up`, from the build cache
+  when nothing changed; a changed file makes a new image, and compose recreates exactly the containers that run it.
+  The panel, built from source already, gets `pull_policy: build` too, so its nginx template reaches a running stack
+  without `--build`. compose's own `configs` were tried first: outside Swarm they are bind mounts, and a changed file
+  does not recreate the container. A content hash in a label would need a wrapper around compose.
+- **Failures say why.** `acls.sh` and the retention step of `init-kafka.sh` keep the tools' output and print the
+  error line when a step fails; a broker without an authorizer gets the command that recreates it.
+- **An upgrade is tested.** `scripts/compose-upgrade-smoke.sh` starts an earlier revision with its demo data in the
+  same working tree, then runs this revision's `compose-smoke.sh` over the running containers. In the same working
+  tree because compose recreates a container whose bind mount comes from another directory, which would hide such a
+  fault. CI's "Compose upgrade test" runs it from the pull request's base, or from main before a push. Run from PR 10
+  to PR 11 it fails as the owner's stack did; from main to this change it passes, locally and in CI.
+
+The upgrade test found a second fault at once. Recreating Redis gave it a new address, and transfer-service's Redis
+client kept calling the old one, now Kafka's, so every transfer write got 503 from the idempotency check (ADR-0006).
+Lettuce 7 does not resolve through the JVM, as the first amendment assumed: it depends on Netty's own DNS resolver,
+which keeps an answer for its TTL, ten minutes with Docker's DNS. transfer-service and the gateway now build Lettuce's
+resolver as Lettuce does, with its cache capped at 5 s (`RedisAddressCacheConfig`;
+`corebank.transfer.redis.address-cache-max-time-to-live`, and for the gateway the routes' own
+`corebank.gateway.service-addresses.cache-max-time-to-live`). `compose-smoke.sh` now recreates Redis at a new address
+too and posts a transfer after it.
+
+In CI the upgrade test then failed where it had passed locally. CI's Docker Compose 2.38.2 rebuilt every service's
+image but recreated only the containers whose settings had changed: the gateway, transfer-service, account-service and
+audit-service kept running their old images, so the Redis fix above never ran. The logged image ids showed it; the
+containers created by `up --build` there carry no `com.docker.compose.image` label, which compose compares to decide
+whether an image changed, while Compose 5.8.1 sets it. So the update command is
+`docker compose up -d --build --force-recreate --wait` (README): every container starts from this revision's images and
+settings whatever compose's version, at the cost of a few seconds and of Kafka's events, which live in its container
+(ADR-0025). `compose-smoke.sh` runs exactly that command and fails, naming the containers, when one still runs an
+earlier image than its tag. `pull_policy: build` stays: a plain `up -d` on a Compose that compares images still takes a
+changed script.
+
+The monitoring back ends keep their settings mounted from `infra/`: they are read at start, which the update command's
+recreation covers, and nothing else depends on them.
 
 ## Known limits
 

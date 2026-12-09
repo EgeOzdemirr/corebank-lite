@@ -44,8 +44,12 @@ create_topic() { # create_topic <topic> <retention in ms>; an existing topic get
   "$KAFKA_BIN/kafka-topics.sh" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CLIENT_CONFIG" \
     --create --if-not-exists --topic "$1" --partitions "$PARTITIONS" --replication-factor 1 \
     --config retention.ms="$2"
-  "$KAFKA_BIN/kafka-configs.sh" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CLIENT_CONFIG" \
-    --alter --entity-type topics --entity-name "$1" --add-config retention.ms="$2" > /dev/null
+  local output
+  # Kafka's tools print their errors on standard output, so the output is kept to show them.
+  if ! output=$("$KAFKA_BIN/kafka-configs.sh" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CLIENT_CONFIG" \
+      --alter --entity-type topics --entity-name "$1" --add-config retention.ms="$2" 2>&1); then
+    fail "could not set the retention of $1: $(grep -m 1 -E 'Exception|Error' <<< "$output" || tail -n 3 <<< "$output")"
+  fi
 }
 
 for topic in $TOPICS; do create_topic "$topic" "$RETENTION_MS"; done
@@ -59,5 +63,6 @@ for entry in "${SERVICE_USERS[@]}"; do
   "$KAFKA_BIN/kafka-configs.sh" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CLIENT_CONFIG" \
     --alter --entity-type users --entity-name "$user" --add-config "$MECHANISM=[password=$password]"
 done
-bash "$(dirname "$0")/acls.sh" "$BOOTSTRAP" "$ADMIN_CLIENT_CONFIG"
+bash "$(dirname "$0")/acls.sh" "$BOOTSTRAP" "$ADMIN_CLIENT_CONFIG" \
+  || fail "the access control lists are incomplete (see the line above)"
 echo "init-kafka.sh: topics, users and access control lists are in place"

@@ -349,32 +349,8 @@ jobs:
           key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
           fail-on-cache-miss: true
 
-      # A later line overrides an earlier one, so the generated values replace the examples copied from .env.example.
-      # All services share one database user, whose password PostgreSQL takes from ACCOUNT_DB_PASSWORD.
       - name: Generate a .env with random secrets
-        run: |
-          cp .env.example .env
-          database_password=$(openssl rand -hex 24)
-          {
-            for name in ACCOUNT_DB_PASSWORD TRANSFER_DB_PASSWORD AUDIT_DB_PASSWORD NOTIFICATION_DB_PASSWORD; do
-              echo "$name=$database_password"
-            done
-            echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)"
-            echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)"
-            echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)"
-            echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)"
-            echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)"
-            echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)"
-            echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)"
-            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)"
-            echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)"
-            echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)"
-            echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)"
-            for name in KAFKA_ADMIN_PASSWORD KAFKA_ACCOUNT_SERVICE_PASSWORD KAFKA_TRANSFER_SERVICE_PASSWORD \
-                KAFKA_AUDIT_SERVICE_PASSWORD KAFKA_NOTIFICATION_SERVICE_PASSWORD; do
-              echo "$name=$(openssl rand -hex 24)"
-            done
-          } >> .env
+        run: scripts/generate-ci-env.sh
 
       - name: Start everything and check it from the host
         run: scripts/compose-smoke.sh
@@ -388,6 +364,60 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: compose-logs
+          path: compose-logs.txt
+          retention-days: 7
+
+      - name: Remove the containers and their volumes
+        if: always()
+        run: docker compose down --volumes
+
+  # Updates a running system the way a developer does after "git pull" (scripts/compose-upgrade-smoke.sh): the earlier
+  # revision runs with its demo data, then this one's compose smoke test runs over it. A container that compose leaves
+  # running although what configures it changed fails here, which a fresh start cannot show. The earlier revision is
+  # the pull request's base, or main before this push. Both are built offline from the restored Maven repository,
+  # which keeps older dependencies through its restore key (ADR-0017).
+  compose-upgrade:
+    name: Compose upgrade test
+    needs: dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      COMPOSE_FILE: docker-compose.yml:compose.ci.yml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Restore the Maven repository
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.MAVEN_CACHE_PATHS }}
+          key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          fail-on-cache-miss: true
+
+      - name: Generate a .env with random secrets
+        run: scripts/generate-ci-env.sh
+
+      - name: Start the earlier revision, then update it to this one and check it
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+          PUSHED_OVER: ${{ github.event.before }}
+        run: |
+          if [[ -n "$BASE_BRANCH" ]]; then
+            scripts/compose-upgrade-smoke.sh "origin/$BASE_BRANCH"
+          else
+            scripts/compose-upgrade-smoke.sh "$PUSHED_OVER"
+          fi
+
+      # Synthetic data only; kept for a week to find out why a run failed.
+      - name: Collect the containers' logs
+        if: failure()
+        run: docker compose logs --no-color --timestamps > compose-logs.txt
+      - name: Upload the containers' logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compose-upgrade-logs
           path: compose-logs.txt
           retention-days: 7
 

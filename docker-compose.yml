@@ -32,6 +32,15 @@ x-backing-services: &backing-services
   jaeger:
     condition: service_started
 
+# Kafka and kafka-init run one image with the repository's scripts inside (infra/kafka/Dockerfile). Like Redis and
+# Keycloak, it is built on every "up" (pull_policy: build, from cache when nothing changed): a changed script makes a
+# new image, so compose recreates the container. A bind-mounted script changed without compose noticing, and a running
+# broker kept the settings of the old one.
+x-kafka-image: &kafka-image
+  build: ./infra/kafka
+  image: corebank-lite/kafka:local
+  pull_policy: build
+
 # Readiness on the management port (ADR-0018). The first start migrates the databases, so it may take a while.
 x-readiness: &readiness
   interval: 10s
@@ -68,7 +77,9 @@ services:
   # certs-init; the default user is disabled and every user comes from .env (infra/redis/start-redis.sh). No
   # persistence: a restart loses only idempotency records.
   redis:
-    image: redis:8-alpine
+    build: ./infra/redis
+    image: corebank-lite/redis:local
+    pull_policy: build
     networks: [backend, infrastructure-ports]
     entrypoint: ["/bin/sh", "/usr/local/bin/start-redis.sh"]
     environment:
@@ -87,7 +98,6 @@ services:
       - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - ./infra/tls/generated:/tls:ro
-      - ./infra/redis/start-redis.sh:/usr/local/bin/start-redis.sh:ro
     healthcheck:
       # A user that may only PING, with a password the start script makes for this container.
       test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/redis/healthcheck.password)\" redis-cli --tls --cacert /run/redis/tls/ca.crt --user healthcheck ping | grep -q PONG"]
@@ -99,7 +109,9 @@ services:
   # every start and nothing is persisted, so the file is the single source of truth. Users and clients created at
   # runtime, and the login and admin events, are lost when the container is recreated.
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
+    build: ./infra/keycloak
+    image: corebank-lite/keycloak:local
+    pull_policy: build
     networks: [backend, edge]
     command: ["start-dev", "--import-realm"]
     environment:
@@ -115,8 +127,6 @@ services:
       COREBANK_PANEL_URL: ${COREBANK_PANEL_URL:-http://localhost:4200}
     ports:
       - "127.0.0.1:${KEYCLOAK_HOST_PORT:-8180}:8080"
-    volumes:
-      - ./infra/keycloak:/opt/keycloak/data/import:ro
     healthcheck:
       # The image has no curl; bash talks HTTP to the management port directly.
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
@@ -130,7 +140,7 @@ services:
   # the settings and creates the admin user while formatting; the log directory lives in the container, so a new
   # container starts empty and kafka-init creates the topics and users again.
   kafka:
-    image: apache/kafka:4.3.1
+    <<: *kafka-image
     networks: [backend, infrastructure-ports]
     entrypoint: ["bash", "/opt/corebank/start-kafka.sh"]
     environment:
@@ -143,7 +153,6 @@ services:
     ports:
       - "127.0.0.1:${KAFKA_HOST_PORT:-9093}:9093"
     volumes:
-      - ./infra/kafka/start-kafka.sh:/opt/corebank/start-kafka.sh:ro
       - kafka-tls:/etc/kafka/tls:ro
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties > /dev/null 2>&1"]
@@ -157,7 +166,7 @@ services:
   # cannot process (ADR-0010), kept 14 days: they hold names and IBANs unencrypted, so not longer than an operator needs
   # to fix the cause and reprocess them, even across a long public holiday. A storage limit, so not a setting.
   kafka-init:
-    image: apache/kafka:4.3.1
+    <<: *kafka-image
     networks: [backend]
     depends_on:
       kafka:
@@ -186,8 +195,6 @@ services:
       KAFKA_AUDIT_SERVICE_PASSWORD: ${KAFKA_AUDIT_SERVICE_PASSWORD:?set KAFKA_AUDIT_SERVICE_PASSWORD in .env}
       KAFKA_NOTIFICATION_SERVICE_PASSWORD: ${KAFKA_NOTIFICATION_SERVICE_PASSWORD:?set KAFKA_NOTIFICATION_SERVICE_PASSWORD in .env}
     volumes:
-      - ./infra/kafka/init-kafka.sh:/opt/corebank/init-kafka.sh:ro
-      - ./infra/kafka/acls.sh:/opt/corebank/acls.sh:ro
       - service-ca:/etc/kafka/tls:ro
     restart: "no"
 
@@ -451,6 +458,8 @@ services:
   panel:
     build: ./frontend/panel
     image: corebank-lite/panel:local
+    # Built on every "up", so a changed nginx template or page reaches a running stack without --build.
+    pull_policy: build
     networks: [edge]
     depends_on:
       gateway:

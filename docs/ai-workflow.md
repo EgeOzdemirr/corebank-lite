@@ -983,3 +983,35 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - IPv6 clients are bucketed per /64: one host may use any address in it.
   - The first test of the bucket's expiry called `TTL` as the gateway's Redis user and was refused by the ACL, which
     is right; the test now checks only that the key is under the gateway's prefix.
+
+- **Upgrading a running stack (owner's bug report after PR 11).** The owner's `git pull` and
+  `docker compose up -d --wait` left Kafka running without an authorizer: its start script had changed, but a
+  bind-mounted file is invisible to compose, so the container was not recreated, and the new `kafka-init` stopped
+  with exit code 1 and no reason. **What AI missed and how it was caught:**
+  - Every check AI ran started from nothing (clean clone, CI's fresh stack), so a stale container could never show
+    up; the owner found it. AI's local instructions for PR 11 also said `up -d --wait` without `--build`.
+  - `acls.sh` sent `kafka-acls.sh`'s output to `/dev/null`; the tool prints its errors on standard output, so the
+    reason disappeared with it. Reproduced on a throwaway broker before the fix; now the error line is printed, with
+    the command that recreates a broker without an authorizer.
+  - The owner suggested a content hash as a label. compose's own `configs` were tried first and are bind mounts
+    outside Swarm (the file changed, the container kept running). Small images with the scripts inside and
+    `pull_policy: build` do it natively: tried on a throwaway project (unchanged: kept; changed: recreated), then in
+    the clean clone with a changed `start-kafka.sh` and a plain `up -d --wait` (only Kafka and `kafka-init` recreated).
+  - The new upgrade test (`compose-upgrade-smoke.sh`, CI job "Compose upgrade test") runs the earlier revision in the
+    same working tree: a second checkout would change every bind mount's path, and compose would recreate those
+    containers, hiding exactly this fault. Run from PR 10 to PR 11 it failed as the owner's stack did.
+  - Its first run from main to the fix found a second, older fault: a recreated Redis was called at its old address
+    for ten minutes, because Lettuce 7 resolves with Netty's DNS resolver, not the JVM's as ADR-0024 had claimed
+    without checking. transfer-service answered 503 to every transfer write meanwhile. Both Redis clients now cap
+    the DNS cache at 5 s, and the smoke test recreates Redis at a new address.
+  - AI's ADR text said the upgrade "passes from main to this change" after a local run only (Compose 5.8.1); CI's job
+    failed with the same 503. The owner's hypothesis, that the test returned to a wrong commit after the earlier
+    revision, was checked first: the script now logs both commits and returns by the saved SHA, and both were right.
+    The image ids it now logs showed the cause: CI's Compose 2.38.2 rebuilt the gateway, transfer-service,
+    account-service and audit-service but left their containers on the old images (no `com.docker.compose.image`
+    label on containers created by `up --build`). The update command is now `up -d --build --force-recreate --wait`
+    (README), and the smoke test fails, naming the container, when one runs an earlier image than its tag.
+  - The same CI run failed `ClientAddressRateLimitIT` (PR 12) once: 401 where 429 was expected. AI's test assumed the
+    request after the burst is always refused, but the bucket script reads Redis's clock in whole seconds, so requests
+    that cross a second boundary get one more through. `GatewayIT` already allowed for that one refill; the new test
+    did not. It now allows one refill as well.

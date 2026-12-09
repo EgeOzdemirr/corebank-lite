@@ -19,7 +19,7 @@ services:
   gateway:
     build: *maven-seed
 
-# The smoke script recreates the gateway and account-service while placeholders hold their old addresses
+# The smoke script recreates the gateway, account-service and Redis while placeholders hold their old addresses
 # (ADR-0024). Docker Engine on Linux gives a container a chosen address only on a network whose subnet is configured;
 # Docker Desktop does not ask for that, so only CI fixes the subnets, in ranges no runner network uses.
 networks:
@@ -31,3 +31,8 @@ networks:
     ipam:
       config:
         - subnet: 10.231.1.0/24
+  # Redis is on it too, and the smoke script recreates Redis.
+  infrastructure-ports:
+    ipam:
+      config:
+        - subnet: 10.231.2.0/24

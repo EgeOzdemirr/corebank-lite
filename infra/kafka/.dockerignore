@@ -1,0 +1,5 @@
+# Only the files the image copies.
+*
+!start-kafka.sh
+!init-kafka.sh
+!acls.sh

@@ -122,6 +122,22 @@ call it. [Demo](#demo) walks through the system from here.
 The passwords are in `.env`: `grep '^COREBANK_DEMO_USER_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-` prints the demo
 users' one.
 
+### Update after `git pull`
+
+```bash
+docker compose up -d --build --force-recreate --wait
+```
+
+This updates a running system and keeps its data volumes: compose rebuilds what changed and recreates every container
+from this revision's images and settings. `--force-recreate` is needed: Docker Compose 2.38 rebuilt the services'
+images but left their containers running the old ones, so they ran the old code (Compose 5.8 recreated them). Kafka,
+Redis and Keycloak run small images with the repository's scripts and realm inside (`infra/kafka`, `infra/redis`,
+`infra/keycloak`), so a changed script or realm is part of the new image (ADR-0024); Prometheus, Grafana and the
+blackbox exporter read their settings from `infra/` when they start. Kafka keeps its events inside its container, so
+it starts empty after an update (Known limits); the databases keep the outbox and what each consumer has processed.
+CI's "Compose upgrade test" starts the previous revision with its demo data, runs this command over it and checks
+that every container runs the image just built.
+
 ### Stop and clean up
 
 ```bash

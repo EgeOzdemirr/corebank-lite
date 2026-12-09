@@ -17,10 +17,24 @@ readonly TRANSFER_TOPICS=banking.transfers.
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
 
 allow() { # allow <user> <kafka-acls.sh arguments...>
-  local user="$1"
+  local user="$1" output
   shift
-  "$KAFKA_ACLS" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CLIENT_CONFIG" --add \
-    --allow-principal "User:$user" "$@" > /dev/null
+  # kafka-acls.sh prints its errors on standard output, with the ACLs it added; the output is kept to show them.
+  if ! output=$("$KAFKA_ACLS" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CLIENT_CONFIG" --add \
+      --allow-principal "User:$user" "$@" 2>&1); then
+    refused "$user" "$output"
+  fi
+}
+
+refused() { # refused <user> <kafka-acls.sh output>
+  local cause
+  cause=$(grep -m 1 -E 'Exception|Error' <<< "$2" || tail -n 3 <<< "$2")
+  echo "acls.sh: could not add an ACL for User:$1: $cause" >&2
+  if grep -q SecurityDisabledException <<< "$2"; then
+    echo "acls.sh: this broker has no authorizer, so it was started from an older infra/kafka/start-kafka.sh." \
+      "Recreate it: docker compose up -d --force-recreate kafka" >&2
+  fi
+  exit 1
 }
 
 # A producer's topics, by name prefix, with the idempotent producer's cluster right (ADR-0007).
