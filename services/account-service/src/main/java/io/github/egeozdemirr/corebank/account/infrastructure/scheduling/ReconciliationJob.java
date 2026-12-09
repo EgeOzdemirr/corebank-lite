@@ -3,7 +3,7 @@ package io.github.egeozdemirr.corebank.account.infrastructure.scheduling;
 import io.github.egeozdemirr.corebank.account.application.RunReconciliationService;
 import io.github.egeozdemirr.corebank.account.domain.reconciliation.ImbalanceCounts;
 import io.github.egeozdemirr.corebank.account.domain.reconciliation.ReconciliationRun;
-import io.github.egeozdemirr.corebank.account.infrastructure.monitoring.ScheduledJobMetrics;
+import io.github.egeozdemirr.corebank.jobs.ScheduledJobMetrics;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

@@ -1,9 +1,8 @@
-package io.github.egeozdemirr.corebank.transfer.infrastructure.monitoring;
+package io.github.egeozdemirr.corebank.jobs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.egeozdemirr.corebank.transfer.support.MutableClock;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -13,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 class ScheduledJobMetricsTest {
 
-    private static final String JOB = "posting-recovery";
+    private static final String JOB = "outbox-relay";
     private static final Duration STALE_AFTER = Duration.ofMinutes(10);
     private static final Instant STARTED = Instant.parse("2026-12-07T09:00:00Z");
     private static final Instant FINISHED = STARTED.plusSeconds(30);

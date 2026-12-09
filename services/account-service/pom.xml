@@ -123,6 +123,11 @@
             <groupId>io.github.egeozdemirr</groupId>
             <artifactId>outbox</artifactId>
         </dependency>
+        <!-- Metrics of the scheduled jobs (ADR-0018). -->
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>jobs</artifactId>
+        </dependency>
         <!-- Validates Keycloak access tokens (ADR-0012). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

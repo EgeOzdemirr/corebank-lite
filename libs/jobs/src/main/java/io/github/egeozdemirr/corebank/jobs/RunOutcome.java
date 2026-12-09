@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.account.infrastructure.monitoring;
+package io.github.egeozdemirr.corebank.jobs;
 
 /**
  * How a scheduled job's run ended, for jobs that handle their own errors and would otherwise always look successful

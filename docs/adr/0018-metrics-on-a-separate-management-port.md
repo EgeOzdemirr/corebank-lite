@@ -65,7 +65,7 @@ the earlier weeks asked for follow below, each with its metric and rule test.
 ### Scheduled jobs, the outbox and the rate limiter
 
 Every scheduled job (the two outbox relays and cleanups, posting recovery, approval expiry) runs through
-`ScheduledJobMetrics`, which records the run's duration per outcome, the times of its last success and last failure
+`ScheduledJobMetrics` (shared library `libs/jobs` since 2026-12-10, ADR-0001), which records the run's duration per outcome, the times of its last success and last failure
 (zero until there is one), since when the instance watches the job, and how long the job may go without a success
 (`corebank.jobs.monitoring.stale-after`; a job missing there, or a limit of 7 days or more, stops the startup). A
 run skipped because another instance holds the ShedLock lock never starts, so it is neither a success nor a failure. Two alarms read these series, always over all instances of a service:

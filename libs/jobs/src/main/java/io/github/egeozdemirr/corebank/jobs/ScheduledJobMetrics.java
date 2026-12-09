@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.account.infrastructure.monitoring;
+package io.github.egeozdemirr.corebank.jobs;
 
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;

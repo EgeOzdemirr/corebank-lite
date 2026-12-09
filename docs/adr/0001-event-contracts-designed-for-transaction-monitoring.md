@@ -85,8 +85,9 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
 
   **The other technical copies stay where they are for now:** the transactional outbox and its relay (ADR-0007: the
   JDBC store, the ordered Kafka sender, the relay, its cleanup job, the outbox entity, the `traceparent` reader; moved
-  into `libs/outbox` on 2026-12-10, below), the scheduled job metrics (ADR-0018), the security error handlers and the requester authentication (ADR-0012), the
-  logging context filter (ADR-0019), the migration that encrypted existing rows (ADR-0014), and the consumers' log
+  into `libs/outbox` on 2026-12-10, below), the scheduled job metrics (ADR-0018; moved into `libs/jobs` on 2026-12-10,
+  below), the security error handlers and the requester authentication (ADR-0012), the logging context filter
+  (ADR-0019), the migration that encrypted existing rows (ADR-0014), and the consumers' log
   fields and dead-letter recoverer (ADR-0010). **Rule:** a copied technical class that needs a change of behaviour
   moves into a library under the rules above first, instead of being changed in every copy; the move gets an
   amendment here. A mechanical change that leaves the behaviour as it is and is applied identically to every copy
@@ -124,3 +125,12 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   skipped. A service supplies the codec and the jobs as two beans built with the library's factories
   (`OutboxPayloadCodec.of`, `OutboxJobs.of`) from its field cipher and its job metrics: an adapter class per service
   would be the same class in every service, a copy this amendment exists to avoid.
+- **2026-12-10: the scheduled job metrics are the third library, `libs/jobs`.** open-banking-service (ADR-0026) runs
+  the outbox relay and its cleanup, which are monitored jobs (ADR-0018), and later its own consent expiry job. A third
+  copy of `ScheduledJobMetrics` would again have put a whole class of duplicated lines into one pull request. The owner
+  decided to move it first, in a pull request of its own that changes no behaviour: `ScheduledJobMetrics`, its settings
+  (`ScheduledJobMonitoringProperties`, `corebank.jobs.monitoring.stale-after`) and `RunOutcome`, with a Spring Boot
+  auto-configuration (`JobMetricsAutoConfiguration`) that builds the bean from the service's meter registry and clock.
+  Mistakes there hide a stuck job, which is why it qualifies under the rule above. Like the other libraries it knows no
+  service and no domain (ArchUnit); each service keeps the list of its jobs in its settings and its job classes, and
+  `ScheduledJobMetricsTest` moved into the library. The meter names, tags and alarms (ADR-0018) are unchanged.

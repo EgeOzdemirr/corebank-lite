@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.account.infrastructure.monitoring;
+package io.github.egeozdemirr.corebank.jobs;
 
 import java.time.Duration;
 import java.util.Map;
