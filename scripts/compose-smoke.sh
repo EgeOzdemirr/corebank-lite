@@ -59,12 +59,14 @@ built_containers() {
     | jq --raw-output '.services | to_entries[] | select(.value.build) | "\(.key) \(.value.image)"' \
     | while read -r service image; do
         for container in $(docker compose ps --all --quiet "$service"); do
-          echo "$service $(docker inspect --format '{{.Image}}' "$container") $(docker image inspect --format '{{.Id}}' "$image")"
+          echo "$service $(docker inspect --format '{{.Image}}' "$container")" \
+            "$(docker image inspect --format '{{.Id}}' "$image")"
         done
       done
 }
 
-docker compose up --detach --build --wait --wait-timeout "$WAIT_SECONDS"
+# README's update command, right for a first start too: Compose 2.38 keeps a container whose image alone changed.
+docker compose up --detach --build --force-recreate --wait --wait-timeout "$WAIT_SECONDS"
 passed "every service is running and healthy"
 
 # A container left running on an earlier image runs old code although the build succeeded (an update after "git pull").

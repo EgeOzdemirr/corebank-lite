@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Upgrades a running system the way a developer does after "git pull": starts the given earlier revision with docker
 # compose and loads its demo data, then checks out the revision this script was started from and runs its
-# compose-smoke.sh over the running containers, which updates them with "docker compose up -d --build --wait" and
-# checks everything. A container compose leaves running although what configures it changed fails here, as Kafka did
+# compose-smoke.sh over the running containers, which updates them with README's update command
+# ("docker compose up -d --build --force-recreate --wait") and checks everything, including that every container runs
+# the image just built. A container compose leaves running although what configures it changed fails here, as Kafka did
 # after the ACLs came (a changed bind-mounted script). Both revisions run in this working tree: compose recreates a
 # container whose bind mount comes from another directory, so a second checkout would hide exactly such a fault.
 #
@@ -44,11 +45,12 @@ main() {
 
 # What each container built from source runs, to compare with the images the update builds.
 show_images() {
-  local container
+  local container format
+  # Service, image the container runs, and the image compose recorded for it (compared to decide on recreating).
+  format='{{index .Config.Labels "com.docker.compose.service"}} {{.Image}}'
+  format+=' {{index .Config.Labels "com.docker.compose.image"}}'
   for container in $(docker compose ps --all --quiet); do
-    docker inspect --format \
-      '{{index .Config.Labels "com.docker.compose.service"}} {{.Image}} {{index .Config.Labels "com.docker.compose.image"}}' \
-      "$container"
+    docker inspect --format "$format" "$container"
   done | grep -E '^(kafka|kafka-init|redis|keycloak|panel|[a-z]+-service|gateway) ' | sort
 }
 

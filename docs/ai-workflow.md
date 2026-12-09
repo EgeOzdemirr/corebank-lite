@@ -1004,3 +1004,14 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     for ten minutes, because Lettuce 7 resolves with Netty's DNS resolver, not the JVM's as ADR-0024 had claimed
     without checking. transfer-service answered 503 to every transfer write meanwhile. Both Redis clients now cap
     the DNS cache at 5 s, and the smoke test recreates Redis at a new address.
+  - AI's ADR text said the upgrade "passes from main to this change" after a local run only (Compose 5.8.1); CI's job
+    failed with the same 503. The owner's hypothesis, that the test returned to a wrong commit after the earlier
+    revision, was checked first: the script now logs both commits and returns by the saved SHA, and both were right.
+    The image ids it now logs showed the cause: CI's Compose 2.38.2 rebuilt the gateway, transfer-service,
+    account-service and audit-service but left their containers on the old images (no `com.docker.compose.image`
+    label on containers created by `up --build`). The update command is now `up -d --build --force-recreate --wait`
+    (README), and the smoke test fails, naming the container, when one runs an earlier image than its tag.
+  - The same CI run failed `ClientAddressRateLimitIT` (PR 12) once: 401 where 429 was expected. AI's test assumed the
+    request after the burst is always refused, but the bucket script reads Redis's clock in whole seconds, so requests
+    that cross a second boundary get one more through. `GatewayIT` already allowed for that one refill; the new test
+    did not. It now allows one refill as well.

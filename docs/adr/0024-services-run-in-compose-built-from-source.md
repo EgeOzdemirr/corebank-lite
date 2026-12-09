@@ -117,7 +117,7 @@ tested, could not show it. The owner found it on their own stack.
   same working tree, then runs this revision's `compose-smoke.sh` over the running containers. In the same working
   tree because compose recreates a container whose bind mount comes from another directory, which would hide such a
   fault. CI's "Compose upgrade test" runs it from the pull request's base, or from main before a push. Run from PR 10
-  to PR 11 it fails as the owner's stack did; from main to this change it passes.
+  to PR 11 it fails as the owner's stack did; from main to this change it passes, locally and in CI.
 
 The upgrade test found a second fault at once. Recreating Redis gave it a new address, and transfer-service's Redis
 client kept calling the old one, now Kafka's, so every transfer write got 503 from the idempotency check (ADR-0006).
@@ -128,8 +128,19 @@ resolver as Lettuce does, with its cache capped at 5 s (`RedisAddressCacheConfig
 `corebank.gateway.service-addresses.cache-max-time-to-live`). `compose-smoke.sh` now recreates Redis at a new address
 too and posts a transfer after it.
 
-The monitoring back ends keep their settings mounted from `infra/`: they are read at start, so a change needs a
-restart (README), and nothing else depends on them.
+In CI the upgrade test then failed where it had passed locally. CI's Docker Compose 2.38.2 rebuilt every service's
+image but recreated only the containers whose settings had changed: the gateway, transfer-service, account-service and
+audit-service kept running their old images, so the Redis fix above never ran. The logged image ids showed it; the
+containers created by `up --build` there carry no `com.docker.compose.image` label, which compose compares to decide
+whether an image changed, while Compose 5.8.1 sets it. So the update command is
+`docker compose up -d --build --force-recreate --wait` (README): every container starts from this revision's images and
+settings whatever compose's version, at the cost of a few seconds and of Kafka's events, which live in its container
+(ADR-0025). `compose-smoke.sh` runs exactly that command and fails, naming the containers, when one still runs an
+earlier image than its tag. `pull_policy: build` stays: a plain `up -d` on a Compose that compares images still takes a
+changed script.
+
+The monitoring back ends keep their settings mounted from `infra/`: they are read at start, which the update command's
+recreation covers, and nothing else depends on them.
 
 ## Known limits
 

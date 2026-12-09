@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import io.github.egeozdemirr.corebank.gateway.infrastructure.ratelimit.ClientAddressResolver;
 import io.github.egeozdemirr.corebank.gateway.infrastructure.ratelimit.TokenBucketLimiter;
 import io.github.egeozdemirr.corebank.gateway.support.FakeServices;
@@ -10,8 +11,10 @@ import io.github.egeozdemirr.corebank.gateway.support.RedisContainerConfiguratio
 import io.github.egeozdemirr.corebank.gateway.support.RedisTestContainer;
 import io.github.egeozdemirr.corebank.gateway.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.gateway.support.TestTokens;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +24,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -28,7 +33,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * once over it, not 401, and so is one with a valid token. The test client connects from the loopback interface, which
  * these properties trust as a proxy, so each test names its own client in {@code X-Forwarded-For}, as the panel's
  * nginx does; ClientAddressResolverTest covers whose header is believed. A bucket holds 3 requests and refills one per
- * second.
+ * second. The bucket script reads Redis's clock in whole seconds, so requests that cross a second boundary get one more
+ * request through; a test's requests take far less than two seconds.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "corebank.gateway.rate-limit.client-address.replenish-rate=1",
@@ -39,6 +45,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class ClientAddressRateLimitIT {
 
     private static final int BURST = 3;
+    /** Requests a bucket may gain when a test's requests cross one second of Redis's clock. */
+    private static final int ONE_SECOND_BOUNDARY_REFILL = 1;
     private static final String PATH = "/api/v1/accounts/1";
 
     @Autowired
@@ -64,23 +72,27 @@ class ClientAddressRateLimitIT {
 
         IntStream.range(0, BURST).forEach(request -> withoutToken(address).expectStatus().isUnauthorized());
 
-        withoutToken(address)
-                .expectStatus().isEqualTo(429)
-                .expectHeader().valueEquals(HttpHeaders.RETRY_AFTER, "1")
-                .expectHeader().exists("X-Correlation-Id")
-                .expectBody().jsonPath("$.errorCode").isEqualTo("RATE_LIMITED");
+        EntityExchangeResult<byte[]> refused = firstRefused(() -> withoutToken(address));
+
+        assertThat(refused.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
+        assertThat(refused.getResponseHeaders().getFirst("X-Correlation-Id")).isNotBlank();
+        assertThat(JsonPath.<String>read(new String(refused.getResponseBody(), StandardCharsets.UTF_8), "$.errorCode"))
+                .isEqualTo("RATE_LIMITED");
         assertThat(services.received()).isEmpty();
     }
 
-    /** A valid token does not get past the limit: it is checked first, and the service is spared. */
+    /**
+     * A valid token does not get past the limit: it is checked first, and the service is spared (but for a request
+     * refilled at a second boundary).
+     */
     @Test
     void theLimitAppliesBeforeTheToken() {
         String address = newClient();
         IntStream.range(0, BURST).forEach(request -> withoutToken(address).expectStatus().isUnauthorized());
 
-        withToken(address).expectStatus().isEqualTo(429);
+        firstRefused(() -> withToken(address));
 
-        assertThat(services.received()).isEmpty();
+        assertThat(services.received()).hasSizeLessThanOrEqualTo(ONE_SECOND_BOUNDARY_REFILL);
     }
 
     @Test
@@ -98,7 +110,7 @@ class ClientAddressRateLimitIT {
         String address = newClient();
         IntStream.range(0, BURST).forEach(request -> withToken(address).expectStatus().isOk());
 
-        withoutToken(address).expectStatus().isEqualTo(429);
+        firstRefused(() -> withoutToken(address));
         assertThat(services.received()).hasSize(BURST);
     }
 
@@ -111,7 +123,7 @@ class ClientAddressRateLimitIT {
                 .exchange()
                 .expectStatus().isUnauthorized());
 
-        withoutToken(address).expectStatus().isEqualTo(429);
+        firstRefused(() -> withoutToken(address));
     }
 
     /** The bucket lives under the gateway's prefix, which its Redis user may use (ACL); the script sets its expiry. */
@@ -131,6 +143,24 @@ class ClientAddressRateLimitIT {
                 .baseUrl("http://localhost:" + managementPort).build()
                 .get().uri("/actuator/health/liveness").exchange()
                 .expectStatus().isOk());
+    }
+
+    /**
+     * Sends the request until it is refused with 429 and returns that answer; it may pass once more than the bucket
+     * holds, if the requests crossed a second boundary.
+     */
+    private static EntityExchangeResult<byte[]> firstRefused(Supplier<WebTestClient.ResponseSpec> request) {
+        EntityExchangeResult<byte[]> answer = request.get().expectBody().returnResult();
+        for (int refill = 0; refill < ONE_SECOND_BOUNDARY_REFILL && !isRefused(answer); refill++) {
+            answer = request.get().expectBody().returnResult();
+        }
+        assertThat(answer.getStatus().value()).as("refused by the limit")
+                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+        return answer;
+    }
+
+    private static boolean isRefused(EntityExchangeResult<byte[]> answer) {
+        return answer.getStatus().value() == HttpStatus.TOO_MANY_REQUESTS.value();
     }
 
     private WebTestClient.ResponseSpec withoutToken(String address) {
