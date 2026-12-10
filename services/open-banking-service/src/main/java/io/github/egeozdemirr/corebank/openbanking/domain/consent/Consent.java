@@ -2,6 +2,8 @@ package io.github.egeozdemirr.corebank.openbanking.domain.consent;
 
 import io.github.egeozdemirr.corebank.openbanking.domain.event.ConsentClosed;
 import io.github.egeozdemirr.corebank.openbanking.domain.event.ConsentGranted;
+import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentNotValidException;
+import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentScopeMissingException;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentStateTransitionException;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.InvalidConsentException;
 import java.time.Instant;
@@ -94,6 +96,24 @@ public final class Consent {
     /** Whether this third party asked for the consent; any other is told it does not exist. */
     public boolean wasRequestedBy(TppClientId tpp) {
         return request.tppClientId().equals(tpp);
+    }
+
+    /**
+     * Account information may be read only under an authorised consent that includes the scope and whose validity has
+     * not ended at {@code now}; checked on every read, not once (ADR-0026).
+     */
+    public void requireAccountInformationAccess(Instant now) {
+        if (!request.scopes().contains(ConsentScope.ACCOUNT_INFORMATION)) {
+            throw new ConsentScopeMissingException(id);
+        }
+        if (status != ConsentStatus.AUTHORISED || !now.isBefore(request.validUntil())) {
+            throw new ConsentNotValidException(id);
+        }
+    }
+
+    /** Whether the customer named this account in the consent. */
+    public boolean covers(AccountId account) {
+        return request.accounts().ids().contains(account);
     }
 
     public boolean isDueToExpire(Instant now) {

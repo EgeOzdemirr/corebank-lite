@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+// Read-only internal API of account-service for open-banking-service's account information (ADR-0026). It is not
+// exposed through the gateway, and only the ACCOUNT_LOOKUP role reaches it (ADR-0013); transfer-service, which posts,
+// has no use for it and is refused.
+package corebank.ledger.v1;
+
+import "google/protobuf/timestamp.proto";
+import "corebank/ledger/v1/ledger_service.proto";
+
+option java_multiple_files = true;
+option java_package = "io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1";
+option java_outer_classname = "AccountInformationServiceProto";
+
+// Both methods answer only for customer accounts, like GetCustomerAccount: the bank's own accounts are NOT_FOUND.
+// They do not check who owns the account: the caller asks GetCustomerAccount for the owner and the status first and
+// decides itself. Errors as in LedgerService: INVALID_ARGUMENT for a bad id or page, NOT_FOUND for an unknown account.
+service AccountInformationService {
+  // The account's current balance, derived from its ledger.
+  rpc GetAccountBalance(GetAccountBalanceRequest) returns (AccountBalance);
+  // The account's ledger entries, newest first, one page at a time.
+  rpc ListAccountEntries(ListAccountEntriesRequest) returns (AccountEntries);
+}
+
+message GetAccountBalanceRequest {
+  // UUID.
+  string account_id = 1;
+}
+
+// No IBAN, no holder name, no TCKN: the caller already has the account from GetCustomerAccount.
+message AccountBalance {
+  string account_id = 1;
+  MonetaryAmount balance = 2;
+}
+
+message ListAccountEntriesRequest {
+  // UUID.
+  string account_id = 1;
+  // From 0.
+  int32 page = 2;
+  // 1 to 100.
+  int32 size = 3;
+}
+
+message AccountEntries {
+  repeated AccountEntry entries = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total_entries = 4;
+}
+
+// One side of a posting; the other account of the posting is not shown.
+message AccountEntry {
+  string entry_id = 1;
+  string posting_id = 2;
+  // TRANSFER, REVERSAL, OPENING_DEPOSIT, ... as account-service names them.
+  string posting_type = 3;
+  // DEBIT or CREDIT.
+  string direction = 4;
+  MonetaryAmount amount = 5;
+  google.protobuf.Timestamp posted_at = 6;
+}

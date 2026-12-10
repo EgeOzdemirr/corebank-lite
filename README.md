@@ -64,7 +64,7 @@ flowchart LR
 | `services/gateway` | done | Single entry point: routing, rate limits per client address and per user in Redis, token check |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
-| `services/open-banking-service` | in progress | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published (ADR-0026). Account information follows |
+| `services/open-banking-service` | implemented | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, and account information (accounts, balances, transactions) checked again against the consent and account-service on every read (ADR-0026) |
 | `frontend/panel` | in progress | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
 | `services/aml-monitor` | reserved | Transaction monitoring and IT general controls (P4); added later, consumes `contracts` |
 | `tools/synthetic-generator` | reserved | Synthetic event generator so `aml-monitor` can run without P1 (P4) |
@@ -233,7 +233,7 @@ Redis accepts only TLS and named users; the `default` user is disabled (ADR-0006
 | account-service | `8080`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, TLS + service token, ADR-0004, ADR-0013; same) |
 | transfer-service | `8081`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | - (client of account-service) |
 | audit-service | `8082`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
-| open-banking-service | `8084`, published only with `compose.debug.yml` | - (client of account-service's lookups) |
+| open-banking-service | `8084`, published only with `compose.debug.yml` | - (client of account-service's lookups and account information) |
 | Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
 | Prometheus | `9095` (<http://localhost:9095>, alert rules under Alerts) | - |
 | Grafana | `3000` (<http://localhost:3000>, user `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env`) | - |
@@ -435,6 +435,20 @@ curl -s -X POST localhost:8083/api/v1/open-banking/consents -H "Authorization: B
   consent expires. Each grant and each closing (with its reason) reaches the audit trail as `ConsentGranted` or
   `ConsentClosed`, with the customer's id or `system:consent-expiry` as actor. The third party follows the status with
   `GET /api/v1/open-banking/consents/<consentId>`; another customer or third party gets 404.
+- Account information under an authorised consent: the third party reads the accounts (id, IBAN, currency; no name
+  or TCKN), a balance and the transactions. Each read checks the consent and asks account-service again that the
+  account is still the customer's and open: a closed one answers 409 and leaves the list, the others stay readable.
+  Every read is logged with ids only (`Account information read: ...`) and counted in
+  `corebank_openbanking_reads_total`.
+
+```bash
+curl -s localhost:8083/api/v1/open-banking/consents/<consentId>/accounts -H "Authorization: Bearer $TPP_TOKEN"
+curl -s localhost:8083/api/v1/open-banking/consents/<consentId>/accounts/<accountId>/balance \
+  -H "Authorization: Bearer $TPP_TOKEN"
+curl -s "localhost:8083/api/v1/open-banking/consents/<consentId>/accounts/<accountId>/transactions?page=0&size=20" \
+  -H "Authorization: Bearer $TPP_TOKEN"
+```
+
 - Watch the notifications: notification-service logs one `Notification sent (simulated)` line per message, with
   identifiers only; the `notification` table in `corebank_notification` lists who was notified, how and of what.
 
@@ -711,8 +725,9 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 
 ## Known limitations
 
-- account-service, transfer-service, audit-service, notification-service and the gateway are implemented;
-  open-banking-service has its consent API but no account information yet; customer-service is a skeleton.
+- account-service, transfer-service, audit-service, notification-service, open-banking-service and the gateway are
+  implemented; customer-service is a skeleton. Account information reads are in the log and a metric, not in the
+  audit trail (ADR-0026).
 - The limit per client address sees one address for every user behind a NAT, and locally Docker's bridge address
   for every browser, so it is set high: it stops floods, not one heavy user (ADR-0015). In compose only the gateway
   reaches the services; with `compose.debug.yml`, or a service run on the host, they can be called directly without

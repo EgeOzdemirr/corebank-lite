@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.openbanking.domain.event.ConsentClosed;
 import io.github.egeozdemirr.corebank.openbanking.domain.event.ConsentGranted;
+import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentNotValidException;
+import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentScopeMissingException;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentStateTransitionException;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.ErrorCategory;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.InvalidConsentException;
@@ -230,6 +232,44 @@ class ConsentTest {
         for (String invalid : new String[] {null, "", "-tpp", "Tpp", "tpp_1", "t".repeat(64)}) {
             assertThatThrownBy(() -> new TppClientId(invalid)).isInstanceOf(InvalidConsentException.class);
         }
+    }
+
+    @Test
+    void accountInformation_isAllowedOnlyWhileAuthorisedAndValid() {
+        Consent consent = authorised();
+
+        consent.requireAccountInformationAccess(VALID_UNTIL.minusSeconds(1));
+        assertThatThrownBy(() -> consent.requireAccountInformationAccess(VALID_UNTIL))
+                .isInstanceOf(ConsentNotValidException.class)
+                .satisfies(failure -> assertThat(((ConsentNotValidException) failure).category())
+                        .isEqualTo(ErrorCategory.FORBIDDEN));
+        assertThatThrownBy(() -> received().requireAccountInformationAccess(NOW))
+                .isInstanceOf(ConsentNotValidException.class);
+        consent.revoke(NOW);
+        assertThatThrownBy(() -> consent.requireAccountInformationAccess(NOW))
+                .isInstanceOf(ConsentNotValidException.class);
+    }
+
+    @Test
+    void accountInformation_needsItsScope() {
+        Consent paymentsOnly = Consent.receive(ConsentId.newId(), ConsentRequest.of(customer(),
+                new TppClientId("synthetic-tpp"), Set.of(ConsentScope.PAYMENT_INITIATION),
+                List.of(firstAccount), VALID_UNTIL), RULES, NOW);
+        paymentsOnly.authorise(NOW);
+
+        assertThatThrownBy(() -> paymentsOnly.requireAccountInformationAccess(NOW))
+                .isInstanceOf(ConsentScopeMissingException.class)
+                .satisfies(failure -> assertThat(((ConsentScopeMissingException) failure).errorCode())
+                        .isEqualTo("CONSENT_SCOPE_MISSING"));
+    }
+
+    @Test
+    void consent_coversOnlyItsAccounts() {
+        Consent consent = received();
+
+        assertThat(consent.covers(firstAccount)).isTrue();
+        assertThat(consent.covers(secondAccount)).isTrue();
+        assertThat(consent.covers(new AccountId(UUID.randomUUID()))).isFalse();
     }
 
     @Test

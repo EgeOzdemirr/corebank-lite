@@ -5,12 +5,14 @@ import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.CustomerAccount;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.GetCustomerAccountRequest;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.LedgerServiceGrpc;
 import io.github.egeozdemirr.corebank.openbanking.application.AccountDirectoryUnavailableException;
+import io.github.egeozdemirr.corebank.openbanking.application.Iban;
 import io.github.egeozdemirr.corebank.openbanking.application.OwnedAccount;
 import io.github.egeozdemirr.corebank.openbanking.application.port.AccountDirectory;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.AccountId;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.CustomerId;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import java.util.Currency;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -19,10 +21,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Asks account-service's {@code GetCustomerAccount} whose an account is and whether it is open (ADR-0026). Only the
- * owner and the status are kept: the answer's IBAN is never stored or logged. NOT_FOUND means there is no such
- * customer account; any other failure means the question could not be answered, and the ERROR line names only the
- * status code.
+ * Asks account-service's {@code GetCustomerAccount} whose an account is, whether it is open, and its IBAN and
+ * currency (ADR-0026). The answer is used for the request at hand only: never stored, and the IBAN never logged.
+ * NOT_FOUND means there is no such customer account; any other failure means the question could not be answered, and
+ * the ERROR line names only the status code.
  */
 @Component
 class GrpcAccountDirectory implements AccountDirectory {
@@ -61,6 +63,7 @@ class GrpcAccountDirectory implements AccountDirectory {
             return Optional.empty();
         }
         return Optional.of(new OwnedAccount(id, new CustomerId(UUID.fromString(account.getCustomerId())),
-                account.getStatus() == AccountStatus.ACCOUNT_STATUS_ACTIVE));
+                account.getStatus() == AccountStatus.ACCOUNT_STATUS_ACTIVE, new Iban(account.getIban()),
+                Currency.getInstance(account.getCurrency())));
     }
 }

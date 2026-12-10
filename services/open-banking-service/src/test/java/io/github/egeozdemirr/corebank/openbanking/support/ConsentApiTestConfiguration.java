@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.openbanking.support;
 
+import io.github.egeozdemirr.corebank.openbanking.application.AccountInformationService;
 import io.github.egeozdemirr.corebank.openbanking.application.ConsentAnswerService;
 import io.github.egeozdemirr.corebank.openbanking.application.ConsentQueryService;
 import io.github.egeozdemirr.corebank.openbanking.application.ConsentRecorder;
@@ -24,7 +25,8 @@ import org.springframework.context.annotation.Import;
 @TestConfiguration(proxyBeanMethods = false)
 @EnableConfigurationProperties(TokenProperties.class)
 @Import({SecurityConfig.class, ProblemDetailSecurityHandler.class, TestTokenConfiguration.class,
-        ConsentRecorder.class, ConsentQueryService.class, RequestConsentService.class, ConsentAnswerService.class})
+        ConsentRecorder.class, ConsentQueryService.class, RequestConsentService.class, ConsentAnswerService.class,
+        AccountInformationService.class})
 @ComponentScan(basePackageClasses = SecurityConfig.class, useDefaultFilters = false,
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*CallerTokenConverter"))
 public class ConsentApiTestConfiguration {
@@ -44,6 +46,16 @@ public class ConsentApiTestConfiguration {
     @Bean
     FakeAccountDirectory fakeAccountDirectory() {
         return new FakeAccountDirectory();
+    }
+
+    @Bean
+    FakeAccountInformation fakeAccountInformation() {
+        return new FakeAccountInformation();
+    }
+
+    @Bean
+    RecordingInformationReads recordingInformationReads() {
+        return new RecordingInformationReads();
     }
 
     @Bean

@@ -33,12 +33,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Map<ErrorCategory, HttpStatus> STATUS_BY_CATEGORY = Map.of(
             ErrorCategory.INVALID_INPUT, HttpStatus.BAD_REQUEST,
             ErrorCategory.NOT_FOUND, HttpStatus.NOT_FOUND,
+            ErrorCategory.FORBIDDEN, HttpStatus.FORBIDDEN,
             ErrorCategory.CONFLICT, HttpStatus.CONFLICT,
             ErrorCategory.UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE);
 
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomainException(DomainException exception) {
-        LOG.info("Consent request refused: {}", exception.errorCode());
+        LOG.info("Open banking request refused: {}", exception.errorCode());
         return withErrorCode(ProblemDetail.forStatusAndDetail(STATUS_BY_CATEGORY.get(exception.category()),
                 exception.getMessage()), exception.errorCode());
     }
@@ -46,7 +47,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /** Last resort: the details stay in the log; the caller learns only that something went wrong. */
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpected(Exception exception) {
-        LOG.error("Unexpected error in the consent API", exception);
+        LOG.error("Unexpected error in the open banking API", exception);
         return withErrorCode(ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred."), INTERNAL_ERROR);
     }

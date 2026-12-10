@@ -352,6 +352,26 @@ public final class CorebankClient {
         return answerConsent(consentId, "revocation", CUSTOMER);
     }
 
+    /** The consent's accounts that demo-tpp may still read, with IBAN and currency (ADR-0026). */
+    public Response consentedAccounts(String consentId) {
+        return get(CorebankEnvironment.OPEN_BANKING_SERVICE, consentedAccountsPath(consentId), thirdParty());
+    }
+
+    public Response consentedBalance(String consentId, String accountId) {
+        return get(CorebankEnvironment.OPEN_BANKING_SERVICE,
+                consentedAccountsPath(consentId) + "/" + accountId + "/balance", thirdParty());
+    }
+
+    /** The first page of the account's transactions, newest first. */
+    public Response consentedTransactions(String consentId, String accountId) {
+        return get(CorebankEnvironment.OPEN_BANKING_SERVICE,
+                consentedAccountsPath(consentId) + "/" + accountId + "/transactions?page=0&size=20", thirdParty());
+    }
+
+    private static String consentedAccountsPath(String consentId) {
+        return TPP_CONSENTS + "/" + consentId + "/accounts";
+    }
+
     private Response answerConsent(String consentId, String answer, String customerLogin) {
         return post(CorebankEnvironment.OPEN_BANKING_SERVICE, CUSTOMER_CONSENTS + "/" + consentId + "/" + answer, null,
                 bearer(customerLogin));

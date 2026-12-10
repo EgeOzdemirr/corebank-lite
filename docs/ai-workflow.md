@@ -1095,3 +1095,19 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     path ShellCheck is given; with `source=infra/kafka/kafka-calls.sh` CI's exact command passes. AI's watcher of the
     checks also never ended, because `gh pr checks` exits non-zero when a check fails and the loop took that for
     "not done yet"; the owner noticed an older watcher of the same kind left running for 17 hours.
+
+- **Account information under a consent (ADR-0026, ADR-0013).** The owner approved AI's four proposals (a separate
+  gRPC service on account-service reachable with `ACCOUNT_LOOKUP` only; the IBAN in the account list alone; a closed
+  account refused with 409 and left out while the consent lives on; an access log line and a counter instead of audit
+  events) and added: no TCKN or holder name in any answer, no IBAN or amount in logs, metrics or traces, the reason for
+  keeping reads out of the audit chain and the next step written in ADR-0026, and an end-to-end test that closes one
+  account after the grant. **What AI got wrong and how it was caught:**
+  - The controller was first marked `@Validated`, so a bad `page` or `size` became a `ConstraintViolationException`
+    from the proxy and answered 500 instead of 400. The web slice test caught it; like the other services'
+    controllers it now relies on Spring MVC's own method validation.
+  - The unit test of account-service's balance read expected the opening posting's amount, but the in-memory store
+    keeps a customer's balance on the account; the test caught it and opens the account with that balance.
+  - The exception handler's log line still said "Consent request refused" for refused reads; found in review and made
+    neutral.
+  - Checkstyle caught a long javadoc line; a Maven run restricted to one IT with `-Dit.test` failed the modules
+    without a match until `-Dfailsafe.failIfNoSpecifiedTests=false` was added.

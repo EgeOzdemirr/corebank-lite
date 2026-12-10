@@ -7,6 +7,8 @@ package io.github.egeozdemirr.corebank.openbanking.domain.exception;
 public enum ErrorCategory {
     INVALID_INPUT,
     NOT_FOUND,
+    /** The consent does not allow what is asked: another scope, or not authorised and valid now. */
+    FORBIDDEN,
     /** The request contradicts the consent's current state. */
     CONFLICT,
     /** A service this one depends on did not answer; the request may be repeated later. */

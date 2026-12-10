@@ -23,6 +23,7 @@ import io.github.egeozdemirr.corebank.openbanking.support.RecordingConsentEvents
 import io.github.egeozdemirr.corebank.openbanking.support.RecordingConsentEvents.Published;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Currency;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -247,9 +248,12 @@ class ConsentServicesTest {
 
     @Test
     void ownedAccount_isAvailableOnlyWhenOpenAndTheCustomers() {
-        assertThat(new OwnedAccount(firstAccount, CUSTOMER, true).isOpenAccountOf(CUSTOMER)).isTrue();
-        assertThat(new OwnedAccount(firstAccount, CUSTOMER, false).isOpenAccountOf(CUSTOMER)).isFalse();
-        assertThat(new OwnedAccount(firstAccount, CUSTOMER, true).isOpenAccountOf(OTHER_CUSTOMER)).isFalse();
+        Iban iban = new Iban("TR039999900000000000000999");
+        Currency lira = Currency.getInstance("TRY");
+        assertThat(new OwnedAccount(firstAccount, CUSTOMER, true, iban, lira).isOpenAccountOf(CUSTOMER)).isTrue();
+        assertThat(new OwnedAccount(firstAccount, CUSTOMER, false, iban, lira).isOpenAccountOf(CUSTOMER)).isFalse();
+        assertThat(new OwnedAccount(firstAccount, CUSTOMER, true, iban, lira).isOpenAccountOf(OTHER_CUSTOMER))
+                .isFalse();
     }
 
     private Consent request() {

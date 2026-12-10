@@ -85,6 +85,22 @@ public final class Databases {
         });
     }
 
+    /**
+     * Closes an account in account-service's database: P1 has no API for closing accounts, and open banking must
+     * notice a closing whichever way it happens (ADR-0026). The ledger is not touched.
+     */
+    public void closeAccount(String accountId) {
+        execute(CorebankEnvironment.ACCOUNT_DATABASE, connection -> {
+            try (PreparedStatement update = connection.prepareStatement(
+                    "UPDATE account SET status = 'CLOSED' WHERE id = ?::uuid")) {
+                update.setString(1, accountId);
+                if (update.executeUpdate() != 1) {
+                    throw new IllegalStateException("No account " + accountId);
+                }
+            }
+        });
+    }
+
     private List<Map<String, Object>> query(String database, String sql, String... parameters) {
         List<Map<String, Object>> rows = new ArrayList<>();
         execute(database, connection -> {

@@ -7,9 +7,12 @@ import io.github.egeozdemirr.corebank.account.support.PostgresContainerConfigura
 import io.github.egeozdemirr.corebank.account.support.TestCertificates;
 import io.github.egeozdemirr.corebank.account.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.account.support.TestTokens;
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.AccountInformationServiceGrpc;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.FindCustomerAccountByIbanRequest;
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.GetAccountBalanceRequest;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.GetCustomerAccountRequest;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.LedgerServiceGrpc;
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.ListAccountEntriesRequest;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.PostTransferRequest;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.ReverseTransferRequest;
 import io.grpc.ChannelCredentials;
@@ -105,6 +108,30 @@ class GrpcSecurityIT {
                 .isEqualTo(Status.Code.PERMISSION_DENIED);
     }
 
+    /** open-banking-service reads balances and entries (ADR-0026): unknown accounts pass security, then NOT_FOUND. */
+    @Test
+    void accountLookupToken_readsAccountInformation() {
+        AccountInformationServiceGrpc.AccountInformationServiceBlockingStub information = accountInformation(
+                trusting(TestCertificates.SERVICE), TestTokens.openBankingService());
+
+        assertThat(statusOf(() -> information.getAccountBalance(unknownBalanceRequest())))
+                .isEqualTo(Status.Code.NOT_FOUND);
+        assertThat(statusOf(() -> information.listAccountEntries(unknownEntriesRequest())))
+                .isEqualTo(Status.Code.NOT_FOUND);
+    }
+
+    /** transfer-service posts; it has no reason to read balances or entries, so LEDGER_POSTING does not reach them. */
+    @Test
+    void ledgerPostingToken_cannotReadAccountInformation() {
+        AccountInformationServiceGrpc.AccountInformationServiceBlockingStub information = accountInformation(
+                trusting(TestCertificates.SERVICE), TestTokens.serviceAccount());
+
+        assertThat(statusOf(() -> information.getAccountBalance(unknownBalanceRequest())))
+                .isEqualTo(Status.Code.PERMISSION_DENIED);
+        assertThat(statusOf(() -> information.listAccountEntries(unknownEntriesRequest())))
+                .isEqualTo(Status.Code.PERMISSION_DENIED);
+    }
+
     /**
      * transfer-service's LEDGER_POSTING still reaches postings and reversals: an empty request passes the security
      * layer and is refused by the service as invalid.
@@ -151,6 +178,21 @@ class GrpcSecurityIT {
     private LedgerServiceGrpc.LedgerServiceBlockingStub ledger(ChannelCredentials credentials, String token) {
         return LedgerServiceGrpc.newBlockingStub(channel(credentials))
                 .withInterceptors(new BearerTokenAuthenticationInterceptor(token));
+    }
+
+    private AccountInformationServiceGrpc.AccountInformationServiceBlockingStub accountInformation(
+            ChannelCredentials credentials, String token) {
+        return AccountInformationServiceGrpc.newBlockingStub(channel(credentials))
+                .withInterceptors(new BearerTokenAuthenticationInterceptor(token))
+                .withDeadlineAfter(SHUTDOWN_SECONDS, TimeUnit.SECONDS);
+    }
+
+    private static GetAccountBalanceRequest unknownBalanceRequest() {
+        return GetAccountBalanceRequest.newBuilder().setAccountId(UUID.randomUUID().toString()).build();
+    }
+
+    private static ListAccountEntriesRequest unknownEntriesRequest() {
+        return ListAccountEntriesRequest.newBuilder().setAccountId(UUID.randomUUID().toString()).setSize(1).build();
     }
 
     private ManagedChannel channel(ChannelCredentials credentials) {

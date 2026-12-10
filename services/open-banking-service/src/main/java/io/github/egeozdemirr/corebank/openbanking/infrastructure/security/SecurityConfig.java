@@ -18,6 +18,8 @@ public class SecurityConfig {
 
     static final String TPP_CONSENTS = "/api/v1/open-banking/consents";
     static final String CUSTOMER_CONSENTS = "/api/v1/open-banking/customer/consents";
+    /** Account information under a consent (ADR-0026). */
+    static final String TPP_ACCOUNTS = TPP_CONSENTS + "/*/accounts";
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, CallerTokenConverter tokenConverter,
@@ -27,7 +29,9 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(TPP_CONSENTS, TPP_CONSENTS + "/*").hasAuthority(Authorities.OB_TPP)
+                        .requestMatchers(TPP_CONSENTS, TPP_CONSENTS + "/*", TPP_ACCOUNTS,
+                                TPP_ACCOUNTS + "/*/balance", TPP_ACCOUNTS + "/*/transactions")
+                        .hasAuthority(Authorities.OB_TPP)
                         .requestMatchers(CUSTOMER_CONSENTS, CUSTOMER_CONSENTS + "/**")
                         .hasAuthority(Authorities.CUSTOMER)
                         .anyRequest().denyAll())
