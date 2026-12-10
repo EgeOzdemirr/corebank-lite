@@ -42,7 +42,7 @@ ssl.truststore.type=PEM
 ssl.truststore.location=$TLS_DIRECTORY/ca.crt
 PROPERTIES
 
-# shellcheck source=kafka-calls.sh
+# shellcheck source=infra/kafka/kafka-calls.sh
 source "$(dirname "$0")/kafka-calls.sh"
 
 kafka_configs() { "$KAFKA_BIN/kafka-configs.sh" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CLIENT_CONFIG" "$@"; }

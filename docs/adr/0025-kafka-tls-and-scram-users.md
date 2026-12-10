@@ -105,5 +105,6 @@ now makes fewer calls and runs independent ones side by side, with the same resu
   error line, and a broker without an authorizer still gets the command that recreates it.
 
 Measured on the same machine with four CPUs for `kafka-init`: 55.0 s before, 18.0 s after on a fresh broker, 11.3 s
-when everything exists. The end-to-end tests keep their two-minute limit, now several times the measured time: a
-slow runner still passes, and a set-up that grows slow again fails rather than being hidden by a larger limit.
+when everything exists; in CI's end-to-end job 40.8 s, after 77 to 115 s before. The end-to-end tests keep their
+two-minute limit, now about three times CI's time: a slow runner still passes, and a set-up that grows slow again
+fails rather than being hidden by a larger limit.

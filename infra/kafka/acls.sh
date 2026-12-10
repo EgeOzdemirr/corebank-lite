@@ -17,7 +17,7 @@ readonly TRANSFER_TOPICS=banking.transfers.
 readonly CONSENT_TOPICS=banking.consents.
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
 
-# shellcheck source=kafka-calls.sh
+# shellcheck source=infra/kafka/kafka-calls.sh
 source "$(dirname "$0")/kafka-calls.sh"
 
 allow() { # allow <users, separated by commas> <kafka-acls.sh arguments...>; every user gets every listed right
