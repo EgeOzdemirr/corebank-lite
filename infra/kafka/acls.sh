@@ -17,51 +17,50 @@ readonly TRANSFER_TOPICS=banking.transfers.
 readonly CONSENT_TOPICS=banking.consents.
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
 
-allow() { # allow <user> <kafka-acls.sh arguments...>
-  local user="$1" output
+# shellcheck source=kafka-calls.sh
+source "$(dirname "$0")/kafka-calls.sh"
+
+allow() { # allow <users, separated by commas> <kafka-acls.sh arguments...>; every user gets every listed right
+  local users="$1" principals=() user
   shift
-  # kafka-acls.sh prints its errors on standard output, with the ACLs it added; the output is kept to show them.
-  if ! output=$("$KAFKA_ACLS" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CLIENT_CONFIG" --add \
-      --allow-principal "User:$user" "$@" 2>&1); then
-    refused "$user" "$output"
-  fi
+  for user in ${users//,/ }; do principals+=(--allow-principal "User:$user"); done
+  in_parallel "adding an ACL for $users ($*)" \
+    "$KAFKA_ACLS" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CLIENT_CONFIG" --add "${principals[@]}" "$@"
 }
 
-refused() { # refused <user> <kafka-acls.sh output>
-  local cause
-  cause=$(grep -m 1 -E 'Exception|Error' <<< "$2" || tail -n 3 <<< "$2")
-  echo "acls.sh: could not add an ACL for User:$1: $cause" >&2
-  if grep -q SecurityDisabledException <<< "$2"; then
+explain_refusal() { # explain_refusal <kafka-acls.sh output file>
+  if grep -q SecurityDisabledException "$1"; then
     echo "acls.sh: this broker has no authorizer, so it was started from an older infra/kafka/start-kafka.sh." \
       "Recreate it: docker compose up -d --force-recreate kafka" >&2
   fi
-  exit 1
 }
 
-# A producer's topics, by name prefix, with the idempotent producer's cluster right (ADR-0007).
-producer() { # producer <user> <topic prefix>
-  allow "$1" --operation Write --topic "$2" --resource-pattern-type prefixed
-  allow "$1" --operation IdempotentWrite --cluster
-}
+# Each call grants one set of rights on one set of resources of one pattern type: the tool adds every combination
+# of its users, operations and resources, so only grants that share all three are merged into one call.
 
-# A consumer's group prefix and dead-letter topic (ADR-0010); its topics are granted by the caller.
+# The producers' topics, by name prefix (ADR-0007).
+allow account-service --operation Write --topic "$ACCOUNT_TOPICS" --resource-pattern-type prefixed
+allow transfer-service --operation Write --topic "$TRANSFER_TOPICS" --resource-pattern-type prefixed
+allow open-banking-service --operation Write --topic "$CONSENT_TOPICS" --resource-pattern-type prefixed
+
+# The idempotent producers' cluster right, for every service that writes (ADR-0007, ADR-0010).
+allow "account-service,transfer-service,open-banking-service,audit-service,notification-service" \
+  --operation IdempotentWrite --cluster
+
+# A consumer's group prefix and dead-letter topic (ADR-0010); its topics are granted below.
 consumer() { # consumer <user>
   allow "$1" --operation Read --group "corebank.$1." --resource-pattern-type prefixed
   allow "$1" --operation Write --topic "banking.dlt.$1"
-  allow "$1" --operation IdempotentWrite --cluster
 }
 
-producer account-service "$ACCOUNT_TOPICS"
-producer transfer-service "$TRANSFER_TOPICS"
-producer open-banking-service "$CONSENT_TOPICS"
-
 consumer audit-service
-allow audit-service --operation Read --topic "$ACCOUNT_TOPICS" --resource-pattern-type prefixed
-allow audit-service --operation Read --topic "$TRANSFER_TOPICS" --resource-pattern-type prefixed
-allow audit-service --operation Read --topic "$CONSENT_TOPICS" --resource-pattern-type prefixed
+allow audit-service --operation Read --topic "$ACCOUNT_TOPICS" --topic "$TRANSFER_TOPICS" --topic "$CONSENT_TOPICS" \
+  --resource-pattern-type prefixed
 
 consumer notification-service
-for topic in "${NOTIFIED_TOPICS[@]}"; do
-  allow notification-service --operation Read --topic "$topic"
-done
+notified_topics=()
+for topic in "${NOTIFIED_TOPICS[@]}"; do notified_topics+=(--topic "$topic"); done
+allow notification-service --operation Read "${notified_topics[@]}"
+
+wait_for_calls acls.sh explain_refusal || exit 1
 echo "acls.sh: access control lists are in place"

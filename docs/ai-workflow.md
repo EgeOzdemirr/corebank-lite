@@ -1075,3 +1075,18 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - The test properties first left the gRPC channel's CA bundle at the development CA's path, which does not exist in
     CI; no test reaches account-service over TLS (the end-to-end tests do, with real certificates), so the tests'
     bundle now trusts nothing extra.
+
+- **kafka-init in parallel (ADR-0025).** After #71 main's end-to-end job failed once: kafka-init passed its two-minute
+  limit. AI measured instead of raising the limit: on CI it had taken 77 to 115 s for weeks (49 tool calls, one JVM
+  each), so each new topic ate the margin. The owner asked for speed as the fix, a limit only as a safety margin, and
+  the timings on record. Measured in an isolated harness (own network and image tag, the owner's stack untouched),
+  four CPUs: **55.0 s before, 18.0 s after** on a fresh broker, 11.3 s when everything exists; 2 CPUs: 58.5 s before,
+  31.0 s after. The ACLs and topics were compared one by one before and after: identical. The limit stays at two
+  minutes. **What AI got wrong and how it was caught:**
+  - The new helper was missing from the image: its `.dockerignore` admits only listed files. The harness's image build
+    caught it.
+  - The first test of the failure paths ran under zsh, which does not split an unquoted expansion, so every case
+    reported a missing password; rerun under bash, the cases showed the real behaviour.
+  - kafka-acls.sh adds every combination of its users, operations and resources, so not every user's grants fit one
+    call as first planned: a dead-letter write and a group read differ in operation and pattern type. Grants are
+    merged only where all three match, which the ACL comparison confirmed.

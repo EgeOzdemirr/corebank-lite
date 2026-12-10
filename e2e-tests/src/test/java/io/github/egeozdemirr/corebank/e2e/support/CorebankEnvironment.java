@@ -102,6 +102,10 @@ public final class CorebankEnvironment {
     /** As docker-compose.yml: a week by default, and 14 days for the dead-letter topics (ADR-0010). */
     private static final String TOPIC_RETENTION_MS = "604800000";
     private static final String DEAD_LETTER_RETENTION_MS = "1209600000";
+    /**
+     * Several times what kafka-init needs since its calls run in parallel (ADR-0025, 2026-12-10), so a slow runner
+     * passes; kept, not raised, so that a set-up that grows slow again fails instead of hiding behind the limit.
+     */
     private static final Duration KAFKA_INIT_TIMEOUT = Duration.ofMinutes(2);
     private static final Duration KAFKA_CLIENT_LIFETIME = Duration.ofMinutes(10);
     /** The variable that holds each Kafka user's password, as in docker-compose.yml and init-kafka.sh. */
@@ -640,6 +644,8 @@ public final class CorebankEnvironment {
                         KAFKA_SCRIPTS_DIRECTORY + "init-kafka.sh")
                 .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/kafka/acls.sh")),
                         KAFKA_SCRIPTS_DIRECTORY + "acls.sh")
+                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/kafka/kafka-calls.sh")),
+                        KAFKA_SCRIPTS_DIRECTORY + "kafka-calls.sh")
                 .withCreateContainerCmdModifier(command -> command.withEntrypoint("bash",
                         KAFKA_SCRIPTS_DIRECTORY + "init-kafka.sh"))
                 .withStartupCheckStrategy(new OneShotStartupCheckStrategy().withTimeout(KAFKA_INIT_TIMEOUT))
