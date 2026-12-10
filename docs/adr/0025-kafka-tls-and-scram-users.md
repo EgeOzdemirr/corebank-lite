@@ -86,3 +86,25 @@ credential; neither adds protection while the controller cannot be reached from 
 `KafkaAccessControlE2EIT` pins each grant with a refused counterpart: notification-service and account-service cannot
 publish a transfer event, a consumer cannot write another service's dead-letter topic or read it, and
 notification-service cannot read outside its group prefix or a topic it does not consume.
+
+## Amendment: a faster set-up (2026-12-10)
+
+Every call of Kafka's command-line tools starts a JVM and logs in over TLS, one to two seconds. `kafka-init` made 49
+of them one after the other (two per topic, one per user, one per ACL), and on CI runners it took 77 to 115 seconds
+against the end-to-end tests' limit of two minutes; one more topic made main's end-to-end job fail once. The set-up
+now makes fewer calls and runs independent ones side by side, with the same result:
+
+- **Topics:** one call reads every topic's retention; only missing topics are created (with their retention), and
+  an existing topic's retention is changed only where it differs. A fresh broker needs 14 calls, a set-up one 1.
+- **ACLs:** a call grants one set of operations on one set of resources of one pattern type to one set of users, so
+  grants sharing all of these are one call: audit-service's three topic prefixes, notification-service's three
+  topics, and the idempotent-write right of all five users. 10 calls instead of 18; the grants are unchanged
+  (compared ACL by ACL before and after).
+- **In parallel:** `infra/kafka/kafka-calls.sh` runs at most `KAFKA_PARALLEL_CALLS` (4) calls at a time (each tool
+  may take 256 MB of heap) and keeps each call's output; once all have ended it reports every failed call with its
+  error line, and a broker without an authorizer still gets the command that recreates it.
+
+Measured on the same machine with four CPUs for `kafka-init`: 55.0 s before, 18.0 s after on a fresh broker, 11.3 s
+when everything exists; in CI's end-to-end job 40.8 s, after 77 to 115 s before. The end-to-end tests keep their
+two-minute limit, now about three times CI's time: a slow runner still passes, and a set-up that grows slow again
+fails rather than being hidden by a larger limit.

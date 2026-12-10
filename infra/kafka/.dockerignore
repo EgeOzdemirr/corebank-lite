@@ -3,3 +3,4 @@
 !start-kafka.sh
 !init-kafka.sh
 !acls.sh
+!kafka-calls.sh
