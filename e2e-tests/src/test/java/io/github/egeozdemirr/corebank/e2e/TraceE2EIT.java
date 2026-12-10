@@ -13,6 +13,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.HexFormat;
@@ -38,6 +39,11 @@ class TraceE2EIT {
     private static final Duration EVENTUAL = Duration.ofSeconds(60);
     private static final Duration POLL_INTERVAL = Duration.ofSeconds(1);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+    /**
+     * A query that times out is asked again within {@link #EVENTUAL}, but only this many times in a row: one slow
+     * answer of a busy Jaeger is no failure, a Jaeger that keeps not answering is.
+     */
+    private static final int MAX_CONSECUTIVE_QUERY_TIMEOUTS = 3;
     private static final int OK = 200;
     private static final int CREATED = 201;
     private static final int TRACE_ID_BYTES = 16;
@@ -57,6 +63,7 @@ class TraceE2EIT {
     private final PersonalData personalData = new PersonalData();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build();
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
+    private int consecutiveQueryTimeouts;
 
     @Test
     void aTransferIsOneTraceThroughEveryServiceIncludingTheGrpcPostingCall() {
@@ -105,17 +112,30 @@ class TraceE2EIT {
         return complete.get();
     }
 
-    /** The trace as Jaeger's query API has it so far, or empty while Jaeger has no span of it. */
+    /**
+     * The trace as Jaeger's query API has it so far, or empty while Jaeger has no span of it. A timed-out query is an
+     * {@link AssertionError}, which the caller's wait asks again, until {@link #MAX_CONSECUTIVE_QUERY_TIMEOUTS} in a
+     * row; any other failure ends the test at once.
+     */
     private Optional<JsonNode> trace(String traceId) {
         HttpRequest request = HttpRequest.newBuilder(URI.create(environment.jaegerUrl() + "/api/traces/" + traceId))
                 .timeout(REQUEST_TIMEOUT).GET().build();
         try {
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            consecutiveQueryTimeouts = 0;
             if (response.statusCode() != OK) {
                 return Optional.empty();
             }
             JsonNode traces = jsonMapper.readTree(response.body()).path("data");
             return traces.isEmpty() ? Optional.empty() : Optional.of(traces.get(0));
+        } catch (HttpTimeoutException timeout) {
+            consecutiveQueryTimeouts++;
+            String message = "Jaeger's query timed out after %d s (%d in a row)"
+                    .formatted(REQUEST_TIMEOUT.toSeconds(), consecutiveQueryTimeouts);
+            if (consecutiveQueryTimeouts >= MAX_CONSECUTIVE_QUERY_TIMEOUTS) {
+                throw new IllegalStateException(message, timeout);
+            }
+            throw new AssertionError(message, timeout);
         } catch (IOException exception) {
             throw new IllegalStateException("Jaeger's query API failed", exception);
         } catch (InterruptedException exception) {

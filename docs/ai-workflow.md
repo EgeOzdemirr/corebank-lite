@@ -1111,3 +1111,23 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     neutral.
   - Checkstyle caught a long javadoc line; a Maven run restricted to one IT with `-Dit.test` failed the modules
     without a match until `-Dfailsafe.failIfNoSpecifiedTests=false` was added.
+
+- **Two flaky end-to-end failures, looked at together.** The owner asked for both to be recorded side by side.
+  - **`TraceE2EIT`, second time.** The first time (#51, above) the test checked the gRPC spans once, before Jaeger had
+    the batch that held them; the wait now covers the whole trace. On 2026-12-10 it failed again during PR 15's local
+    run, for a different reason: one query to Jaeger's API took longer than its 10-second timeout. The method that
+    reads the trace turned every `IOException` into an `IllegalStateException`, which the 60-second wait does not ask
+    again, so one slow answer ended the test after 30 s. CI was green and a rerun passed. **Fix:** a timed-out query
+    is now an `AssertionError`, which the wait asks again, at most three times in a row; a third timeout in a row and
+    any other failure still end the test at once. The 60-second upper bound is unchanged. What the two have in
+    common: a test that waits for an eventual state must treat a "not yet" answer as "ask again", and only that.
+  - **42 Keycloak logins in one local run (2026-12-10, before #72).** Every failure was a login of the test JVM
+    (`RealmTokens`) to Keycloak's port mapped on the host: the first waited 25 s and got EOF, the rest got
+    connection reset or refused. The owner asked whether the services start asking for tokens before Keycloak is
+    ready. They do not: Keycloak's container counts as started only when `/health/ready` answers, the services
+    start after it (and after kafka-init), and they contact Keycloak only for their first token or first signing
+    key, not at startup. No container died or ran out of memory, the Kafka tests (no logins) passed, and the rerun
+    passed. The likely cause is the host side of Docker's port forwarding while the owner's own compose stack (15
+    containers, about half of Docker's memory) ran next to the tests; it has not happened on CI. It cannot be
+    proved: the run kept no Keycloak log. **Change:** `saveLogs` now keeps Keycloak's and Jaeger's logs with the
+    services', so the next such run shows their side.
