@@ -41,7 +41,9 @@ Context for AI assistants (and humans) working in this repository.
   personal data. Its consent API serves third parties (`OB_TPP`, named by the token's client) and customers
   (`customer_id`); authorisation checks ownership over account-service's gRPC lookups (`ACCOUNT_LOOKUP` only,
   ADR-0013); an expiry job runs under ShedLock. Publishes `ConsentGranted` and `ConsentClosed` keyed by the customer
-  through `libs/outbox`. JDBC only.
+  through `libs/outbox`. Account information (accounts, balances, transactions) for `OB_TPP` checks the consent and
+  asks account-service again on every read (`AccountInformationService` over gRPC, `ACCOUNT_LOOKUP` only); IBAN only
+  in the account list, never a name or TCKN; reads are logged and counted with ids only, not audited. JDBC only.
 - `services/{gateway,customer-service}/`: skeletons; each gets its dependencies in the roadmap week that implements it.
 - `e2e-tests/`: end-to-end tests of the whole system, in the `e2e` Maven profile only.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,

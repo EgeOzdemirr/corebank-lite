@@ -8,6 +8,7 @@ import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.CustomerAccount;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.GetCustomerAccountRequest;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.LedgerServiceGrpc;
 import io.github.egeozdemirr.corebank.openbanking.application.AccountDirectoryUnavailableException;
+import io.github.egeozdemirr.corebank.openbanking.application.Iban;
 import io.github.egeozdemirr.corebank.openbanking.application.OwnedAccount;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.AccountId;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.CustomerId;
@@ -19,6 +20,7 @@ import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Currency;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -30,6 +32,8 @@ class GrpcAccountDirectoryTest {
 
     private static final AccountId ACCOUNT = new AccountId(UUID.randomUUID());
     private static final CustomerId OWNER = new CustomerId(UUID.randomUUID());
+    private static final String IBAN = "TR039999900000000000000999";
+    private static final Currency TRY = Currency.getInstance("TRY");
 
     private final AtomicReference<Answer> answer = new AtomicReference<>();
     private Server server;
@@ -76,14 +80,14 @@ class GrpcAccountDirectoryTest {
     void activeAccount_isOpenAndOwned() {
         answer.set(new Answer(account(OWNER.toString(), AccountStatus.ACCOUNT_STATUS_ACTIVE), null));
 
-        assertThat(directory.find(ACCOUNT)).contains(new OwnedAccount(ACCOUNT, OWNER, true));
+        assertThat(directory.find(ACCOUNT)).contains(new OwnedAccount(ACCOUNT, OWNER, true, new Iban(IBAN), TRY));
     }
 
     @Test
     void closedAccount_isNotOpen() {
         answer.set(new Answer(account(OWNER.toString(), AccountStatus.ACCOUNT_STATUS_CLOSED), null));
 
-        assertThat(directory.find(ACCOUNT)).contains(new OwnedAccount(ACCOUNT, OWNER, false));
+        assertThat(directory.find(ACCOUNT)).contains(new OwnedAccount(ACCOUNT, OWNER, false, new Iban(IBAN), TRY));
     }
 
     @Test
@@ -112,6 +116,6 @@ class GrpcAccountDirectoryTest {
 
     private static CustomerAccount account(String owner, AccountStatus status) {
         return CustomerAccount.newBuilder().setCustomerId(owner).setStatus(status)
-                .setIban("TR039999900000000000000999").build();
+                .setIban(IBAN).setCurrency(TRY.getCurrencyCode()).build();
     }
 }

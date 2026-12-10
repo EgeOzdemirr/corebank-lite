@@ -49,6 +49,15 @@ public class AccountQueryService {
                 .orElseThrow(() -> new AccountNotFoundException(iban));
     }
 
+    /**
+     * For another service, not a person: the visibility rule of {@link #getCustomerAccount(AccountId)}, so the bank's
+     * own accounts are not found. Whose account it is, the caller checks itself (open-banking-service, ADR-0026).
+     */
+    public AccountBalance getCustomerAccountBalance(AccountId accountId) {
+        getCustomerAccount(accountId);
+        return balanceOf(accountId);
+    }
+
     /** Same visibility rule as {@link #getAccount(AccountId, Requester)}. */
     public AccountBalance getBalance(AccountId accountId, Requester requester) {
         visibleAccount(accountId, requester);

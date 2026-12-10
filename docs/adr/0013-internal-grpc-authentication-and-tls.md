@@ -141,3 +141,9 @@ A token without TLS was rejected: anyone on the network could read the bearer to
   only `account-service` as its audience, like transfer-service's. open-banking-service gets its token from
   `libs/security` (ADR-0001) and sends it on its `account-service` channel alone, over the same TLS. transfer-service's
   calls are unchanged.
+- **2026-12-10: account information reads need `ACCOUNT_LOOKUP` alone.** For third parties' account information
+  (ADR-0026), account-service has a second gRPC service, `corebank.ledger.v1.AccountInformationService`, with
+  `GetAccountBalance` and `ListAccountEntries`. Its rules name both methods with `ACCOUNT_LOOKUP` only: open-banking-service
+  reads balances and ledger lines, and transfer-service, which posts but never reads for a customer's third party, is
+  refused with PERMISSION_DENIED (`GrpcSecurityIT`). open-banking-service calls it on the same `account-service`
+  channel and with the same token as its lookups.

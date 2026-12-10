@@ -1,7 +1,9 @@
 package io.github.egeozdemirr.corebank.openbanking.infrastructure.grpc;
 
+import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.AccountInformationServiceGrpc;
 import io.github.egeozdemirr.corebank.contracts.grpc.ledger.v1.LedgerServiceGrpc;
 import io.github.egeozdemirr.corebank.security.ServiceAccountTokenSupplier;
+import io.grpc.ManagedChannel;
 import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -21,11 +23,26 @@ class GrpcClientConfig {
 
     static final String ACCOUNT_SERVICE_CHANNEL = "account-service";
 
+    /**
+     * One channel for both of account-service's APIs. The token interceptor is attached to this channel alone, so
+     * the token is never sent to another gRPC target (ADR-0013).
+     */
     @Bean
-    LedgerServiceGrpc.LedgerServiceBlockingStub accountLookups(GrpcChannelFactory channels,
-                                                               ServiceAccountTokenSupplier serviceAccountToken) {
+    ManagedChannel accountServiceChannel(GrpcChannelFactory channels, ServiceAccountTokenSupplier serviceAccountToken) {
         ChannelBuilderOptions withToken = ChannelBuilderOptions.defaults()
                 .withInterceptors(List.of(new BearerTokenAuthenticationInterceptor(serviceAccountToken)));
-        return LedgerServiceGrpc.newBlockingStub(channels.createChannel(ACCOUNT_SERVICE_CHANNEL, withToken));
+        return channels.createChannel(ACCOUNT_SERVICE_CHANNEL, withToken);
+    }
+
+    @Bean
+    LedgerServiceGrpc.LedgerServiceBlockingStub accountLookups(ManagedChannel accountServiceChannel) {
+        return LedgerServiceGrpc.newBlockingStub(accountServiceChannel);
+    }
+
+    /** Balances and ledger lines (ADR-0026), with the same lookup-only token. */
+    @Bean
+    AccountInformationServiceGrpc.AccountInformationServiceBlockingStub accountInformation(
+            ManagedChannel accountServiceChannel) {
+        return AccountInformationServiceGrpc.newBlockingStub(accountServiceChannel);
     }
 }

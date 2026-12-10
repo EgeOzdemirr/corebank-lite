@@ -154,3 +154,62 @@ and is open; a consent is never a cached permission.
 granted without their answer, but a third party could fill a customer's list; the gateway's per-client limits and the
 list's cap of 100 bound it, and third party registration and its checks (eIDAS certificates, a directory) are outside
 P1. There is one synthetic third party.
+
+### 2026-12-10: account information under a consent
+
+**The reads.** A third party (`OB_TPP`) reads what a customer consented to with `ACCOUNT_INFORMATION`, through the
+gateway's open-banking route:
+
+| Request | Endpoint |
+| --- | --- |
+| the consent's accounts that are still the customer's and open | `GET /api/v1/open-banking/consents/{id}/accounts` |
+| an account's current balance | `GET .../consents/{id}/accounts/{accountId}/balance` |
+| an account's ledger lines, newest first | `GET .../consents/{id}/accounts/{accountId}/transactions?page&size` |
+
+`page` starts at 0; `size` is 1 to 100 (default 20). Amounts are decimal strings with two fraction digits and a
+currency.
+
+**Every read checks again, in this order.** The step before promised it (above); every read now does it:
+
+1. The consent exists and was asked for by this third party, else 404 `CONSENT_NOT_FOUND`.
+2. Its scopes include `ACCOUNT_INFORMATION`, else 403 `CONSENT_SCOPE_MISSING`.
+3. It is `AUTHORISED` and its validity has not passed, else 403 `CONSENT_NOT_VALID`. The read does not wait for the
+   expiry job: a consent past `validUntil` is refused at once.
+4. The account is one of the consent's, else 404 `ACCOUNT_NOT_FOUND`, even if it is the customer's.
+5. account-service, asked now, says it is the customer's and open, else 409 `CONSENT_ACCOUNT_NOT_AVAILABLE`; if
+   account-service does not answer, 503.
+
+**An account no longer available is left out; the consent stays.** A closed account, or one that is no longer the
+customer's, is refused with 409 and left out of the account list; the consent and its other accounts keep working, and
+no event is published, because nothing about the consent changed. Ending the consent for one closed account would
+take away the reads the customer still wants for the others; the customer can revoke it.
+
+**Data kept to a minimum.** The account list carries the account id, the IBAN and the currency; balances and
+transactions carry ids, amounts, posting types, directions and times. No answer carries a TCKN or the holder's name:
+the third party knows its customer, and the name is personal data it does not need. A transaction shows nothing of
+the other account of the transfer. The IBAN is in the account list alone: never stored here, never in a log line, a
+metric or a span (the application's `Iban` masks itself in text, and URLs carry only ids). Nothing account-service
+answers is stored.
+
+**account-service's reads.** A new gRPC service, `corebank.ledger.v1.AccountInformationService`, has
+`GetAccountBalance` and `ListAccountEntries` for customer accounts only (a funding account is NOT_FOUND like an unknown
+one). Its methods need `ACCOUNT_LOOKUP`, which only open-banking-service has; transfer-service's `LEDGER_POSTING` does
+not reach them (ADR-0013). A service of its own keeps the posting API apart from the reading one; neither returns the
+holder's name or TCKN.
+
+**The access record: a log line and a counter, not the audit chain.** KVKK asks who read what under which consent.
+Every read, answered or refused, writes one INFO line: third party, consent id, account id (none for the list),
+resource (`ACCOUNTS`, `BALANCE`, `TRANSACTIONS`) and outcome (`SERVED` or the error code), with the request's
+correlation id from the log context; never an IBAN or an amount. The counter `corebank.openbanking.reads` is tagged by
+resource and outcome only. Reads are not written to the audit chain: a third party may poll several accounts many times
+a day, so reads would soon outnumber every other event, while each changes nothing; the chain's single writer and its
+verification (ADR-0010, ADR-0011) would carry that volume for facts no business decision depends on. Grants and
+closings, which do change what a third party may do, are in the chain already.
+
+**The next step for the access record.** If the log's retention is not enough for a regulator's question, reads
+become an event: `banking.openbanking.accessed.v1` with the same ids and no data read, possibly summarised per consent
+and hour, kept by a consumer of its own (or by audit-service on a separate chain) so the hash chain of the business
+events keeps its size.
+
+**Known limits.** The checks are made at each request, not held across a page and the next: a page read just before a
+closing is still served. Paging is by offset, so lines posted between two page reads shift the pages.
