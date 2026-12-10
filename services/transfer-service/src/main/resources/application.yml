@@ -75,6 +75,12 @@ spring:
         redis:
           truststore:
             certificate: ${REDIS_TLS_CA:file:../../infra/tls/generated/ca.crt}
+        # Server certificate of the payment initiation API (ADR-0026), issued for the name transfer-service by the same
+        # development CA (infra/tls/generate-dev-certs.sh, docker compose's certs-init).
+        grpc-server:
+          keystore:
+            certificate: ${GRPC_SERVER_TLS_CERTIFICATE:file:../../infra/tls/generated/transfer-service.crt}
+            private-key: ${GRPC_SERVER_TLS_PRIVATE_KEY:file:../../infra/tls/generated/transfer-service.key}
   security:
     oauth2:
       client:
@@ -90,6 +96,16 @@ spring:
           corebank:
             token-uri: ${KEYCLOAK_TOKEN_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/token}
   grpc:
+    server:
+      # Internal payment initiation API for open-banking-service (ADR-0026); not routed through the gateway. TLS only,
+      # and every call needs a service account token with PAYMENT_INITIATION (ADR-0013).
+      port: ${TRANSFER_SERVICE_GRPC_PORT:9091}
+      ssl:
+        enabled: true
+        bundle: grpc-server
+      # Reflection lists every service and message to anyone who can reach the port.
+      reflection:
+        enabled: false
     client:
       channel:
         account-service:

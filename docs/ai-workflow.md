@@ -1131,3 +1131,29 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     containers, about half of Docker's memory) ran next to the tests; it has not happened on CI. It cannot be
     proved: the run kept no Keycloak log. **Change:** `saveLogs` now keeps Keycloak's and Jaeger's logs with the
     services', so the next such run shows their side.
+
+- **PR 16a: transfer-service's payment initiation API and its trust boundary (ADR-0026).** The owner approved the
+  payment initiation plan with four controls on the trust boundary: transfer-service checks the debtor account itself,
+  the relaying service is recorded apart from the maker and visible in the audit trail, `PAYMENT_INITIATION` opens
+  the two gRPC methods only and no HTTP endpoint, and the ADR explains the compromised-service case and why token
+  exchange was not chosen. AI proposed the optional event field `initiatingClientId` (ADR-0001) and the column
+  `initiating_client` for the second control. **What AI got wrong and how it was caught:**
+  - The new migration was named `V10__...` after a look at only the last three file names; `V10` to `V12` existed.
+    Flyway refused to start ("more than one migration with version 10") in the first integration test run; it is
+    V13. A stale copy in `target/classes` made the next run fail the same way until a `clean`.
+  - The fake account-service shares the test's gRPC server, and the new security rules refuse every service but the
+    payment API. AI first excluded the fake with Spring gRPC's `ServerInterceptorFilter`, which compiled but did
+    nothing: Spring Boot 4.1 does not hand that filter to the server factory, and the test transport does not use
+    the factory customizers. The integration tests showed every lookup answering UNAUTHENTICATED. The fake now
+    serves its calls in its own first interceptor, so transfer-service's rules never see them.
+  - On the gRPC path no HTTP filter fills the logging context, so the relayed payment's events would have carried the
+    actor `system:unattributed` and a random correlation id. Found while writing the ADR, before any test asked for
+    it: the use case now runs as the customer (`ActorContext.runFor`), a gRPC interceptor takes `x-correlation-id`,
+    and `PaymentInitiationGrpcIT` checks both in the outbox.
+  - The first draft of the ADR called Keycloak's token exchange a preview feature; the realm runs Keycloak 26.8,
+    where standard token exchange is supported. Corrected before commit, with the real reasons kept.
+  - ArchUnit refused the gRPC api package, whose rule assumed transfer-service only calls gRPC; it is now two rules,
+    one per contract package. SpotBugs flagged a possible null authentication, PMD the type parameter names, and
+    Checkstyle two long lines in the e2e module, which the main build does not check.
+  - A customer test token without `azp` was refused as UNAUTHENTICATED where the test expected PERMISSION_DENIED; real
+    Keycloak tokens always carry `azp`, so the test token got one.

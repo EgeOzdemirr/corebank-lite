@@ -10,7 +10,8 @@ import org.springframework.core.env.MapPropertySource;
  * Gives every test application its secrets, made in the test JVM instead of read from files or the environment:
  * <ul>
  *   <li>the CA of {@link TestCertificates#SERVICE} as inline PEM, trusted for gRPC (ADR-0013) and Redis;</li>
- *   <li>a server bundle for the fake account-service that tests may serve over TLS;</li>
+ *   <li>the server bundle of the payment initiation API, and one for the fake account-service that tests may serve
+ *   over TLS;</li>
  *   <li>the {@link TestKeys}: field encryption, idempotency HMAC (ADR-0014) and the Redis user's password.</li>
  * </ul>
  * Registered in META-INF/spring.factories of the test resources.
@@ -32,6 +33,8 @@ public class TestSecretsEnvironmentPostProcessor implements EnvironmentPostProce
                 Map.entry(BUNDLES + "grpc-account-service.truststore.certificate",
                         TestCertificates.SERVICE.caCertificate()),
                 Map.entry(BUNDLES + "redis.truststore.certificate", TestCertificates.SERVICE.caCertificate()),
+                Map.entry(BUNDLES + "grpc-server.keystore.certificate", TestCertificates.SERVICE.serverCertificate()),
+                Map.entry(BUNDLES + "grpc-server.keystore.private-key", TestCertificates.SERVICE.serverPrivateKey()),
                 Map.entry(BUNDLES + FAKE_SERVER_BUNDLE + ".keystore.certificate",
                         TestCertificates.SERVICE.serverCertificate()),
                 Map.entry(BUNDLES + FAKE_SERVER_BUNDLE + ".keystore.private-key",

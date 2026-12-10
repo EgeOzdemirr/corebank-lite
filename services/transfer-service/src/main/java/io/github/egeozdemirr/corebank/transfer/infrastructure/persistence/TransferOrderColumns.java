@@ -7,6 +7,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Currencies;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.BeneficiaryName;
+import io.github.egeozdemirr.corebank.transfer.domain.transfer.InitiatingClient;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferChannel;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferOrder;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
@@ -54,6 +55,9 @@ class TransferOrderColumns {
     @Column(name = "maker_user_id", nullable = false, updatable = false, length = 64)
     private String makerUserId;
 
+    @Column(name = "initiating_client", updatable = false, length = 64)
+    private String initiatingClient;
+
     protected TransferOrderColumns() {
         // required by JPA
     }
@@ -72,6 +76,7 @@ class TransferOrderColumns {
         columns.currency = order.amount().currency().getCurrencyCode();
         columns.channel = order.channel();
         columns.makerUserId = order.maker().value();
+        columns.initiatingClient = order.initiatingClient().map(InitiatingClient::clientId).orElse(null);
         return columns;
     }
 
@@ -87,6 +92,7 @@ class TransferOrderColumns {
         return new TransferOrder(
                 new AccountReference(new AccountId(sourceAccountId), sourceIban, transferCurrency),
                 new AccountReference(new AccountId(targetAccountId), targetIban, transferCurrency),
-                beneficiaryName, Money.of(amount, transferCurrency), channel, new UserId(makerUserId));
+                beneficiaryName, Money.of(amount, transferCurrency), channel, new UserId(makerUserId),
+                initiatingClient == null ? null : new InitiatingClient(initiatingClient));
     }
 }

@@ -1,4 +1,5 @@
-# Optional, for debugging only: publishes the services' API ports and account-service's gRPC port on the host's
+# Optional, for debugging only: publishes the services' API ports and the gRPC ports of account-service and
+# transfer-service on the host's
 # loopback interface, which docker-compose.yml keeps closed so that clients go through the gateway (ADR-0015). Use it
 # with docker compose -f docker-compose.yml -f compose.debug.yml up -d, or set
 # COMPOSE_FILE=docker-compose.yml:compose.debug.yml in .env. Docker publishes no port of a container whose networks
@@ -13,6 +14,7 @@ services:
     networks: [debug-ports]
     ports:
       - "127.0.0.1:${TRANSFER_SERVICE_PORT:-8081}:8081"
+      - "127.0.0.1:${TRANSFER_SERVICE_GRPC_PORT:-9091}:9091"
   audit-service:
     networks: [debug-ports]
     ports:

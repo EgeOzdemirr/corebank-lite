@@ -53,7 +53,7 @@ flowchart LR
 | Module | State | Responsibility |
 | --- | --- | --- |
 | `contracts` | done | Versioned event schemas (JSON Schema) and generated DTOs, shared with `aml-monitor` |
-| `contracts-grpc` | done | Versioned `.proto` of the internal ledger API and generated gRPC stubs |
+| `contracts-grpc` | done | Versioned `.proto` of the internal ledger, account information and payment initiation APIs and generated gRPC stubs |
 | `libs/crypto` | done | Field encryption, keyed hashes and key loading (ADR-0014), shared by account-, transfer- and audit-service; JDK and Tink only (ADR-0001) |
 | `libs/jobs` | done | Metrics of scheduled jobs: runs, outcomes, last success and failure, staleness limit (ADR-0018), shared by the services that run scheduled jobs (ADR-0001) |
 | `libs/security` | done | Access tokens of the servlet services: token rules and decoder, realm roles, 401/403 problem details, management chain, service account token for internal gRPC (ADR-0012, ADR-0013) |
@@ -174,7 +174,8 @@ Only the gateway reaches the services (ADR-0015): they sit on an internal networ
 use the gateway at `localhost:8083`. Every port docker compose publishes (the gateway, the panel, Keycloak, Prometheus,
 Grafana, Jaeger, and PostgreSQL, Redis and Kafka as developer tools) listens on 127.0.0.1 only, so the local network
 cannot reach them; Kafka tells clients on the host to connect to `localhost`. To call a service directly while
-debugging, add `compose.debug.yml`, which publishes the three APIs and account-service's gRPC port on loopback:
+debugging, add `compose.debug.yml`, which publishes the services' APIs and the gRPC ports of account-service and
+transfer-service on loopback:
 
 ```bash
 docker compose -f docker-compose.yml -f compose.debug.yml up -d
@@ -209,9 +210,10 @@ The one-shot service `postgres-databases` creates the other services' databases 
 is missing is created for the shared database user, one that exists is left as it is (ADR-0026). A data volume created
 before a service existed therefore gets that service's database without losing anything.
 
-The internal gRPC API and Redis use TLS (ADR-0013, ADR-0006). The one-shot service `certs-init` creates a development
-CA and the account-service and Redis certificates (90 days) in `infra/tls/generated/`, which git ignores; it keeps
-valid files and renews a certificate within 14 days of expiry, so run `docker compose up -d` (or
+The internal gRPC APIs, Redis and Kafka use TLS (ADR-0013, ADR-0006, ADR-0025). The one-shot service `certs-init`
+creates a development CA and the account-service, transfer-service, Redis and Kafka certificates (90 days) in
+`infra/tls/generated/`, which git ignores; it keeps valid files, so a certificate added later is signed by the CA the
+clients already trust, and renews a certificate within 14 days of expiry, so run `docker compose up -d` (or
 `docker compose run --rm certs-init`) again and restart the services that read them
 (`docker compose restart redis account-service transfer-service open-banking-service gateway`) when it is due.
 transfer-service gets its token with `TRANSFER_SERVICE_CLIENT_SECRET`, open-banking-service its lookup-only token with
@@ -231,7 +233,7 @@ Redis accepts only TLS and named users; the `default` user is disabled (ADR-0006
 | --- | --- | --- |
 | gateway | `8083`: the public entry point for the four APIs below (ADR-0015) | - |
 | account-service | `8080`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, TLS + service token, ADR-0004, ADR-0013; same) |
-| transfer-service | `8081`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | - (client of account-service) |
+| transfer-service | `8081`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | `9091` payment initiation (internal, TLS + `PAYMENT_INITIATION` token, ADR-0026; same); client of account-service |
 | audit-service | `8082`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
 | open-banking-service | `8084`, published only with `compose.debug.yml` | - (client of account-service's lookups and account information) |
 | Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
@@ -586,6 +588,13 @@ Further decisions in code, each enforced by a test:
   moves a transfer's money back with a compensating `REVERSAL` posting, idempotent on its own id and at most once
   per transfer (enforced by the database, ADR-0009); transfer-service calls it only for an approved reversal
   (ADR-0016).
+- **Payment initiation API (gRPC, ADR-0026):** transfer-service's `PaymentInitiationService` turns a payment that a
+  customer authorised in open-banking-service into an ordinary transfer: the customer is the maker, the channel is
+  `OPEN_BANKING`, ownership, limits and maker-checker apply, and the payment id is the idempotency key. Only the
+  realm role `PAYMENT_INITIATION` reaches its two methods, and a token with that role is refused by the transfer HTTP
+  API. The relaying service is recorded as `initiatingClientId` on the transfer and in every transfer event, so the
+  audit trail shows it next to the maker. The customer API refuses the `OPEN_BANKING` channel (400
+  `CHANNEL_NOT_ALLOWED`).
 - **Transactional outbox and relay (ADR-0007):** events are written in the same transaction as the business change
   (`AccountOpened` with the account, transfer events with the transfer). Every instance of both services runs a relay that claims outbox rows with `FOR UPDATE SKIP LOCKED` in insertion
   order and publishes them at least once; one partition key's events never overtake each other, also with several

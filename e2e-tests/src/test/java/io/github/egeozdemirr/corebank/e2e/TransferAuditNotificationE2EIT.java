@@ -155,6 +155,21 @@ class TransferAuditNotificationE2EIT {
                 .contains("Audit records read: reader=" + client.auditorId());
     }
 
+    /** Only open-banking-service's relayed payments carry the OPEN_BANKING channel (ADR-0026). */
+    @Test
+    @Order(5)
+    void customerClaimingTheOpenBankingChannel_isRefused() {
+        Response source = openAccount("Ilgın Sentetik Kanal", "300.00");
+        Response target = openAccount("Umut Sentetik Kanal", null);
+
+        Response refused = client.createTransferClaimingOpenBanking(source.text("accountId"), target.text("iban"),
+                remember("Umut Sentetik Kanal"), "10.00");
+
+        assertThat(refused.status()).as(refused.body().toString()).isEqualTo(400);
+        assertThat(refused.text("errorCode")).isEqualTo("CHANNEL_NOT_ALLOWED");
+        assertThat(balanceOf(source)).isEqualTo("300.00");
+    }
+
     @Test
     @Order(LAST)
     void noServiceOrGatewayLogsPersonalData() {

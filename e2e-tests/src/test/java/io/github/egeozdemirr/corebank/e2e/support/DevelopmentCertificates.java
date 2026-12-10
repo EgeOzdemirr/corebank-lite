@@ -15,14 +15,17 @@ import org.testcontainers.utility.MountableFile;
 /**
  * Runs infra/tls/generate-dev-certs.sh in the Kafka image, as docker compose's certs-init does, so the run uses the
  * repository's own development PKI (ADR-0013): the CA for the clients, the certificates and keys for account-service,
- * Redis and Kafka (ADR-0025). The CA key never leaves the throwaway container; the other files go to a temporary
- * directory. The Redis certificate names every Redis host of the run, since clients check the host name.
+ * transfer-service's payment initiation API (ADR-0026), Redis and Kafka (ADR-0025). The CA key never leaves the
+ * throwaway container; the other files go to a temporary directory. The Redis certificate names every Redis host of
+ * the run, since clients check the host name.
  */
 final class DevelopmentCertificates {
 
     static final String CA_CERTIFICATE = "ca.crt";
     static final String SERVER_CERTIFICATE = "server.crt";
     static final String SERVER_PRIVATE_KEY = "server.key";
+    static final String TRANSFER_SERVICE_CERTIFICATE = "transfer-service.crt";
+    static final String TRANSFER_SERVICE_PRIVATE_KEY = "transfer-service.key";
     static final String REDIS_CERTIFICATE = "redis.crt";
     static final String REDIS_PRIVATE_KEY = "redis.key";
     static final String KAFKA_CERTIFICATE = "kafka.crt";
@@ -51,7 +54,8 @@ final class DevelopmentCertificates {
             }
             Path directory = Files.createTempDirectory("corebank-e2e-tls");
             for (String file : List.of(CA_CERTIFICATE, SERVER_CERTIFICATE, SERVER_PRIVATE_KEY,
-                    REDIS_CERTIFICATE, REDIS_PRIVATE_KEY, KAFKA_CERTIFICATE, KAFKA_PRIVATE_KEY)) {
+                    TRANSFER_SERVICE_CERTIFICATE, TRANSFER_SERVICE_PRIVATE_KEY, REDIS_CERTIFICATE, REDIS_PRIVATE_KEY,
+                    KAFKA_CERTIFICATE, KAFKA_PRIVATE_KEY)) {
                 openssl.copyFileFromContainer(OUTPUT_IN_CONTAINER + "/" + file, directory.resolve(file).toString());
             }
             return directory;

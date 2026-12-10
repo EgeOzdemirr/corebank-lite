@@ -116,6 +116,30 @@ class TransferSecurityTest {
         assertThat(create(TestTokens.maker("maker-1"), key)).hasStatus(HttpStatus.ACCEPTED);
     }
 
+    /** open-banking-service relays payments over gRPC only (ADR-0026); its token opens nothing here. */
+    @Test
+    void relayToken_isRefusedOnTheHttpApi() {
+        String relay = TestTokens.relay();
+
+        assertThat(create(relay, UUID.randomUUID().toString())).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(read(TRANSFERS, relay)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(read(TRANSFERS + "/" + UUID.randomUUID(), relay)).hasStatus(HttpStatus.FORBIDDEN);
+        verifyNoInteractions(createTransferService, transferQueryService);
+    }
+
+    /** Even a person's role given to the relay by mistake does not open the HTTP API to it. */
+    @Test
+    void relayToken_withAPersonsRole_isStillRefused() {
+        String relayWithCreate = TestTokens.forServiceAccount(TestTokens.RELAY_CLIENT)
+                .roles("PAYMENT_INITIATION", "TRANSFER_CREATE", "TRANSFER_APPROVE")
+                .customerId(TestTokens.CUSTOMER.toString()).sign();
+
+        assertThat(create(relayWithCreate, UUID.randomUUID().toString())).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(decide("approval", relayWithCreate)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(read(TRANSFERS, relayWithCreate)).hasStatus(HttpStatus.FORBIDDEN);
+        verifyNoInteractions(createTransferService, approveTransferService, transferQueryService);
+    }
+
     @Test
     void unlistedEndpoint_isDeniedEvenWithAValidToken() {
         assertThat(mvc.delete().uri(TRANSFERS + "/{id}", UUID.randomUUID())
@@ -143,6 +167,10 @@ class TransferSecurityTest {
             request.header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token));
         }
         return request.exchange();
+    }
+
+    private MvcTestResult read(String uri, String token) {
+        return mvc.get().uri(uri).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
     }
 
     private MvcTestResult decide(String decision, String token) {

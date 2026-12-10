@@ -4,11 +4,12 @@ import io.grpc.Metadata;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
 import io.grpc.ServerInterceptor;
+import io.grpc.ServerMethodDefinition;
+import io.grpc.ServerServiceDefinition;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
 import org.springframework.grpc.server.GlobalServerInterceptor;
-import org.springframework.grpc.server.security.AuthenticationProcessInterceptor;
-import org.springframework.grpc.server.security.GrpcSecurity;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 
 /**
@@ -39,25 +40,46 @@ public class FakeAccountServiceConfiguration {
                 fakeTokenEndpoint::tokenUri);
     }
 
-    // GrpcSecurity's builder API declares a plain Exception.
-    @SuppressWarnings("PMD.SignatureDeclareThrowsException")
+    /**
+     * The fake shares the test's gRPC server with transfer-service's own payment initiation API, whose security rules
+     * refuse every other service. The fake stands in for another service, so its calls must not pass through them:
+     * this interceptor runs first and hands the fake's calls straight to the fake, recording their authorization
+     * header; every other call continues through transfer-service's interceptors.
+     */
     @Bean
     @GlobalServerInterceptor
-    AuthenticationProcessInterceptor openFakeAccountService(GrpcSecurity grpcSecurity) throws Exception {
-        return grpcSecurity.authorizeRequests(requests -> requests.allRequests().permitAll()).build();
+    ServerInterceptor fakeAccountServiceCalls(FakeLedgerService fakeLedgerService) {
+        return new FakeAccountServiceCalls(fakeLedgerService);
     }
 
-    @Bean
-    @GlobalServerInterceptor
-    ServerInterceptor recordAuthorization(FakeLedgerService fakeLedgerService) {
-        return new ServerInterceptor() {
-            @Override
-            public <RequestT, ResponseT> ServerCall.Listener<RequestT> interceptCall(
-                    ServerCall<RequestT, ResponseT> call, Metadata headers,
-                    ServerCallHandler<RequestT, ResponseT> next) {
-                fakeLedgerService.recordAuthorization(headers.get(AUTHORIZATION));
+    private static final class FakeAccountServiceCalls implements ServerInterceptor, Ordered {
+
+        private final FakeLedgerService fakeLedgerService;
+        private final ServerServiceDefinition unintercepted;
+
+        private FakeAccountServiceCalls(FakeLedgerService fakeLedgerService) {
+            this.fakeLedgerService = fakeLedgerService;
+            this.unintercepted = fakeLedgerService.bindService();
+        }
+
+        @Override
+        public int getOrder() {
+            return Ordered.HIGHEST_PRECEDENCE;
+        }
+
+        @Override
+        public <RequestT, ResponseT> ServerCall.Listener<RequestT> interceptCall(
+                ServerCall<RequestT, ResponseT> call, Metadata headers, ServerCallHandler<RequestT, ResponseT> next) {
+            ServerMethodDefinition<?, ?> fakeMethod =
+                    unintercepted.getMethod(call.getMethodDescriptor().getFullMethodName());
+            if (fakeMethod == null) {
                 return next.startCall(call, headers);
             }
-        };
+            fakeLedgerService.recordAuthorization(headers.get(AUTHORIZATION));
+            @SuppressWarnings("unchecked")
+            ServerCallHandler<RequestT, ResponseT> fakeHandler =
+                    (ServerCallHandler<RequestT, ResponseT>) fakeMethod.getServerCallHandler();
+            return fakeHandler.startCall(call, headers);
+        }
     }
 }

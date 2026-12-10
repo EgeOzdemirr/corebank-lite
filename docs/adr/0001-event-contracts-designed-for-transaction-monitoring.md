@@ -152,3 +152,11 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   is now kept in Spring Boot's authorized client service instead of an identical bean of its own. The gateway is
   reactive and keeps its own token classes. Like the other libraries it knows no service and no domain (ArchUnit);
   `ServiceAccountTokenSupplierTest` moved into the library.
+- **2026-12-10: `initiatingClientId`, an optional field of the transfer details.** A payment that a third party
+  initiated and the customer authorised in open-banking-service becomes a transfer whose maker is the customer
+  (ADR-0026). The service that relayed it is published as `initiatingClientId` in `transfer-details.v1.json`, so every
+  transfer and reversal event carries it: the realm client id (`open-banking-service`), or null for a customer's own
+  request. It is additive and optional, so v1 stays: notification-service reads only the fields it needs from the JSON
+  tree and audit-service keeps whole messages, so a consumer of an older build is not disturbed by it during an
+  update. Monitoring (P4) tells relayed payments apart by the channel `OPEN_BANKING` and this field together. It names
+  a service, never a person, and the schema limits it to a client id's characters.

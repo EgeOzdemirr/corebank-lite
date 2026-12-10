@@ -7,8 +7,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Optional;
-import java.util.UUID;
-import java.util.regex.Pattern;
 import org.slf4j.MDC;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -21,19 +19,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>The actor is the subject of the validated access token (ADR-0012); this filter runs after Spring Security's,
  * so the token has been checked by then. An {@code X-Actor-User-Id} header is ignored. The correlation id header is
- * validated so that callers cannot inject arbitrary text into logs and events.
+ * validated by {@link CorrelationIds}.
  */
 @Component
 class LoggingContextFilter extends OncePerRequestFilter {
 
     static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
 
-    private static final Pattern SAFE_HEADER_VALUE = Pattern.compile("^[A-Za-z0-9._:-]{1,64}$");
-
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String correlationId = correlationIdOf(request);
+        String correlationId = CorrelationIds.fromCaller(request.getHeader(CORRELATION_ID_HEADER));
         MDC.put(MdcRequestContext.CORRELATION_ID_KEY, correlationId);
         authenticatedActor().ifPresent(actor -> MDC.put(MdcRequestContext.ACTOR_USER_ID_KEY, actor));
         response.setHeader(CORRELATION_ID_HEADER, correlationId);
@@ -43,14 +39,6 @@ class LoggingContextFilter extends OncePerRequestFilter {
             MDC.remove(MdcRequestContext.CORRELATION_ID_KEY);
             MDC.remove(MdcRequestContext.ACTOR_USER_ID_KEY);
         }
-    }
-
-    private static String correlationIdOf(HttpServletRequest request) {
-        String header = request.getHeader(CORRELATION_ID_HEADER);
-        if (header == null || !SAFE_HEADER_VALUE.matcher(header).matches()) {
-            return UUID.randomUUID().toString();
-        }
-        return header;
     }
 
     private static Optional<String> authenticatedActor() {

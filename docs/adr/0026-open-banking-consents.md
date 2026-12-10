@@ -213,3 +213,71 @@ events keeps its size.
 
 **Known limits.** The checks are made at each request, not held across a page and the next: a page read just before a
 closing is still served. Paging is by offset, so lines posted between two page reads shift the pages.
+
+### 2026-12-10: payment initiation, transfer-service's side and its trust boundary
+
+**What this step adds.** open-banking-service will relay payments that third parties initiate and customers authorise
+(the next step stores them and asks the customer). This step builds what transfer-service needs for that and
+decides where the trust between the two services ends.
+
+**A payment becomes an ordinary transfer of the customer.** transfer-service serves a second gRPC API,
+`corebank.transfers.v1.PaymentInitiationService`, on port 9091 (TLS with a certificate of the development PKI,
+`transfer-service.crt`, ADR-0013). `InitiatePayment` creates the transfer through the same use case as the customer
+API: the maker is the customer's user id (the subject of the login that authorised the payment), the customer id is
+the one whose account is debited, the channel is `OPEN_BANKING`, and ownership, the single and daily limits and
+maker-checker apply exactly as for any transfer. The payment id is the idempotency key: a repeated call returns the
+transfer it created, as it is now, before any check runs again (the first call may itself have used up the daily
+limit); the same id for a different payment is refused with ALREADY_EXISTS `PAYMENT_ID_CONFLICT`. A rule's refusal is
+a definite rejection with its code in `google.rpc.ErrorInfo` (for example `DAILY_LIMIT_EXCEEDED`); UNAVAILABLE and
+INTERNAL leave the outcome unknown, and the caller asks again with the same payment id. `GetPaymentTransfer` returns a
+transfer's status and failure code, only for a transfer this caller initiated; any other is NOT_FOUND. The customer
+API refuses the `OPEN_BANKING` channel with 400 `CHANNEL_NOT_ALLOWED`, so monitoring can rely on it.
+
+**The trust boundary.** The customer authorises a payment in open-banking-service with their own login; their token
+never reaches transfer-service. transfer-service accepts "this customer authorised this payment" on
+open-banking-service's word, proven only by that service's account token with the realm role `PAYMENT_INITIATION`.
+That is a real delegation of trust, and it is bounded by these compensating controls:
+
+1. **transfer-service checks the debtor account itself.** It asks account-service whether the account belongs to the
+   customer named in the request and is open, as for the customer API; a foreign account is refused with
+   PERMISSION_DENIED `SOURCE_ACCOUNT_NOT_OWNED` before anything is recorded (`InitiatePaymentServiceTest`,
+   `PaymentInitiationGrpcIT`). open-banking-service cannot debit an account by naming it.
+2. **The relaying service is recorded apart from the maker.** The maker stays the customer, so segregation-of-duties
+   rules keep comparing people, and the envelope's actor of the payment's events is the customer too. The service
+   that relayed the authorisation is the client its token was issued to (`azp`), stored as `initiating_client` on the
+   transfer (migration V13, allowed only with `OPEN_BANKING`) and published as the optional field
+   `initiatingClientId` of every transfer event (ADR-0001: additive and optional within v1; null for a customer's own
+   request). audit-service keeps whole messages, so the audit trail shows it next to the maker; the audit viewer
+   does not mask it, since it names a service, not a person.
+3. **`PAYMENT_INITIATION` opens two methods and nothing else.** transfer-service's gRPC rules give the role
+   `InitiatePayment` and `GetPaymentTransfer`; every other call, health and reflection included, and any method added
+   later, is refused until a rule names it. The HTTP API refuses any token carrying the role with 403, even one given
+   a person's role by mistake, so open-banking-service cannot list, read, approve or create transfers there. Its
+   other role, `ACCOUNT_LOOKUP`, reaches account-service's lookups and reads only (ADR-0013).
+
+**If open-banking-service were taken over.** An attacker with its service account could initiate transfers from any
+customer's open account to any account, as that customer, within that customer's limits: transfer-service would
+check ownership against the customer id the attacker names, which the attacker can choose. What the attacker could
+not do: move money between accounts of different customers without naming the owner, exceed the single and daily
+limits, skip a checker above the approval threshold, approve, reject or reverse anything, read transfers, post to the
+ledger directly, or hide their path: every such transfer carries `initiatingClientId=open-banking-service` and
+channel `OPEN_BANKING`, so monitoring (P4) can watch that channel, and revoking the client's secret or the role in
+Keycloak stops it within a token's lifetime. That residual risk is accepted for P1 and is the reason for the controls
+above.
+
+**Why not token exchange.** The alternative (b) was to forward the customer's own authority: open-banking-service
+exchanges the customer's token for one with the audience transfer-service (OAuth 2.0 Token Exchange, RFC 8693), and
+transfer-service checks the customer's signature-backed identity instead of the service's word. It would close the
+gap above, since a stolen service account could no longer name any customer. It was not chosen (a) for P1 because:
+the customer's authorisation happens at open-banking-service's API and may be followed by an unknown outcome and a
+retry from a job, long after the customer's token has expired, so the exchanged token would have to be stored or
+refreshed, which is a long-lived credential of the customer in a third service; the realm would have to allow
+open-banking-service to exchange every customer's token for transfer-service (Keycloak 26's standard token exchange,
+enabled per client and limited by audience), a broad permission of its own; and transfer-service would then accept
+customer tokens on its internal path as well as on its HTTP API, with different audiences and lifetimes. The controls
+above bound the delegation instead. Token exchange stays the next step if the residual risk is no longer acceptable,
+together with a signed authorisation record that transfer-service could verify.
+
+**Known limits.** open-banking-service's token does not yet name transfer-service as an audience and nothing calls the
+API yet; the next step adds the audience, the payments and their events. The relayed payment's correlation id comes
+from the caller's `x-correlation-id` metadata, checked like the HTTP header.

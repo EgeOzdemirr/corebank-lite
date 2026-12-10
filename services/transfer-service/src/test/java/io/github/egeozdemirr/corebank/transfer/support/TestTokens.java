@@ -60,6 +60,19 @@ public final class TestTokens {
         return forUser(user).roles("TRANSFER_REVERSE").sign();
     }
 
+    /** The client id of open-banking-service's service account, which relays payments (ADR-0026). */
+    public static final String RELAY_CLIENT = "open-banking-service";
+
+    /** The service account token of {@code client}, as Keycloak issues it for client credentials. */
+    public static Builder forServiceAccount(String client) {
+        return new Builder(UUID.randomUUID().toString()).authorizedParty(client);
+    }
+
+    /** open-banking-service's service account with the one role it holds here. */
+    public static String relay() {
+        return forServiceAccount(RELAY_CLIENT).roles("PAYMENT_INITIATION").sign();
+    }
+
     public static Builder forUser(String subject) {
         return new Builder(subject);
     }
@@ -99,6 +112,12 @@ public final class TestTokens {
 
         public Builder customerId(String customerId) {
             claims.claim("customer_id", customerId);
+            return this;
+        }
+
+        /** The {@code azp} claim: the client the token was issued to. */
+        public Builder authorizedParty(String client) {
+            claims.claim("azp", client);
             return this;
         }
 

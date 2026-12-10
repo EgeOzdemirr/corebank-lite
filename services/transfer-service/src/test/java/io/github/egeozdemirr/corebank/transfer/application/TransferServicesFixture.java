@@ -49,6 +49,7 @@ final class TransferServicesFixture {
     final RecoverUnknownPostingsService recoveryService = new RecoverUnknownPostingsService(store,
             new PostingRecoveryStep(store, postingStep, store, recorder, recoveryPolicy, clock), actorContext,
             recoveryPolicy, clock);
+    final InitiatePaymentService paymentService = new InitiatePaymentService(createService, store, actorContext);
     final ExpireOverdueApprovalsService expiryService =
             new ExpireOverdueApprovalsService(store, recorder, actorContext, ISTANBUL, clock);
 

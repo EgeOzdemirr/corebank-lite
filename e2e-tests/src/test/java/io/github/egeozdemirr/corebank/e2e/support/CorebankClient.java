@@ -31,6 +31,8 @@ public final class CorebankClient {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final String JSON = "application/json";
     private static final String CURRENCY = "TRY";
+    private static final String CUSTOMER_CHANNEL = "INTERNET_BANKING";
+    private static final String OPEN_BANKING_CHANNEL = "OPEN_BANKING";
     private static final String CORRELATION_HEADER = "X-Correlation-Id";
     private static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
     private static final String TRACE_PARENT_HEADER = "traceparent";
@@ -191,11 +193,27 @@ public final class CorebankClient {
                 transferRequest(sourceAccountId, targetIban, beneficiaryName, amount), headers);
     }
 
+    /**
+     * As {@link #createTransfer}, claiming the OPEN_BANKING channel, which only a payment relayed by
+     * open-banking-service may carry (ADR-0026).
+     */
+    public Response createTransferClaimingOpenBanking(String sourceAccountId, String targetIban,
+                                                      String beneficiaryName, String amount) {
+        return post(CorebankEnvironment.TRANSFER_SERVICE, TRANSFERS_PATH,
+                transferRequest(sourceAccountId, targetIban, beneficiaryName, amount, OPEN_BANKING_CHANNEL),
+                withIdempotencyKey(bearer(CUSTOMER)));
+    }
+
     private static Map<String, Object> transferRequest(String sourceAccountId, String targetIban,
                                                        String beneficiaryName, String amount) {
+        return transferRequest(sourceAccountId, targetIban, beneficiaryName, amount, CUSTOMER_CHANNEL);
+    }
+
+    private static Map<String, Object> transferRequest(String sourceAccountId, String targetIban,
+                                                       String beneficiaryName, String amount, String channel) {
         return Map.of("sourceAccountId", sourceAccountId, "targetIban", targetIban,
                 "beneficiaryName", beneficiaryName, "amount", Map.of("amount", amount, "currency", CURRENCY),
-                "channel", "INTERNET_BANKING");
+                "channel", channel);
     }
 
     public Response approveTransfer(String transferId) {

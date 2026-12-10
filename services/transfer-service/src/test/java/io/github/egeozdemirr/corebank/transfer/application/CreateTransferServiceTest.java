@@ -11,6 +11,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.account.AccountReference;
 import io.github.egeozdemirr.corebank.transfer.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.AccountNotActiveException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.AccountNotFoundException;
+import io.github.egeozdemirr.corebank.transfer.domain.exception.ChannelNotAllowedException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.CustomerIdentityRequiredException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.DailyLimitExceededException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.SingleTransactionLimitExceededException;
@@ -216,6 +217,19 @@ class CreateTransferServiceTest {
 
         assertThatThrownBy(() -> fixture.createService.create(fromStaff))
                 .isInstanceOf(CustomerIdentityRequiredException.class);
+        assertThat(fixture.accounts.lookups()).isZero();
+        assertThat(fixture.store.storedCount()).isZero();
+    }
+
+    /** Only a payment that open-banking-service relays may carry the OPEN_BANKING channel (ADR-0026). */
+    @Test
+    void openBankingChannel_isRefusedFromTheCustomerBeforeAnythingIsLookedUp() {
+        CreateTransferCommand claimingOpenBanking = new CreateTransferCommand(fixture.source.accountId(),
+                fixture.target.iban(), new BeneficiaryName(TestTransfers.BENEFICIARY_NAME), money("10.00"),
+                TransferChannel.OPEN_BANKING, MAKER, TestTransfers.CUSTOMER, TestTransfers.newKey());
+
+        assertThatThrownBy(() -> fixture.createService.create(claimingOpenBanking))
+                .isInstanceOf(ChannelNotAllowedException.class);
         assertThat(fixture.accounts.lookups()).isZero();
         assertThat(fixture.store.storedCount()).isZero();
     }
