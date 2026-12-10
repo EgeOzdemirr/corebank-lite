@@ -82,6 +82,7 @@ public final class CorebankEnvironment {
     private static final Duration BROWSER_TESTS_TIMEOUT = Duration.ofMinutes(3);
     private static final String JAEGER_IMAGE = "jaegertracing/jaeger:2.23.0";
     private static final String JAEGER = "jaeger";
+    private static final String KEYCLOAK = "keycloak";
     private static final int JAEGER_QUERY_PORT = 16686;
     /** Where every service sends its spans over OTLP/HTTP inside the network (ADR-0019). */
     private static final String OTLP_TRACES_ENDPOINT = "http://" + JAEGER + ":4318/v1/traces";
@@ -243,7 +244,7 @@ public final class CorebankEnvironment {
         kafkaInit = kafkaInit();
 
         keycloak = new GenericContainer<>(DockerImageName.parse(KEYCLOAK_IMAGE))
-                .withNetwork(network).withNetworkAliases("keycloak")
+                .withNetwork(network).withNetworkAliases(KEYCLOAK)
                 .withCommand("start-dev", "--import-realm")
                 .withEnv(Map.of(
                         "KC_BOOTSTRAP_ADMIN_USERNAME", "e2e-admin",
@@ -470,7 +471,10 @@ public final class CorebankEnvironment {
         container(service).start();
     }
 
-    /** Keeps every service's output under target/e2e-logs for a failed CI run (synthetic data only). */
+    /**
+     * Keeps every service's output under target/e2e-logs for a failed CI run (synthetic data only), with the panel's,
+     * Keycloak's and Jaeger's: when logins or trace queries fail, their side of the story is needed too.
+     */
     public void saveLogs(Path directory) {
         try {
             Files.createDirectories(directory);
@@ -480,8 +484,12 @@ public final class CorebankEnvironment {
                     Files.writeString(directory.resolve(service + ".log"), logs(service), StandardCharsets.UTF_8);
                 }
             }
-            if (panel.isRunning()) {
-                Files.writeString(directory.resolve(PANEL + ".log"), panel.getLogs(), StandardCharsets.UTF_8);
+            for (Map.Entry<String, GenericContainer<?>> infrastructure : Map.of(PANEL, panel, KEYCLOAK, keycloak,
+                    JAEGER, jaeger).entrySet()) {
+                if (infrastructure.getValue().isRunning()) {
+                    Files.writeString(directory.resolve(infrastructure.getKey() + ".log"),
+                            infrastructure.getValue().getLogs(), StandardCharsets.UTF_8);
+                }
             }
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
