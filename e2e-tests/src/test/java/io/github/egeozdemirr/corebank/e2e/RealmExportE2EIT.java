@@ -32,16 +32,17 @@ class RealmExportE2EIT {
     private static final String AUDIT_READ = "AUDIT_READ";
     private static final String LEDGER_POSTING = "LEDGER_POSTING";
     private static final String ACCOUNT_LOOKUP = "ACCOUNT_LOOKUP";
+    private static final String PAYMENT_INITIATION = "PAYMENT_INITIATION";
     private static final String OB_TPP = "OB_TPP";
     /** Roles of clients, never of a person: services and the synthetic third party (ADR-0013, ADR-0026). */
     private static final Map<String, Set<String>> CLIENT_ROLES = Map.of(
             "transfer-service", Set.of(LEDGER_POSTING),
-            "open-banking-service", Set.of(ACCOUNT_LOOKUP),
+            "open-banking-service", Set.of(ACCOUNT_LOOKUP, PAYMENT_INITIATION),
             "demo-tpp", Set.of(OB_TPP));
 
     /** Every role of the realm except Keycloak's own defaults (default-roles-corebank, offline_access, ...). */
     private static final Set<String> BUSINESS_ROLES = Set.of(TRANSFER_CREATE, TRANSFER_APPROVE, TRANSFER_REVERSE,
-            ACCOUNT_ADMIN, USER_ADMIN, AUDIT_READ, LEDGER_POSTING, ACCOUNT_LOOKUP, OB_TPP);
+            ACCOUNT_ADMIN, USER_ADMIN, AUDIT_READ, LEDGER_POSTING, ACCOUNT_LOOKUP, PAYMENT_INITIATION, OB_TPP);
 
     /** Pairs one person must never hold together (segregation of duties); P4 adds users that break them on purpose. */
     private static final List<Set<String>> CONFLICTING_ROLES = List.of(

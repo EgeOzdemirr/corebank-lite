@@ -1,14 +1,21 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.security;
 
+import static org.springframework.security.authorization.AuthorizationManagers.allOf;
+import static org.springframework.security.authorization.AuthorizationManagers.not;
+
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
 /**
  * Who may call which HTTP endpoint (ADR-0012). Creating a transfer needs {@code TRANSFER_CREATE}, requesting its
@@ -27,6 +34,12 @@ public class SecurityConfig {
     private static final String[] DECISIONS = {TRANSFERS + "/*/approval", TRANSFERS + "/*/rejection",
         REVERSALS + "/*/approval", REVERSALS + "/*/rejection"};
     private static final String[] API_DOCUMENTATION = {"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"};
+    /**
+     * The service account that relays open banking payments uses the payment initiation API only (ADR-0026): its
+     * token is refused here even if it were given a person's role by mistake.
+     */
+    private static final AuthorizationManager<RequestAuthorizationContext> NOT_A_PAYMENT_RELAY =
+            not(AuthorityAuthorizationManager.hasAuthority(Roles.PAYMENT_INITIATION));
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, RequesterTokenConverter tokenConverter,
@@ -41,15 +54,15 @@ public class SecurityConfig {
                     if (publicApiDocumentation) {
                         requests.requestMatchers(API_DOCUMENTATION).permitAll();
                     }
-                    requests.requestMatchers(HttpMethod.POST, TRANSFERS).hasAuthority(Roles.TRANSFER_CREATE)
-                            .requestMatchers(HttpMethod.POST, REVERSALS).hasAuthority(Roles.TRANSFER_REVERSE)
-                            .requestMatchers(HttpMethod.POST, DECISIONS).hasAuthority(Roles.TRANSFER_APPROVE)
+                    requests.requestMatchers(HttpMethod.POST, TRANSFERS).access(person(Roles.TRANSFER_CREATE))
+                            .requestMatchers(HttpMethod.POST, REVERSALS).access(person(Roles.TRANSFER_REVERSE))
+                            .requestMatchers(HttpMethod.POST, DECISIONS).access(person(Roles.TRANSFER_APPROVE))
                             .requestMatchers(HttpMethod.GET, REVERSAL_QUEUE)
-                            .hasAnyAuthority(Roles.TRANSFER_APPROVE, Roles.TRANSFER_REVERSE)
+                            .access(person(Roles.TRANSFER_APPROVE, Roles.TRANSFER_REVERSE))
                             // The use cases limit a list or a read to what the requester may see: a single
                             // reversal only to reviewers, answering anyone else with 404.
                             .requestMatchers(HttpMethod.GET, TRANSFERS, TRANSFERS + "/*", REVERSALS + "/*")
-                            .authenticated()
+                            .access(allOf(AuthenticatedAuthorizationManager.authenticated(), NOT_A_PAYMENT_RELAY))
                             .anyRequest().denyAll();
                 })
                 .oauth2ResourceServer(resourceServer -> resourceServer
@@ -60,5 +73,10 @@ public class SecurityConfig {
                         .authenticationEntryPoint(problemHandler)
                         .accessDeniedHandler(problemHandler))
                 .build();
+    }
+
+    /** One of {@code roles}, held by a person's token, not by the payment relay's. */
+    private static AuthorizationManager<RequestAuthorizationContext> person(String... roles) {
+        return allOf(AuthorityAuthorizationManager.hasAnyAuthority(roles), NOT_A_PAYMENT_RELAY);
     }
 }

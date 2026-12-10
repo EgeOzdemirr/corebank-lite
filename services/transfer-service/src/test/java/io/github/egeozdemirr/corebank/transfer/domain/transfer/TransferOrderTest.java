@@ -57,4 +57,28 @@ class TransferOrderTest {
         assertThatThrownBy(() -> new BeneficiaryName("x".repeat(BeneficiaryName.MAX_LENGTH + 1)))
                 .isInstanceOf(InvalidBeneficiaryNameException.class);
     }
+
+    @Test
+    void initiatingClient_onlyOnTheOpenBankingChannel() {
+        InitiatingClient relay = new InitiatingClient("open-banking-service");
+        AccountReference source = account(SOURCE_IBAN, TRY);
+        AccountReference target = account(TARGET_IBAN, TRY);
+
+        TransferOrder relayed = new TransferOrder(source, target, BENEFICIARY, money("1.00"),
+                TransferChannel.OPEN_BANKING, MAKER, relay);
+
+        assertThat(relayed.initiatingClient()).contains(relay);
+        assertThat(new TransferOrder(source, target, BENEFICIARY, money("1.00"), TransferChannel.MOBILE, MAKER)
+                .initiatingClient()).isEmpty();
+        assertThatThrownBy(() -> new TransferOrder(source, target, BENEFICIARY, money("1.00"),
+                TransferChannel.MOBILE, MAKER, relay)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void initiatingClient_isAClientIdOfTheRealm() {
+        assertThat(new InitiatingClient("open-banking-service").clientId()).isEqualTo("open-banking-service");
+        assertThatThrownBy(() -> new InitiatingClient("")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new InitiatingClient("Open Banking")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new InitiatingClient("a".repeat(65))).isInstanceOf(IllegalArgumentException.class);
+    }
 }

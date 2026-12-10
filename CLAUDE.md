@@ -14,7 +14,8 @@ Context for AI assistants (and humans) working in this repository.
 - Maven multi-module monorepo, Java 21, Spring Boot 4.1.x, Spring Cloud 2025.1.x (BOM only so far).
 - `contracts/`: versioned JSON Schemas and generated DTOs for events. See ADR-0001.
 - `contracts-grpc/`: versioned `.proto` files and generated stubs for internal synchronous calls (transfer-service ->
-  account-service). Kept apart so event consumers do not depend on gRPC. See ADR-0004.
+  account-service, open-banking-service -> account-service and transfer-service). Kept apart so event consumers do not
+  depend on gRPC. See ADR-0004.
 - `libs/crypto/`: field encryption, keyed hashes and key loading (ADR-0014). Depends on the JDK and Tink only
   (ArchUnit); each service keeps its own settings, key port and list of encrypted columns.
 - `libs/outbox/`: the outbox writer and the relay to Kafka, with cleanup and backlog metric (ADR-0007), as Spring Boot
@@ -31,7 +32,11 @@ Context for AI assistants (and humans) working in this repository.
   domain code is never shared between services (ADR-0001). A copied technical class moves into a library before a
   change of behaviour; a mechanical change applied identically to every copy (dead code, renaming) stays in the copies.
 - `services/account-service/`: accounts, double-entry ledger, balances, transactional outbox. PostgreSQL + Flyway.
-- `services/transfer-service/`: transfers, maker-checker, limits, idempotency, posting over gRPC, outbox, jobs.
+- `services/transfer-service/`: transfers, maker-checker, limits, idempotency, posting over gRPC, outbox, jobs. Its
+  own gRPC API, `PaymentInitiationService` (ADR-0026), turns a payment a customer authorised in open-banking-service
+  into a transfer of that customer on the OPEN_BANKING channel (the customer API refuses that channel); only
+  `PAYMENT_INITIATION` reaches it, every other gRPC call is refused, and the HTTP API refuses that role's tokens. The
+  relaying client is recorded as `initiatingClientId` (transfer table and transfer events).
 - `services/audit-service/`: consumes every catalog topic into an append-only SHA-256 hash chain (ADR-0010, ADR-0011);
   JDBC only, no JPA.
 - `services/notification-service/`: consumes the posted, failed and reversed transfer topics and notifies the holders
@@ -62,8 +67,8 @@ Context for AI assistants (and humans) working in this repository.
   `docker compose up -d --build --force-recreate --wait` (Compose 2.38 keeps a container whose image alone changed).
   `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one.
   `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo).
-- Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081, audit-service HTTP 8082, gateway 8083,
-  open-banking-service HTTP 8084, panel 4200;
+- Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081 and gRPC 9091, audit-service HTTP 8082,
+  gateway 8083, open-banking-service HTTP 8084, panel 4200;
   management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8095; Prometheus 9095,
   Grafana 3000 and Jaeger 16686 (UI) and 4318 (OTLP) in compose (all configurable through `.env`).
 - Tracing (ADR-0019): the outbox stores each event's `traceparent` and the relay sends it as a Kafka header; logs are

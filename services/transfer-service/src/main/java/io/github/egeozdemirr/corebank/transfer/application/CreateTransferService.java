@@ -4,10 +4,12 @@ import io.github.egeozdemirr.corebank.transfer.application.port.AccountDirectory
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferReader;
 import io.github.egeozdemirr.corebank.transfer.domain.account.CustomerId;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.AccountNotActiveException;
+import io.github.egeozdemirr.corebank.transfer.domain.exception.ChannelNotAllowedException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.CustomerIdentityRequiredException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.SourceAccountNotOwnedException;
 import io.github.egeozdemirr.corebank.transfer.domain.policy.TransferPolicy;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
+import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferChannel;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferOrder;
 import java.time.Clock;
@@ -16,7 +18,8 @@ import org.springframework.stereotype.Service;
 /**
  * Creates a transfer. Every check that can fail runs before anything is recorded, so a rejected request leaves no
  * row, no event and no limit usage behind; then the transfer is recorded and, if approved, posted. Only a customer
- * creates transfers, and only from their own account (ADR-0012).
+ * creates transfers, and only from their own account (ADR-0012); the same checks hold for a payment that
+ * open-banking-service relays (ADR-0026). Only such a relayed payment may use the {@code OPEN_BANKING} channel.
  */
 @Service
 public class CreateTransferService {
@@ -40,17 +43,19 @@ public class CreateTransferService {
     }
 
     /**
-     * Local checks first (customer login, single limit), so an invalid request never waits for account-service.
+     * Local checks first (channel, customer login, single limit), so an invalid request never waits for
+     * account-service.
      * Ownership is checked before the account's state, so a customer learns nothing about someone else's account.
      */
     public Transfer create(CreateTransferCommand command) {
+        requireChannelAllowed(command);
         CustomerId customer = requireCustomer(command);
         policy.requireWithinSingleTransactionLimit(command.amount());
         CustomerAccount source = requireActive(requireOwnedBy(accountDirectory.findById(command.sourceAccountId()),
                 customer));
         CustomerAccount target = requireActive(accountDirectory.findByIban(command.targetIban()));
         TransferOrder order = new TransferOrder(source.reference(), target.reference(), command.beneficiaryName(),
-                command.amount(), command.channel(), command.maker());
+                command.amount(), command.channel(), command.maker(), command.initiatedBy());
         Transfer transfer = Transfer.request(TransferId.newId(), order, policy, clock.instant());
         Transfer recorded = recordOnce(transfer, command);
         return postingStep.postIfApproved(recorded);
@@ -68,6 +73,13 @@ public class CreateTransferService {
             Transfer existing = transferReader.findByIdempotencyKey(command.maker(), command.idempotencyKey())
                     .orElseThrow(() -> duplicate);
             throw new IdempotencyKeyAlreadyUsedException(existing.id(), duplicate);
+        }
+    }
+
+    /** The channel is the payment's origin as monitoring sees it: OPEN_BANKING only through the relaying service. */
+    private static void requireChannelAllowed(CreateTransferCommand command) {
+        if (command.channel() == TransferChannel.OPEN_BANKING && command.initiatedBy() == null) {
+            throw new ChannelNotAllowedException(command.channel());
         }
     }
 

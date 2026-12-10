@@ -77,10 +77,18 @@ class ArchitectureTest {
             .should().dependOnClassesThat().resideInAnyPackage(
                     "io.github.egeozdemirr.corebank.contracts", "io.github.egeozdemirr.corebank.contracts.events..");
 
+    /** account-service's API is called by the gRPC client adapter alone (ADR-0004). */
     @ArchTest
-    static final ArchRule ONLY_THE_GRPC_ADAPTER_KNOWS_THE_GRPC_CONTRACTS = noClasses()
+    static final ArchRule ONLY_THE_GRPC_ADAPTER_KNOWS_THE_LEDGER_CONTRACTS = noClasses()
             .that().resideOutsideOfPackage("..transfer.infrastructure.grpc..")
-            .should().dependOnClassesThat().resideInAPackage("io.github.egeozdemirr.corebank.contracts.grpc..");
+            .should().dependOnClassesThat().resideInAPackage("io.github.egeozdemirr.corebank.contracts.grpc.ledger..");
+
+    /** The service's own payment initiation API is translated by its gRPC api package alone (ADR-0026). */
+    @ArchTest
+    static final ArchRule ONLY_THE_GRPC_API_KNOWS_THE_PAYMENT_INITIATION_CONTRACTS = noClasses()
+            .that().resideOutsideOfPackage("..transfer.api.grpc..")
+            .should().dependOnClassesThat()
+            .resideInAPackage("io.github.egeozdemirr.corebank.contracts.grpc.transfers..");
 
     /**
      * Kafka is an outbox detail: the service writes outbox rows and the outbox library's relay publishes them; no class

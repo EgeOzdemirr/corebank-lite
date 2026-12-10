@@ -37,7 +37,7 @@ EXPOSE 8080 9090 8090
 COPY --from=build /workspace/services/account-service/target/*.jar /app/app.jar
 
 FROM runtime AS transfer-service
-EXPOSE 8081 8091
+EXPOSE 8081 9091 8091
 COPY --from=build /workspace/services/transfer-service/target/*.jar /app/app.jar
 
 FROM runtime AS audit-service

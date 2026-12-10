@@ -298,7 +298,15 @@ public final class CorebankEnvironment {
                 Map.entry("TRANSFER_SERVICE_CLIENT_SECRET", transferServiceClientSecret),
                 Map.entry("GRPC_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE),
                 Map.entry("TRANSFER_PII_KEYS", transferPiiKeys),
-                Map.entry("TRANSFER_IDEMPOTENCY_HMAC_KEY", transferIdempotencyHmacKey)));
+                Map.entry("TRANSFER_IDEMPOTENCY_HMAC_KEY", transferIdempotencyHmacKey),
+                Map.entry("GRPC_SERVER_TLS_CERTIFICATE",
+                        "file:" + TLS_DIRECTORY + DevelopmentCertificates.TRANSFER_SERVICE_CERTIFICATE),
+                Map.entry("GRPC_SERVER_TLS_PRIVATE_KEY",
+                        "file:" + TLS_DIRECTORY + DevelopmentCertificates.TRANSFER_SERVICE_PRIVATE_KEY)))
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.TRANSFER_SERVICE_CERTIFICATE,
+                        EVERYONE_READ), TLS_DIRECTORY + DevelopmentCertificates.TRANSFER_SERVICE_CERTIFICATE)
+                .withCopyToContainer(readable(certificates, DevelopmentCertificates.TRANSFER_SERVICE_PRIVATE_KEY,
+                        OWNER_AND_GROUP_READ), TLS_DIRECTORY + DevelopmentCertificates.TRANSFER_SERVICE_PRIVATE_KEY);
         auditService = service(AUDIT_SERVICE, AUDIT_HTTP_PORT, Map.of(
                 "AUDIT_DB_URL", jdbcUrlInNetwork(AUDIT_DATABASE),
                 "AUDIT_DB_USERNAME", DATABASE_USER,

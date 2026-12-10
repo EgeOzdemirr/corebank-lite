@@ -6,10 +6,13 @@ import io.github.egeozdemirr.corebank.transfer.domain.exception.SameAccountTrans
 import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * What the maker asked for. Immutable: approval and posting change the transfer's status, never its content.
- * Invariants: two different accounts, a positive amount, and one currency on both accounts and the amount.
+ * Invariants: two different accounts, a positive amount, one currency on both accounts and the amount, and an
+ * initiating client only on the {@code OPEN_BANKING} channel. The initiating client is {@code null} when the maker
+ * asked transfer-service directly.
  */
 public record TransferOrder(
         AccountReference source,
@@ -17,7 +20,14 @@ public record TransferOrder(
         BeneficiaryName beneficiaryName,
         Money amount,
         TransferChannel channel,
-        UserId maker) {
+        UserId maker,
+        InitiatingClient initiatedBy) {
+
+    /** An order the maker gave transfer-service directly, without a service in between. */
+    public TransferOrder(AccountReference source, AccountReference target, BeneficiaryName beneficiaryName,
+                         Money amount, TransferChannel channel, UserId maker) {
+        this(source, target, beneficiaryName, amount, channel, maker, null);
+    }
 
     public TransferOrder {
         Objects.requireNonNull(source, "source");
@@ -31,6 +41,13 @@ public record TransferOrder(
         }
         requireCurrencyOf(source, amount);
         requireCurrencyOf(target, amount);
+        if (initiatedBy != null && channel != TransferChannel.OPEN_BANKING) {
+            throw new IllegalArgumentException("Only an open banking payment has an initiating client");
+        }
+    }
+
+    public Optional<InitiatingClient> initiatingClient() {
+        return Optional.ofNullable(initiatedBy);
     }
 
     private static void requireCurrencyOf(AccountReference account, Money amount) {

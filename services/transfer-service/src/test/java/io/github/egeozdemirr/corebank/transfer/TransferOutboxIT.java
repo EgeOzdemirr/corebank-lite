@@ -13,9 +13,12 @@ import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferEventPublisher;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
+import io.github.egeozdemirr.corebank.transfer.domain.transfer.InitiatingClient;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
+import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferChannel;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferEvent;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
+import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferOrder;
 import io.github.egeozdemirr.corebank.transfer.support.OutboxMessages;
 import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfiguration;
 import java.util.ArrayList;
@@ -110,6 +113,32 @@ class TransferOutboxIT {
         rows.forEach(this::assertConforms);
         assertThat(jsonMapper.readTree((String) rows.get(1).get("payload")).get("payload").get("checkerUserId")
                 .asString()).isEqualTo(CHECKER.value());
+    }
+
+    /** The relaying service is an optional field of every transfer event (ADR-0001, ADR-0026); null otherwise. */
+    @Test
+    void relayedPayment_publishesTheInitiatingClient() {
+        TransferOrder direct = order("100.00");
+        TransferOrder relayed = new TransferOrder(direct.source(), direct.target(), direct.beneficiaryName(),
+                direct.amount(), TransferChannel.OPEN_BANKING, direct.maker(),
+                new InitiatingClient("open-banking-service"));
+        Transfer transfer = Transfer.request(TransferId.newId(), relayed, POLICY, NOW);
+        transfer.markPosted(NOW.plusSeconds(1));
+
+        publishAll(transfer.pullEvents(), direct.maker().value());
+
+        List<Map<String, Object>> rows = outboxRowsOf(transfer);
+        assertThat(rows).hasSize(3);
+        for (Map<String, Object> row : rows) {
+            assertConforms(row);
+            JsonNode payload = jsonMapper.readTree((String) row.get("payload")).get("payload");
+            assertThat(payload.get("initiatingClientId").asString()).isEqualTo("open-banking-service");
+            assertThat(payload.get("channel").asString()).isEqualTo("OPEN_BANKING");
+        }
+        Transfer directTransfer = Transfer.request(TransferId.newId(), direct, POLICY, NOW);
+        publishAll(directTransfer.pullEvents(), direct.maker().value());
+        assertThat(jsonMapper.readTree((String) outboxRowsOf(directTransfer).getFirst().get("payload"))
+                .get("payload").get("initiatingClientId").isNull()).isTrue();
     }
 
     @Test

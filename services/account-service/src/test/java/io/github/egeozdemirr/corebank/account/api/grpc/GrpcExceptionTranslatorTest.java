@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.account.domain.exception.ErrorCategory;
 import io.github.egeozdemirr.corebank.account.domain.exception.InsufficientFundsException;
 import io.github.egeozdemirr.corebank.account.domain.exception.PostingConflictException;
 import io.github.egeozdemirr.corebank.account.domain.ledger.PostingId;
+import io.github.egeozdemirr.corebank.security.GrpcErrors;
 import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.protobuf.StatusProto;
@@ -74,7 +75,7 @@ class GrpcExceptionTranslatorTest {
 
         assertThat(status.getStatus().getCode()).isEqualTo(Status.Code.UNAUTHENTICATED);
         assertThat(status.getStatus().getDescription()).doesNotContain("a1000000");
-        assertThat(errorInfo(status).getReason()).isEqualTo(GrpcExceptionTranslator.UNAUTHENTICATED);
+        assertThat(errorInfo(status).getReason()).isEqualTo(GrpcErrors.UNAUTHENTICATED);
     }
 
     @Test
@@ -82,7 +83,7 @@ class GrpcExceptionTranslatorTest {
         StatusException status = translator.handleException(new AccessDeniedException("Access Denied"));
 
         assertThat(status.getStatus().getCode()).isEqualTo(Status.Code.PERMISSION_DENIED);
-        assertThat(errorInfo(status).getReason()).isEqualTo(GrpcExceptionTranslator.FORBIDDEN);
+        assertThat(errorInfo(status).getReason()).isEqualTo(GrpcErrors.FORBIDDEN);
     }
 
     /** The realm's keys were unreachable: the token may be fine, so the caller should try again later. */
@@ -92,7 +93,7 @@ class GrpcExceptionTranslatorTest {
                 "An error occurred while attempting to decode the Jwt", new IOException("connection refused")));
 
         assertThat(status.getStatus().getCode()).isEqualTo(Status.Code.UNAVAILABLE);
-        assertThat(errorInfo(status).getReason()).isEqualTo(GrpcExceptionTranslator.TOKEN_VERIFICATION_UNAVAILABLE);
+        assertThat(errorInfo(status).getReason()).isEqualTo(GrpcErrors.TOKEN_VERIFICATION_UNAVAILABLE);
     }
 
     @Test

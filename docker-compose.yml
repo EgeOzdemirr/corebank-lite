@@ -220,13 +220,14 @@ services:
       - service-ca:/etc/kafka/tls:ro
     restart: "no"
 
-  # Development certificates (ADR-0013), one CA for account-service's internal gRPC API, Redis and Kafka, written to
-  # infra/tls/generated (ignored by git) for Redis and the services run on the host. Kept while valid; replaced when
-  # they expire within 14 days. Then copied for the services in compose, owned by root and readable by their group
-  # (the services' user is uid 10001 in group 0): the CA certificate for every service that checks a server, and
-  # account-service's certificate and key (with the CA, for Kafka) into a volume only account-service mounts, and
-  # Kafka's into one only Kafka mounts, owned by the image's user (uid 1000). Reuses the Kafka image only because it
-  # ships OpenSSL.
+  # Development certificates (ADR-0013), one CA for the internal gRPC APIs of account-service and transfer-service,
+  # Redis and Kafka, written to infra/tls/generated (ignored by git) for Redis and the services run on the host. Kept
+  # while valid; replaced when they expire within 14 days; an existing valid CA is kept, so a certificate added later
+  # (transfer-service's, ADR-0026) is signed by the CA the clients already trust. Then copied for the services in
+  # compose, owned by root and readable by their group (the services' user is uid 10001 in group 0): the CA certificate
+  # for every service that checks a server, account-service's and transfer-service's certificate and key (each with
+  # the CA, for Kafka and Redis) into a volume only that service mounts, and Kafka's into one only Kafka mounts, owned
+  # by the image's user (uid 1000). Reuses the Kafka image only because it ships OpenSSL.
   certs-init:
     image: apache/kafka:4.3.1
     network_mode: none
@@ -241,6 +242,10 @@ services:
         chown 0:0 /service-ca/ca.crt /account-service-tls/ca.crt /account-service-tls/server.crt /account-service-tls/server.key
         chmod 0444 /service-ca/ca.crt /account-service-tls/ca.crt /account-service-tls/server.crt
         chmod 0440 /account-service-tls/server.key
+        cp /tls/generated/ca.crt /tls/generated/transfer-service.crt /tls/generated/transfer-service.key /transfer-service-tls/
+        chown 0:0 /transfer-service-tls/ca.crt /transfer-service-tls/transfer-service.crt /transfer-service-tls/transfer-service.key
+        chmod 0444 /transfer-service-tls/ca.crt /transfer-service-tls/transfer-service.crt
+        chmod 0440 /transfer-service-tls/transfer-service.key
         cp /tls/generated/ca.crt /tls/generated/kafka.crt /tls/generated/kafka.key /kafka-tls/
         chown 1000:1000 /kafka-tls/ca.crt /kafka-tls/kafka.crt /kafka-tls/kafka.key
         chmod 0444 /kafka-tls/ca.crt /kafka-tls/kafka.crt
@@ -249,6 +254,7 @@ services:
       - ./infra/tls:/tls
       - service-ca:/service-ca
       - account-service-tls:/account-service-tls
+      - transfer-service-tls:/transfer-service-tls
       - kafka-tls:/kafka-tls
     restart: "no"
 
@@ -368,6 +374,8 @@ services:
         condition: service_healthy
       account-service:
         condition: service_healthy
+      certs-init:
+        condition: service_completed_successfully
     environment:
       <<: [*service-environment, *token-check]
       TRANSFER_DB_URL: jdbc:postgresql://postgres:5432/${TRANSFER_DB_NAME}
@@ -384,8 +392,12 @@ services:
       GRPC_TLS_CA: file:/etc/corebank/tls/ca.crt
       TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET}
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token
+      # The payment initiation API's certificate and key (ADR-0026), copied by certs-init into a volume only this
+      # service mounts; the API listens on 9091 inside the backend network.
+      GRPC_SERVER_TLS_CERTIFICATE: file:/etc/corebank/tls/transfer-service.crt
+      GRPC_SERVER_TLS_PRIVATE_KEY: file:/etc/corebank/tls/transfer-service.key
     volumes:
-      - service-ca:/etc/corebank/tls:ro
+      - transfer-service-tls:/etc/corebank/tls:ro
     healthcheck:
       <<: *readiness
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8091/actuator/health/readiness"]
@@ -568,6 +580,7 @@ volumes:
   # Filled by certs-init on every start (ADR-0024).
   service-ca:
   account-service-tls:
+  transfer-service-tls:
   kafka-tls:
 
 # Only the gateway reaches the services (ADR-0015, ADR-0024). The services, their databases, Redis, Kafka and the

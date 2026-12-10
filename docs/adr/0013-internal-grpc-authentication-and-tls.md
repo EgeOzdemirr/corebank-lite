@@ -147,3 +147,16 @@ A token without TLS was rejected: anyone on the network could read the bearer to
   reads balances and ledger lines, and transfer-service, which posts but never reads for a customer's third party, is
   refused with PERMISSION_DENIED (`GrpcSecurityIT`). open-banking-service calls it on the same `account-service`
   channel and with the same token as its lookups.
+- **2026-12-10: transfer-service serves a gRPC API too, for `PAYMENT_INITIATION` alone.** open-banking-service relays
+  payments customers authorised (ADR-0026) to `corebank.transfers.v1.PaymentInitiationService` on transfer-service's
+  port 9091. The same rules hold as for account-service's API: TLS only, with the certificate `transfer-service.crt`
+  issued by the same development CA (`generate-dev-certs.sh` adds it and keeps an existing valid CA, so clients trust
+  it at once; compose's `certs-init` copies it into a volume only transfer-service mounts), and a token that
+  transfer-service's HTTP API would accept too. The rules name `InitiatePayment` and `GetPaymentTransfer` with
+  `PAYMENT_INITIATION`, held only by open-banking-service's service account; every other call, health and reflection
+  included, is refused (`denyAll`), so a method added later stays closed until it is listed. The caller is named by
+  the token's `azp`, and a token without it is UNAUTHENTICATED. The statuses carry `google.rpc.ErrorInfo` with the
+  domain `transfer-service`; the translation of token failures is shared with account-service in `libs/security`
+  (`GrpcErrors`). Tested by `PaymentInitiationGrpcIT` (real TLS port: the relay's token passes; no token, a token for
+  another audience, a foreign signature or no `azp` are UNAUTHENTICATED; `ACCOUNT_LOOKUP`, `LEDGER_POSTING` and a
+  customer's token are PERMISSION_DENIED; a plaintext client cannot connect).

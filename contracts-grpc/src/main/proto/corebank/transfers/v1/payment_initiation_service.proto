@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+// Internal API of transfer-service, called by open-banking-service when a customer authorises a payment that a third
+// party initiated (ADR-0026). It is not exposed through the gateway. TLS only, and every call needs a service account
+// token with the realm role PAYMENT_INITIATION, which allows these two methods and nothing else (ADR-0013).
+package corebank.transfers.v1;
+
+option java_multiple_files = true;
+option java_package = "io.github.egeozdemirr.corebank.contracts.grpc.transfers.v1";
+option java_outer_classname = "PaymentInitiationServiceProto";
+
+// Errors use the standard gRPC status codes with a google.rpc.ErrorInfo detail whose reason is the stable error code
+// of transfer-service (for example DAILY_LIMIT_EXCEEDED) and whose domain is "transfer-service".
+//   INVALID_ARGUMENT     malformed request (bad id, IBAN, name, amount or currency)     definite rejection
+//   NOT_FOUND            an account, or a transfer this caller initiated, is unknown    definite rejection
+//   ALREADY_EXISTS       the payment id already created a different transfer            caller bug, not definite
+//   FAILED_PRECONDITION  a rule rejected the payment (limit, inactive account, ...)     definite rejection
+//   PERMISSION_DENIED    the debtor account is not the customer's (SOURCE_ACCOUNT_NOT_OWNED), or the token lacks
+//                        the role (FORBIDDEN, no transfer-service domain reason)        definite only with the reason
+//   UNAVAILABLE, INTERNAL, DEADLINE_EXCEEDED                                            outcome unknown: ask again
+//                                                                                       with the same payment id
+service PaymentInitiationService {
+  // Creates the transfer of a payment the customer authorised, as that customer (the maker) on the OPEN_BANKING
+  // channel; limits and maker-checker apply as to any transfer. The payment id is the idempotency key: asking again
+  // with the same request returns the transfer created the first time.
+  rpc InitiatePayment(InitiatePaymentRequest) returns (PaymentTransfer);
+
+  // The current state of a transfer that this caller initiated; any other transfer is NOT_FOUND.
+  rpc GetPaymentTransfer(GetPaymentTransferRequest) returns (PaymentTransfer);
+}
+
+message InitiatePaymentRequest {
+  // UUID of the payment in open-banking-service; the idempotency key of the transfer.
+  string payment_id = 1;
+  // The customer's user id (the subject of the login that authorised the payment), recorded as the maker.
+  string customer_user_id = 2;
+  // The customer whose account is debited; transfer-service checks that the account is theirs.
+  string customer_id = 3;
+  string debtor_account_id = 4;
+  string creditor_iban = 5;
+  string creditor_name = 6;
+  PaymentAmount amount = 7;
+}
+
+message GetPaymentTransferRequest {
+  string transfer_id = 1;
+}
+
+// A decimal amount with exactly two fraction digits, as a string, and an ISO 4217 currency code.
+message PaymentAmount {
+  string amount = 1;
+  string currency = 2;
+}
+
+message PaymentTransfer {
+  string transfer_id = 1;
+  PaymentTransferStatus status = 2;
+  // The error code of a FAILED transfer (for example INSUFFICIENT_FUNDS); empty otherwise.
+  string failure_reason = 3;
+}
+
+enum PaymentTransferStatus {
+  PAYMENT_TRANSFER_STATUS_UNSPECIFIED = 0;
+  // Recorded and not yet routed; a transfer leaves this state in the request that created it.
+  PAYMENT_TRANSFER_STATUS_CREATED = 1;
+  // Above the approval threshold: a checker other than the customer must approve it.
+  PAYMENT_TRANSFER_STATUS_PENDING_APPROVAL = 2;
+  // Approved and being posted; the posting may be retried by transfer-service's recovery job.
+  PAYMENT_TRANSFER_STATUS_APPROVED = 3;
+  PAYMENT_TRANSFER_STATUS_POSTED = 4;
+  PAYMENT_TRANSFER_STATUS_FAILED = 5;
+  PAYMENT_TRANSFER_STATUS_REVERSED = 6;
+}

@@ -33,6 +33,9 @@ class PersonalDataMaskTest {
         assertThat(PersonalDataMask.mask("eventType", "TransferRequested")).isEqualTo("TransferRequested");
         assertThat(PersonalDataMask.mask("reasonCode", "FRAUD_SUSPECTED")).isEqualTo("FRAUD_SUSPECTED");
         assertThat(PersonalDataMask.mask("makerUserId", "maker-1")).isEqualTo("maker-1");
+        // The service that relayed an open banking payment stays visible to the auditor (ADR-0026).
+        assertThat(PersonalDataMask.mask("initiatingClientId", "open-banking-service"))
+                .isEqualTo("open-banking-service");
         assertThat(PersonalDataMask.mask(null, "plain")).isEqualTo("plain");
     }
 }

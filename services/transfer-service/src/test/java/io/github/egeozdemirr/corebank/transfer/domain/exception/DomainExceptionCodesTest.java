@@ -10,6 +10,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.transfer.domain.identity.Iban;
 import io.github.egeozdemirr.corebank.transfer.domain.reversal.ReversalId;
 import io.github.egeozdemirr.corebank.transfer.domain.reversal.ReversalStatus;
+import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferChannel;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
 import java.time.Duration;
@@ -61,6 +62,9 @@ class DomainExceptionCodesTest {
                         "SOURCE_ACCOUNT_NOT_OWNED"),
                 Arguments.of(new CustomerIdentityRequiredException(), ErrorCategory.FORBIDDEN,
                         "CUSTOMER_IDENTITY_REQUIRED"),
+                Arguments.of(new ChannelNotAllowedException(TransferChannel.OPEN_BANKING), ErrorCategory.INVALID_INPUT,
+                        "CHANNEL_NOT_ALLOWED"),
+                Arguments.of(new PaymentIdConflictException(), ErrorCategory.CONFLICT, "PAYMENT_ID_CONFLICT"),
                 Arguments.of(new AccountNotActiveException(accountId), ErrorCategory.RULE_VIOLATION,
                         "ACCOUNT_NOT_ACTIVE"),
                 Arguments.of(new TransferNotReversibleException(transferId, TransferStatus.REVERSED),

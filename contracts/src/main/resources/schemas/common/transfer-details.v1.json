@@ -59,6 +59,14 @@
       ],
       "minLength": 1,
       "description": "User who decided on the transfer as checker: who approved it, or who rejected it (TransferFailed with failureCode REJECTED_BY_CHECKER). Null when nobody decided: below the approval threshold transfers are approved automatically, and an approval that expired (APPROVAL_EXPIRED) has no checker. When not null it is always different from makerUserId."
+    },
+    "initiatingClientId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "Optional, added 2026-12-10. The service that started the transfer on the maker's behalf, by its client id in the realm: open-banking-service for a payment a third party initiated and the customer authorised (channel OPEN_BANKING, ADR-0026). The maker is still the customer; transfer-service never saw the customer's own token, so this names who relayed the authorisation. Null or absent when the maker asked transfer-service directly."
     }
   },
   "required": [
