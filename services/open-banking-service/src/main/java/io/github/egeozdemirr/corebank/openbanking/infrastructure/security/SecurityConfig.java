@@ -9,9 +9,10 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Who may call which part of the consent API (ADR-0026): a third party ({@code OB_TPP}) asks for consents and reads
- * the ones it asked for; a customer lists and answers the consents asked of them. Which consent a caller may see the
- * use cases decide, answering 404 for anyone else's. Anything not listed is denied.
+ * Who may call which part of the open banking API (ADR-0026): a third party ({@code OB_TPP}) asks for consents, reads
+ * the ones it asked for and accounts under them, and initiates and follows payments; a customer lists and answers the
+ * consents and payments asked of them. Which consent or payment a caller may see the use cases decide, answering 404
+ * for anyone else's. Anything not listed is denied.
  */
 @Configuration
 public class SecurityConfig {
@@ -20,6 +21,9 @@ public class SecurityConfig {
     static final String CUSTOMER_CONSENTS = "/api/v1/open-banking/customer/consents";
     /** Account information under a consent (ADR-0026). */
     static final String TPP_ACCOUNTS = TPP_CONSENTS + "/*/accounts";
+    /** Payment initiation (ADR-0026). */
+    static final String TPP_PAYMENTS = "/api/v1/open-banking/payments";
+    static final String CUSTOMER_PAYMENTS = "/api/v1/open-banking/customer/payments";
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, CallerTokenConverter tokenConverter,
@@ -30,9 +34,11 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(TPP_CONSENTS, TPP_CONSENTS + "/*", TPP_ACCOUNTS,
-                                TPP_ACCOUNTS + "/*/balance", TPP_ACCOUNTS + "/*/transactions")
+                                TPP_ACCOUNTS + "/*/balance", TPP_ACCOUNTS + "/*/transactions", TPP_PAYMENTS,
+                                TPP_PAYMENTS + "/*")
                         .hasAuthority(Authorities.OB_TPP)
-                        .requestMatchers(CUSTOMER_CONSENTS, CUSTOMER_CONSENTS + "/**")
+                        .requestMatchers(CUSTOMER_CONSENTS, CUSTOMER_CONSENTS + "/**", CUSTOMER_PAYMENTS,
+                                CUSTOMER_PAYMENTS + "/**")
                         .hasAuthority(Authorities.CUSTOMER)
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer

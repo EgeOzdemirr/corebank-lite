@@ -160,3 +160,12 @@ A token without TLS was rejected: anyone on the network could read the bearer to
   (`GrpcErrors`). Tested by `PaymentInitiationGrpcIT` (real TLS port: the relay's token passes; no token, a token for
   another audience, a foreign signature or no `azp` are UNAUTHENTICATED; `ACCOUNT_LOOKUP`, `LEDGER_POSTING` and a
   customer's token are PERMISSION_DENIED; a plaintext client cannot connect).
+
+## Amendment: open-banking-service's token for transfer-service (2026-12-13)
+
+open-banking-service's service account token now names two audiences, `account-service` and `transfer-service`,
+and carries `ACCOUNT_LOOKUP` and `PAYMENT_INITIATION`. One token serves both channels: each server checks that it is
+named as an audience and lets each role reach only its methods, so the token reaches account-service's lookups and
+transfer-service's two payment methods and nothing else; it is attached only to these two channels. Separate clients
+per audience were not worth a second secret for one service. `RealmExportE2EIT` checks the audiences.
+

@@ -1157,3 +1157,31 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     Checkstyle two long lines in the e2e module, which the main build does not check.
   - A customer test token without `azp` was refused as UNAUTHENTICATED where the test expected PERMISSION_DENIED; real
     Keycloak tokens always carry `azp`, so the test token got one.
+
+- **PR 16b: payment initiation in open-banking-service (ADR-0026).** Payments under a consent with the
+  `PAYMENT_INITIATION` scope, the customer's authorisation, the call to transfer-service's API from 16a, recovery of
+  unknown outcomes by the expiry job, `PaymentInitiated` and `PaymentClosed`, the payee encrypted and erased once
+  final, and the owner's additions: a payment over the daily limit is FAILED with the code the third party sees, and
+  the payee is gone from the database once the payment is final (`PaymentInitiationE2EIT`). One deviation from the
+  plan: the payee's IBAN is a domain value of its own (`CreditorIban`) instead of moving the application's `Iban`
+  into the domain, which nothing else needed. **What AI got wrong and how it was caught:**
+  - open-banking-service did not send `x-correlation-id` to transfer-service, so the transfer's events would have
+    carried a correlation id of their own and the audit trail could not tie them to the customer's authorisation.
+    16a made transfer-service read the header but nothing sent it. Found while writing the e2e assertion that the
+    transfer's events and `PaymentInitiated` share the authorisation's correlation id; a client interceptor on the
+    transfer-service channel sends it, tested on its own.
+  - The payee was erased by assigning `null` to fields of `Payment` (PMD `NullAssignment`), and the class had more
+    methods than PMD allows. The payee, login, transfer and refusal are now one immutable `PaymentProgress` whose
+    steps return a new value; `Consent`'s two access checks became one `requireAccess(scope, now)`.
+  - SpotBugs `EI_EXPOSE_REP2` on `PaymentTransfers`: the exclusion for injected collaborators matches names ending in
+    Service, Recorder or Step, and the new class followed none; it is `PaymentTransferStep`. The first rename used
+    BSD `sed` with `\b`, which matched nothing and left the class name unchanged; the compiler caught it.
+  - A test meant to show a payment changed between the expiry job's read and write changed it before the recorder
+    read it, so the recorder saw the new version and expired it; the race now happens inside the store's update,
+    like the consent test's.
+  - A scripted replacement of a fully qualified class name also matched the prefix of a longer one and produced
+    `import PaymentIdempotencyKey;`; the compiler caught it. Checkstyle caught a `switch` without `default` over an
+    exhaustive enum and long lines, the compiler an ambiguous AssertJ `assertThat` on `TransactionTemplate.execute`.
+  - Not an AI mistake, recorded as an incident: in the first full local e2e run `PanelBrowserE2EIT` failed with
+    Chromium's "Target crashed" on Keycloak's login page, with the owner's compose stack holding about 3 GB of
+    Docker's 7.7 GB next to the tests. 16b changes neither the panel nor that login; the test passed when run again.

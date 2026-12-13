@@ -24,7 +24,10 @@ public enum EventCatalog {
     TRANSFER_REVERSED_V1("TransferReversed", 1, "banking.transfers.reversed.v1", "transfers/transfer-reversed.v1.json"),
     /** Keyed by the customer, not an account: one consent covers several accounts (ADR-0026). */
     CONSENT_GRANTED_V1("ConsentGranted", 1, "banking.consents.granted.v1", "consents/consent-granted.v1.json"),
-    CONSENT_CLOSED_V1("ConsentClosed", 1, "banking.consents.closed.v1", "consents/consent-closed.v1.json");
+    CONSENT_CLOSED_V1("ConsentClosed", 1, "banking.consents.closed.v1", "consents/consent-closed.v1.json"),
+    /** Keyed by the debtor account, like every event about money leaving an account (ADR-0026). */
+    PAYMENT_INITIATED_V1("PaymentInitiated", 1, "banking.payments.initiated.v1", "payments/payment-initiated.v1.json"),
+    PAYMENT_CLOSED_V1("PaymentClosed", 1, "banking.payments.closed.v1", "payments/payment-closed.v1.json");
 
     /** Base of every schema {@code $id}; schemas are packaged on the classpath under {@link #SCHEMA_CLASSPATH_ROOT}. */
     public static final String SCHEMA_ID_BASE = "https://egeozdemirr.github.io/corebank-lite/schemas/";

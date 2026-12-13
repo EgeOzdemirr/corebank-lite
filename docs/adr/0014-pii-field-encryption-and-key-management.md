@@ -207,3 +207,15 @@ retention period itself is a decision for the bank's legal and compliance functi
 - End-to-end: every service runs with keys generated for the run. The audit records of a request are found by its
   correlation id, stored as v2 without the request's names, TCKNs or IBANs, and a flipped ciphertext bit is reported
   by `/audit/verify`.
+
+## Amendment: open-banking-service's payees (2026-12-13)
+
+open-banking-service stores one piece of personal data: the payee (IBAN and name) of a payment that is not final yet
+(ADR-0026). Both are encrypted with `libs/crypto` under keys of its own, `OPEN_BANKING_PII_KEYS` (same `id:base64`
+format, the first key encrypts), bound to `payment.creditor_iban` or `payment.creditor_name` and the payment's id, and
+set to NULL in the same transaction that makes the payment final; check constraints refuse a final payment with a
+payee and a payee half erased. No blind index: nothing searches by payee. Its events and outbox rows hold identifiers
+only and stay plain. Tested by `JdbcPaymentStoreIT` (no plaintext in the row, a payee copied to another payment does
+not decrypt, erasure, the constraints) and end to end (the payee is gone once the payment is authorised, rejected or
+failed).
+

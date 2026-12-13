@@ -238,15 +238,15 @@ class ConsentTest {
     void accountInformation_isAllowedOnlyWhileAuthorisedAndValid() {
         Consent consent = authorised();
 
-        consent.requireAccountInformationAccess(VALID_UNTIL.minusSeconds(1));
-        assertThatThrownBy(() -> consent.requireAccountInformationAccess(VALID_UNTIL))
+        consent.requireAccess(ConsentScope.ACCOUNT_INFORMATION, VALID_UNTIL.minusSeconds(1));
+        assertThatThrownBy(() -> consent.requireAccess(ConsentScope.ACCOUNT_INFORMATION, VALID_UNTIL))
                 .isInstanceOf(ConsentNotValidException.class)
                 .satisfies(failure -> assertThat(((ConsentNotValidException) failure).category())
                         .isEqualTo(ErrorCategory.FORBIDDEN));
-        assertThatThrownBy(() -> received().requireAccountInformationAccess(NOW))
+        assertThatThrownBy(() -> received().requireAccess(ConsentScope.ACCOUNT_INFORMATION, NOW))
                 .isInstanceOf(ConsentNotValidException.class);
         consent.revoke(NOW);
-        assertThatThrownBy(() -> consent.requireAccountInformationAccess(NOW))
+        assertThatThrownBy(() -> consent.requireAccess(ConsentScope.ACCOUNT_INFORMATION, NOW))
                 .isInstanceOf(ConsentNotValidException.class);
     }
 
@@ -257,10 +257,30 @@ class ConsentTest {
                 List.of(firstAccount), VALID_UNTIL), RULES, NOW);
         paymentsOnly.authorise(NOW);
 
-        assertThatThrownBy(() -> paymentsOnly.requireAccountInformationAccess(NOW))
+        assertThatThrownBy(() -> paymentsOnly.requireAccess(ConsentScope.ACCOUNT_INFORMATION, NOW))
                 .isInstanceOf(ConsentScopeMissingException.class)
                 .satisfies(failure -> assertThat(((ConsentScopeMissingException) failure).errorCode())
                         .isEqualTo("CONSENT_SCOPE_MISSING"));
+    }
+
+    @Test
+    void paymentInitiation_needsItsScope_andAnAuthorisedValidConsent() {
+        Consent informationOnly = Consent.receive(ConsentId.newId(), ConsentRequest.of(customer(),
+                new TppClientId("synthetic-tpp"), Set.of(ConsentScope.ACCOUNT_INFORMATION),
+                List.of(firstAccount), VALID_UNTIL), RULES, NOW);
+        informationOnly.authorise(NOW);
+        Consent consent = authorised();
+
+        assertThatThrownBy(() -> informationOnly.requireAccess(ConsentScope.PAYMENT_INITIATION, NOW))
+                .isInstanceOf(ConsentScopeMissingException.class);
+        consent.requireAccess(ConsentScope.PAYMENT_INITIATION, VALID_UNTIL.minusSeconds(1));
+        assertThatThrownBy(() -> consent.requireAccess(ConsentScope.PAYMENT_INITIATION, VALID_UNTIL))
+                .isInstanceOf(ConsentNotValidException.class);
+        assertThatThrownBy(() -> received().requireAccess(ConsentScope.PAYMENT_INITIATION, NOW))
+                .isInstanceOf(ConsentNotValidException.class);
+        consent.revoke(NOW);
+        assertThatThrownBy(() -> consent.requireAccess(ConsentScope.PAYMENT_INITIATION, NOW))
+                .isInstanceOf(ConsentNotValidException.class);
     }
 
     @Test

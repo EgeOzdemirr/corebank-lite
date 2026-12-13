@@ -15,6 +15,7 @@ readonly KAFKA_ACLS=/opt/kafka/bin/kafka-acls.sh
 readonly ACCOUNT_TOPICS=banking.accounts.
 readonly TRANSFER_TOPICS=banking.transfers.
 readonly CONSENT_TOPICS=banking.consents.
+readonly PAYMENT_TOPICS=banking.payments.
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
 
 # shellcheck source=infra/kafka/kafka-calls.sh
@@ -41,7 +42,8 @@ explain_refusal() { # explain_refusal <kafka-acls.sh output file>
 # The producers' topics, by name prefix (ADR-0007).
 allow account-service --operation Write --topic "$ACCOUNT_TOPICS" --resource-pattern-type prefixed
 allow transfer-service --operation Write --topic "$TRANSFER_TOPICS" --resource-pattern-type prefixed
-allow open-banking-service --operation Write --topic "$CONSENT_TOPICS" --resource-pattern-type prefixed
+allow open-banking-service --operation Write --topic "$CONSENT_TOPICS" --topic "$PAYMENT_TOPICS" \
+  --resource-pattern-type prefixed
 
 # The idempotent producers' cluster right, for every service that writes (ADR-0007, ADR-0010).
 allow "account-service,transfer-service,open-banking-service,audit-service,notification-service" \
@@ -55,7 +57,7 @@ consumer() { # consumer <user>
 
 consumer audit-service
 allow audit-service --operation Read --topic "$ACCOUNT_TOPICS" --topic "$TRANSFER_TOPICS" --topic "$CONSENT_TOPICS" \
-  --resource-pattern-type prefixed
+  --topic "$PAYMENT_TOPICS" --resource-pattern-type prefixed
 
 consumer notification-service
 notified_topics=()

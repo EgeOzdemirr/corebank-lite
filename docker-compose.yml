@@ -204,6 +204,8 @@ services:
         banking.transfers.reversed.v1
         banking.consents.granted.v1
         banking.consents.closed.v1
+        banking.payments.initiated.v1
+        banking.payments.closed.v1
       DEAD_LETTER_TOPICS: >-
         banking.dlt.audit-service
         banking.dlt.notification-service
@@ -467,8 +469,12 @@ services:
       KAFKA_OPEN_BANKING_SERVICE_PASSWORD: ${KAFKA_OPEN_BANKING_SERVICE_PASSWORD:?set KAFKA_OPEN_BANKING_SERVICE_PASSWORD in .env}
       # Account lookups only (ACCOUNT_LOOKUP), over TLS with this service's own client credentials token (ADR-0013).
       ACCOUNT_SERVICE_GRPC_TARGET: static://account-service:9090
+      # Payment initiation only (PAYMENT_INITIATION), with the same token and CA (ADR-0026).
+      TRANSFER_SERVICE_GRPC_TARGET: static://transfer-service:9091
       GRPC_TLS_CA: file:/etc/corebank/tls/ca.crt
       OPEN_BANKING_SERVICE_CLIENT_SECRET: ${OPEN_BANKING_SERVICE_CLIENT_SECRET}
+      # The payee of a payment, encrypted until the payment is final (ADR-0014, ADR-0026).
+      OPEN_BANKING_PII_KEYS: ${OPEN_BANKING_PII_KEYS:?set OPEN_BANKING_PII_KEYS in .env}
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token
     volumes:
       - service-ca:/etc/corebank/tls:ro

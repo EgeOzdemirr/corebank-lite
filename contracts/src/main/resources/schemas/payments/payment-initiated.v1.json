@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/payments/payment-initiated.v1.json",
+  "title": "PaymentInitiated v1",
+  "description": "Published to banking.payments.initiated.v1 when a payment that a third party initiated and its customer authorised has become a transfer in transfer-service (ADR-0026). It links the third party, the consent and the payment to the transfer; amount, payee and outcome are in the transfer's own events, joined on transferId. The envelope's actorUserId is the customer's id, or system:consent-expiry when the job learned the transfer after an unknown outcome. Partition key: payload.debtorAccountId. Identifiers only: no name, IBAN or TCKN (data minimisation, KVKK).",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.payments.PaymentInitiatedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": { "const": "PaymentInitiated" },
+        "schemaVersion": { "const": 1 }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.payments.PaymentInitiatedPayloadV1",
+      "type": "object",
+      "properties": {
+        "paymentId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Also the transfer's idempotency key in transfer-service."
+        },
+        "consentId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The consent with the PAYMENT_INITIATION scope the third party initiated the payment under."
+        },
+        "tppClientId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "The third party's client id in Keycloak."
+        },
+        "customerId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The customer who authorised the payment and owns the debtor account."
+        },
+        "debtorAccountId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "transferId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The transfer in transfer-service; its events carry channel OPEN_BANKING and initiatingClientId open-banking-service."
+        },
+        "initiatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["paymentId", "consentId", "tppClientId", "customerId", "debtorAccountId", "transferId",
+        "initiatedAt"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["payload"],
+  "unevaluatedProperties": false
+}

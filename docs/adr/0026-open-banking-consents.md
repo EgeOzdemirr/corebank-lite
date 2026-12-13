@@ -279,5 +279,71 @@ above bound the delegation instead. Token exchange stays the next step if the re
 together with a signed authorisation record that transfer-service could verify.
 
 **Known limits.** open-banking-service's token does not yet name transfer-service as an audience and nothing calls the
-API yet; the next step adds the audience, the payments and their events. The relayed payment's correlation id comes
-from the caller's `x-correlation-id` metadata, checked like the HTTP header.
+API yet; the next step adds the audience, the payments and their events (done: next amendment). The relayed
+payment's correlation id comes from the caller's `x-correlation-id` metadata, checked like the HTTP header.
+
+### 2026-12-13: payment initiation, open-banking-service's side
+
+**API.** Through the gateway, like the consent API:
+
+| Who | Call | What |
+|---|---|---|
+| `OB_TPP` | `POST /api/v1/open-banking/payments` (header `Idempotency-Key`, 1 to 64 of `A-Z a-z 0-9 _ -`) | `consentId`, `debtorAccountId`, `creditorIban`, `creditorName`, `amount {amount, currency}`; 201 with the payment RECEIVED, 200 with the same payment for a repeated key |
+| `OB_TPP` | `GET /api/v1/open-banking/payments/{id}` | the payment and, once AUTHORISED, its transfer's status and failure code as transfer-service reports them at that moment |
+| `CUSTOMER` | `GET /api/v1/open-banking/customer/payments`, `.../{id}` | the customer's payments, with the payee while it is kept |
+| `CUSTOMER` | `POST .../{id}/authorisation`, `POST .../{id}/rejection` | the customer's answer |
+
+The third party names neither the customer (it is the consent's) nor itself (it is the token's `azp`); it never gets
+the payee back. Another party's payment answers 404, as one that does not exist.
+
+**Statuses.** RECEIVED, then REJECTED (the customer), EXPIRED (nobody answered within the authorisation window, the
+consents' 15 minutes) or AUTHORISING (the customer authorised; transfer-service is being asked). AUTHORISING ends as
+AUTHORISED with the transfer's id, or FAILED with transfer-service's refusal code (`DAILY_LIMIT_EXCEEDED`,
+`SOURCE_ACCOUNT_NOT_OWNED`, ...). An AUTHORISED payment says only that the transfer exists: whether it is waiting for a
+checker, posted, failed or reversed is transfer-service's, read live on the third party's every read and never
+copied.
+
+**Checks.** At the request: the consent is the third party's (else 404), authorised, valid and with the
+`PAYMENT_INITIATION` scope (else 403), and names the debtor account (else 409 `PAYMENT_ACCOUNT_NOT_AVAILABLE`). At
+the authorisation, in this order: the payment is the customer's and still RECEIVED within its window (409
+`PAYMENT_STATE_CONFLICT` otherwise); its consent is still authorised and valid with the scope (403: a revoked consent
+stops its payments too); account-service reports the debtor account as an open account of the customer (409). Only
+then is the authorisation stored, with the customer's login (the token's `sub`), and transfer-service asked outside
+any database transaction with the payment's id as its idempotency key. transfer-service then checks ownership,
+limits and maker-checker itself (previous amendment).
+
+**Idempotency.** `(third party, Idempotency-Key)` names one payment (a unique constraint; a concurrent duplicate
+reads the winner). A repeat with the same request returns that payment as it is now, even after it ended; the same
+key with another request is 409 `IDEMPOTENCY_KEY_REUSED`. Once the payee is erased, a repeat is compared by the rest
+of the request and still returns the payment: it never moves money a second time.
+
+**Unknown outcomes and recovery.** A definite refusal is only a refusal status (`INVALID_ARGUMENT`, `NOT_FOUND`,
+`FAILED_PRECONDITION`, `PERMISSION_DENIED`, `ALREADY_EXISTS`) carrying transfer-service's own `ErrorInfo` whose code is
+not about this service's token. Anything else (a deadline, UNAVAILABLE, INTERNAL, a proxy's status, a refused token)
+leaves the payment AUTHORISING and the customer gets 200 with that status. The expiry job (`system:consent-expiry`,
+one ShedLock lock) asks again, with the same payment id, about payments AUTHORISING for longer than
+`corebank.payments.transfer-recovery-after` (1 minute; above the 5-second call deadline); transfer-service answers
+with the transfer it may already have created. One batch per run, so an unavailable transfer-service only delays
+the next run. Of two paths storing an answer, the second finds the payment no longer AUTHORISING and stores nothing.
+The same job expires RECEIVED payments past their window.
+
+**Events.** `PaymentInitiated` (`banking.payments.initiated.v1`) when the transfer exists, and `PaymentClosed`
+(`banking.payments.closed.v1`, reason REJECTED, EXPIRED or FAILED with the code, and the previous status), through the
+outbox in the same transaction as the change, keyed by the debtor account like the transfer's events. Identifiers
+only: payment, consent, third party, customer, debtor account and transfer; never the payee or the amount, which the
+transfer's own events carry. The actor is the customer for the customer's answers and for an outcome stored during the
+customer's request, and `system:consent-expiry` for an expiry and for an outcome the job recovered. The correlation
+id of the authorisation request is sent to transfer-service as `x-correlation-id`, so the transfer's events and
+`PaymentInitiated` share it.
+
+**Personal data.** The payee's IBAN and name are encrypted with `libs/crypto` under `OPEN_BANKING_PII_KEYS`, bound
+to their column and the payment's id (ADR-0014), shown only to the customer, and set to NULL when the payment is
+final (the transfer keeps them); check constraints refuse a final payment that still holds them. The payee's IBAN is
+a valid Turkish IBAN (`TR`, 24 digits, ISO 7064 check); it is a domain value of its own (`CreditorIban`), while the
+IBANs account-service reports stay the application's `Iban`: the plan's move of `Iban` into the domain was not needed.
+
+**Known limits.** Single, domestic (TRY to Turkish IBANs as transfer-service accepts), immediate payments only: no
+standing orders, bulk or future-dated payments, no cancellation after authorisation (the transfer's reversal is a
+staff process). No third-party registry or eIDAS certificates: a third party is a Keycloak client with `OB_TPP`. The
+transfer of a recovered payment carries the job's correlation id, not the customer's request's.
+

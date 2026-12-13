@@ -1,0 +1,14 @@
+package io.github.egeozdemirr.corebank.openbanking.infrastructure.crypto;
+
+import com.google.crypto.tink.KeysetHandle;
+
+/**
+ * Where this service's keys come from (ADR-0014). Locally they are read from the environment
+ * ({@link EnvironmentKeyMaterialSource}); in production an implementation would unwrap keysets with a KMS or HSM key
+ * (envelope encryption) and nothing else would change.
+ */
+public interface KeyMaterialSource {
+
+    /** AES-256-GCM keys for the payee of a payment; the primary key encrypts, every key decrypts. */
+    KeysetHandle fieldEncryptionKeys();
+}

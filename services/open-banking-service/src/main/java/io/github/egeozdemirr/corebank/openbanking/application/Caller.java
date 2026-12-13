@@ -5,17 +5,17 @@ import io.github.egeozdemirr.corebank.openbanking.domain.consent.TppClientId;
 import java.util.Optional;
 
 /**
- * Who calls the consent API, from the validated access token (ADR-0026): a customer, identified by the token's
- * {@code customer_id}, or a third party, identified by its client id. The security rules let each kind reach only its
- * own endpoints, so a use case asking for the other kind is a programming error.
+ * Who calls the open banking API, from the validated access token (ADR-0026): a customer's login, identified by the
+ * token's {@code customer_id} and subject, or a third party, identified by its client id. The security rules let each
+ * kind reach only its own endpoints, so a use case asking for the other kind is a programming error.
  */
-public record Caller(Optional<CustomerId> customer, Optional<TppClientId> tpp) {
+public record Caller(Optional<CustomerLogin> customerLogin, Optional<TppClientId> tpp) {
 
-    /** A valid token of someone who is neither, such as a staff member: reaches no endpoint of the consent API. */
+    /** A valid token of someone who is neither, such as a staff member: reaches no endpoint of the open banking API. */
     public static final Caller NEITHER = new Caller(Optional.empty(), Optional.empty());
 
-    public static Caller ofCustomer(CustomerId customer) {
-        return new Caller(Optional.of(customer), Optional.empty());
+    public static Caller ofCustomer(CustomerLogin login) {
+        return new Caller(Optional.of(login), Optional.empty());
     }
 
     public static Caller ofTpp(TppClientId tpp) {
@@ -23,7 +23,11 @@ public record Caller(Optional<CustomerId> customer, Optional<TppClientId> tpp) {
     }
 
     public CustomerId requireCustomer() {
-        return customer.orElseThrow(() -> new IllegalStateException("The caller is not a customer"));
+        return requireCustomerLogin().customer();
+    }
+
+    public CustomerLogin requireCustomerLogin() {
+        return customerLogin.orElseThrow(() -> new IllegalStateException("The caller is not a customer"));
     }
 
     public TppClientId requireTpp() {
