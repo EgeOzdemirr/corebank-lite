@@ -64,3 +64,9 @@ exactly.
 - A new account is flushed when it is added (`saveAndFlush`), so a posting later in the same transaction can lock it.
 - Deadlock freedom depends on every posting path locking through `LedgerPostingService`; the transfer posting API
   (week 2) reuses it.
+
+## Amendment: the hot account under the load test (2026-12-13)
+
+In the k6 load test (docs/performance.md) one shared account received about 21 transfers per second while 50
+customers sent 107 per second in all. No transfer failed and transfer p95 stayed at 9.0 ms. One account's limit of
+a little under 500 postings per second, measured above, was not reached.

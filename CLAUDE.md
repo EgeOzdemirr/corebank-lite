@@ -60,6 +60,9 @@ Context for AI assistants (and humans) working in this repository.
   infrastructure. `scripts/kind-up.sh` runs it locally (Secrets from `.env`, never in a file); CI only renders and
   checks it with kubeconform. A setting added to a service in `docker-compose.yml` goes into its ConfigMap too.
 - `e2e-tests/`: end-to-end tests of the whole system, in the `e2e` Maven profile only.
+- `load-tests/`: the k6 load test, run by `scripts/load-test.sh` in a compose project of its own (`corebank-perf`, never
+  the working stack); method and results in `docs/performance.md`. A gateway limit is changed only for one run, and
+  the results say so.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
   which forwards `/api/` and `/audit/` to the gateway (ADR-0020, ADR-0022). npm, not Maven; Node >= 24.15.
 - Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).

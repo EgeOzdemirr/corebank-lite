@@ -74,7 +74,7 @@ arrive on different partitions in no global order; `occurredAt` keeps the busine
   hash the ciphertext, so verifying needs no key and destroying a key does not break the chain; records can never be
   re-encrypted. Erasure is by key and retention period, not per request (ADR-0014).
 - **Appends are serialised by one row lock,** so the trail records one event at a time across all instances. Each
-  append is a short transaction; the rate is enough for P1 and will be measured with the performance tests (week 6).
+  append is a short transaction; the rate is enough for P1, measured in the amendment below.
 - **Verification reads the whole chain every time.** With an external anchor it could start from the last anchored
   head instead.
 - **Dead-lettered events are not in the chain** and verification cannot see that they are missing (ADR-0010).
@@ -94,3 +94,17 @@ arrive on different partitions in no global order; `occurredAt` keeps the busine
   chain would need its own head, and verification would have to know which accounts exist; removing all records of
   an account would leave no trace. One chain is simpler and enough for P1.
 - **Hash JSONB content.** PostgreSQL normalises JSONB, so the stored text is not the published text.
+
+## Amendment: the append rate, measured (2026-12-13)
+
+The k6 load test (`scripts/load-test.sh`, docs/performance.md) measured the serialised appends on a MacBook Pro M4
+Pro, with Docker given 14 CPUs and 7.7 GiB:
+
+- **Under load the trail kept pace.** It appended 322 records per second while the system posted 107 transfers per
+  second (three events each), and was complete a few seconds after the load.
+- **The ceiling is about 2 300 records per second.** audit-service was stopped during a load and then appended the
+  backlog of 63 395 records in 27.6 s, counted by `recorded_at` from the first record to the last.
+
+At three events per transfer, one chain records about 760 transfers per second. That is far above P1's load, so one
+chain stays. If the ceiling ever matters, one chain per account, rejected above for P1, would let appends of different
+accounts run in parallel.

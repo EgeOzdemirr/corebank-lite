@@ -186,6 +186,9 @@ services:
   # to fix the cause and reprocess them, even across a long public holiday. A storage limit, so not a setting.
   kafka-init:
     <<: *kafka-image
+    # Its own tag: compose labels an image with the service it is built for, so two services building one tag left it on
+    # whichever build finished last, and an "up" that changed nothing gave Kafka a new image id and recreated it, empty.
+    image: corebank-lite/kafka-init:local
     networks: [backend]
     depends_on:
       kafka:
