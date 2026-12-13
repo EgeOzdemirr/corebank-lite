@@ -44,8 +44,31 @@ public final class Databases {
      * outbox, whose rows name the consent and the event id: the expiry job's events have a correlation id of their own.
      */
     public List<Map<String, Object>> auditRecordsOfConsent(String consentId) {
+        return auditRecordsOfOpenBanking(consentId);
+    }
+
+    /** The audit trail's records of one payment's events, in chain order, found as a consent's are. */
+    public List<Map<String, Object>> auditRecordsOfPayment(String paymentId) {
+        return auditRecordsOfOpenBanking(paymentId);
+    }
+
+    /**
+     * Whether open-banking-service still holds a payment's payee: its IBAN and name, encrypted, are erased once the
+     * payment is final (ADR-0026, ADR-0014).
+     */
+    public boolean paymentKeepsItsPayee(String paymentId) {
+        List<Map<String, Object>> rows = query(CorebankEnvironment.OPEN_BANKING_DATABASE, """
+                SELECT creditor_iban IS NOT NULL OR creditor_name IS NOT NULL AS kept
+                FROM payment WHERE id = ?::uuid""", paymentId);
+        if (rows.size() != 1) {
+            throw new IllegalStateException("No payment " + paymentId);
+        }
+        return (Boolean) rows.getFirst().get("kept");
+    }
+
+    private List<Map<String, Object>> auditRecordsOfOpenBanking(String aggregateId) {
         String[] eventIds = query(CorebankEnvironment.OPEN_BANKING_DATABASE,
-                "SELECT id::text AS id FROM outbox_event WHERE aggregate_id = ?::uuid", consentId).stream()
+                "SELECT id::text AS id FROM outbox_event WHERE aggregate_id = ?::uuid", aggregateId).stream()
                 .map(row -> (String) row.get("id")).toArray(String[]::new);
         if (eventIds.length == 0) {
             return List.of();

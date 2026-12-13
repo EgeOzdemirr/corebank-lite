@@ -28,6 +28,7 @@ flowchart LR
     gateway --> openBanking
     transfer -. gRPC .-> account
     openBanking -. gRPC lookups .-> account
+    openBanking -. gRPC payment initiation .-> transfer
     keycloak[Keycloak<br/>realm corebank] -. JWT .-> gateway
 
     account --> accountDb[(PostgreSQL<br/>account, ledger_entry,<br/>outbox_event)]
@@ -39,7 +40,7 @@ flowchart LR
     audit --> auditDb[(PostgreSQL<br/>audit_record hash chain,<br/>processed_events)]
     kafka --> notification[notification-service]
     notification --> notificationDb[(PostgreSQL<br/>notification,<br/>processed_events)]
-    openBanking[open-banking-service] --> openBankingDb[(PostgreSQL<br/>consent,<br/>outbox_event)]
+    openBanking[open-banking-service] --> openBankingDb[(PostgreSQL<br/>consent, payment,<br/>outbox_event)]
     openBankingDb -->|outbox relay| kafka
     kafka -. own consumer group .-> aml[services/aml-monitor<br/><i>reserved for P4</i>]
     generator[tools/synthetic-generator<br/><i>reserved for P4</i>] -.-> aml
@@ -64,7 +65,7 @@ flowchart LR
 | `services/gateway` | done | Single entry point: routing, rate limits per client address and per user in Redis, token check |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
-| `services/open-banking-service` | implemented | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, and account information (accounts, balances, transactions) checked again against the consent and account-service on every read (ADR-0026) |
+| `services/open-banking-service` | implemented | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, account information (accounts, balances, transactions) checked again against the consent and account-service on every read, and payment initiation: payments the customer authorises become transfers through transfer-service's payment initiation API, followed live, with the payee encrypted and erased once final (ADR-0026) |
 | `frontend/panel` | in progress | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
 | `services/aml-monitor` | reserved | Transaction monitoring and IT general controls (P4); added later, consumes `contracts` |
 | `tools/synthetic-generator` | reserved | Synthetic event generator so `aml-monitor` can run without P1 (P4) |
@@ -91,6 +92,7 @@ grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(opens
 grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^OPEN_BANKING_PII_KEYS=." .env || echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
@@ -216,12 +218,12 @@ creates a development CA and the account-service, transfer-service, Redis and Ka
 clients already trust, and renews a certificate within 14 days of expiry, so run `docker compose up -d` (or
 `docker compose run --rm certs-init`) again and restart the services that read them
 (`docker compose restart redis account-service transfer-service open-banking-service gateway`) when it is due.
-transfer-service gets its token with `TRANSFER_SERVICE_CLIENT_SECRET`, open-banking-service its lookup-only token with
-`OPEN_BANKING_SERVICE_CLIENT_SECRET`.
+transfer-service gets its token with `TRANSFER_SERVICE_CLIENT_SECRET`, open-banking-service its token for
+account-service's lookups and transfer-service's payment initiation with `OPEN_BANKING_SERVICE_CLIENT_SECRET`.
 
 account-service stores the holder's name and TCKN, transfer-service both IBANs and the beneficiary name, both
-their outbox messages, and audit-service the message of every audit record, encrypted (ADR-0014); none of them
-starts without its keys. Rows written before ADR-0014 are encrypted by a migration on the next start; audit records
+their outbox messages, audit-service the message of every audit record, and open-banking-service the payee of a
+payment until it is final, encrypted (ADR-0014); none of them starts without its keys. Rows written before ADR-0014 are encrypted by a migration on the next start; audit records
 are the exception: the trail is append-only, so records written before stay as they are (format v1) and only new
 records are encrypted (v2).
 
@@ -235,7 +237,7 @@ Redis accepts only TLS and named users; the `default` user is disabled (ADR-0006
 | account-service | `8080`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, TLS + service token, ADR-0004, ADR-0013; same) |
 | transfer-service | `8081`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | `9091` payment initiation (internal, TLS + `PAYMENT_INITIATION` token, ADR-0026; same); client of account-service |
 | audit-service | `8082`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
-| open-banking-service | `8084`, published only with `compose.debug.yml` | - (client of account-service's lookups and account information) |
+| open-banking-service | `8084`, published only with `compose.debug.yml` | - (client of account-service's lookups and account information, and of transfer-service's payment initiation) |
 | Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
 | Prometheus | `9095` (<http://localhost:9095>, alert rules under Alerts) | - |
 | Grafana | `3000` (<http://localhost:3000>, user `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env`) | - |
@@ -449,6 +451,24 @@ curl -s localhost:8083/api/v1/open-banking/consents/<consentId>/accounts/<accoun
   -H "Authorization: Bearer $TPP_TOKEN"
 curl -s "localhost:8083/api/v1/open-banking/consents/<consentId>/accounts/<accountId>/transactions?page=0&size=20" \
   -H "Authorization: Bearer $TPP_TOKEN"
+```
+
+- Payment initiation under an authorised consent with the `PAYMENT_INITIATION` scope (ADR-0026): the third party
+  initiates a payment with an `Idempotency-Key` (the same key returns the same payment), `customer1` sees it with
+  the payee (`GET /api/v1/open-banking/customer/payments`) and answers within 15 minutes with
+  `POST /api/v1/open-banking/customer/payments/<paymentId>/authorisation` (or `/rejection`). Authorising asks
+  transfer-service for an ordinary transfer with `customer1` as maker and channel `OPEN_BANKING`, under its limits and
+  maker-checker: above 50 000.00 TRY a checker approves it as any other. The third party follows the payment and its
+  transfer with `GET /api/v1/open-banking/payments/<paymentId>`; a refused payment is `FAILED` with transfer-service's
+  code (e.g. `DAILY_LIMIT_EXCEEDED`). `PaymentInitiated` and `PaymentClosed` reach the audit trail with identifiers
+  only, and the payee is erased from open-banking-service once the payment is final.
+
+```bash
+curl -s -X POST localhost:8083/api/v1/open-banking/payments -H "Authorization: Bearer $TPP_TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' \
+  -d '{"consentId":"<consentId>","debtorAccountId":"<accountId>","creditorIban":"<a TR IBAN, e.g. another account'"'"'s>",
+       "creditorName":"<the payee'"'"'s name>","amount":{"amount":"125.50","currency":"TRY"}}'
+curl -s localhost:8083/api/v1/open-banking/payments/<paymentId> -H "Authorization: Bearer $TPP_TOKEN"
 ```
 
 - Watch the notifications: notification-service logs one `Notification sent (simulated)` line per message, with

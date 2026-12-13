@@ -356,7 +356,7 @@
     {
       "clientId": "open-banking-service",
       "name": "open-banking-service (service account)",
-      "description": "Asks account-service's internal gRPC API whose an account is, with a client credentials token that reaches the lookups only (ADR-0013, ADR-0026).",
+      "description": "Asks account-service's internal gRPC API who owns an account, and transfer-service's for a customer's authorised payment, with a client credentials token that reaches the lookups and payment initiation only (ADR-0013, ADR-0026).",
       "enabled": true,
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
@@ -381,6 +381,19 @@
           "consentRequired": false,
           "config": {
             "included.custom.audience": "account-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience transfer-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "transfer-service",
             "access.token.claim": "true",
             "id.token.claim": "false",
             "introspection.token.claim": "true",

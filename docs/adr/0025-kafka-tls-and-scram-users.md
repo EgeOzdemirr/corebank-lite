@@ -108,3 +108,10 @@ Measured on the same machine with four CPUs for `kafka-init`: 55.0 s before, 18.
 when everything exists; in CI's end-to-end job 40.8 s, after 77 to 115 s before. The end-to-end tests keep their
 two-minute limit, now about three times CI's time: a slow runner still passes, and a set-up that grows slow again
 fails rather than being hidden by a larger limit.
+
+## Amendment: payment topics (2026-12-13)
+
+open-banking-service also writes the `banking.payments.` prefix (`PaymentInitiated`, `PaymentClosed`, ADR-0026), and
+audit-service reads it, merged into the existing calls (still 10). No other service reads or writes it; checked by
+`KafkaAccessControlE2EIT` (transfer-service may not publish a payment event, audit-service reads the topic).
+

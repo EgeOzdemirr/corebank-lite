@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.openbanking.infrastructure.config;
 
+import io.github.egeozdemirr.corebank.openbanking.application.PaymentRules;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.ConsentRules;
 import java.time.Clock;
 import java.time.Duration;
@@ -9,7 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-@EnableConfigurationProperties(ConsentProperties.class)
+@EnableConfigurationProperties({ConsentProperties.class, PaymentProperties.class})
 class ApplicationConfig {
 
     /** UTC, ticking in microseconds like PostgreSQL's timestamps, so a stored instant reads back unchanged. */
@@ -22,5 +23,11 @@ class ApplicationConfig {
     @Bean
     ConsentRules consentRules(ConsentProperties properties) {
         return new ConsentRules(properties.authorisationWindow(), properties.maximumValidity());
+    }
+
+    /** A customer gets as long to answer a payment as a consent. */
+    @Bean
+    PaymentRules paymentRules(ConsentProperties consents, PaymentProperties payments) {
+        return new PaymentRules(consents.authorisationWindow(), payments.transferRecoveryAfter());
     }
 }

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/payments/payment-closed.v1.json",
+  "title": "PaymentClosed v1",
+  "description": "Published to banking.payments.closed.v1 when a payment ends without a transfer (ADR-0026): the customer rejected it, nobody answered within the authorisation window, or transfer-service refused the transfer. At most once per payment. The envelope's actorUserId is the customer's id for a rejection or a refusal the customer's authorisation met, and system:consent-expiry for an expiry or a refusal the job met. Partition key: payload.debtorAccountId, as for PaymentInitiated. Identifiers only: no name, IBAN or TCKN (data minimisation, KVKK).",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": { "const": "PaymentClosed" },
+        "schemaVersion": { "const": 1 }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedPayloadV1",
+      "type": "object",
+      "properties": {
+        "paymentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "consentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "tppClientId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "customerId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "debtorAccountId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["REJECTED", "EXPIRED", "FAILED"],
+          "description": "REJECTED: the customer refused it. EXPIRED: the authorisation window passed without an answer. FAILED: transfer-service refused the transfer, for the reason in failureReason."
+        },
+        "failureReason": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+          "description": "transfer-service's error code, such as DAILY_LIMIT_EXCEEDED; only when reason is FAILED."
+        },
+        "previousStatus": {
+          "type": "string",
+          "enum": ["RECEIVED", "AUTHORISING"],
+          "description": "AUTHORISING means the customer had authorised it and transfer-service was asked."
+        },
+        "closedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["paymentId", "consentId", "tppClientId", "customerId", "debtorAccountId", "reason",
+        "failureReason", "previousStatus", "closedAt"],
+      "additionalProperties": false,
+      "if": { "properties": { "reason": { "const": "FAILED" } } },
+      "then": { "properties": { "failureReason": { "type": "string" }, "previousStatus": { "const": "AUTHORISING" } } },
+      "else": { "properties": { "failureReason": { "type": "null" } } }
+    }
+  },
+  "required": ["payload"],
+  "unevaluatedProperties": false
+}

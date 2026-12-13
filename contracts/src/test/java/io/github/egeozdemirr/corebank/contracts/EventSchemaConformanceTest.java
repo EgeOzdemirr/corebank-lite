@@ -10,6 +10,10 @@ import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.Scope;
+import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedV1;
+import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentInitiatedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentInitiatedV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
@@ -292,6 +296,58 @@ class EventSchemaConformanceTest {
     }
 
     @Test
+    void paymentInitiated_generatedDto_conformsToSchema() {
+        String json = jsonMapper.writeValueAsString(paymentInitiated());
+
+        assertThat(validator.validate(EventCatalog.PAYMENT_INITIATED_V1, json)).isEmpty();
+    }
+
+    /** The payee stays in transfer-service's events; the payment's own events hold identifiers only (ADR-0026). */
+    @Test
+    void paymentInitiated_withPersonalData_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(paymentInitiated());
+        ((ObjectNode) tree.get("payload")).put("creditorIban", TARGET_IBAN);
+
+        assertThat(validator.validate(EventCatalog.PAYMENT_INITIATED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
+    void paymentClosed_generatedDto_conformsToSchema() {
+        assertThat(validator.validate(EventCatalog.PAYMENT_CLOSED_V1,
+                jsonMapper.writeValueAsString(paymentClosed(PaymentClosedPayloadV1.Reason.EXPIRED, null)))).isEmpty();
+        assertThat(validator.validate(EventCatalog.PAYMENT_CLOSED_V1, jsonMapper.writeValueAsString(
+                paymentClosed(PaymentClosedPayloadV1.Reason.FAILED, "DAILY_LIMIT_EXCEEDED")))).isEmpty();
+    }
+
+    /** A failure names transfer-service's code; a rejection or expiry has none. */
+    @Test
+    void paymentClosed_failureReason_goesWithAFailureOnly() {
+        assertThat(validator.validate(EventCatalog.PAYMENT_CLOSED_V1, jsonMapper.writeValueAsString(
+                paymentClosed(PaymentClosedPayloadV1.Reason.FAILED, null)))).isNotEmpty();
+        assertThat(validator.validate(EventCatalog.PAYMENT_CLOSED_V1, jsonMapper.writeValueAsString(
+                paymentClosed(PaymentClosedPayloadV1.Reason.REJECTED, "DAILY_LIMIT_EXCEEDED")))).isNotEmpty();
+    }
+
+    /** Only an authorised payment reaches transfer-service, so only it can fail there. */
+    @Test
+    void paymentClosed_failedBeforeAuthorisation_isRejected() {
+        PaymentClosedV1 event = paymentClosed(PaymentClosedPayloadV1.Reason.FAILED, "DAILY_LIMIT_EXCEEDED");
+        event.getPayload().setPreviousStatus(PaymentClosedPayloadV1.PreviousStatus.RECEIVED);
+
+        assertThat(validator.validate(EventCatalog.PAYMENT_CLOSED_V1, jsonMapper.writeValueAsString(event)))
+                .isNotEmpty();
+    }
+
+    @Test
+    void paymentClosed_withPersonalData_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(
+                paymentClosed(PaymentClosedPayloadV1.Reason.REJECTED, null));
+        ((ObjectNode) tree.get("payload")).put("creditorName", "Synthetic Payee");
+
+        assertThat(validator.validate(EventCatalog.PAYMENT_CLOSED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
     void consentGranted_withUnknownScope_isRejected() {
         ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(consentGranted());
         ((ObjectNode) tree.get("payload")).putArray("scopes").add("FULL_ACCESS");
@@ -395,6 +451,46 @@ class EventSchemaConformanceTest {
                         .withTppClientId("synthetic-tpp")
                         .withReason(ConsentClosedPayloadV1.Reason.EXPIRED)
                         .withPreviousStatus(ConsentClosedPayloadV1.PreviousStatus.AUTHORISED)
+                        .withClosedAt(NOW));
+    }
+
+    private static PaymentInitiatedV1 paymentInitiated() {
+        return new PaymentInitiatedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.PAYMENT_INITIATED_V1.eventType())
+                .withSchemaVersion(EventCatalog.PAYMENT_INITIATED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("user-1")
+                .withPayload(new PaymentInitiatedPayloadV1()
+                        .withPaymentId(UUID.randomUUID())
+                        .withConsentId(UUID.randomUUID())
+                        .withTppClientId("synthetic-tpp")
+                        .withCustomerId(UUID.randomUUID())
+                        .withDebtorAccountId(UUID.randomUUID())
+                        .withTransferId(UUID.randomUUID())
+                        .withInitiatedAt(NOW));
+    }
+
+    private static PaymentClosedV1 paymentClosed(PaymentClosedPayloadV1.Reason reason, String failureReason) {
+        PaymentClosedPayloadV1.PreviousStatus previous = reason == PaymentClosedPayloadV1.Reason.FAILED
+                ? PaymentClosedPayloadV1.PreviousStatus.AUTHORISING : PaymentClosedPayloadV1.PreviousStatus.RECEIVED;
+        return new PaymentClosedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.PAYMENT_CLOSED_V1.eventType())
+                .withSchemaVersion(EventCatalog.PAYMENT_CLOSED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("system:consent-expiry")
+                .withPayload(new PaymentClosedPayloadV1()
+                        .withPaymentId(UUID.randomUUID())
+                        .withConsentId(UUID.randomUUID())
+                        .withTppClientId("synthetic-tpp")
+                        .withCustomerId(UUID.randomUUID())
+                        .withDebtorAccountId(UUID.randomUUID())
+                        .withReason(reason)
+                        .withFailureReason(failureReason)
+                        .withPreviousStatus(previous)
                         .withClosedAt(NOW));
     }
 

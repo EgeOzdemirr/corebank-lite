@@ -159,19 +159,20 @@ class RealmExportE2EIT {
     }
 
     /**
-     * People's tokens name the gateway and the services (ADR-0015, ADR-0012); the services' own tokens name only
-     * account-service, so they are never accepted by the gateway or another service. The third party's token names the
-     * gateway and the consent API only (ADR-0026). Staff do not answer consents, so the panel's tokens leave
-     * open-banking-service out.
+     * People's tokens name the gateway and the services (ADR-0015, ADR-0012); the services' own tokens name only the
+     * services they call (account-service, and transfer-service for open-banking-service's payments), never the
+     * gateway. The third party's token names the gateway and the open banking API only (ADR-0026). Staff do not answer
+     * consents, so the panel's tokens leave open-banking-service out.
      */
     @Test
-    void audiencesNameTheGatewayForPeopleAndOnlyAccountServiceForTheServices() {
+    void audiencesNameTheGatewayForPeopleAndOnlyTheCalledServicesForTheServices() {
         assertThat(audiencesOf("corebank-cli")).containsExactlyInAnyOrder("gateway", "account-service",
                 "transfer-service", "audit-service", "open-banking-service");
         assertThat(audiencesOf(PANEL_CLIENT))
                 .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service");
         assertThat(audiencesOf("transfer-service")).containsExactly("account-service");
-        assertThat(audiencesOf("open-banking-service")).containsExactly("account-service");
+        assertThat(audiencesOf("open-banking-service"))
+                .containsExactlyInAnyOrder("account-service", "transfer-service");
         assertThat(audiencesOf("demo-tpp")).containsExactlyInAnyOrder("gateway", "open-banking-service");
     }
 

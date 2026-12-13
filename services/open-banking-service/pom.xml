@@ -74,6 +74,11 @@
             <groupId>io.github.egeozdemirr</groupId>
             <artifactId>jobs</artifactId>
         </dependency>
+        <!-- Field encryption of a payment's payee (ADR-0014, ADR-0026). -->
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>crypto</artifactId>
+        </dependency>
         <!-- Access tokens: the consent API's token check and the service account token for account-service. -->
         <dependency>
             <groupId>io.github.egeozdemirr</groupId>

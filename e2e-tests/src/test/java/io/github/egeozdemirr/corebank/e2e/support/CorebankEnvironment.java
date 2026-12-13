@@ -199,6 +199,7 @@ public final class CorebankEnvironment {
     /** transfer-service's field encryption and idempotency HMAC keys, and its Redis password, new every run. */
     private final String transferPiiKeys = "1:" + newKey();
     private final String auditPiiKeys = "1:" + newKey();
+    private final String openBankingPiiKeys = "1:" + newKey();
     private final String transferIdempotencyHmacKey = newKey();
     private final String redisPassword = newKey();
     private final String redisGatewayPassword = newKey();
@@ -323,8 +324,10 @@ public final class CorebankEnvironment {
                 "OPEN_BANKING_DB_PASSWORD", databasePassword,
                 "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
                 "ACCOUNT_SERVICE_GRPC_TARGET", "static://" + ACCOUNT_SERVICE + ":9090",
+                "TRANSFER_SERVICE_GRPC_TARGET", "static://" + TRANSFER_SERVICE + ":9091",
                 "GRPC_TLS_CA", "file:" + TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE,
                 "OPEN_BANKING_SERVICE_CLIENT_SECRET", openBankingServiceClientSecret,
+                "OPEN_BANKING_PII_KEYS", openBankingPiiKeys,
                 "SPRING_APPLICATION_JSON", FAST_CONSENT_EXPIRY));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).

@@ -16,6 +16,7 @@ import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentAccoun
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentNotFoundException;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.ConsentStateTransitionException;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.ErrorCategory;
+import io.github.egeozdemirr.corebank.openbanking.domain.payment.CustomerUserId;
 import io.github.egeozdemirr.corebank.openbanking.support.FakeAccountDirectory;
 import io.github.egeozdemirr.corebank.openbanking.support.InMemoryConsents;
 import io.github.egeozdemirr.corebank.openbanking.support.MutableClock;
@@ -183,9 +184,9 @@ class ConsentServicesTest {
         answers.authorise(authorised.id(), CUSTOMER);
         clock.advance(WINDOW);
 
-        ExpireConsentsService.ExpiryRun run = expiry.expireDue(1);
+        ExpiryRun run = expiry.expireDue(1);
 
-        assertThat(run).isEqualTo(new ExpireConsentsService.ExpiryRun(1, 0));
+        assertThat(run).isEqualTo(new ExpiryRun(1, 0));
         assertThat(consents.findById(unanswered.id()).orElseThrow().status()).isEqualTo(ConsentStatus.EXPIRED);
         assertThat(consents.findById(authorised.id()).orElseThrow().status()).isEqualTo(ConsentStatus.AUTHORISED);
         Published published = events.published().getLast();
@@ -231,7 +232,7 @@ class ConsentServicesTest {
         ExpireConsentsService racingExpiry = new ExpireConsentsService(racingQueries,
                 new ConsentRecorder(racing, racing, events), clock);
 
-        assertThat(racingExpiry.expireDue(10)).isEqualTo(new ExpireConsentsService.ExpiryRun(0, 1));
+        assertThat(racingExpiry.expireDue(10)).isEqualTo(new ExpiryRun(0, 1));
     }
 
     @Test
@@ -242,7 +243,8 @@ class ConsentServicesTest {
     @Test
     void caller_ofTheWrongKind_isAProgrammingError() {
         assertThatThrownBy(() -> Caller.ofTpp(TPP).requireCustomer()).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> Caller.ofCustomer(CUSTOMER).requireTpp()).isInstanceOf(IllegalStateException.class);
+        Caller customer = Caller.ofCustomer(new CustomerLogin(CUSTOMER, new CustomerUserId("customer-login")));
+        assertThatThrownBy(() -> customer.requireTpp()).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(Caller.NEITHER::requireTpp).isInstanceOf(IllegalStateException.class);
     }
 

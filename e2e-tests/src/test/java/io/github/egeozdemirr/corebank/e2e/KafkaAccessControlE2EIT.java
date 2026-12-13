@@ -22,6 +22,7 @@ class KafkaAccessControlE2EIT {
     private static final String POSTED = "banking.transfers.posted.v1";
     private static final String REQUESTED = "banking.transfers.requested.v1";
     private static final String CONSENT_GRANTED = "banking.consents.granted.v1";
+    private static final String PAYMENT_INITIATED = "banking.payments.initiated.v1";
     private static final String AUDIT_DEAD_LETTERS = "banking.dlt.audit-service";
     private static final String NOTIFICATION_DEAD_LETTERS = "banking.dlt.notification-service";
     private static final String NOTIFICATION_GROUP = "corebank.notification-service.e2e-access-check";
@@ -72,6 +73,17 @@ class KafkaAccessControlE2EIT {
     @Test
     void transferServiceCannotPublishAConsentEvent() {
         assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), CONSENT_GRANTED));
+    }
+
+    /** Only open-banking-service names a payment initiated (ADR-0026); transfer-service names only transfers. */
+    @Test
+    void transferServiceCannotPublishAPaymentEvent() {
+        assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), PAYMENT_INITIATED));
+    }
+
+    @Test
+    void auditServiceReadsThePaymentTopic() {
+        assertConsumed(client.consumeOne(as(CorebankEnvironment.AUDIT_SERVICE), PAYMENT_INITIATED, AUDIT_GROUP));
     }
 
     /** audit-service keeps every catalog topic in its trail, the consent topic included (ADR-0026). */

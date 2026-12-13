@@ -99,11 +99,11 @@ public final class Consent {
     }
 
     /**
-     * Account information may be read only under an authorised consent that includes the scope and whose validity has
-     * not ended at {@code now}; checked on every read, not once (ADR-0026).
+     * Account information may be read, and a payment initiated and authorised, only under an authorised consent that
+     * includes the scope and whose validity has not ended at {@code now}; checked every time, not once (ADR-0026).
      */
-    public void requireAccountInformationAccess(Instant now) {
-        if (!request.scopes().contains(ConsentScope.ACCOUNT_INFORMATION)) {
+    public void requireAccess(ConsentScope scope, Instant now) {
+        if (!request.scopes().contains(scope)) {
             throw new ConsentScopeMissingException(id);
         }
         if (status != ConsentStatus.AUTHORISED || !now.isBefore(request.validUntil())) {

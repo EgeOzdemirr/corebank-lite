@@ -42,13 +42,18 @@ Context for AI assistants (and humans) working in this repository.
 - `services/notification-service/`: consumes the posted, failed and reversed transfer topics and notifies the holders
   through simulated e-mail and SMS senders; masked IBANs only, never a reversal's reason or staff, no address or text
   stored; JDBC only, no HTTP API.
-- `services/open-banking-service/`: customers' consents for third party providers (ADR-0026): identifiers only, no
-  personal data. Its consent API serves third parties (`OB_TPP`, named by the token's client) and customers
-  (`customer_id`); authorisation checks ownership over account-service's gRPC lookups (`ACCOUNT_LOOKUP` only,
-  ADR-0013); an expiry job runs under ShedLock. Publishes `ConsentGranted` and `ConsentClosed` keyed by the customer
-  through `libs/outbox`. Account information (accounts, balances, transactions) for `OB_TPP` checks the consent and
-  asks account-service again on every read (`AccountInformationService` over gRPC, `ACCOUNT_LOOKUP` only); IBAN only
-  in the account list, never a name or TCKN; reads are logged and counted with ids only, not audited. JDBC only.
+- `services/open-banking-service/`: customers' consents and payments for third party providers (ADR-0026). Its
+  consent API serves third parties (`OB_TPP`, named by the token's client) and customers (`customer_id`);
+  authorisation checks ownership over account-service's gRPC lookups (`ACCOUNT_LOOKUP` only, ADR-0013); an expiry job
+  runs under ShedLock. Publishes `ConsentGranted` and `ConsentClosed` keyed by the customer through `libs/outbox`.
+  Account information (accounts, balances, transactions) for `OB_TPP` checks the consent and asks account-service
+  again on every read (`AccountInformationService` over gRPC, `ACCOUNT_LOOKUP` only); IBAN only in the account list,
+  never a name or TCKN; reads are logged and counted with ids only, not audited. Payments (`Idempotency-Key`) need a
+  consent with `PAYMENT_INITIATION` and the customer's authorisation, then become transfers through transfer-service's
+  `PaymentInitiationService` (same token, `PAYMENT_INITIATION`); an unknown outcome stays AUTHORISING until the job
+  asks again. `PaymentInitiated` and `PaymentClosed` (ids only) are keyed by the debtor account. Its only personal
+  data, a payment's payee, is encrypted under `OPEN_BANKING_PII_KEYS` (`libs/crypto`) and erased once the payment is
+  final. JDBC only.
 - `services/{gateway,customer-service}/`: skeletons; each gets its dependencies in the roadmap week that implements it.
 - `e2e-tests/`: end-to-end tests of the whole system, in the `e2e` Maven profile only.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,

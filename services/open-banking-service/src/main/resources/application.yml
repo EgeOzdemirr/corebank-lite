@@ -23,12 +23,18 @@ spring:
         grpc-account-service:
           truststore:
             certificate: ${GRPC_TLS_CA:file:../../infra/tls/generated/ca.crt}
+        # The same development CA signed transfer-service's gRPC certificate (ADR-0026); a bundle of its own, so each
+        # channel names what it trusts.
+        grpc-transfer-service:
+          truststore:
+            certificate: ${GRPC_TLS_CA:file:../../infra/tls/generated/ca.crt}
   security:
     oauth2:
       client:
         # The service account of the realm's open-banking-service client; its token carries ACCOUNT_LOOKUP and
-        # aud=account-service, which reaches account-service's lookups only (ADR-0013, ADR-0026). The secret comes from
-        # .env or the environment, never from here.
+        # PAYMENT_INITIATION with aud=account-service and transfer-service, which reaches account-service's lookups and
+        # transfer-service's payment initiation only (ADR-0013, ADR-0026). The secret comes from .env or the
+        # environment, never from here.
         registration:
           account-service:
             provider: corebank
@@ -48,6 +54,13 @@ spring:
           ssl:
             enabled: true
             bundle: grpc-account-service
+        transfer-service:
+          # transfer-service's payment initiation API (ADR-0026), over TLS with the same service account token. The
+          # host name must be one of the server certificate's names (transfer-service, localhost).
+          target: ${TRANSFER_SERVICE_GRPC_TARGET:static://localhost:9091}
+          ssl:
+            enabled: true
+            bundle: grpc-transfer-service
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9093}
     # Kafka accepts only SASL_SSL with SCRAM-SHA-512 users (ADR-0025). This service's user and password; no default for
@@ -99,6 +112,18 @@ corebank:
   account-service:
     # The customer waits for these lookups when authorising a consent.
     call-deadline: 2s
+  transfer-service:
+    # The customer waits for this when authorising a payment; transfer-service asks account-service and stores the
+    # transfer within it. A call past it leaves the payment AUTHORISING for the job.
+    call-deadline: 5s
+  # Payments (ADR-0026) wait for the customer's answer as long as consents (authorisation-window above). An authorised
+  # payment whose transfer-service answer was lost is asked about again by the job after this, well past call-deadline.
+  payments:
+    transfer-recovery-after: 1m
+  # The payee of a payment, encrypted until the payment is final (ADR-0014, ADR-0026); comma-separated id:base64
+  # AES-256 keys from the environment, the first one encrypts. No default: the service does not start without them.
+  crypto:
+    field-keys: ${OPEN_BANKING_PII_KEYS:}
   security:
     # Access tokens from the corebank realm (ADR-0012); keys are fetched from jwk-set-uri, which may name another host
     # than the issuer inside a container network.

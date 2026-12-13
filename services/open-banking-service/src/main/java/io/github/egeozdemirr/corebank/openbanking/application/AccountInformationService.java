@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.openbanking.application.port.AccountInform
 import io.github.egeozdemirr.corebank.openbanking.application.port.AccountInformationReads;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.AccountId;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.Consent;
+import io.github.egeozdemirr.corebank.openbanking.domain.consent.ConsentScope;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.ConsentId;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.CustomerId;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.TppClientId;
@@ -84,7 +85,7 @@ public class AccountInformationService {
 
     private Consent readableConsent(ConsentId id, TppClientId tpp) {
         Consent consent = consents.getForTpp(id, tpp);
-        consent.requireAccountInformationAccess(clock.instant());
+        consent.requireAccess(ConsentScope.ACCOUNT_INFORMATION, clock.instant());
         return consent;
     }
 

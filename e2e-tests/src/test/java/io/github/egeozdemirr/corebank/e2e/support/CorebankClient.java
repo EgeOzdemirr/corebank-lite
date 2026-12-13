@@ -16,12 +16,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The public HTTP APIs as a client uses them: account-service, transfer-service, audit-service and the consent API of
- * open-banking-service, reached through the gateway, the single public entry point (ADR-0015). Every call carries an
- * access token of the realm user whose role the endpoint needs (ADR-0012): accounts are opened by an account
- * administrator for customer1 unless a test asks otherwise, customer1 makes the transfers, checker1 approves and reads
- * them, reverser1 requests reversals and checker2 decides them (ADR-0016). The synthetic third party provider demo-tpp
- * asks customer1 for consents, which customer1 answers (ADR-0026).
+ * The public HTTP APIs as a client uses them: account-service, transfer-service, audit-service and the open banking
+ * API of open-banking-service, reached through the gateway, the single public entry point (ADR-0015). Every call
+ * carries an access token of the realm user whose role the endpoint needs (ADR-0012): accounts are opened by an
+ * account administrator for customer1 unless a test asks otherwise, customer1 makes the transfers, checker1 approves
+ * and reads them, reverser1 requests reversals and checker2 decides them (ADR-0016). The synthetic third party
+ * provider demo-tpp asks customer1 for consents and initiates payments, which customer1 answers (ADR-0026).
  *
  * <p>A 429 is returned like any other answer, never retried: outside the rate limit test it is a finding.
  */
@@ -55,6 +55,9 @@ public final class CorebankClient {
     private static final String REVERSAL_QUEUE = "/api/v1/reversals?size=100";
     private static final String TPP_CONSENTS = "/api/v1/open-banking/consents";
     private static final String CUSTOMER_CONSENTS = "/api/v1/open-banking/customer/consents";
+    private static final String TPP_PAYMENTS = "/api/v1/open-banking/payments";
+    private static final String CUSTOMER_PAYMENTS = "/api/v1/open-banking/customer/payments";
+    private static final List<String> ACCOUNT_INFORMATION_ONLY = List.of("ACCOUNT_INFORMATION");
 
     private final CorebankEnvironment environment;
     /** The gateway every request is sent to, or empty to call each service directly. */
@@ -329,9 +332,15 @@ public final class CorebankClient {
 
     /** demo-tpp asks a customer for a consent to read the given accounts until {@code validUntil}. */
     public Response requestConsent(String customerId, List<String> accountIds, String validUntil) {
+        return requestConsent(customerId, accountIds, validUntil, ACCOUNT_INFORMATION_ONLY);
+    }
+
+    /** As {@link #requestConsent(String, List, String)}, for the given scopes. */
+    public Response requestConsent(String customerId, List<String> accountIds, String validUntil,
+                                   List<String> scopes) {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("customerId", customerId);
-        request.put("scopes", List.of("ACCOUNT_INFORMATION"));
+        request.put("scopes", scopes);
         request.put("accountIds", accountIds);
         request.put("validUntil", validUntil);
         return post(CorebankEnvironment.OPEN_BANKING_SERVICE, TPP_CONSENTS, request, thirdParty());
@@ -384,6 +393,50 @@ public final class CorebankClient {
     public Response consentedTransactions(String consentId, String accountId) {
         return get(CorebankEnvironment.OPEN_BANKING_SERVICE,
                 consentedAccountsPath(consentId) + "/" + accountId + "/transactions?page=0&size=20", thirdParty());
+    }
+
+    /**
+     * demo-tpp initiates a payment from a consent's account (ADR-0026); the customer comes from the consent. The same
+     * {@code idempotencyKey} answers with the payment the first request created.
+     */
+    public Response requestPayment(String idempotencyKey, String consentId, String debtorAccountId,
+                                   String creditorIban, String creditorName, String amount) {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("consentId", consentId);
+        request.put("debtorAccountId", debtorAccountId);
+        request.put("creditorIban", creditorIban);
+        request.put("creditorName", creditorName);
+        request.put("amount", Map.of("amount", amount, "currency", CURRENCY));
+        Map<String, String> headers = new LinkedHashMap<>(thirdParty());
+        headers.put(IDEMPOTENCY_HEADER, idempotencyKey);
+        return post(CorebankEnvironment.OPEN_BANKING_SERVICE, TPP_PAYMENTS, request, headers);
+    }
+
+    /** The payment as demo-tpp follows it, with its transfer as transfer-service reports it now. */
+    public Response paymentSeenByTpp(String paymentId) {
+        return get(CorebankEnvironment.OPEN_BANKING_SERVICE, TPP_PAYMENTS + "/" + paymentId, thirdParty());
+    }
+
+    /** The payment as customer1 sees it before answering, payee included while it is kept. */
+    public Response paymentOfCustomer(String paymentId) {
+        return get(CorebankEnvironment.OPEN_BANKING_SERVICE, CUSTOMER_PAYMENTS + "/" + paymentId, bearer(CUSTOMER));
+    }
+
+    /** customer2 reads a payment asked of customer1. */
+    public Response paymentSeenByAnotherCustomer(String paymentId) {
+        return get(CorebankEnvironment.OPEN_BANKING_SERVICE, CUSTOMER_PAYMENTS + "/" + paymentId,
+                bearer(OTHER_CUSTOMER));
+    }
+
+    /** customer1 authorises; open-banking-service then asks transfer-service for the transfer as customer1. */
+    public Response authorisePayment(String paymentId) {
+        return post(CorebankEnvironment.OPEN_BANKING_SERVICE, CUSTOMER_PAYMENTS + "/" + paymentId + "/authorisation",
+                null, bearer(CUSTOMER));
+    }
+
+    public Response rejectPayment(String paymentId) {
+        return post(CorebankEnvironment.OPEN_BANKING_SERVICE, CUSTOMER_PAYMENTS + "/" + paymentId + "/rejection",
+                null, bearer(CUSTOMER));
     }
 
     private static String consentedAccountsPath(String consentId) {
