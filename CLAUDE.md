@@ -59,7 +59,8 @@ Context for AI assistants (and humans) working in this repository.
   asks again. `PaymentInitiated` and `PaymentClosed` (ids only) are keyed by the debtor account. Its only personal
   data, a payment's payee, is encrypted under `OPEN_BANKING_PII_KEYS` (`libs/crypto`) and erased once the payment is
   final. JDBC only.
-- `services/{gateway,customer-service}/`: skeletons; each gets its dependencies in the roadmap week that implements it.
+- `services/gateway/`: the single entry point (ADR-0015). `services/customer-service/`: a skeleton, not deployed and
+  left out of P1 (decision K17); `docs/p4-handover.md` says what that leaves open.
 - `infra/k8s/`: Kustomize manifests (ADR-0027): `base/` holds the six services (Deployment, Service, ConfigMap, network
   policies; restricted Pod Security, read-only root, probes on the management port), `overlays/kind/` adds the
   infrastructure. `scripts/kind-up.sh` runs it locally (Secrets from `.env`, never in a file); CI only renders and
@@ -68,6 +69,8 @@ Context for AI assistants (and humans) working in this repository.
 - `load-tests/`: the k6 load test, run by `scripts/load-test.sh` in a compose project of its own (`corebank-perf`, never
   the working stack); method and results in `docs/performance.md`. A gateway limit is changed only for one run, and
   the results say so.
+- `docs/p4-handover.md`: what P4 gets from P1 (topics, envelope, access, consumer rules, open limits); a change to a
+  topic, an event field, a role or an ACL updates it. `docs/inside-the-setup.md`: how the compose setup works.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
   which forwards `/api/` and `/audit/` to the gateway (ADR-0020, ADR-0022). npm, not Maven; Node >= 24.15.
 - Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).

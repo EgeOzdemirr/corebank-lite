@@ -1,0 +1,333 @@
+# Inside the local setup
+
+How the compose setup of [Run it](../README.md#run-it) works: networks and ports, keys and certificates, Kafka's
+users, monitoring and tracing. The README's "Run it" section has the commands to start, update and stop it.
+
+Only the gateway reaches the services (ADR-0015): they sit on an internal network that publishes nothing, so clients
+use the gateway at `localhost:8083`. Every port docker compose publishes (the gateway, the panel, Keycloak, Prometheus,
+Grafana, Jaeger, and PostgreSQL, Redis and Kafka as developer tools) listens on 127.0.0.1 only, so the local network
+cannot reach them; Kafka tells clients on the host to connect to `localhost`. To call a service directly while
+debugging, add `compose.debug.yml`, which publishes the services' APIs and the gRPC ports of account-service and
+transfer-service on loopback:
+
+```bash
+docker compose -f docker-compose.yml -f compose.debug.yml up -d
+```
+
+Name the same files for `docker compose down` while it runs, or its extra network stays behind.
+
+**One service from the IDE.** Stop its container and run it on the host, where it reads `.env` and reaches the
+infrastructure on the loopback ports:
+
+```bash
+docker compose stop transfer-service
+./mvnw -q install -DskipTests                          # once: contracts, libraries and services
+./mvnw -pl services/transfer-service spring-boot:run   # or its Application class in the IDE
+```
+
+The gateway in compose reaches it once its address is in `.env` (likewise `ACCOUNT_SERVICE_URI` with port 8080 and
+`AUDIT_SERVICE_URI` with 8082); delete the line and recreate the gateway to go back:
+
+```bash
+grep -q "^TRANSFER_SERVICE_URI=." .env || echo "TRANSFER_SERVICE_URI=http://host.docker.internal:8081" >> .env
+docker compose up -d gateway
+```
+
+transfer-service in compose calls account-service's gRPC API at `account-service:9090`, so run both on the host to
+debug account-service; transfer-service on the host reaches account-service in compose only with
+`compose.debug.yml`. For the gateway itself, run the panel with `npm start` in `frontend/panel`, which forwards to
+`localhost:8083`. Prometheus does not scrape a service on the host. `docker compose up -d` brings the containers back.
+
+The one-shot service `postgres-databases` creates the other services' databases (`TRANSFER_DB_NAME`, `AUDIT_DB_NAME`,
+`NOTIFICATION_DB_NAME`, `OPEN_BANKING_DB_NAME`) on every `docker compose up`, before any service starts: a database that
+is missing is created for the shared database user, one that exists is left as it is (ADR-0026). A data volume created
+before a service existed therefore gets that service's database without losing anything.
+
+The internal gRPC APIs, Redis and Kafka use TLS (ADR-0013, ADR-0006, ADR-0025). The one-shot service `certs-init`
+creates a development CA and the account-service, transfer-service, Redis and Kafka certificates (90 days) in
+`infra/tls/generated/`, which git ignores; it keeps valid files, so a certificate added later is signed by the CA the
+clients already trust, and renews a certificate within 14 days of expiry, so run `docker compose up -d` (or
+`docker compose run --rm certs-init`) again and restart the services that read them
+(`docker compose restart redis account-service transfer-service open-banking-service gateway`) when it is due.
+transfer-service gets its token with `TRANSFER_SERVICE_CLIENT_SECRET`, open-banking-service its token for
+account-service's lookups and transfer-service's payment initiation with `OPEN_BANKING_SERVICE_CLIENT_SECRET`.
+
+account-service stores the holder's name and TCKN, transfer-service both IBANs and the beneficiary name, both
+their outbox messages, audit-service the message of every audit record, and open-banking-service the payee of a
+payment until it is final, encrypted (ADR-0014); none of them starts without its keys. Rows written before ADR-0014 are encrypted by a migration on the next start; audit records
+are the exception: the trail is append-only, so records written before stay as they are (format v1) and only new
+records are encrypted (v2).
+
+Redis accepts only TLS and named users; the `default` user is disabled (ADR-0006). To look inside, set the optional read-only
+`REDIS_INSPECTOR_USERNAME` and `REDIS_INSPECTOR_PASSWORD`, recreate Redis, and use
+`redis-cli --tls --cacert infra/tls/generated/ca.crt --user <name> --askpass`.
+
+| Service | HTTP | gRPC |
+| --- | --- | --- |
+| gateway | `8083`: the public entry point for the four APIs below (ADR-0015) | - |
+| account-service | `8080`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, TLS + service token, ADR-0004, ADR-0013; same) |
+| transfer-service | `8081`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | `9091` payment initiation (internal, TLS + `PAYMENT_INITIATION` token, ADR-0026; same); client of account-service |
+| audit-service | `8082`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
+| open-banking-service | `8084`, published only with `compose.debug.yml` | - (client of account-service's lookups and account information, and of transfer-service's payment initiation) |
+| Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
+| Prometheus | `9095` (<http://localhost:9095>, alert rules under Alerts) | - |
+| Grafana | `3000` (<http://localhost:3000>, user `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env`) | - |
+| Blackbox exporter | not published; Prometheus reaches it in the compose network to probe Redis's TLS certificate | - |
+| Jaeger | `16686` (<http://localhost:16686>, traces); `4318` receives the services' spans (OTLP/HTTP) | - |
+
+**Metrics (ADR-0018).** Every service serves health and Prometheus metrics on a management port of its own, without
+a token: account-service `8090`, transfer-service `8091`, audit-service `8092`, gateway `8093`, notification-service
+`8094`, open-banking-service `8095` (for example `docker compose exec account-service curl -s localhost:8090/actuator/health`). Nothing else of
+Actuator is exposed, and the API ports and the gateway serve none of it. Compose publishes none of these ports;
+Prometheus scrapes them inside the compose network (ADR-0024), and a service run on the host binds its port to
+127.0.0.1. Prometheus evaluates the alert rules in `infra/prometheus/rules`: a service down, a scheduled job failing
+or not succeeding within its limit, an outbox event
+waiting more than 5 minutes for Kafka, the gateway's rate limiter failing open, an event sent to a dead-letter topic,
+a review queue growing, a reversal request waiting more than a day for a checker, a certificate expiring within 14
+days, a failing TLS handshake with Redis, a nightly reconciliation that found the balances and the ledger apart
+(ADR-0023), or at the gateway more than 5% server errors, a p95 above one second, or a surge of refused requests (401
+and 403, a security alarm). Grafana's dashboard "corebank-lite
+overview" shows the services, the firing alerts, HTTP traffic, latency and errors, memory, database connections, Kafka
+consumer lag, the scheduled jobs, the outbox backlog, the rate limiter, dead letters, the review queues, the
+oldest pending reversal, the certificates, the latest reconciliation and the gateway's refused requests per minute. Locally no alert is delivered; in
+production Alertmanager would route them.
+
+**Traces and logs (ADR-0019).** Every service sends its spans to Jaeger, so one transfer can be followed from the
+gateway through transfer-service and the gRPC posting to account-service, and on through the outbox and Kafka to
+audit-service and notification-service: the outbox stores the trace context with each event and the relay passes it
+on as a `traceparent` header. Search by service in the Jaeger UI, or paste a `traceId` from a log line. The services
+log one JSON object per line (Elastic Common Schema) with `traceId` and `spanId`; pipe the output through `jq` to read
+it. A service started without Jaeger running keeps working and drops its spans.
+
+**Identity (ADR-0012).** Keycloak imports the realm `corebank` from `infra/keycloak/realm-export.json` on every start.
+It has one synthetic login per role, all with the password `COREBANK_DEMO_USER_PASSWORD` from `.env`:
+
+| Login | Role | Notes |
+| --- | --- | --- |
+| `customer1`, `customer2` | `TRANSFER_CREATE` (through the `customers` group) | `customer_id` `c1000000-0000-4000-8000-00000000000{1,2}` |
+| `checker1`, `checker2` | `TRANSFER_APPROVE` | |
+| `reverser1` | `TRANSFER_REVERSE` | |
+| `accountadmin1` | `ACCOUNT_ADMIN` | |
+| `useradmin1` | `USER_ADMIN` | manages members of `customers` only; cannot grant roles |
+| `auditor1` | `AUDIT_READ` | |
+
+The synthetic third party provider `demo-tpp` is a confidential client with the role `OB_TPP` and the secret
+`DEMO_TPP_CLIENT_SECRET` (ADR-0026). account-service, transfer-service, audit-service and open-banking-service accept
+only these tokens; the acting user is always the token's
+subject, and an `X-Actor-User-Id` header is ignored. A token for scripts (development only; the password grant
+is disabled in production; tokens live 5 minutes; needs `jq`):
+
+```bash
+token() { curl -s -d client_id=corebank-cli -d grant_type=password -d username="$1" \
+  --data-urlencode password="$COREBANK_DEMO_USER_PASSWORD" \
+  http://localhost:8180/realms/corebank/protocol/openid-connect/token | jq -r .access_token; }
+```
+
+The management panel logs in through its own client, `corebank-panel` (ADR-0020): authorization code with PKCE, for
+staff only. Its tokens carry only `TRANSFER_APPROVE`, `TRANSFER_REVERSE`, `ACCOUNT_ADMIN` or `AUDIT_READ`; a customer
+or the user administrator is refused at the login form. Keycloak sends its logins back only to `COREBANK_PANEL_URL`
+(default `http://localhost:4200`). Refresh tokens work once.
+
+Without a token the APIs answer 401, without the role 403, both as problem details with an `errorCode`. Swagger UI
+needs a token too, except on a developer machine: account-service opens it with `SPRING_PROFILES_ACTIVE=local`,
+transfer-service with `TRANSFER_PUBLIC_API_DOCUMENTATION=true`, audit-service with
+`AUDIT_PUBLIC_API_DOCUMENTATION=true`.
+
+**Gateway (ADR-0015).** Clients call `http://localhost:8083` with the same paths as the services
+(`/api/v1/accounts/**`, `/api/v1/transfers/**`, `/api/v1/reversals`, `/audit/**`); any other path gets 403. The
+gateway first limits requests per client address (50 per second with a burst of 100, the panel's users by the address
+its nginx forwards), then validates the token (`aud` must contain `gateway`; 401 otherwise), then limits requests per
+user (the token's subject) in Redis: 20 per second with a burst of 40, transfer writes (every POST under
+`/api/v1/transfers`) 5 per second with a burst of 10. Over a limit the answer is 429 `RATE_LIMITED` with
+`Retry-After: 1`. If Redis is down, requests pass and a WARN line says so; transfer writes are still refused with 503
+by transfer-service's idempotency check. The services check the token again, so the gateway adds a layer and replaces
+none:
+
+```bash
+curl -s -H "Authorization: Bearer $(token accountadmin1)" localhost:8083/api/v1/accounts/<id>/balance
+```
+
+Ports can be changed in `.env` (`GATEWAY_PORT`, and `ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`,
+`TRANSFER_SERVICE_PORT`, `AUDIT_SERVICE_PORT`, `OPEN_BANKING_SERVICE_PORT` for `compose.debug.yml` and the host; the
+gateway finds the services through `ACCOUNT_SERVICE_URI`, `TRANSFER_SERVICE_URI`, `AUDIT_SERVICE_URI` and
+`OPEN_BANKING_SERVICE_URI`), and `KAFKA_BOOTSTRAP_SERVERS` tells the outbox relays and the
+consumers where Kafka is (default `localhost:9093`).
+
+**Kafka (ADR-0025)** accepts only TLS with a SCRAM-SHA-512 user on both of its listeners, `kafka:19093` inside the
+compose network and `localhost:9093` (`KAFKA_HOST_PORT`) for the host; no port accepts plaintext, and the controller
+listens inside Kafka's container only. Each service connects as its own user with its password from `.env` and trusts
+only the development CA; `certs-init` makes Kafka's certificate along with the others. Access control lists let each
+service write only its own topics and read only those it consumes, in groups under its own prefix; only admin reads
+the dead-letter topics, which keep 14 days (ADR-0010). Published events can be watched
+as admin, whose client settings Kafka's container keeps:
+`docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19093
+--command-config /tmp/kafka/admin.properties --topic banking.accounts.opened.v1 --from-beginning
+--formatter-property print.key=true`.
+
+gRPC reflection is off by
+default; run with `SPRING_PROFILES_ACTIVE=local` to let tools such as `grpcurl` discover the internal API. Port 9090 is
+published only with `compose.debug.yml`. Every gRPC call, reflection included, needs the CA and the service account's
+token:
+
+```bash
+SERVICE_TOKEN=$(curl -s -d client_id=transfer-service -d grant_type=client_credentials \
+  --data-urlencode client_secret="$TRANSFER_SERVICE_CLIENT_SECRET" \
+  http://localhost:8180/realms/corebank/protocol/openid-connect/token | jq -r .access_token)
+grpcurl -cacert infra/tls/generated/ca.crt -H "authorization: Bearer $SERVICE_TOKEN" localhost:9090 list
+```
+
+- Open an account with an opening deposit:
+
+```bash
+curl -s -X POST localhost:8083/api/v1/accounts \
+  -H "Authorization: Bearer $(token accountadmin1)" \
+  -H 'Content-Type: application/json' -H 'X-Correlation-Id: demo-1' \
+  -d '{"customerId":"c1000000-0000-4000-8000-000000000001","holderName":"Zeynep Arslan",
+       "holderTckn":"10000000146","currency":"TRY","openingDeposit":"2500.00"}'
+```
+
+Then `GET /api/v1/accounts/{id}/balance` and `GET /api/v1/accounts/{id}/ledger-entries`, with the token of
+`accountadmin1` or of `customer1`, whose `customer_id` owns this account; `customer2` gets 404.
+`GET /api/v1/accounts` lists accounts newest first, one page at a time (`page` from 0, `size` 1-100, default 20; the
+answer carries `totalAccounts`): `accountadmin1` sees every account, the bank's funding accounts with their
+ledger-derived balance included, a customer only their own, and other staff none (an empty page, not 403).
+
+- Transfer money: `customer1` may debit only an account of its `customer_id` (403 `SOURCE_ACCOUNT_NOT_OWNED`
+  otherwise, and nothing is recorded); above the approval threshold a checker approves:
+
+```bash
+curl -s -X POST localhost:8083/api/v1/transfers \
+  -H "Authorization: Bearer $(token customer1)" -H 'Idempotency-Key: demo-transfer-1' \
+  -H 'Content-Type: application/json' \
+  -d '{"sourceAccountId":"<accountId>","targetIban":"<IBAN of another account>","beneficiaryName":"Mehmet Demir",
+       "amount":{"amount":"1500.00","currency":"TRY"},"channel":"INTERNET_BANKING"}'
+```
+
+```bash
+curl -s -X POST localhost:8083/api/v1/transfers/<transferId>/approval \
+  -H "Authorization: Bearer $(token checker1)" -H 'Idempotency-Key: demo-approval-1'
+```
+
+`GET /api/v1/transfers/{id}` answers the maker and users with `TRANSFER_APPROVE` or `TRANSFER_REVERSE`; anyone else
+gets 404.
+
+`GET /api/v1/transfers` lists transfers newest first, optionally of one `status` (`?status=PENDING_APPROVAL` is the
+approval queue), one page at a time (`page` from 0, `size` 1-100, default 20; the answer carries `totalTransfers`).
+Users with `TRANSFER_APPROVE` or `TRANSFER_REVERSE` see every transfer; anyone else sees only the transfers they made:
+
+```bash
+curl -s "localhost:8083/api/v1/transfers?status=PENDING_APPROVAL&size=50" -H "Authorization: Bearer $(token checker1)"
+```
+
+A posted transfer can be reversed within 30 days, always with maker-checker (ADR-0016): `reverser1` asks with a fixed
+reason code, and a checker who neither asked nor approved the transfer decides. Above the approval threshold
+`checker1` approved the transfer, so `checker2` decides its reversal:
+
+```bash
+curl -s -X POST localhost:8083/api/v1/transfers/<transferId>/reversals \
+  -H "Authorization: Bearer $(token reverser1)" -H 'Idempotency-Key: demo-reversal-1' \
+  -H 'Content-Type: application/json' -d '{"reasonCode":"DUPLICATE_TRANSFER"}'
+```
+
+```bash
+curl -s -X POST localhost:8083/api/v1/transfers/<transferId>/reversals/<reversalId>/approval \
+  -H "Authorization: Bearer $(token checker2)" -H 'Idempotency-Key: demo-reversal-approval-1'
+```
+
+The reversal is then `POSTED` and the transfer `REVERSED`. Reversals are readable by reviewers only: the reason code
+and the staff ids are never shown to the customer, who sees only the transfer's `REVERSED` status. The reversal queue
+`GET /api/v1/reversals` lists them across all transfers with the same paging and `status` filter, for
+`TRANSFER_APPROVE` or `TRANSFER_REVERSE` only (403 for everyone else).
+
+- Check the audit trail: every event above is recorded once in a hash chain, and
+  `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/audit/verify` answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
+- Read the audit records (ADR-0021): `GET /audit/records` lists them newest first for `AUDIT_READ`, optionally of
+  one `correlationId` or `eventType`, in pages like the other lists. Each message is decrypted and shown with every
+  IBAN cut to its last four digits and every name to the first letter of each part, and each read leaves one access
+  log line in audit-service (who, which page and filter, how many; never content):
+  `curl -s -H "Authorization: Bearer $(token auditor1)" "localhost:8083/audit/records?correlationId=<id>"`.
+- Read the nightly reconciliation runs (ADR-0023): `GET /ops/reconciliation-runs` lists them newest first for
+  `AUDIT_READ`, in pages, each with `balanced` and its number of imbalances per check, and
+  `GET /ops/reconciliation-runs/{runId}` shows every difference found. Locally the job runs at 02:00; set
+  `RECONCILIATION_CRON` (a Spring cron, e.g. `0 */5 * * * *`) in `.env` to see runs sooner:
+  `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconciliation-runs`.
+- Open banking consents (ADR-0026): `demo-tpp` asks `customer1` for a consent to read an account of theirs, with its
+  client credentials token; the third party is the token's client, never a value of the body:
+
+```bash
+TPP_TOKEN=$(curl -s -d client_id=demo-tpp -d grant_type=client_credentials \
+  --data-urlencode client_secret="$DEMO_TPP_CLIENT_SECRET" \
+  http://localhost:8180/realms/corebank/protocol/openid-connect/token | jq -r .access_token)
+curl -s -X POST localhost:8083/api/v1/open-banking/consents -H "Authorization: Bearer $TPP_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"customerId":"c1000000-0000-4000-8000-000000000001","scopes":["ACCOUNT_INFORMATION"],
+       "accountIds":["<accountId>"],"validUntil":"<an instant within 90 days, e.g. 2027-01-31T00:00:00Z>"}'
+```
+
+  `customer1` lists the consents asked of them (`GET /api/v1/open-banking/customer/consents`) and answers within 15
+  minutes with `POST /api/v1/open-banking/customer/consents/<consentId>/authorisation` (or `/rejection`), later
+  `/revocation`; open-banking-service first asks account-service that every account is theirs and open. An unanswered
+  consent expires. Each grant and each closing (with its reason) reaches the audit trail as `ConsentGranted` or
+  `ConsentClosed`, with the customer's id or `system:consent-expiry` as actor. The third party follows the status with
+  `GET /api/v1/open-banking/consents/<consentId>`; another customer or third party gets 404.
+- Account information under an authorised consent: the third party reads the accounts (id, IBAN, currency; no name
+  or TCKN), a balance and the transactions. Each read checks the consent and asks account-service again that the
+  account is still the customer's and open: a closed one answers 409 and leaves the list, the others stay readable.
+  Every read is logged with ids only (`Account information read: ...`) and counted in
+  `corebank_openbanking_reads_total`.
+
+```bash
+curl -s localhost:8083/api/v1/open-banking/consents/<consentId>/accounts -H "Authorization: Bearer $TPP_TOKEN"
+curl -s localhost:8083/api/v1/open-banking/consents/<consentId>/accounts/<accountId>/balance \
+  -H "Authorization: Bearer $TPP_TOKEN"
+curl -s "localhost:8083/api/v1/open-banking/consents/<consentId>/accounts/<accountId>/transactions?page=0&size=20" \
+  -H "Authorization: Bearer $TPP_TOKEN"
+```
+
+- Payment initiation under an authorised consent with the `PAYMENT_INITIATION` scope (ADR-0026): the third party
+  initiates a payment with an `Idempotency-Key` (the same key returns the same payment), `customer1` sees it with
+  the payee (`GET /api/v1/open-banking/customer/payments`) and answers within 15 minutes with
+  `POST /api/v1/open-banking/customer/payments/<paymentId>/authorisation` (or `/rejection`). Authorising asks
+  transfer-service for an ordinary transfer with `customer1` as maker and channel `OPEN_BANKING`, under its limits and
+  maker-checker: above 50 000.00 TRY a checker approves it as any other. The third party follows the payment and its
+  transfer with `GET /api/v1/open-banking/payments/<paymentId>`; a refused payment is `FAILED` with transfer-service's
+  code (e.g. `DAILY_LIMIT_EXCEEDED`). `PaymentInitiated` and `PaymentClosed` reach the audit trail with identifiers
+  only, and the payee is erased from open-banking-service once the payment is final.
+
+```bash
+curl -s -X POST localhost:8083/api/v1/open-banking/payments -H "Authorization: Bearer $TPP_TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' \
+  -d '{"consentId":"<consentId>","debtorAccountId":"<accountId>","creditorIban":"<a TR IBAN, e.g. another account'"'"'s>",
+       "creditorName":"<the payee'"'"'s name>","amount":{"amount":"125.50","currency":"TRY"}}'
+curl -s localhost:8083/api/v1/open-banking/payments/<paymentId> -H "Authorization: Bearer $TPP_TOKEN"
+```
+
+- Watch the notifications: notification-service logs one `Notification sent (simulated)` line per message, with
+  identifiers only; the `notification` table in `corebank_notification` lists who was notified, how and of what.
+
+**Read `status`, not only the HTTP code.** 201 (create) or 200 (approval) means the transfer is finished: `POSTED`, or
+`FAILED` with a `failureCode` such as `INSUFFICIENT_FUNDS`. **201 does not mean success.** 202 means it is not finished:
+`PENDING_APPROVAL` (waits for a checker) or `APPROVED` (the posting outcome is unknown; the transfer is completed later
+and its limit stays reserved). A request rejected before recording (4xx, 503) leaves nothing behind.
+
+**Every transfer write needs an `Idempotency-Key`** (create, approval, rejection, and the request, approval and
+rejection of a reversal; letters, digits, `-` and `_`, at most 64). Sending the same request again with the same key returns the first answer with `Idempotent-Replayed: true`, also
+a 202; it never creates or posts a second transfer. The same key with another body gets 422, and a key whose first
+request is still running gets 409 with `Retry-After`. Use a new key for every new request (ADR-0006).
+
+**Management panel** (staff only, ADR-0020, ADR-0022): <http://localhost:4200> once the gateway and the services run.
+Sign in as `checker1`, `reverser1`, `accountadmin1` or `auditor1` with the demo password; a customer is refused. The
+menu shows only the pages the person's roles open:
+
+- **Accounts** (`ACCOUNT_ADMIN`): every account with its balance.
+- **Transfers** (`TRANSFER_APPROVE`, `TRANSFER_REVERSE`): every transfer, filtered by status. Reversers can request
+  the reversal of a posted transfer, with a fixed reason code.
+- **Approvals** (`TRANSFER_APPROVE`): the transfers waiting for a checker, to approve or reject.
+- **Reversals** (`TRANSFER_APPROVE`, `TRANSFER_REVERSE`): the reversal queue; checkers decide the pending ones.
+- **Audit trail** (`AUDIT_READ`, at `/audit-trail`): the audit records newest first, filtered by correlation id or
+  event type, each message as audit-service masks it, and a button that verifies the hash chain.
+
+Every decision asks once more and sends an `Idempotency-Key`, which is reused when the outcome is unknown. Lists are
+paged and filtered through the address bar (`?page=`, `?status=`, `?correlationId=`, `?eventType=`), so a link opens
+the same view. The panel's nginx forwards `/api/` and `/audit/` to the gateway, so the browser talks to one origin;
+see [frontend/panel/README.md](../frontend/panel/README.md) for development with live reload.
