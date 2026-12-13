@@ -56,6 +56,7 @@ flowchart LR
 | `contracts` | done | Versioned event schemas (JSON Schema) and generated DTOs, shared with `aml-monitor` |
 | `contracts-grpc` | done | Versioned `.proto` of the internal ledger, account information and payment initiation APIs and generated gRPC stubs |
 | `libs/crypto` | done | Field encryption, keyed hashes and key loading (ADR-0014), shared by account-, transfer- and audit-service; JDK and Tink only (ADR-0001) |
+| `libs/consumers` | done | Kafka consumers that wait and retry when Kafka refuses them instead of stopping, and a metric per consumer that the alarm `CorebankConsumerNotConsuming` reads (ADR-0010, ADR-0018), shared by the services that consume events (ADR-0001) |
 | `libs/jobs` | done | Metrics of scheduled jobs: runs, outcomes, last success and failure, staleness limit (ADR-0018), shared by the services that run scheduled jobs (ADR-0001) |
 | `libs/security` | done | Access tokens of the servlet services: token rules and decoder, realm roles, 401/403 problem details, management chain, service account token for internal gRPC (ADR-0012, ADR-0013) |
 | `libs/outbox` | done | The transactional outbox writer and its relay to Kafka, in order per partition key, with cleanup and backlog metric (ADR-0007), shared by the services that publish events (ADR-0001) |
@@ -834,9 +835,10 @@ ceiling, measured on a backlog, is about 2 300 records per second.
 - The development gRPC certificates expire (server 90 days, CA 365 days) and are read only at startup: renewing them
   needs `docker compose up -d` again and a restart of the services, and nothing warns before expiry (ADR-0013).
   Production would use cert-manager or a service mesh, with mTLS added below the token check.
-- The Kafka consumers of audit-service and notification-service stop for good when the broker refuses their
-  credentials, and stay healthy while consuming nothing. This happens to a Kafka recreated under running services,
-  until kafka-init has created its users again. A restart of the two services resumes them (docs/performance.md).
+- When Kafka refuses a consumer's credentials or access, the consumer consumes nothing until Kafka accepts it again.
+  This happens to a Kafka recreated under running services, until kafka-init has created its users again. The
+  consumer retries every 10 seconds and continues from its committed offset (ADR-0010). Its health stays UP;
+  `CorebankConsumerNotConsuming` fires once it has consumed nothing for 5 minutes (ADR-0018).
 - Only PostgreSQL; the Oracle reporting profile comes later (the Oracle image needs extra care on Apple Silicon).
 
 ---

@@ -25,10 +25,15 @@ Context for AI assistants (and humans) working in this repository.
   auto-configuration: token rules and decoder, realm roles, 401/403 problem details, the management chain, and the
   service account token for internal gRPC calls. Knows no service or domain (ArchUnit); each service keeps its endpoint
   rules, token converter and client registration. The gateway is reactive and keeps its own.
+- `libs/consumers/`: Kafka consumers wait and retry when Kafka refuses their credentials or access, and never stop
+  (`corebank.consumers.auth-retry-interval`); the gauge `corebank_consumer_consuming` feeds the alarm
+  `CorebankConsumerNotConsuming` (ADR-0010, ADR-0018). Spring Boot auto-configuration for every listener container;
+  knows no service or domain (ArchUnit). Every consuming service depends on it.
 - `libs/jobs/`: metrics of scheduled jobs (`ScheduledJobMetrics`, ADR-0018) as Spring Boot auto-configuration. Knows
   no service or domain (ArchUnit); each service lists its jobs in `corebank.jobs.monitoring.stale-after`.
 - Shared code is the two contract modules and small technical libraries whose mistakes are security problems or lose
-  or reorder events or hide a stuck job (today `libs/crypto`, `libs/outbox`, `libs/jobs` and `libs/security`);
+  or reorder events or hide a stuck job or consumer (today `libs/crypto`, `libs/outbox`, `libs/jobs`,
+  `libs/security` and `libs/consumers`);
   domain code is never shared between services (ADR-0001). A copied technical class moves into a library before a
   change of behaviour; a mechanical change applied identically to every copy (dead code, renaming) stays in the copies.
 - `services/account-service/`: accounts, double-entry ledger, balances, transactional outbox. PostgreSQL + Flyway.

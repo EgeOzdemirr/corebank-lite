@@ -690,6 +690,11 @@ public final class CorebankEnvironment {
                         KAFKA_TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
     }
 
+    /** The Kafka password of the broker's own user, admin, which may change the other users (ADR-0025). */
+    public String kafkaAdminPassword() {
+        return kafkaAdminPassword;
+    }
+
     /** The Kafka password of a service's user, made for this run. */
     public String kafkaPassword(String service) {
         String password = kafkaPasswords.get(service);

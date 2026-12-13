@@ -108,3 +108,17 @@ Pro, with Docker given 14 CPUs and 7.7 GiB:
 At three events per transfer, one chain records about 760 transfers per second. That is far above P1's load, so one
 chain stays. If the ceiling ever matters, one chain per account, rejected above for P1, would let appends of different
 accounts run in parallel.
+
+## Amendment: one transfer's events may be recorded out of order (2026-12-13)
+
+The chain's order is the order in which audit-service received the events, not the order in which they happened
+(above). The end-to-end test `RefusedConsumerE2EIT` showed that this holds within a single transfer as well:
+
+- Its events go to different topics (`banking.transfers.requested.v1`, `...approved.v1`, `...posted.v1`), and Kafka
+  keeps order only within a partition of one topic (ADR-0007).
+- A consumer that catches up on a backlog reads several topics at once. It recorded the transfer's approval before its
+  request.
+
+To read the business order, sort by `occurredAt` and group by `correlationId`; never use `sequenceNumber` for this.
+Verification is not affected: it checks that each record links to the one recorded before it, whatever the events
+describe.

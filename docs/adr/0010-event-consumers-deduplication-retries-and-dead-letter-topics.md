@@ -146,3 +146,22 @@ public holiday (up to nine days with the bridge days) falls between the failure 
 retention is fixed at 14 days in docker-compose.yml, no longer a setting, and kafka-init applies it to an existing
 topic as well. Since ADR-0025's access control lists, only the consuming service writes its dead-letter topic and
 nobody but Kafka's admin reads one.
+
+## Amendment: a consumer that Kafka refuses waits and retries, and never stops (2026-12-13)
+
+Spring Kafka stops a listener container for good the first time Kafka refuses its credentials or its access (an
+`AuthenticationException` or `AuthorizationException`), unless the container has a retry interval. The load test
+(docs/performance.md) hit that: Kafka, recreated under running services, refused them until kafka-init had created
+their users again, and audit-service and notification-service stopped consuming while their health stayed UP. That
+broke this ADR's rule that everything but an invalid event is retried without limit.
+
+**Every consumer now waits 10 seconds after a refusal and polls again** (`corebank.consumers.auth-retry-interval`,
+shared library `libs/consumers`, ADR-0001). It continues from its committed offset, so nothing is skipped, and it
+never stops on its own. The end-to-end test `RefusedConsumerE2EIT` shows it with Kafka's real SCRAM users:
+
+1. audit-service starts while its user does not exist, and two accounts and a transfer are made meanwhile.
+2. For 25 seconds the consumer records nothing, reports that it is not consuming and does not stop.
+3. Once the user exists again, all five events are in the trail, the chain is valid, and the metric says it is
+   consuming again.
+
+That it is not consuming is reported, not just retried (ADR-0018, amendment of 2026-12-13).

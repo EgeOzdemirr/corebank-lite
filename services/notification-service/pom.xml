@@ -69,6 +69,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-kafka</artifactId>
         </dependency>
+        <!-- Retries refused Kafka credentials instead of stopping, and shows whether it consumes (ADR-0010). -->
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>consumers</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>

@@ -102,6 +102,7 @@ because Prometheus gives the label `job` to the scrape job.
 | Alarm | Reads | Fires when |
 | --- | --- | --- |
 | `CorebankEventDeadLettered` (critical) | `corebank_consumer_dead_lettered_total` of audit- and notification-service | the counter rose in the last 24 hours |
+| `CorebankConsumerNotConsuming` (critical, after 5 minutes) | `corebank_consumer_consuming{listener, consumer}` of audit- and notification-service | a consumer is retrying after Kafka refused it, or has stopped (amendment of 2026-12-13) |
 | `CorebankReviewQueueGrowing` (warning) | `corebank_review_queue_size{queue, reason}` of transfer-service | a queue is longer than at some point in the last 24 hours |
 | `CorebankReversalAwaitingApproval` (warning) | `corebank_reversals_awaiting_approval_oldest_age_seconds` | the oldest reversal request waits longer than `corebank.monitoring.reversal-approval-alert-after` (24 hours) |
 | `CorebankLedgerImbalance` (critical) | `corebank_reconciliation_imbalances{check}` of account-service, read from the database | the latest nightly reconciliation found a stored balance that differs from its ledger, or ledger lines that do not add up to zero (ADR-0023) |
@@ -185,3 +186,35 @@ configuration with its compose image next to the Prometheus rules.
   Prometheus and the blackbox exporter are Apache-2.0.
 - Every new alarm comes with a rule test, and CI fails on a rule that does not parse or does not fire when it should.
 - Readiness and liveness exist but nothing uses them until the services run on a container platform (week 6).
+
+## Amendment: a consumer that is not consuming raises an alarm, not a health status (2026-12-13)
+
+A consumer can stop consuming while its service stays healthy: Kafka refuses its user or its access, and before the
+fix of 2026-12-13 it then stopped for good (ADR-0010). The owner asked that this must not stay silent. Two ways were
+weighed:
+
+| Option | For | Against |
+| --- | --- | --- |
+| **Metric per consumer and the alarm `CorebankConsumerNotConsuming` (chosen)** | Says which consumer and since when; leaves the API in service; tested with `promtool` like every other alarm | Needs Prometheus to see it, as every other alarm does |
+| Readiness DOWN while a listener is not consuming | Visible to the platform without Prometheus | Takes audit-service's working API (`/audit/...`) out of traffic and brings the consumer back no sooner; when Kafka refuses every instance, the whole API goes; compose's `depends_on: service_healthy` and a rolling update would wait on Kafka's users; Spring Boot advises against readiness that depends on a shared external system |
+| Liveness DOWN, so the platform restarts the service | Restarts a stopped consumer | Restarts every instance in a loop while Kafka refuses them, which changes nothing; needs a container platform |
+| Alarm on consumer lag | Also catches a consumer that is slow, not just refused | A consumer that cannot connect reports no lag at all: the client metric vanishes exactly in this case; the group's lag from the broker needs an exporter with its own Kafka user |
+
+`libs/consumers` keeps a gauge per consumer thread, `corebank_consumer_consuming{listener, consumer}`:
+
+- It is 1 while the consumer runs and Kafka accepts it, and 0 while it waits after a refusal or after it stopped.
+- It follows Spring Kafka's container events: started, refused (`ConsumerRetryAuthEvent`, published on every refused
+  poll), accepted again, and stopped.
+- A change of state writes one log line: WARN on a refusal or stop, INFO when Kafka accepts it again.
+
+`CorebankConsumerNotConsuming` fires when a consumer has been at 0 for 5 minutes. A recreated broker is refused only
+until kafka-init has run (about a minute locally), so it does not alarm. The rule tests cover:
+
+- a refusal that lasts: alarm after 5 minutes, quiet once Kafka accepts the consumer again;
+- a two-minute refusal: no alarm;
+- one stopped consumer next to a working one: only the stopped one alarms;
+- a stopped consumer: alarms until the service restarts.
+
+Slow consumption (lag) remains without an alarm, as before. A Kafka that does not answer at all shows in the outbox
+alarms (`CorebankJobFailing`, `CorebankOutboxBacklogOld`), not here: the consumer then keeps waiting for the broker
+and no refusal event is published.

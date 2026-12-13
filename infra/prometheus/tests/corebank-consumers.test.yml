@@ -72,3 +72,83 @@ tests:
       - eval_time: 24h2m
         alertname: CorebankEventDeadLettered
         exp_alerts: *audit_dead_lettered
+
+  - name: a consumer that Kafka refuses for five minutes alerts, and is quiet again once Kafka accepts it
+    interval: 1m
+    input_series:
+      # Refused from 2 minutes on, accepted again at 10 minutes.
+      - series: 'corebank_consumer_consuming{service="audit-service", instance="a", listener="audit-trail", consumer="audit-trail-0"}'
+        values: "1 1 0 0 0 0 0 0 0 0 1 1"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: CorebankConsumerNotConsuming
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: CorebankConsumerNotConsuming
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: audit-service
+              instance: a
+              listener: audit-trail
+              consumer: audit-trail-0
+            exp_annotations:
+              summary: "audit-service's Kafka consumer audit-trail-0 is not consuming"
+              description: "audit-trail-0 of audit-service (a) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped."
+      - eval_time: 10m
+        alertname: CorebankConsumerNotConsuming
+        exp_alerts: []
+
+  - name: a recreated broker that refuses the consumer for two minutes, until kafka-init has run, does not alert
+    interval: 1m
+    input_series:
+      - series: 'corebank_consumer_consuming{service="notification-service", instance="a", listener="transfer-notifications", consumer="transfer-notifications-0"}'
+        values: "1 0 0 1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CorebankConsumerNotConsuming
+        exp_alerts: []
+
+  - name: only the consumer that is not consuming alerts, not the other consumers of its service
+    interval: 1m
+    input_series:
+      - series: 'corebank_consumer_consuming{service="audit-service", instance="a", listener="audit-trail", consumer="audit-trail-0"}'
+        values: "1+0x10"
+      - series: 'corebank_consumer_consuming{service="audit-service", instance="a", listener="audit-trail", consumer="audit-trail-1"}'
+        values: "0+0x10"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CorebankConsumerNotConsuming
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: audit-service
+              instance: a
+              listener: audit-trail
+              consumer: audit-trail-1
+            exp_annotations:
+              summary: "audit-service's Kafka consumer audit-trail-1 is not consuming"
+              description: "audit-trail-1 of audit-service (a) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped."
+
+  - name: a stopped consumer alerts until the service is restarted
+    interval: 1m
+    input_series:
+      # Stopped at 1 minute; the service restarts at 9 minutes (one missed scrape) and consumes again.
+      - series: 'corebank_consumer_consuming{service="audit-service", instance="a", listener="audit-trail", consumer="audit-trail-0"}'
+        values: "1 0 0 0 0 0 0 0 0 _ 1 1"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CorebankConsumerNotConsuming
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: audit-service
+              instance: a
+              listener: audit-trail
+              consumer: audit-trail-0
+            exp_annotations:
+              summary: "audit-service's Kafka consumer audit-trail-0 is not consuming"
+              description: "audit-trail-0 of audit-service (a) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped."
+      - eval_time: 11m
+        alertname: CorebankConsumerNotConsuming
+        exp_alerts: []

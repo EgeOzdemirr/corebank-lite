@@ -14,3 +14,19 @@ groups:
         annotations:
           summary: "{{ $labels.service }} sent events to its dead-letter topic"
           description: "{{ $labels.service }} could not process at least one event in the last 24 hours and sent it to banking.dlt.{{ $labels.service }}. Its ERROR log line names each event id; fix the cause, then reprocess them."
+
+      # A Kafka consumer is not consuming (corebank_consumer_consuming from libs/consumers): Kafka has refused its
+      # credentials or its access for five minutes, or it stopped. Events then pile up unread: missing from the audit
+      # trail or not notified. A consumer that Kafka refuses waits and retries every 10 seconds
+      # (corebank.consumers.auth-retry-interval) and continues from its committed offset once Kafka accepts it, as after
+      # a recreated broker once kafka-init has run (about a minute locally); five minutes leaves room for that. A
+      # stopped consumer stays at 0 until the service restarts. A service that does not answer at all is
+      # CorebankServiceDown's.
+      - alert: CorebankConsumerNotConsuming
+        expr: max by (service, instance, listener, consumer) (corebank_consumer_consuming) == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }}'s Kafka consumer {{ $labels.consumer }} is not consuming"
+          description: "{{ $labels.consumer }} of {{ $labels.service }} ({{ $labels.instance }}) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped."
