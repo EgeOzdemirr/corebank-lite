@@ -18,6 +18,7 @@ public final class KafkaClient implements AutoCloseable {
     public static final String EXTERNAL_LISTENER = "kafka:9093";
 
     private static final String TOOLS = "/opt/kafka/bin/";
+    private static final String SCRAM_MECHANISM = "SCRAM-SHA-512";
     private static final String CA = "/etc/kafka/tls/ca.crt";
     private static final String TRUST_THE_CA = "ssl.truststore.type=PEM\nssl.truststore.location=" + CA + "\n";
     private static final String SHORT_TIMEOUTS =
@@ -72,6 +73,20 @@ public final class KafkaClient implements AutoCloseable {
         return exec(TOOLS + "kafka-console-consumer.sh", "--bootstrap-server", INTERNAL_LISTENER,
                 "--command-config", settingsFile(settings), "--topic", topic, "--group", group,
                 "--from-beginning", "--max-messages", "1", "--timeout-ms", CONSUME_TIMEOUT_MS);
+    }
+
+    /** Removes the user's SCRAM credential, as a recreated broker has none until kafka-init has run (ADR-0025). */
+    public ExecResult removeScramUser(String adminSettings, String user) {
+        return exec(TOOLS + "kafka-configs.sh", "--bootstrap-server", INTERNAL_LISTENER, "--command-config",
+                settingsFile(adminSettings), "--alter", "--entity-type", "users", "--entity-name", user,
+                "--delete-config", SCRAM_MECHANISM);
+    }
+
+    /** Gives the user its SCRAM credential, as kafka-init does (infra/kafka/init-kafka.sh). */
+    public ExecResult addScramUser(String adminSettings, String user, String password) {
+        return exec(TOOLS + "kafka-configs.sh", "--bootstrap-server", INTERNAL_LISTENER, "--command-config",
+                settingsFile(adminSettings), "--alter", "--entity-type", "users", "--entity-name", user,
+                "--add-config", SCRAM_MECHANISM + "=[password=" + password + "]");
     }
 
     /** Whether a TCP connection to the port of the Kafka container opens at all. */

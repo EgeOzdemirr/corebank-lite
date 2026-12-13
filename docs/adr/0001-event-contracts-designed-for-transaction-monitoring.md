@@ -160,3 +160,11 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   tree and audit-service keeps whole messages, so a consumer of an older build is not disturbed by it during an
   update. Monitoring (P4) tells relayed payments apart by the channel `OPEN_BANKING` and this field together. It names
   a service, never a person, and the schema limits it to a client id's characters.
+- **2026-12-13: the consumers' behaviour on refused access is the fifth library, `libs/consumers`.** The load test
+  (docs/performance.md) found both consumers stopping for good when Kafka refused their credentials (ADR-0010,
+  amendment of 2026-12-13). The fix is the same in audit-service and notification-service and must be in every future
+  consumer (P4's aml-monitor): a retry interval for refused credentials or access and a metric that shows whether each
+  consumer is consuming. A mistake there hides a stuck consumer, so it qualifies under the rule above. As Spring Boot
+  auto-configuration it applies to every listener container of a service that depends on it, with nothing to list;
+  it knows no service and no domain (ArchUnit). The error handlers and dead-letter recoverers stay copies (ADR-0010):
+  their behaviour did not change.

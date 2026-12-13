@@ -119,7 +119,9 @@ The trail appends one record at a time across all instances, serialised by its h
     alone.
   - Loss: none here. The consumers had read everything before Kafka was recreated, and what came after waited in
     Kafka until they were restarted. A recreated Kafka deletes events nobody has read yet (ADR-0025).
-  - Status: listed under Known limitations in the README until the consumers retry such errors.
+  - Fixed on 2026-12-13 (`libs/consumers`): a refused consumer waits 10 seconds and retries from its committed
+    offset, and `CorebankConsumerNotConsuming` fires when one has consumed nothing for 5 minutes (ADR-0010,
+    ADR-0018). `RefusedConsumerE2EIT` shows it with Kafka's real users.
   - Detection: `scripts/load-test.sh` now fails when the audit trail did not grow during the load.
 - **Kafka was recreated on an `up` that changed nothing.**
   - Cause: kafka and kafka-init built one image tag, and compose labels an image with the service it builds it for.

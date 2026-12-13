@@ -1238,3 +1238,22 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - Not an AI mistake: `down -v` left six unnamed volumes of Kafka containers that had been recreated during the
     runs. They were removed by id after checking that no container used them; the `corebank-lite_` volumes were
     compared before and after.
+
+- **Fix after PR 18: consumers that Kafka refuses retry, and an alarm when one is not consuming (`libs/consumers`).**
+  The owner asked for two parts:
+  - the consumers retry on refused credentials, with a test showing no stop, a resume and no lost event;
+  - the stop must not stay silent: a readiness status or an alarm, whichever fits ADR-0018 and ADR-0010, with a
+    promtool test.
+
+  The choice was an alarm on a per-consumer gauge, with the reasons in ADR-0018's amendment.
+  **What AI got wrong:**
+  - The end-to-end test expected the trail to record the transfer's events in their usual order. Read from a backlog
+    of several topics, it recorded the approval before the request; Kafka keeps order only within a partition
+    (ADR-0007). The test compares them in any order now. The run itself showed what was asked: refused, still
+    retrying, accepted again, nothing lost.
+  - Before that run, AI did not check whether the owner's compose stack was running. It had told the owner to
+    restart the stack after PR 18. Docker's 7.7 GB did not hold both: Docker OOM-killed the owner's Kafka and, in the
+    run before, the test's Keycloak. AI stopped and asked the owner. Its memory now says to check `docker ps` before
+    every heavy Docker run.
+  - SpotBugs flagged the gauge's injected meter registry (`EI_EXPOSE_REP2`); it joined `ScheduledJobMetrics` in the
+    exclusion for the shared registry. Checkstyle rejected a `double` in a test helper; the helper returns the gauge.
