@@ -1300,3 +1300,6 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     caught (ADR-0011, amendment).
   - **Process:** heavy Docker runs now start only after checking whether the owner's stack is running, since an
     end-to-end run next to it exhausted Docker's memory.
+- **Week 6 progress (2026-12-13):** PRs 1-18 of the plan merged, plus the fix #79 for refused consumers, and PR 19a
+  as #80 (README, P1 status, P4 handover); main is green after each. PR 19b, the demo GIF, is left for after the
+  owner's weekly usage limit resets (Wednesday); it is neither planned nor started yet.
