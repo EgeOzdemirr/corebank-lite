@@ -88,8 +88,11 @@ ssl.truststore.type=PEM
 ssl.truststore.location=$TLS_DIRECTORY/ca.crt
 PROPERTIES
 
-# The log directory lives in the container: a new container starts empty and is formatted again.
+# The log directory lives in the container: a new container starts empty and is formatted again. A restarted one
+# (docker compose stop and start, a restarted container on Kubernetes) keeps its storage, whose cluster id formatting
+# must repeat: with another id it refuses to start.
+existing_cluster_id="$(sed -n 's/^cluster\.id=//p' "$LOG_DIRECTORY/meta.properties" 2> /dev/null || true)"
 "$KAFKA_BIN/kafka-storage.sh" format --config "$BROKER_CONFIG" --ignore-formatted \
-  --cluster-id "${CLUSTER_ID:-$("$KAFKA_BIN/kafka-storage.sh" random-uuid)}" \
+  --cluster-id "${CLUSTER_ID:-${existing_cluster_id:-$("$KAFKA_BIN/kafka-storage.sh" random-uuid)}}" \
   --add-scram "$MECHANISM=[name=$ADMIN_USER,password=$KAFKA_ADMIN_PASSWORD]"
 exec "$KAFKA_BIN/kafka-server-start.sh" "$BROKER_CONFIG"

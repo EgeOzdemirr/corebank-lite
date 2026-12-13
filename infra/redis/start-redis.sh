@@ -92,9 +92,13 @@ head -c 32 /dev/urandom | od -A n -t x1 | tr -d ' \n' > "$HEALTHCHECK_PASSWORD_F
       "~* -@all +@read -@dangerous +scan +ping +hello +auth +client|setinfo +client|setname"
   fi
 } > "$ACL_FILE"
-chown -R redis:redis "$RUN_DIR"
-# The healthcheck runs as root through docker exec; only it needs the password.
-chown root:root "$HEALTHCHECK_PASSWORD_FILE"
+# Started as root (compose), the files go to Redis's user, and the healthcheck's password to root, which runs the
+# healthcheck through docker exec. Started as Redis's user (Kubernetes, ADR-0027), they are its own already, and the
+# probe that reads the password runs as that user.
+if [ "$(id -u)" = 0 ]; then
+  chown -R redis:redis "$RUN_DIR"
+  chown root:root "$HEALTHCHECK_PASSWORD_FILE"
+fi
 
 unset REDIS_TRANSFER_SERVICE_PASSWORD REDIS_GATEWAY_PASSWORD REDIS_INSPECTOR_PASSWORD
 # No persistence: the store holds only idempotency records and rate limit buckets, which a restart may lose

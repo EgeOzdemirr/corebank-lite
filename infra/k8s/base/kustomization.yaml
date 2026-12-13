@@ -1,0 +1,72 @@
+# The services of corebank-lite on Kubernetes (ADR-0027), without the infrastructure they use: an overlay adds it or
+# points the settings below at it. The base expects, in its own namespace, PostgreSQL at postgres:5432 with the five
+# databases, Kafka at kafka:19093 (SASL_SSL, ADR-0025), Redis at redis:6379 (TLS), Keycloak at keycloak:8080, and the
+# Secrets each service names (its -env Secret and its certificates), which no file in the repository holds.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: corebank-lite
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - account-service.yaml
+  - transfer-service.yaml
+  - audit-service.yaml
+  - notification-service.yaml
+  - open-banking-service.yaml
+  - gateway.yaml
+  - network-policies.yaml
+
+configMapGenerator:
+  # Settings every service shares; none of them is a secret. KEYCLOAK_ISSUER_URI is the address tokens name as their
+  # issuer, which depends on how users reach Keycloak: an overlay sets it.
+  - name: corebank-common
+    literals:
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:19093
+      - KAFKA_TLS_CA=/etc/corebank/tls/ca.crt
+      - OTLP_TRACES_ENDPOINT=http://jaeger:4318/v1/traces
+      - TRACING_SAMPLING_PROBABILITY=1.0
+      - KEYCLOAK_ISSUER_URI=http://keycloak:8080/realms/corebank
+      - KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/corebank/protocol/openid-connect/certs
+  # Each service's own settings, as in docker-compose.yml.
+  - name: account-service
+    literals:
+      - ACCOUNT_DB_URL=jdbc:postgresql://postgres:5432/corebank_account
+      - COREBANK_SYNTHETIC_BANK_CODE=99999
+      - RECONCILIATION_CRON=0 0 2 * * *
+      - GRPC_TLS_CERTIFICATE=file:/etc/corebank/tls/server.crt
+      - GRPC_TLS_PRIVATE_KEY=file:/etc/corebank/tls/server.key
+  - name: transfer-service
+    literals:
+      - TRANSFER_DB_URL=jdbc:postgresql://postgres:5432/corebank_transfer
+      - REDIS_HOST=redis
+      - REDIS_TLS_CA=file:/etc/corebank/tls/ca.crt
+      - ACCOUNT_SERVICE_GRPC_TARGET=static://account-service:9090
+      - GRPC_TLS_CA=file:/etc/corebank/tls/ca.crt
+      - KEYCLOAK_TOKEN_URI=http://keycloak:8080/realms/corebank/protocol/openid-connect/token
+      - GRPC_SERVER_TLS_CERTIFICATE=file:/etc/corebank/tls/transfer-service.crt
+      - GRPC_SERVER_TLS_PRIVATE_KEY=file:/etc/corebank/tls/transfer-service.key
+  - name: audit-service
+    literals:
+      - AUDIT_DB_URL=jdbc:postgresql://postgres:5432/corebank_audit
+  - name: notification-service
+    literals:
+      - NOTIFICATION_DB_URL=jdbc:postgresql://postgres:5432/corebank_notification
+  - name: open-banking-service
+    literals:
+      - OPEN_BANKING_DB_URL=jdbc:postgresql://postgres:5432/corebank_open_banking
+      - ACCOUNT_SERVICE_GRPC_TARGET=static://account-service:9090
+      - TRANSFER_SERVICE_GRPC_TARGET=static://transfer-service:9091
+      - GRPC_TLS_CA=file:/etc/corebank/tls/ca.crt
+      - KEYCLOAK_TOKEN_URI=http://keycloak:8080/realms/corebank/protocol/openid-connect/token
+  - name: gateway
+    literals:
+      - REDIS_HOST=redis
+      - REDIS_TLS_CA=file:/etc/corebank/tls/ca.crt
+      - ACCOUNT_SERVICE_URI=http://account-service:8080
+      - TRANSFER_SERVICE_URI=http://transfer-service:8081
+      - AUDIT_SERVICE_URI=http://audit-service:8082
+      - OPEN_BANKING_SERVICE_URI=http://open-banking-service:8084

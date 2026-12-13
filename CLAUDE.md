@@ -55,6 +55,10 @@ Context for AI assistants (and humans) working in this repository.
   data, a payment's payee, is encrypted under `OPEN_BANKING_PII_KEYS` (`libs/crypto`) and erased once the payment is
   final. JDBC only.
 - `services/{gateway,customer-service}/`: skeletons; each gets its dependencies in the roadmap week that implements it.
+- `infra/k8s/`: Kustomize manifests (ADR-0027): `base/` holds the six services (Deployment, Service, ConfigMap, network
+  policies; restricted Pod Security, read-only root, probes on the management port), `overlays/kind/` adds the
+  infrastructure. `scripts/kind-up.sh` runs it locally (Secrets from `.env`, never in a file); CI only renders and
+  checks it with kubeconform. A setting added to a service in `docker-compose.yml` goes into its ConfigMap too.
 - `e2e-tests/`: end-to-end tests of the whole system, in the `e2e` Maven profile only.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
   which forwards `/api/` and `/audit/` to the gateway (ADR-0020, ADR-0022). npm, not Maven; Node >= 24.15.
