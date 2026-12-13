@@ -1,0 +1,28 @@
+# Prometheus on kind (ADR-0027): the services' management ports, reached by service name as in compose
+# (infra/prometheus/prometheus.yml). No alert rules and no TLS probes here: a local check that the ports answer to
+# Prometheus and to nothing else (network-policies.yaml in the base).
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: corebank-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["account-service:8090"]
+        labels:
+          service: account-service
+      - targets: ["transfer-service:8091"]
+        labels:
+          service: transfer-service
+      - targets: ["audit-service:8092"]
+        labels:
+          service: audit-service
+      - targets: ["gateway:8093"]
+        labels:
+          service: gateway
+      - targets: ["notification-service:8094"]
+        labels:
+          service: notification-service
+      - targets: ["open-banking-service:8095"]
+        labels:
+          service: open-banking-service

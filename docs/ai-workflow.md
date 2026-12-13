@@ -1185,3 +1185,30 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - Not an AI mistake, recorded as an incident: in the first full local e2e run `PanelBrowserE2EIT` failed with
     Chromium's "Target crashed" on Keycloak's login page, with the owner's compose stack holding about 3 GB of
     Docker's 7.7 GB next to the tests. 16b changes neither the panel nor that login; the test passed when run again.
+
+- **PR 17: Kubernetes manifests with Kustomize, run locally on kind (ADR-0027).** The six services in a base under
+  the restricted Pod Security Standard with network policies, the infrastructure in a kind overlay, a script that
+  makes the Secrets from `.env`, and kubeconform in CI (K13a). The owner installed kind and kubeconform and asked to
+  stop the compose stack (`docker compose stop`) before the cluster and to delete the cluster after the tests.
+  **What the kind run found, and what AI got wrong:**
+  - A bug already on main, found because Kubernetes restarts containers: `start-kafka.sh` formatted the storage with
+    a new random cluster id on every start, and a restarted container, whose storage is kept, refused to start
+    ("Invalid cluster.id"). In compose, `docker compose stop` and then `up` restart the same container, so a stopped
+    stack came back without Kafka, although the README says it starts again with its data. Reproduced in a throwaway
+    container with main's script before the fix; the script now reuses the existing cluster id, and the compose
+    smoke test stops Kafka and starts the same container again.
+  - The script's Secret list kept long entries on two lines, and `read -a` reads one line: Redis started without its
+    gateway password ("REDIS_GATEWAY_PASSWORD is not set"), as did every Secret's second line. The prerequisite check
+    had the same blind spot, so it passed. Lines are joined before they are split now.
+  - The read-only root file system stopped Kafka: its start script creates a log directory under the installation
+    (`LOG_DIR`), which now points into `/tmp`.
+  - A rerun of the script loaded rebuilt images under the same tag, so running pods would keep the old one. Content
+    tags taken from the image id fixed that, but every rerun then restarted every pod: the default build attestations
+    carry the build time, so the id changed on each build even from cache. Built without attestations, a second run
+    with nothing changed now changes no workload (compared by generation).
+  - `kind load` cannot load a multi-platform public image from Docker Desktop's containerd image store
+    ("content digest not found"); the node now pulls PostgreSQL and Prometheus itself.
+  - The first network policy probe reported every allowed path as blocked: curl's `telnet://` holds a connection
+    until its time limit, so exit code 28 meant both "connected" and "timed out". The demo data had just used those
+    paths, which showed the probe was wrong, not the policies; it now reads curl's connect time.
+  - The first wrapper used `timeout`, which macOS does not have.

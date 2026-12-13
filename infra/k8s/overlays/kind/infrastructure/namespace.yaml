@@ -1,0 +1,9 @@
+# Every pod here, the infrastructure's included, meets the restricted Pod Security Standard: no root, no privilege
+# escalation, no capabilities, the runtime's seccomp profile.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: corebank
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted

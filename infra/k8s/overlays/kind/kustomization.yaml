@@ -1,0 +1,48 @@
+# Everything on a local kind cluster (ADR-0027): the base services plus the infrastructure they need, in the namespace
+# corebank. scripts/kind-up.sh builds and loads the images, creates the Secrets from .env and applies this.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: corebank
+
+resources:
+  - ../../base
+  - infrastructure
+
+# The images scripts/kind-up.sh builds with compose and loads into the node; a tag other than latest is used as it is
+# and never pulled.
+images:
+  - name: corebank-lite/account-service
+    newTag: local
+  - name: corebank-lite/transfer-service
+    newTag: local
+  - name: corebank-lite/audit-service
+    newTag: local
+  - name: corebank-lite/notification-service
+    newTag: local
+  - name: corebank-lite/open-banking-service
+    newTag: local
+  - name: corebank-lite/gateway
+    newTag: local
+
+configMapGenerator:
+  # Tokens name the address users reach Keycloak at, as in compose. No Jaeger runs here, so no span is sampled; the
+  # trace ids still reach the logs (ADR-0019).
+  - name: corebank-common
+    behavior: merge
+    literals:
+      - KEYCLOAK_ISSUER_URI=http://localhost:8180/realms/corebank
+      - TRACING_SAMPLING_PROBABILITY=0.0
+
+patches:
+  # The gateway on the node port that kind publishes on the host as localhost:8083 (infra/k8s/kind/cluster.yaml).
+  - target:
+      kind: Service
+      name: gateway
+    patch: |-
+      - op: add
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30083

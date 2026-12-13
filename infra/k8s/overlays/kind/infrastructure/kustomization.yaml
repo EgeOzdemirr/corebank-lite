@@ -1,0 +1,51 @@
+# The infrastructure of the kind overlay (ADR-0027), as compose runs it: PostgreSQL with a database per service, Redis
+# and Kafka with TLS and a user per client, Keycloak with the realm, and Prometheus for the management ports. For local
+# use only; a real environment uses managed or operated infrastructure and changes only the settings of the base.
+# scripts/kind-up.sh applies this first and waits for it, then the whole overlay.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: corebank
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: corebank-lite
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - redis.yaml
+  - kafka.yaml
+  - keycloak.yaml
+  - prometheus.yaml
+  - network-policies.yaml
+
+configMapGenerator:
+  - name: postgres-databases
+    literals:
+      - PGHOST=postgres
+      - POSTGRES_DB=corebank_account
+      - SERVICE_DATABASES=corebank_transfer corebank_audit corebank_notification corebank_open_banking
+  # The topics of docker-compose.yml's kafka-init (ADR-0025).
+  - name: kafka-init
+    literals:
+      - >-
+        TOPICS=banking.accounts.opened.v1 banking.transfers.requested.v1 banking.transfers.approved.v1
+        banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversal-requested.v1
+        banking.transfers.reversal-approved.v1 banking.transfers.reversal-rejected.v1 banking.transfers.reversed.v1
+        banking.consents.granted.v1 banking.consents.closed.v1 banking.payments.initiated.v1
+        banking.payments.closed.v1
+      - DEAD_LETTER_TOPICS=banking.dlt.audit-service banking.dlt.notification-service
+      - PARTITIONS=3
+      - RETENTION_MS=604800000
+      - DEAD_LETTER_RETENTION_MS=1209600000
+  - name: keycloak
+    literals:
+      - KC_HOSTNAME=http://localhost:8180
+      - KC_HEALTH_ENABLED=true
+      - COREBANK_PANEL_URL=http://localhost:4200
+  - name: prometheus
+    files:
+      - prometheus.yml

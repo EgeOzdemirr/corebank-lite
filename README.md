@@ -170,6 +170,37 @@ Kafka and Keycloak keep nothing in a volume: removing Kafka's container deletes 
 topics again), and Keycloak imports its realm again on every start. The development certificates stay
 in `infra/tls/generated/` until they are renewed or deleted.
 
+### On Kubernetes (kind)
+
+The same images also run on a local [kind](https://kind.sigs.k8s.io/) cluster from the Kustomize manifests in
+`infra/k8s/` (ADR-0027): the services under the restricted Pod Security Standard with read-only root file systems,
+probes on the management ports, requests and limits, and network policies that let only the gateway reach the
+services. Needs `kind` and `kubectl` and the same `.env`. kind publishes the gateway and Keycloak on the ports compose
+uses, so stop the compose stack first:
+
+```bash
+docker compose stop
+```
+
+```bash
+./scripts/kind-up.sh
+```
+
+It creates the cluster `corebank-lite`, builds and loads the images, creates the Secrets from `.env` (nothing is
+written to a file) and waits until everything is ready, about five to ten minutes the first time; run it again after
+a change. The gateway answers on `http://localhost:8083` and Keycloak on `http://localhost:8180`, so the Demo's
+commands work unchanged. `kubectl -n corebank get pods` shows the pods; Prometheus is reached with
+`kubectl -n corebank port-forward deploy/prometheus 9095:9090`. Remove the cluster, its databases included, and start
+the compose stack again:
+
+```bash
+kind delete cluster --name corebank-lite
+```
+
+```bash
+docker compose up -d --wait
+```
+
 ### Inside the setup
 
 Only the gateway reaches the services (ADR-0015): they sit on an internal network that publishes nothing, so clients
@@ -589,6 +620,7 @@ Delete the `RECONCILIATION_CRON` line from `.env` and recreate account-service t
 - [ADR-0024: The services run in docker compose, built from source inside Docker](docs/adr/0024-services-run-in-compose-built-from-source.md)
 - [ADR-0025: Kafka accepts only TLS with a SCRAM user per service](docs/adr/0025-kafka-tls-and-scram-users.md)
 - [ADR-0026: Open banking consents in their own service](docs/adr/0026-open-banking-consents.md)
+- [ADR-0027: Kubernetes manifests with Kustomize, run locally on kind](docs/adr/0027-kubernetes-manifests-for-kind.md)
 
 Further decisions in code, each enforced by a test:
 

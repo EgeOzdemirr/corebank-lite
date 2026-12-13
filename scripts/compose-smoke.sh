@@ -3,10 +3,10 @@
 # (ADR-0015, ADR-0024): everything healthy, a request with a token through the gateway, none without one, no service
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
 # gateway, account-service and Redis at new addresses and checks that the panel, the gateway, transfer-service's gRPC
-# channel and its Redis client find them again, and loads the demo data (README, Demo). Needs a complete .env and curl
-# and jq on the host; it leaves the containers running with two accounts and a few transfers of its own and the demo
-# data (CI removes everything with docker compose down -v). On Docker Engine for Linux, holding an old address needs
-# configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
+# channel and its Redis client find them again, stops and starts Kafka, and loads the demo data (README, Demo). Needs
+# a complete .env and curl and jq on the host; it leaves the containers running with two accounts and a few transfers
+# of its own and the demo data (CI removes everything with docker compose down -v). On Docker Engine for Linux,
+# holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -210,6 +210,13 @@ transfer_is_posted() {
 recreate_at_new_addresses redis
 eventually "transfer-service did not reach the recreated Redis (idempotency store)" transfer_is_posted
 passed "transfer-service reaches Redis at its new address"
+
+# docker compose stop and start keep a container's files: Kafka must start again on the storage it formatted, with the
+# same cluster id (README, Stop and clean up). The same container is started, as after a stop of the whole stack.
+docker compose stop kafka > /dev/null 2>&1
+docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" kafka > /dev/null 2>&1 \
+  || fail "Kafka did not start again after a stop (its storage was kept)"
+passed "Kafka starts again after a stop, on its own storage"
 
 # The demo container is a client on the edge network; the script checks the status of every transfer it makes.
 docker compose --profile demo run --rm demo-data >/dev/null || fail "the demo data did not load (README, Demo)"
