@@ -1257,3 +1257,46 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     every heavy Docker run.
   - SpotBugs flagged the gauge's injected meter registry (`EI_EXPOSE_REP2`); it joined `ScheduledJobMetrics` in the
     exclusion for the shared registry. Checkstyle rejected a `double` in a test helper; the helper returns the gauge.
+
+- **PR 19: close of P1 (README, P4 handover).** The owner approved the plan with three decisions: the demo GIF in a
+  separate small PR after this one (it is the costly part), the test table filled from CI's reports on main, and no
+  local end-to-end run for a change of documentation only (CI runs it). The owner added what the handover must
+  cover: the envelope and the correlation id, the order note of ADR-0011, consents and payments linked to transfers
+  by `transferId`, the synthetic data rules, the trusted `OPEN_BANKING` channel, and the consumers' behaviour when
+  Kafka refuses them.
+  - The README follows the guide's order. Its 330-line "Inside the setup" moved to `docs/inside-the-setup.md`. A
+    "P1 status" section lists the acceptance criteria with their evidence.
+  - Outdated lines fixed: the diagram's "week 4" gateway and its route to customer-service, which is not deployed;
+    the modules still "in progress"; the "end of week 3" test numbers; the limitation "Authentication is being
+    introduced in week 4". CLAUDE.md still called the gateway a skeleton.
+  - The numbers come from main's CI run after #79: the JaCoCo reports artifact and the build log's test counts.
+    They were not measured again locally, because the owner's stack was running and the code had not changed since
+    that run.
+
+  **What AI got wrong:** the first draft of the handover said a payment's `PaymentInitiated` shares the correlation
+  id of its transfer's events. The transfer is created in another request, so the claim was not backed by the code.
+  It was dropped: the payment links to its transfer by `transferId`. A description of `PaymentClosed` that read
+  more into the schema than it says was narrowed too. **Caught by:** checking each claim of the handover against the
+  schemas and the code before committing.
+- **Week 6 summary (2026-12-13).** P1 is complete.
+  - **Shipped:** PRs #50 to #79 and this one. They cover:
+    - nightly reconciliation and its API;
+    - gateway alarms and SonarCloud;
+    - the whole system in compose, with only the gateway reaching the services;
+    - Kafka over TLS with a SCRAM user per service and ACLs;
+    - the limit per client address;
+    - the libraries `libs/outbox`, `libs/jobs`, `libs/security` and `libs/consumers`;
+    - open-banking-service with consents, account information and payment initiation;
+    - Kubernetes manifests for kind;
+    - the k6 load test.
+  - **Caught by tests and checks rather than by review:**
+    - the trace test's timing (#51, #74);
+    - a running stack that kept old scripts (#66);
+    - containers that lost a recreated peer (#61);
+    - kafka-init's slowness (#72);
+    - consumers that stopped for good when Kafka refused them, found by the load test (#79).
+  - **Recurring AI mistakes:** claims in documentation that the code did not back, and wrong assumptions about
+    timing and order across services. The second showed again in the audit trail's order, which `RefusedConsumerE2EIT`
+    caught (ADR-0011, amendment).
+  - **Process:** heavy Docker runs now start only after checking whether the owner's stack is running, since an
+    end-to-end run next to it exhausted Docker's memory.

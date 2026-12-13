@@ -1,0 +1,194 @@
+# P4 handover: what the transaction monitoring component gets from P1
+
+P1 (account, transfer and ledger services, with audit, notification and open banking) is complete. This note is
+for whoever builds P4, the transaction monitoring and IT general controls component. It lists what P1 publishes, the
+access P4 has to be given, the rules P4's consumers follow, and what P1 leaves open. The decisions behind it are in
+the ADRs it names; where this note and an ADR differ, the ADR wins.
+
+## Where P4 goes
+
+- `services/aml-monitor/`: the monitoring service. It depends on `contracts` (JSON Schemas and generated DTOs) and
+  on `libs/consumers`, never on `contracts-grpc` or on another service's code (ADR-0001, ADR-0004). Domain code is
+  not shared.
+- `tools/synthetic-generator/`: produces events that follow the same schemas, so `aml-monitor` can run and be tested
+  without P1 (below).
+- Both directories are reserved and do not exist yet; nothing in P1 has to change when they are added (ADR-0001).
+
+## The event envelope
+
+Every event carries these fields (`contracts/src/main/resources/schemas/common/event-envelope.v1.json`):
+
+| Field | Meaning |
+| --- | --- |
+| `eventId` | Unique id of the event. Consumers deduplicate on it. |
+| `eventType` | Logical name, for example `TransferPosted`. |
+| `schemaVersion` | Major version of the schema; always the topic's `v<N>` suffix. |
+| `occurredAt` | UTC instant at which the business fact happened. |
+| `correlationId` | The same for every event caused by one request. |
+| `actorUserId` | The user (the token's subject) or the system actor that caused the event. System actors start with `system:`, for example `system:approval-expiry`; user ids never do (ADR-0008). |
+
+**Correlation id.** One request and everything it causes share one `correlationId`: a transfer's `TransferRequested`,
+`TransferApproved` and `TransferPosted` or `TransferFailed` below the approval threshold, or the recovery job's
+retries of that request. Group by it to rebuild what one request did. A later request about the same thing (a checker's approval, a
+reversal, a payment's transfer) carries its own correlation id, so link those by the business ids in the payload (`transferId`,
+`reversalId`, `paymentId`, `consentId`). The trace id of a request is a separate thing: it travels in the Kafka
+header `traceparent`, not in the event (ADR-0019).
+
+**Order.** Kafka keeps order only within one partition of one topic. Events of one account on one topic arrive in
+order (ADR-0007); events on different topics do not. A consumer reading several topics at once, especially while it
+catches up on a backlog, may receive a transfer's approval before its request: the audit trail recorded exactly
+that (ADR-0011, amendment of 2026-12-13). Build the business order from `occurredAt` within a `correlationId` or a
+business id, never from the order of arrival. Delivery is at least once, so the same `eventId` can arrive twice.
+
+## The topics
+
+One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change gets a new schema and a new topic
+(ADR-0001). Schemas are in `contracts/src/main/resources/schemas/`.
+
+| Topic | Event | Key (partition) | What it says |
+| --- | --- | --- | --- |
+| `banking.accounts.opened.v1` | `AccountOpened` | account id | Account, IBAN, customer id, holder name, currency, opening date |
+| `banking.transfers.requested.v1` | `TransferRequested` | source account id | A maker created a transfer |
+| `banking.transfers.approved.v1` | `TransferApproved` | source account id | Approved by a checker, or automatically below the threshold (`checkerUserId` null) |
+| `banking.transfers.posted.v1` | `TransferPosted` | source account id | The money moved; `postingId` names the ledger posting |
+| `banking.transfers.failed.v1` | `TransferFailed` | source account id | With `failureCode`, for example `INSUFFICIENT_FUNDS`, `REJECTED_BY_CHECKER`, `APPROVAL_EXPIRED` |
+| `banking.transfers.reversal-requested.v1` | `TransferReversalRequested` | source account id | Staff asked to reverse a posted transfer, with a reason code |
+| `banking.transfers.reversal-approved.v1` | `TransferReversalApproved` | source account id | A second person approved the reversal |
+| `banking.transfers.reversal-rejected.v1` | `TransferReversalRejected` | source account id | The reversal was rejected; the transfer stays posted |
+| `banking.transfers.reversed.v1` | `TransferReversed` | source account id | The money moved back by a compensating posting (ADR-0009) |
+| `banking.consents.granted.v1` | `ConsentGranted` | customer id | A customer authorised a third party's consent |
+| `banking.consents.closed.v1` | `ConsentClosed` | customer id | Rejected, revoked or expired |
+| `banking.payments.initiated.v1` | `PaymentInitiated` | debtor account id | A payment the customer authorised became a transfer |
+| `banking.payments.closed.v1` | `PaymentClosed` | debtor account id | Rejected, expired or failed before or without a transfer |
+
+Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
+(`BRANCH`, `INTERNET_BANKING`, `MOBILE`, `OPEN_BANKING`, `API`), `makerUserId`, `checkerUserId` (null when nobody
+decided) and, for open banking, `initiatingClientId`. Reversal events add the reversal id, the reason code and both
+people. No event carries a TCKN.
+
+**Retention.** Event topics keep 7 days (`KAFKA_TOPIC_RETENTION_MS`) on 3 partitions (`KAFKA_TOPIC_PARTITIONS`);
+dead-letter topics keep 14 days (ADR-0010, ADR-0025). A consumer that is down for longer than the retention loses
+events; P4 has to be back within it or keep its own copy.
+
+## Consents, payments and their transfers
+
+- **Consents** (ADR-0026). `ConsentGranted` names the customer, the third party's client (`tppClientId`), the scopes
+  (`ACCOUNT_INFORMATION`, `PAYMENT_INITIATION`), the accounts and `validUntil`. `ConsentClosed` gives the reason
+  (`REJECTED`, `REVOKED`, `EXPIRED`) and whether the third party had access until then (`previousStatus`).
+  Account information reads are not events: they are logged and counted with ids only (ADR-0026).
+- **Payments.** `PaymentInitiated` links the payment to its transfer: `paymentId`, `consentId`, `tppClientId`,
+  `customerId`, `debtorAccountId` and **`transferId`**. Everything that follows is a transfer event of that
+  `transferId` (approved, posted, failed, reversed). `paymentId` is also the transfer's idempotency key in
+  transfer-service. `PaymentClosed` ends a payment that moved no money: `REJECTED` by the customer, `EXPIRED` without an
+  answer, or `FAILED` because transfer-service refused it, with its code in `failureReason` (for example
+  `DAILY_LIMIT_EXCEEDED`).
+- **Join** consent → payment by `consentId`, payment → transfer by `transferId`, transfer → its events by
+  `transferId`. The payee's name and IBAN appear only in the transfer events; open-banking-service erases its copy
+  once the payment is final.
+
+## The `OPEN_BANKING` channel can be trusted
+
+A transfer has channel `OPEN_BANKING` only if a customer authorised a third party's payment in open-banking-service,
+which relayed it through transfer-service's gRPC `PaymentInitiationService` (ADR-0026, decision S4). The customer
+API refuses that channel with 400 `CHANNEL_NOT_ALLOWED`, so no one can label an ordinary transfer as open banking,
+and an open banking transfer cannot hide as an ordinary one: each carries
+`initiatingClientId=open-banking-service`. The maker is still the customer, so segregation-of-duties rules keep
+comparing people. Ownership, the single and daily limits and maker-checker apply as for any transfer. If
+open-banking-service were taken over, the damage is bounded by those checks and visible on this channel; ADR-0026
+lists what an attacker could and could not do. A rule that watches `OPEN_BANKING` (volume per third party, first
+payment to a new payee) can rely on the field.
+
+## How P4's consumers behave
+
+The rules of ADR-0010, which audit-service and notification-service already follow:
+
+- Consumer group `corebank.aml-monitor.<purpose>` (the prefix is reserved), earliest offset.
+- Write `processed_events` (the `eventId`) in the same transaction as the effect; a duplicate is skipped.
+- Only an invalid event (fails its schema, unknown type) goes to `banking.dlt.aml-monitor`, with one ERROR line of
+  event id, topic and error type. Everything else is retried without limit, never skipped.
+- No message content in any log, metric or span: events carry names and IBANs (ADR-0014, ADR-0019).
+- Depend on `libs/consumers`. A consumer that Kafka refuses (wrong credentials, a missing ACL, a broker recreated
+  before its users are back) then waits `corebank.consumers.auth-retry-interval` (10 s), polls again and continues
+  from its committed offset, instead of stopping for good. Its health stays UP; the gauge
+  `corebank_consumer_consuming` drops to 0 and the alarm `CorebankConsumerNotConsuming` fires after 5 minutes
+  (ADR-0010, ADR-0018). The rule matches every service, so `aml-monitor` is covered once its management port is
+  scraped.
+- Scheduled jobs run under ShedLock as a named system actor and report through `libs/jobs` (ADR-0008, ADR-0018).
+
+## Access P4 has to be given
+
+**Kafka** (ADR-0025). Nothing for `aml-monitor` exists yet; add it together with the service:
+
+- a SCRAM user `aml-monitor`, created by `infra/kafka/init-kafka.sh` like the others, with its password in `.env`
+  (documented in `.env.example`, generated with `openssl rand -hex`), and its Kubernetes Secret;
+- in `infra/kafka/acls.sh`: `consumer aml-monitor` (read under the group prefix `corebank.aml-monitor.`, write its
+  dead-letter topic) and Read on the prefixed topics `banking.accounts.`, `banking.transfers.`, `banking.consents.`
+  and `banking.payments.`, as audit-service has;
+- `banking.dlt.aml-monitor` in the dead-letter topic list of compose and of the kind overlay
+  (`infra/k8s/overlays/kind/infrastructure/kustomization.yaml`).
+
+`allow.everyone.if.no.acl.found` is false: without these, Kafka refuses the consumer, and the alarm above fires.
+
+**HTTP, through the gateway** (ADR-0015). All three endpoints need the realm role `AUDIT_READ`:
+
+| Endpoint | Service | What it gives |
+| --- | --- | --- |
+| `GET /audit/verify` | audit-service | `VALID`, or the first changed, removed or cut record of the hash chain (ADR-0011) |
+| `GET /audit/records` | audit-service | The trail, paged, IBANs and names masked; every read is logged (ADR-0021) |
+| `GET /ops/reconciliation-runs` | account-service | Every nightly balance-to-ledger run and its imbalances (ADR-0023) |
+
+`AUDIT_READ` is a staff or auditor role today. For P4's automated IT general controls, a confidential client with a
+service account that holds only `AUDIT_READ` would follow the pattern of `transfer-service` and
+`open-banking-service` (ADR-0013); it is P4's decision.
+
+**Realm roles** (ADR-0012), fixed names, conflicting roles never on one person:
+
+| Role | Who |
+| --- | --- |
+| `TRANSFER_CREATE` | Customers (through the customers group only) |
+| `TRANSFER_APPROVE` | Staff checker: approves or rejects others' transfers and reversals |
+| `TRANSFER_REVERSE` | Staff: requests a reversal |
+| `ACCOUNT_ADMIN` | Staff: opens and reads accounts |
+| `USER_ADMIN` | Staff: manages customer logins, cannot grant roles |
+| `AUDIT_READ` | Staff or auditor: audit trail, chain verification, reconciliation runs |
+| `LEDGER_POSTING`, `ACCOUNT_LOOKUP`, `PAYMENT_INITIATION` | Service accounts only, never a person |
+| `OB_TPP` | Third party providers' clients |
+
+Keycloak records logins and admin events (who changed which user or role) for P4's access reviews; they are in
+Keycloak, not in Kafka or the audit trail (ADR-0012).
+
+## Synthetic data only
+
+- No real personal data, anywhere. Names come from Faker with the Turkish locale; TCKNs satisfy the check-digit
+  algorithm but are random; IBANs are valid TR IBANs with the unassigned bank code `99999`.
+- `tools/synthetic-generator` must follow the same rules, so its events are indistinguishable in form from P1's.
+- Events never carry a TCKN. They do carry names and unmasked IBANs, stored by Kafka as they are (ADR-0014): treat
+  every event as personal data, and never put an IBAN unmasked or a TCKN in a log, exception message or metric.
+
+## Running P4 without P1
+
+`aml-monitor` needs only Kafka with the topics above, its user and ACLs, and events that follow `contracts`. The
+synthetic generator should:
+
+- produce through the generated DTOs of `contracts`, and validate against the schemas as P1's outbox tests do;
+- key each event as the table says (account id, source account id, customer id, debtor account id);
+- fill the envelope fully: a new `eventId` per event, one `correlationId` per simulated request, realistic
+  `occurredAt` (out of order across topics, as in P1), user actors that never start with `system:`;
+- create the scenarios monitoring rules look for (new accounts with sudden activity, amounts just under the approval
+  threshold, many open banking payments from one third party, reversals) with synthetic data only.
+
+P1's compose stack can feed `aml-monitor` too: `docker compose --profile demo run --rm demo-data` and the k6 load test
+(`scripts/load-test.sh`, its own compose project) produce real events through the gateway.
+
+## Left open by P1
+
+- **customer-service is a skeleton and not deployed.** There is no `CustomerCreated` event and no KYC status; the
+  customer id in events is the one the account was opened for (decision K17 of week 6).
+- **The Oracle reporting profile** was not built; only PostgreSQL.
+- **Dead-lettered events** are reprocessed by hand (ADR-0010); until then they are missing from the audit trail.
+- **The audit hash chain is not anchored outside the database** (ADR-0011).
+- **Names and IBANs in Kafka are not encrypted at rest** (ADR-0014).
+- **Transfers flagged for review** (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`, `POSTING_ALREADY_REVERSED`) have a
+  table row, a log line and an alarm, but no API and no event.
+- **Account information reads** by third parties are logged and counted, not published or audited (ADR-0026).
+- The rest are in the README's [Known limitations](../README.md#known-limitations).
