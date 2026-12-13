@@ -1,0 +1,40 @@
+# The load test (docs/performance.md), added to docker-compose.yml by scripts/load-test.sh, which runs it in a compose
+# project of its own (corebank-perf by default) with its own volumes and host ports.
+services:
+  # The gateway's per-address limit (ADR-0015) stays as configured unless the run raises it: all the test's requests
+  # come from one container, one client address, where real clients come from many. The per-user limits are never
+  # changed; the test spreads its load over many customers instead. docs/performance.md states each run's limits.
+  gateway:
+    environment:
+      COREBANK_GATEWAY_RATELIMIT_CLIENTADDRESS_REPLENISHRATE: ${LOAD_TEST_ADDRESS_REPLENISH_RATE:-50}
+      COREBANK_GATEWAY_RATELIMIT_CLIENTADDRESS_BURSTCAPACITY: ${LOAD_TEST_ADDRESS_BURST_CAPACITY:-100}
+
+  # k6 (AGPL-3.0), used as a tool in its own image and never distributed. A client on the edge network, like the demo
+  # data: it reaches Keycloak and the gateway, never a service.
+  k6:
+    profiles: [load]
+    image: grafana/k6:2.4.0
+    networks: [edge]
+    depends_on:
+      gateway:
+        condition: service_healthy
+    command: ["run", "--quiet", "/scripts/transfers.js"]
+    environment:
+      GATEWAY_URL: http://gateway:8083
+      KEYCLOAK_URL: http://keycloak:8080
+      COREBANK_DEMO_USER_PASSWORD: ${COREBANK_DEMO_USER_PASSWORD:?set COREBANK_DEMO_USER_PASSWORD in .env}
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?set KEYCLOAK_ADMIN_USERNAME in .env}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      TRANSFERS_PER_SECOND: ${LOAD_TEST_TRANSFERS_PER_SECOND:-40}
+      LOAD_CUSTOMERS: ${LOAD_TEST_CUSTOMERS:-50}
+      WARMUP_DURATION: ${LOAD_TEST_WARMUP:-1m}
+      MEASURE_DURATION: ${LOAD_TEST_DURATION:-5m}
+    volumes:
+      - ./load-tests/k6:/scripts:ro
+      - ${LOAD_TEST_RESULTS:-./load-tests/results}:/results
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

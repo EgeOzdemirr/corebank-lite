@@ -1212,3 +1212,29 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     until its time limit, so exit code 28 meant both "connected" and "timed out". The demo data had just used those
     paths, which showed the probe was wrong, not the policies; it now reads curl's connect time.
   - The first wrapper used `timeout`, which macOS does not have.
+
+- **PR 18: k6 load test, money conservation and reconciliation after the load (docs/performance.md).** The owner asked
+  for the test in a compose project of its own (`corebank-perf`), removed afterwards with only its volumes; for the
+  gateway's limits not to bound the result and never to be loosened silently; for the warm-up to stay out of p95;
+  and for machine, duration and a zero-imbalance reconciliation next to the numbers.
+  **What the runs found, and what AI got wrong:**
+  - A trial run showed an audit trail with 0 records after 228 posted transfers. `docker compose run k6` started the
+    container's dependencies again, built the Kafka image (`pull_policy: build`) and recreated Kafka under running
+    services. A recreated Kafka is formatted again, without its SCRAM users. audit-service's and
+    notification-service's consumers stopped for good on the authentication error and stayed healthy. k6 now runs
+    with `--no-deps`, and the script fails when the trail did not grow.
+  - The repeated run B recreated Kafka again although nothing had changed. kafka and kafka-init built one image tag,
+    and compose labels an image with its service, so the id depended on which build finished last. kafka-init has
+    its own tag now, and three `up`s in a row recreated nothing. The first run B, whose consumers were stopped the
+    whole time, is not in the results. The consumers' missing retry is left as a known limitation (README).
+  - Run A's warm-up had 37 transfers refused with `IDEMPOTENCY_KEY_REUSED`. The keys were built from scenario, VU and
+    iteration only, so they repeated the trial run's keys on the same stack. Keys now carry a run id, and the
+    script logs the status and error code of every transfer that did not post. The measured phase was not affected.
+  - The first measurement of the audit trail's ceiling ended while audit-service was still starting: its count had
+    not grown for three samples, which the script took for "caught up". It now waits for the first appended record
+    and reads the rate from `recorded_at`.
+  - Run B dropped 224 iterations without a warning, during one 2-second transfer. The summary now reports dropped
+    iterations of the measured phase.
+  - Not an AI mistake: `down -v` left six unnamed volumes of Kafka containers that had been recreated during the
+    runs. They were removed by id after checking that no container used them; the `corebank-lite_` volumes were
+    compared before and after.

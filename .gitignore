@@ -16,3 +16,6 @@ target/
 
 # macOS
 .DS_Store
+
+# Raw results of scripts/load-test.sh; docs/performance.md keeps the numbers.
+load-tests/results/

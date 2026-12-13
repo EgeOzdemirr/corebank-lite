@@ -782,7 +782,20 @@ Current numbers (end of week 3):
 | notification-service | 63 unit + 6 integration | 100% | 93.4% |
 | e2e-tests | 5 end-to-end | n/a | n/a |
 
-Performance measurements (k6, p95 latency) will be added in week 6.
+### Performance
+
+`scripts/load-test.sh` runs a k6 load test of transfers through the gateway in a compose project of its own
+(`corebank-perf`, its own volumes and ports), then checks that money is conserved and that a reconciliation run after
+the load finds no imbalance. Full method, machine and numbers: [docs/performance.md](docs/performance.md).
+
+| Run (MacBook Pro M4 Pro, Docker with 14 CPUs and 7.7 GiB; 1 min warm-up excluded, 5 min measured) | Transfer p95 | Balance read p95 | Failed | Imbalances |
+| --- | --- | --- | --- | --- |
+| A: 40 iterations/s, 50 customers, every gateway limit as configured | 11.3 ms | 4.3 ms | 0 | 0 |
+| B: 120 iterations/s, 50 customers, limit per client address raised to 1000/s in the test project only | 9.0 ms | 3.6 ms | 0 | 0 |
+
+Per-user limits were never changed; the load is spread over 50 customers instead. Run B needs the higher limit per
+client address because every k6 request comes from one container. The audit trail kept pace in both runs, and its
+ceiling, measured on a backlog, is about 2 300 records per second.
 
 ## Known limitations
 
@@ -821,6 +834,9 @@ Performance measurements (k6, p95 latency) will be added in week 6.
 - The development gRPC certificates expire (server 90 days, CA 365 days) and are read only at startup: renewing them
   needs `docker compose up -d` again and a restart of the services, and nothing warns before expiry (ADR-0013).
   Production would use cert-manager or a service mesh, with mTLS added below the token check.
+- The Kafka consumers of audit-service and notification-service stop for good when the broker refuses their
+  credentials, and stay healthy while consuming nothing. This happens to a Kafka recreated under running services,
+  until kafka-init has created its users again. A restart of the two services resumes them (docs/performance.md).
 - Only PostgreSQL; the Oracle reporting profile comes later (the Oracle image needs extra care on Apple Silicon).
 
 ---
@@ -871,4 +887,8 @@ Yerelde çalıştırmak için `.env.example` kopyalanır, README'deki komutlar y
 ile üretir ve tek komut her şeyi başlatır; durdurma ve temizleme komutları da oradadır. `docker compose --profile demo
 run --rm demo-data` gateway üzerinden sentetik hesaplar ve havaleler açar; "Demo" bölümü panelde onay ve ters kayıt,
 denetim izi ve zincir doğrulama, Jaeger'de iz, Grafana ve mutabakat koşusunu adım adım gösterir.
+`scripts/load-test.sh`, k6 ile ayrı bir compose projesinde (`corebank-perf`) gateway üzerinden havale yükü üretir:
+50 müşteri, ısınma hariç 5 dakika. 40 istek/s'de (bütün limitler varsayılan) havale p95 11,3 ms; 120 istek/s'de (yalnız
+test projesinde istemci adresi limiti yükseltildi) 9,0 ms. Hata yok, para korunur ve testten sonraki mutabakat
+koşusu fark bulmaz. Ayrıntılar ve makine bilgisi `docs/performance.md`'dedir.
 **Kişisel veri işlenmez;** tüm veriler sentetiktir.
