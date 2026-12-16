@@ -1303,3 +1303,39 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 - **Week 6 progress (2026-12-13):** PRs 1-18 of the plan merged, plus the fix #79 for refused consumers, and PR 19a
   as #80 (README, P1 status, P4 handover); main is green after each. PR 19b, the demo GIF, is left for after the
   owner's weekly usage limit resets (Wednesday); it is neither planned nor started yet.
+- **PR 19b: the demo GIF (`scripts/demo-gif.sh`, `docs/demo/demo.gif`).** The owner approved a short scenario of at most
+  30 to 40 seconds and a GIF of a few MB. The four scenes: a checker approves a large transfer; a reversal is requested
+  with a reason code; a different checker approves it; the audit trail is verified, with a record's masked message.
+  The owner's additions:
+  - an English caption per scene;
+  - no password, token, `.env` value or address parameter in any frame;
+  - the ffmpeg image pinned, with its licence in the script's header and here, not in an ADR.
+
+  How it was built:
+  - **Recording:** a compose project of its own, `corebank-demo`, deleted by the script when it ends. The owner's
+    stack was not running: Docker Desktop itself was off, and AI started it. `docker ps` showed no container and their
+    7 volumes untouched.
+  - **Browser:** the Playwright image of the end-to-end tests. The browser reaches the panel and Keycloak on
+    localhost through a small TCP forwarder in Node, because the realm accepts only the panel's own address and
+    keycloak-js needs a secure context.
+  - **Captions:** a layer drawn by the scene in the page, cleaner than ffmpeg's drawtext. Font: Liberation Sans from
+    the Playwright image (SIL OFL 1.1).
+  - **Result:** 30 seconds, 4.5 MB, at 10 frames per second. The video has no address bar. Still frames were checked
+    for passwords (dots only), tokens and unmasked data in the audit message.
+
+  **Licence found during the work:** `linuxserver/ffmpeg:9.0.2-cli-ls93` (pinned by digest) is built with
+  `--enable-nonfree` (the AAC encoder libfdk_aac) and GPL-3.0 parts. `ffmpeg -L` says it is not legally
+  redistributable. The plan had called it GPL. It is only run, never distributed, and the GIF uses no audio. The
+  script's header says so.
+
+  **What AI got wrong:**
+  - The macOS shell has no `timeout`, so the first run did not start.
+  - Playwright removes its output directory, and the mounted directory could not be removed, so the output went one
+    level down.
+  - The third scene expected an approved reversal to read `APPROVED`. It is `POSTED` at once, because its posting
+    moved the money back.
+  - The first GIF ran 17 seconds and cut the table's decision buttons off at 1280 pixels. The viewport became 1440
+    pixels and the pauses longer.
+  - The audit scene showed no masked data until it opened a record's message.
+
+  **Caught by:** the scenes' own assertions and a contact sheet of still frames.
