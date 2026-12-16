@@ -160,6 +160,9 @@ infrastructure (implements application ports)
   with `-Pe2e` (`./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests`) and in the CI job "End-to-end tests". The panel's
   browser test is Playwright in `e2e-tests/browser`, run by `PanelBrowserE2EIT` in the Playwright image; keep that
   image's version equal to `@playwright/test`. If the job nears its 20-minute limit, move it to its own CI job.
+- `README.tr.md` is the full Turkish translation of `README.md`. Every PR that changes `README.md` updates
+  `README.tr.md` in the same PR; `scripts/check-readme-translation.sh` (CI) checks that both have the same headings at
+  the same levels. ADRs and the other documents in `docs/` stay in English.
 - Documentation names only configuration that exists, and `.env` commands add a key only if it has no value
   (`grep -q "^NAME=." .env || echo "NAME=..." >> .env`); `scripts/check-documented-env-names.sh` checks both in CI.
 - `./mvnw verify` runs Checkstyle, PMD/CPD, SpotBugs, unit tests, integration tests and the JaCoCo gate (80% lines).
