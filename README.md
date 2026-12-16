@@ -1,3 +1,5 @@
+**English** | [Türkçe](README.tr.md)
+
 # corebank-lite
 
 [![CI](https://github.com/EgeOzdemirr/corebank-lite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/EgeOzdemirr/corebank-lite/actions/workflows/ci.yml)
@@ -12,6 +14,77 @@ designed from the first week for a transaction monitoring component that will li
 
 > **No personal data is processed.** All names, TCKNs and IBANs are synthetic. TCKNs and IBANs satisfy their check
 > digit algorithms but are generated at random, and IBANs use the unassigned bank code `99999`.
+
+## Demo
+
+![The management panel: a checker approves a large transfer, a reversal is requested and approved by a different checker, and the audit trail is verified](docs/demo/demo.gif)
+
+The GIF (30 seconds) is recorded by `scripts/demo-gif.sh` in a compose project of its own, `corebank-demo`, which
+the script deletes when it ends. Stop your own stack first (`docker compose stop`): Docker's memory does not hold
+both, and the script refuses to start while yours runs.
+
+```bash
+./scripts/demo-gif.sh
+```
+
+A walk through the system after [Run it](#run-it), about ten minutes, with synthetic data only.
+
+**1. Load the demo data.** One command opens three accounts and makes four transfers through the gateway, as a client
+would ([scripts/demo-data.sh](scripts/demo-data.sh)); it runs in a container of its own, so the host needs no tools:
+
+```bash
+docker compose --profile demo run --rm demo-data
+```
+
+It prints each account and transfer with its id and status: `accountadmin1` opens two accounts for `customer1`
+(Zeynep Arslan) and one for `customer2` (Mehmet Demir); `customer1` sends 1250.00 and 750.00 TRY to Mehmet, both below
+the approval threshold of 50000.00 TRY and therefore `POSTED` at once, and 60000.00 TRY to her own savings account,
+which waits for a checker (`PENDING_APPROVAL`); Mehmet sends 300.00 TRY back (`POSTED`). Every request carries a
+correlation id starting with the run's `demo-<time>` prefix, printed first. Each run opens new accounts, so running it
+again adds another set.
+
+**2. Approve the large transfer (maker-checker).** Open the panel at <http://localhost:4200> and sign in as
+`checker1` with the demo password. **Approvals** lists the 60000.00 transfer; approve it, confirm, and it is `POSTED`.
+The maker can never approve their own transfer, and a customer cannot sign in to the panel at all.
+
+**3. Reverse a transfer (maker-checker again, ADR-0016).** Sign out, sign in as `reverser1`, open **Transfers**,
+filter by `POSTED`, and request the reversal of the 750.00 transfer with the reason `DUPLICATE_TRANSFER`. Sign in as
+`checker2`: **Reversals** shows the pending request; approve it. The reversal is `POSTED` and the transfer `REVERSED`:
+a new posting moves the money back, and the ledger keeps both (ADR-0002).
+
+**4. See the balances.** As `accountadmin1`, **Accounts** shows every account with its balance, Zeynep's and Mehmet's
+after the four transfers and the reversal.
+
+**5. Check the audit trail (ADR-0010, ADR-0011, ADR-0021).** As `auditor1`, **Audit trail** lists every event of the
+steps above, newest first, IBANs cut to their last four digits and names to initials. Filter by a correlation id the
+script printed (for example `demo-<time>-duplicate`) to see one transfer's events, then **Verify the chain**:
+`VALID`, with the number of records checked.
+
+**6. Follow a transfer in Jaeger (ADR-0019).** At <http://localhost:16686>, search service `gateway` for
+`POST /api/v1/transfers`: one trace runs from the gateway through transfer-service and the gRPC posting in
+account-service, then through the outbox and Kafka to audit-service and notification-service.
+
+**7. Look at Grafana (ADR-0018).** At <http://localhost:3000> (user `admin`, `GRAFANA_ADMIN_PASSWORD`), the dashboard
+"corebank-lite overview" shows the traffic of the steps above, latency, the outbox, the review queues and the firing
+alerts; Prometheus at <http://localhost:9095> lists the alert rules.
+
+**8. Run the reconciliation (ADR-0023).** It compares every balance with the ledger at 02:00. To see a run now, let it
+run every five minutes and recreate account-service:
+
+```bash
+grep -q "^RECONCILIATION_CRON=." .env || echo "RECONCILIATION_CRON=0 */5 * * * *" >> .env
+docker compose up -d --wait account-service
+```
+
+Within five minutes Grafana shows the latest run as balanced, and so does the API (with the `token` helper of
+Identity in [docs/inside-the-setup.md](docs/inside-the-setup.md), and `COREBANK_DEMO_USER_PASSWORD` exported from
+`.env`):
+
+```bash
+curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconciliation-runs | jq '.runs[0]'
+```
+
+Delete the `RECONCILIATION_CRON` line from `.env` and recreate account-service to go back to the nightly run.
 
 ## Architecture
 
@@ -131,7 +204,7 @@ call it. [Demo](#demo) walks through the system from here.
 | Open | Address | Sign in with |
 | --- | --- | --- |
 | Management panel (staff) | <http://localhost:4200> | `checker1`, `reverser1`, `accountadmin1`, `auditor1` and `COREBANK_DEMO_USER_PASSWORD` |
-| Gateway (the API for clients) | <http://localhost:8083> | a token of a demo user (Identity, below) |
+| Gateway (the API for clients) | <http://localhost:8083> | a token of a demo user (Identity in [docs/inside-the-setup.md](docs/inside-the-setup.md)) |
 | Keycloak admin console | <http://localhost:8180> | `admin` and `KEYCLOAK_ADMIN_PASSWORD` (master realm) |
 | Grafana | <http://localhost:3000> | `admin` and `GRAFANA_ADMIN_PASSWORD` |
 | Prometheus (alert rules under Alerts) | <http://localhost:9095> | - |
@@ -152,7 +225,7 @@ images but left their containers running the old ones, so they ran the old code 
 Redis and Keycloak run small images with the repository's scripts and realm inside (`infra/kafka`, `infra/redis`,
 `infra/keycloak`), so a changed script or realm is part of the new image (ADR-0024); Prometheus, Grafana and the
 blackbox exporter read their settings from `infra/` when they start. Kafka keeps its events inside its container, so
-it starts empty after an update (Known limits); the databases keep the outbox and what each consumer has processed.
+it starts empty after an update ([Known limitations](#known-limitations)); the databases keep the outbox and what each consumer has processed.
 CI's "Compose upgrade test" starts the previous revision with its demo data, runs this command over it and checks
 that every container runs the image just built.
 
@@ -209,76 +282,6 @@ docker compose up -d --wait
 
 How the setup works, from its networks and ports to keys, certificates, Kafka's users, monitoring and
 tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
-
-## Demo
-
-![The management panel: a checker approves a large transfer, a reversal is requested and approved by a different checker, and the audit trail is verified](docs/demo/demo.gif)
-
-The GIF (30 seconds) is recorded by `scripts/demo-gif.sh` in a compose project of its own, `corebank-demo`, which
-the script deletes when it ends. Stop your own stack first (`docker compose stop`): Docker's memory does not hold
-both, and the script refuses to start while yours runs.
-
-```bash
-./scripts/demo-gif.sh
-```
-
-A walk through the system after [Run it](#run-it), about ten minutes, with synthetic data only.
-
-**1. Load the demo data.** One command opens three accounts and makes four transfers through the gateway, as a client
-would ([scripts/demo-data.sh](scripts/demo-data.sh)); it runs in a container of its own, so the host needs no tools:
-
-```bash
-docker compose --profile demo run --rm demo-data
-```
-
-It prints each account and transfer with its id and status: `accountadmin1` opens two accounts for `customer1`
-(Zeynep Arslan) and one for `customer2` (Mehmet Demir); `customer1` sends 1250.00 and 750.00 TRY to Mehmet, both below
-the approval threshold of 50000.00 TRY and therefore `POSTED` at once, and 60000.00 TRY to her own savings account,
-which waits for a checker (`PENDING_APPROVAL`); Mehmet sends 300.00 TRY back (`POSTED`). Every request carries a
-correlation id starting with the run's `demo-<time>` prefix, printed first. Each run opens new accounts, so running it
-again adds another set.
-
-**2. Approve the large transfer (maker-checker).** Open the panel at <http://localhost:4200> and sign in as
-`checker1` with the demo password. **Approvals** lists the 60000.00 transfer; approve it, confirm, and it is `POSTED`.
-The maker can never approve their own transfer, and a customer cannot sign in to the panel at all.
-
-**3. Reverse a transfer (maker-checker again, ADR-0016).** Sign out, sign in as `reverser1`, open **Transfers**,
-filter by `POSTED`, and request the reversal of the 750.00 transfer with the reason `DUPLICATE_TRANSFER`. Sign in as
-`checker2`: **Reversals** shows the pending request; approve it. The reversal is `POSTED` and the transfer `REVERSED`:
-a new posting moves the money back, and the ledger keeps both (ADR-0002).
-
-**4. See the balances.** As `accountadmin1`, **Accounts** shows every account with its balance, Zeynep's and Mehmet's
-after the four transfers and the reversal.
-
-**5. Check the audit trail (ADR-0010, ADR-0011, ADR-0021).** As `auditor1`, **Audit trail** lists every event of the
-steps above, newest first, IBANs cut to their last four digits and names to initials. Filter by a correlation id the
-script printed (for example `demo-<time>-duplicate`) to see one transfer's events, then **Verify the chain**:
-`VALID`, with the number of records checked.
-
-**6. Follow a transfer in Jaeger (ADR-0019).** At <http://localhost:16686>, search service `gateway` for
-`POST /api/v1/transfers`: one trace runs from the gateway through transfer-service and the gRPC posting in
-account-service, then through the outbox and Kafka to audit-service and notification-service.
-
-**7. Look at Grafana (ADR-0018).** At <http://localhost:3000> (user `admin`, `GRAFANA_ADMIN_PASSWORD`), the dashboard
-"corebank-lite overview" shows the traffic of the steps above, latency, the outbox, the review queues and the firing
-alerts; Prometheus at <http://localhost:9095> lists the alert rules.
-
-**8. Run the reconciliation (ADR-0023).** It compares every balance with the ledger at 02:00. To see a run now, let it
-run every five minutes and recreate account-service:
-
-```bash
-grep -q "^RECONCILIATION_CRON=." .env || echo "RECONCILIATION_CRON=0 */5 * * * *" >> .env
-docker compose up -d --wait account-service
-```
-
-Within five minutes Grafana shows the latest run as balanced, and so does the API (with the `token` helper of
-Identity, below, and `COREBANK_DEMO_USER_PASSWORD` exported from `.env`):
-
-```bash
-curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconciliation-runs | jq '.runs[0]'
-```
-
-Delete the `RECONCILIATION_CRON` line from `.env` and recreate account-service to go back to the nightly run.
 
 ## Technical decisions
 
@@ -412,6 +415,7 @@ Further decisions in code, each enforced by a test:
 | Secrets | gitleaks (pre-commit hook and CI) |
 | Prometheus configuration, alert rules and their unit tests | promtool (CI job "Monitoring rules") |
 | Documentation names only configuration that exists; `.env` commands add a key only if missing | `scripts/check-documented-env-names.sh` (CI job "Documentation checks") |
+| README.md and README.tr.md have the same headings | `scripts/check-readme-translation.sh` (CI job "Documentation checks") |
 | The services' images in compose and in e2e have the same runtime lines | `scripts/check-service-images.sh` (CI job "Documentation checks", ADR-0024) |
 | The whole system starts with one command; only the gateway reaches the services | `scripts/compose-smoke.sh` (CI job "Compose smoke test", ADR-0015, ADR-0024) |
 | Shell scripts | ShellCheck (CI job "Documentation checks") |
@@ -554,64 +558,3 @@ open: [docs/p4-handover.md](docs/p4-handover.md).
   `CorebankConsumerNotConsuming` fires once it has consumed nothing for 5 minutes (ADR-0018).
 - Only PostgreSQL; the Oracle reporting profile is left out of P1 (the Oracle image needs extra care on Apple
   Silicon).
-
----
-
-## Türkçe özet
-
-corebank-lite; hesap, havale ve çift taraflı defter servislerinden oluşan küçük bir çekirdek bankacılık sistemidir. Para
-`BigDecimal` (2 ondalık, HALF_EVEN) ile tutulur, her kayıt borç ve alacak olarak toplamı sıfır olacak şekilde deftere
-yazılır, müşteri bakiyeleri hesap id sırasıyla satır kilidiyle korunur, funding bakiyeleri defterden türetilir
-(ADR-0003) ve her iş değişikliği aynı veritabanı işleminde outbox tablosuna olay olarak düşer. Olay sözleşmeleri
-(`contracts`) sürümlüdür ve ileride aynı repoya `services/aml-monitor/` olarak eklenecek işlem izleme bileşeni
-düşünülerek tasarlanmıştır (ADR-0001). Yayınlanan her olay audit-service tarafından bir kez, değiştirilemeyen bir
-SHA-256 hash zincirine kaydedilir; `GET /audit/verify` zincirdeki ilk değiştirilmiş, silinmiş ya da sondan kesilmiş
-kaydı bildirir (ADR-0010, ADR-0011). notification-service, sonuçlanan, başarısız olan ve ters kayda alınan
-havaleleri hesap sahiplerine maskeli IBAN ile simüle edilmiş e-posta ve SMS olarak bildirir. Hesaplar, havaleler ve
-ters kayıt talepleri sayfalı listeler olarak okunur: hesap yöneticisi her hesabı, onay ve ters kayıt rolleri her
-havaleyi ve ters kayıt kuyruğunu, müşteri yalnız kendi hesaplarını ve havalelerini görür. Sonuçlanmış bir havale 30 gün
-içinde, her zaman maker-checker ile ve sabit bir gerekçe koduyla tam tutarı üzerinden ters kayda alınabilir;
-gerekçe ve personel kimlikleri müşteriye gösterilmez (ADR-0016). Kimlik Keycloak'tan gelir: işlemi yapan kullanıcı
-token'daki `sub` değeridir, roller sabit adlıdır ve aynı kişide çatışan roller bulunmaz; kullanıcı yöneticisi rol
-atayamaz (ADR-0012). Yönetim paneli yalnız personel içindir; PKCE'li yetkilendirme kodu akışıyla kendi
-istemcisinden giriş yapar ve token'ı yalnız personel rollerini taşır (ADR-0020). Panel, yetkisiz kullanıcıyla
-çalışan nginx'te sunulur; gateway'e kendi adresi üzerinden ulaşır, ayarlarını açılışta okur ve her yanıtta yeni bir
-nonce'lu sıkı bir içerik güvenliği politikası gönderir (ADR-0022). İç gRPC çağrısı TLS ile şifrelenir
-ve transfer-service'in servis hesabı token'ını taşır
-(ADR-0013). Hesap sahibinin adı ve TCKN'si veritabanında AES-256-GCM ile şifreli, TCKN ayrıca anahtarlı bir arama
-indeksiyle (HMAC-SHA256) tutulur; audit kayıtlarının mesajı da şifrelidir ve zincir anahtarsız doğrulanır (ADR-0014).
-İstemciler tek giriş noktası olan gateway'i (`8083`) kullanır: gateway önce istemci adresi başına, token'ı doğruladıktan
-sonra da kullanıcı başına istek sayısını Redis'te sınırlar (aşımda 429); servisler token'ı yine kendileri de doğrular
-(ADR-0015). Her servis sağlık durumunu ve Prometheus metriklerini yalnız yerel arayüzde dinleyen ayrı bir yönetim
-portunda sunar; alarm
-kuralları Prometheus'ta, panolar Grafana'dadır (ADR-0018). Bir havale, outbox ve Kafka üzerinden de, tek bir iz
-(trace) olarak Jaeger'de izlenebilir; loglar `traceId` içeren JSON satırlarıdır (ADR-0019). Denetim kayıtları
-`AUDIT_READ` rolüne sayfalı olarak listelenir; mesajlardaki IBAN'ların yalnız son dört hanesi ve adların yalnız baş
-harfleri görünür, her okuma içeriksiz bir erişim log satırı bırakır (ADR-0021). Her gece account-service, müşteri
-hesaplarının bakiyesini defterle karşılaştırır ve defteri para birimi ve kayıt başına toplar; her koşu
-değiştirilemez biçimde kaydedilir, bir fark bulunursa alarm verir, hiçbir şeyi kendiliğinden düzeltmez; koşular
-`AUDIT_READ` rolüne gateway üzerinden `/ops/reconciliation-runs` adresinde sunulur (ADR-0023).
-Her pull request ve main'e her push SonarCloud'da analiz edilir; kalite kapısı ("Sonar way", yeni kod) kırmızıysa CI
-kırılır. Servisler arası bilinçli kopyalar (yaklaşık %10 tekrar) analizden gizlenmez (ADR-0001).
-Bütün sistem tek komutla, `docker compose up -d --build --wait` ile çalışır: servisler Docker içinde kaynaktan
-derlenir, her biri `.env`'den yalnız kendi anahtar ve parolalarını alır ve çağırdıkları hazır olunca sırayla başlar
-(ADR-0024). Servisler dışarıya kapalı bir iç ağdadır; onlara yalnız gateway ulaşır (ADR-0015).
-Kafka yalnız TLS ve servis başına bir SCRAM-SHA-512 kullanıcısıyla bağlantı kabul eder; düz metin port yoktur, parolalar
-`.env`'dedir. ACL'ler her servise yalnız kendi topic'lerine yazma ve tükettiği topic'leri kendi grup önekiyle okuma izni
-verir; dead-letter topic'leri yalnız admin okur ve 14 gün saklanır (ADR-0025, ADR-0010).
-Yerelde çalıştırmak için `.env.example` kopyalanır, README'deki komutlar yalnız eksik anahtar ve parolaları `openssl`
-ile üretir ve tek komut her şeyi başlatır; durdurma ve temizleme komutları da oradadır. `docker compose --profile demo
-run --rm demo-data` gateway üzerinden sentetik hesaplar ve havaleler açar; "Demo" bölümü panelde onay ve ters kayıt,
-denetim izi ve zincir doğrulama, Jaeger'de iz, Grafana ve mutabakat koşusunu adım adım gösterir.
-`scripts/load-test.sh`, k6 ile ayrı bir compose projesinde (`corebank-perf`) gateway üzerinden havale yükü üretir:
-50 müşteri, ısınma hariç 5 dakika. 40 istek/s'de (bütün limitler varsayılan) havale p95 11,3 ms; 120 istek/s'de (yalnız
-test projesinde istemci adresi limiti yükseltildi) 9,0 ms. Hata yok, para korunur ve testten sonraki mutabakat
-koşusu fark bulmaz. Ayrıntılar ve makine bilgisi `docs/performance.md`'dedir.
-open-banking-service, üçüncü taraf sağlayıcılar için müşteri rızalarını, hesap bilgisi okumalarını ve müşterinin
-onayladığı ödemeleri yönetir; onaylanan ödeme transfer-service'te `OPEN_BANKING` kanalında bir havaleye dönüşür
-(ADR-0026). Kafka bir tüketicinin kimliğini ya da erişimini reddederse tüketici durmaz: 10 saniyede bir yeniden dener
-ve kabul edilince kaldığı yerden devam eder; 5 dakika boyunca hiçbir şey tüketmezse `CorebankConsumerNotConsuming`
-alarmı çalar (ADR-0010, ADR-0018). Kubernetes manifestleri yerelde kind üzerinde çalışır (ADR-0027).
-**P1 tamamlandı (2026-12-13).** Bitti ölçütleri ve kanıtları "P1 status" bölümündedir. İşlem izleme bileşeninin (P4)
-P1'den aldıkları `docs/p4-handover.md`'de yazılıdır: topic'ler, olay zarfı, sıralama, erişim ve açık kalan sınırlar.
-**Kişisel veri işlenmez;** tüm veriler sentetiktir.

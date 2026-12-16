@@ -1339,3 +1339,17 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - The audit scene showed no masked data until it opened a record's message.
 
   **Caught by:** the scenes' own assertions and a contact sheet of still frames.
+- **README in two languages (after P1).** At the owner's request:
+  - the Demo section with the GIF moved right below the introduction;
+  - `README.tr.md` is a full Turkish translation that keeps the established technical terms (maker-checker, outbox,
+    idempotency), with a short explanation where each first appears, and marks its links to the English ADRs and
+    `docs/` as English;
+  - a language line links the two files, and the short Turkish summary at the end of the README is gone;
+  - CLAUDE.md requires both files to change in the same PR, and `scripts/check-readme-translation.sh` (CI job
+    "Documentation checks") fails when their headings differ in number, level or order; it was shown to fail on a
+    changed level;
+  - the introduction's note on synthetic data stays with the first paragraph, above the Demo section.
+
+  **What AI got wrong:** moving "Inside the setup" out of the README in #80 left two references to "Identity, below"
+  and one to "Known limits" pointing at nothing. The translation found them; both files now link to
+  `docs/inside-the-setup.md` and to the limitations section.
