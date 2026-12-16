@@ -54,7 +54,7 @@ onaylayamaz, müşteri ise panele hiç giremez.
 **3. Bir havaleyi ters kayda alın (yine maker-checker, ADR-0016).** Çıkış yapın, `reverser1` olarak girin,
 **Transfers**'ı açın, `POSTED`'a göre süzün ve 750.00'lık havalenin ters kaydını (reversal) `DUPLICATE_TRANSFER`
 gerekçesiyle isteyin. `checker2` olarak girin: **Reversals** bekleyen talebi gösterir; onaylayın. Ters kayıt `POSTED`,
-havale `REVERSED` olur: yeni bir kayıt (posting) parayı geri taşır, defter ikisini de tutar (ADR-0002).
+havale `REVERSED` olur: yeni bir muhasebe kaydı (posting) parayı geri taşır, defter ikisini de tutar (ADR-0002).
 
 **4. Bakiyeleri görün.** `accountadmin1` olarak **Accounts**, dört havale ve ters kayıttan sonra Zeynep'in ve Mehmet'in
 hesapları dahil her hesabı bakiyesiyle gösterir.
@@ -62,11 +62,11 @@ hesapları dahil her hesabı bakiyesiyle gösterir.
 **5. Denetim izine bakın (ADR-0010, ADR-0011, ADR-0021).** `auditor1` olarak **Audit trail**, yukarıdaki adımların her
 olayını en yeniden başlayarak listeler; IBAN'lar son dört hanesine, adlar baş harflerine indirilmiştir. Script'in
 yazdığı bir korelasyon kimliğine göre süzün (örneğin `demo-<zaman>-duplicate`) ve bir havalenin olaylarını görün,
-sonra **Verify the chain**: `VALID` ve denetlenen kayıt sayısı.
+sonra **Verify the chain**: `VALID` ve doğrulanan denetim kaydı sayısı.
 
 **6. Bir havaleyi Jaeger'de izleyin (ADR-0019).** <http://localhost:16686> adresinde `gateway` servisinde
 `POST /api/v1/transfers` arayın: tek bir iz (trace) gateway'den transfer-service'e ve account-service'teki gRPC
-kaydına, oradan outbox ve Kafka üzerinden audit-service ve notification-service'e uzanır.
+muhasebe kaydına, oradan outbox ve Kafka üzerinden audit-service ve notification-service'e uzanır.
 
 **7. Grafana'ya bakın (ADR-0018).** <http://localhost:3000> adresinde (kullanıcı `admin`, `GRAFANA_ADMIN_PASSWORD`)
 "corebank-lite overview" panosu yukarıdaki adımların trafiğini, gecikmeyi, outbox'ı, inceleme kuyruklarını ve çalan
@@ -137,14 +137,14 @@ flowchart LR
 | `libs/jobs` | bitti | Zamanlanmış işlerin metrikleri: koşular, sonuçlar, son başarı ve hata, bayatlık sınırı (ADR-0018); zamanlanmış iş çalıştıran servisler paylaşır (ADR-0001) |
 | `libs/security` | bitti | Servlet servislerinin erişim token'ları: token kuralları ve çözücü, realm rolleri, 401/403 problem ayrıntıları, yönetim zinciri, iç gRPC için servis hesabı token'ı (ADR-0012, ADR-0013) |
 | `libs/outbox` | bitti | Transactional outbox yazıcısı ve Kafka'ya aktarıcısı (relay): bölümleme anahtarı başına sırayla, temizlik ve birikme metriğiyle (ADR-0007); olay yayınlayan servisler paylaşır (ADR-0001) |
-| `services/account-service` | bitti | Hesap açma, çift taraflı defter, bakiyeler, transactional outbox ve Kafka'ya aktarıcısı, iç gRPC kayıt API'si |
-| `services/transfer-service` | bitti | Havaleler, durum makinesi, maker-checker, limitler, idempotency anahtarları, gRPC ile kayıt, Kafka'ya outbox aktarımı, günlük onay süresi dolumu, sonucu bilinmeyen kayıtların kurtarılması, maker-checker'lı ters kayıtlar |
+| `services/account-service` | bitti | Hesap açma, çift taraflı defter, bakiyeler, transactional outbox ve Kafka'ya aktarıcısı, iç gRPC muhasebe kaydı API'si |
+| `services/transfer-service` | bitti | Havaleler, durum makinesi, maker-checker, limitler, idempotency anahtarları, gRPC ile muhasebe kaydı, Kafka'ya outbox aktarımı, günlük onay süresi dolumu, sonucu bilinmeyen muhasebe kayıtlarının kurtarılması, maker-checker'lı ters kayıtlar |
 | `services/customer-service` | iskelet | Müşteriler, KYC durumu, sentetik TCKN doğrulama; kurulmuyor, P1 dışında bırakıldı ([P4 devir notu](docs/p4-handover.md), İngilizce) |
 | `services/gateway` | bitti | Tek giriş noktası: yönlendirme, Redis'te istemci adresi ve kullanıcı başına istek sınırları (rate limit), token denetimi |
 | `services/audit-service` | bitti | Her olayın yalnız eklenebilen (append-only), hash zincirli denetim izi, zincir doğrulama uç noktası, dead-letter topic |
 | `services/notification-service` | bitti | Sonuçlanan, başarısız olan ve ters kayda alınan havaleleri iki hesap sahibine simüle edilmiş e-posta ve SMS ile bildirir; HTTP API'si yok |
 | `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için müşteri rızaları: üçüncü taraflar ve müşteriler için rıza API'si, onayda account-service ile sahiplik denetimi, süre dolum işi, verilen ve kapanan rızaların yayınlanması, her okumada rızaya ve account-service'e yeniden bakılan hesap bilgisi (hesaplar, bakiyeler, hareketler) ve ödeme başlatma: müşterinin onayladığı ödemeler transfer-service'in ödeme başlatma API'si üzerinden havaleye dönüşür, canlı izlenir; alıcı bilgisi şifrelenir ve ödeme kesinleşince silinir (ADR-0026) |
-| `frontend/panel` | bitti | Personel için yönetim paneli: yetkisiz kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
+| `frontend/panel` | bitti | Personel için yönetim paneli: ayrıcalıksız (root olmayan) kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
 | `services/aml-monitor` | ayrıldı | İşlem izleme ve BT genel kontrolleri (P4); sonra eklenecek, `contracts`'ı tüketir |
 | `tools/synthetic-generator` | ayrıldı | `aml-monitor` P1 olmadan çalışabilsin diye sentetik olay üreticisi (P4) |
 | `infra/k8s` | bitti | Altı servisin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
@@ -293,13 +293,13 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 
 - [ADR-0001: Olay sözleşmeleri işlem izleme bileşeni için tasarlandı](docs/adr/0001-event-contracts-designed-for-transaction-monitoring.md)
 - [ADR-0002: Defterin değiştirilemezliği uygulamada olduğu kadar veritabanında da zorlanır](docs/adr/0002-ledger-immutability-enforced-in-database.md)
-- [ADR-0003: Funding bakiyeleri defterden türetilir; müşteri hesapları id sırasıyla satır kilidi alır](docs/adr/0003-hot-account-contention.md)
-- [ADR-0004: transfer-service account-service'i gRPC ile çağırır; kayıtlar çağıranın seçtiği id üzerinden idempotent](docs/adr/0004-internal-posting-api-grpc.md)
-- [ADR-0005: Uzak bir kayıt boyunca havalenin yaşam döngüsü](docs/adr/0005-transfer-lifecycle-across-a-remote-posting.md)
+- [ADR-0003: Fon hesaplarının (funding) bakiyeleri defterden türetilir; müşteri hesapları id sırasıyla satır kilidi alır](docs/adr/0003-hot-account-contention.md)
+- [ADR-0004: transfer-service account-service'i gRPC ile çağırır; muhasebe kayıtları çağıranın seçtiği id üzerinden idempotent](docs/adr/0004-internal-posting-api-grpc.md)
+- [ADR-0005: Uzak bir muhasebe kaydı boyunca havalenin yaşam döngüsü](docs/adr/0005-transfer-lifecycle-across-a-remote-posting.md)
 - [ADR-0006: Redis'te idempotency anahtarları, ikinci koruma olarak veritabanı](docs/adr/0006-idempotency-keys-in-redis-and-the-database.md)
 - [ADR-0007: Kafka'ya outbox aktarımı](docs/adr/0007-outbox-relay-to-kafka.md)
 - [ADR-0008: Zamanlanmış işler ShedLock altında küme başına bir kez çalışır ve adlandırılmış sistem aktörü olarak davranır](docs/adr/0008-scheduled-jobs-shedlock-and-system-actors.md)
-- [ADR-0009: Bir havale telafi edici bir kayıtla, en fazla bir kez ters kayda alınır](docs/adr/0009-compensating-reversal-posting.md)
+- [ADR-0009: Bir havale telafi edici bir muhasebe kaydıyla, en fazla bir kez ters kayda alınır](docs/adr/0009-compensating-reversal-posting.md)
 - [ADR-0010: Olay tüketicileri olay id'sine göre tekilleştirir, atlamadan yeniden dener, yalnız geçersiz olayları dead-letter'a gönderir](docs/adr/0010-event-consumers-deduplication-retries-and-dead-letter-topics.md)
 - [ADR-0011: Denetim izi, saklanan bir başı olan, yalnız eklenebilir bir hash zinciridir](docs/adr/0011-hash-chained-audit-trail.md)
 - [ADR-0012: Kimlik Keycloak'tan gelir; aktör token'ın öznesidir, roller sabit ve ayrıdır](docs/adr/0012-identity-keycloak-roles-and-actor.md)
@@ -323,19 +323,19 @@ Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
 
 - **Para** bir değer nesnesidir (value object): `BigDecimal`, ölçek 2, `HALF_EVEN`, her zaman bir para birimiyle.
   `double`/`float` derlemeyi kırar (Checkstyle).
-- **Çift taraflı defter:** her kaydın (posting) toplamı sıfır olan en az iki satırı vardır. Domain dengesiz kayıtları
+- **Çift taraflı defter:** her muhasebe kaydının toplamı sıfır olan en az iki satırı vardır. Domain dengesiz muhasebe kayıtlarını
   reddeder; ertelenmiş bir PostgreSQL kısıt tetikleyicisi, uygulama kodu atlansa bile onları commit anında reddeder.
   Defter satırları yalnız eklenebilir: UPDATE, DELETE ve TRUNCATE tetikleyicilerle reddedilir (ADR-0002).
 - **Bakiyeler** hesap türüne bağlıdır (ADR-0003). Müşteri hesapları sıfırın altına inemeyen saklı bir bakiye tutar;
-  kayıtlar onları hesap id sırasıyla kilitler (`SELECT ... FOR NO KEY UPDATE`), böylece eşzamanlı kayıtlar ne güncelleme
-  kaybeder ne de kilitlenir (deadlock); `@Version` ikinci koruma olarak kalır. Bankanın funding hesapları (açılış
+  muhasebe kayıtları onları hesap id sırasıyla kilitler (`SELECT ... FOR NO KEY UPDATE`), böylece eşzamanlı kayıtlar ne güncelleme
+  kaybeder ne de kilitlenir (deadlock); `@Version` ikinci koruma olarak kalır. Bankanın fon hesapları (açılış
   mevduatlarının karşı tarafı) eksiye düşebilir ve hiç bakiye saklamaz: bakiye defterden türetilir, bu yüzden eşzamanlı
   hesap açılışları onların satırı için hiç yarışmaz.
-- **İç kayıt API'si (gRPC, ADR-0004):** transfer-service müşteri hesaplarını `LedgerService` üzerinden sorgular ve
-  havaleleri kaydeder. `PostTransfer` çağıranın kayıt id'si üzerinden idempotent'tir (aynı isteğin tekrarı tek etki
+- **İç muhasebe kaydı API'si (gRPC, ADR-0004):** transfer-service müşteri hesaplarını `LedgerService` üzerinden sorgular ve
+  havalelerin muhasebe kaydını yapar. `PostTransfer` çağıranın muhasebe kaydı id'si üzerinden idempotent'tir (aynı isteğin tekrarı tek etki
   bırakır), eşzamanlı yeniden denemelerde de; yani bir zaman aşımı parayı iki kez taşımadan yeniden denenebilir. Hatalar
   `google.rpc.ErrorInfo` içinde sabit bir kod taşır. `ReverseTransfer` bir havalenin parasını telafi edici bir
-  `REVERSAL` kaydıyla geri taşır; kendi id'si üzerinden idempotent'tir ve havale başına en fazla bir kez olur
+  `REVERSAL` muhasebe kaydıyla geri taşır; kendi id'si üzerinden idempotent'tir ve havale başına en fazla bir kez olur
   (veritabanı zorlar, ADR-0009); transfer-service onu yalnız onaylanmış bir ters kayıt için çağırır (ADR-0016).
 - **Ödeme başlatma API'si (gRPC, ADR-0026):** transfer-service'in `PaymentInitiationService`'i, müşterinin
   open-banking-service'te onayladığı bir ödemeyi sıradan bir havaleye dönüştürür: maker müşteridir, kanal
@@ -364,36 +364,36 @@ Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
   yanıtla 24 saat tutar (çalışan bir istek onu en fazla 60 sn tutar); yanıtı yalnız sahip saklayabilir ya da anahtarı
   bırakabilir, bu Lua'da atomik olarak denetlenir. Anahtar adları ve parmak izleri HMAC'tir, parmak izi ve yanıt
   şifrelenir ve anahtarlarına bağlanır; Redis yalnız adlandırılmış ACL kullanıcılarıyla TLS konuşur. Anahtar yalnız
-  hiçbir şey commit edilmemiş bir 5xx'ten sonra bırakılır; sonucu bilinmeyen bir kayıt için verilen 202 saklanır,
+  hiçbir şey commit edilmemiş bir 5xx'ten sonra bırakılır; sonucu bilinmeyen bir muhasebe kaydı için verilen 202 saklanır,
   çünkü ikinci bir havale oluşturan bir yeniden deneme iki kez ödeyebilirdi. Veritabanı ikinci korumadır:
   `(maker_user_id, idempotency_key)` tekildir, yani Redis atlansa bile aynı anahtarlı ikinci bir havale reddedilir.
   Redis çökerse yanıt 503'tür (fail closed).
-- **Kayıt sonuçları (ADR-0005):** havale account-service çağrılmadan önce kaydedilir ve çağrıdan sonra güncellenir,
+- **Muhasebe kaydı sonuçları (ADR-0005):** havale account-service çağrılmadan önce kaydedilir ve çağrıdan sonra güncellenir,
   asla tek bir işlem (transaction) içinde değil. Bir havaleyi yalnız kesin bir ret başarısız kılar; bilinmeyen bir
   sonuç (zaman aşımı, iç hata, 5 sn'lik bütçenin dolması) onu HTTP 202 ile APPROVED bırakır, çünkü başarısız saymak
-  müşterinin iki kez ödemesine yol açabilirdi. Bir kurtarma işi bu havaleleri aynı kayıt id'siyle, onaydan 30 sn sonra
-  ve ardından büyüyen aralıklarla (1 dk'dan 1 saate kadar) yeniden kaydeder; 10 bilinmeyen sonuçtan sonra havale
+  müşterinin iki kez ödemesine yol açabilirdi. Bir kurtarma işi bu havalelerin muhasebe kaydını aynı id'yle, onaydan 30 sn sonra
+  ve ardından büyüyen aralıklarla (1 dk'dan 1 saate kadar) yeniden yapar; 10 bilinmeyen sonuçtan sonra havale
   `RECOVERY_EXHAUSTED` olarak inceleme kuyruğuna gider.
-- **Ters kayıtlar (ADR-0016):** yalnız POSTED bir havale, kaydından itibaren 30 gün içinde, tam tutarıyla ve asla iki
+- **Ters kayıtlar (ADR-0016):** yalnız POSTED bir havale, muhasebe kaydından itibaren 30 gün içinde, tam tutarıyla ve asla iki
   kez değil. `TRANSFER_REVERSE` yetkili bir kullanıcı beş gerekçe kodundan biriyle ister (serbest metin yok); ne
   talep eden ne de havalenin checker'ı olan, `TRANSFER_APPROVE` yetkili bir checker onaylar ya da reddeder. Havale
   başına aynı anda bir ters kayıt bekleyebilir ya da onaylanmış olabilir (kısmi tekil indeks); bir retten sonra yenisi
-  istenebilir. Onay, ters kayıt id'sini kayıt id'si olarak kullanan telafi edici kaydı yapar: POSTED havaleyi ters
+  istenebilir. Onay, ters kayıt id'sini muhasebe kaydı id'si olarak kullanan telafi edici muhasebe kaydını yapar: POSTED havaleyi ters
   kayda alır, kesin bir ret (örneğin `INSUFFICIENT_FUNDS`) ters kaydı reddeder, bilinmeyen bir sonuç 202 döner ve
-  kurtarma işi onu aynı id'yle yeniden kaydeder. Günlük limit geri verilmez. Dört olay (`TransferReversalRequested`,
+  kurtarma işi onun muhasebe kaydını aynı id'yle yeniden yapar. Günlük limit geri verilmez. Dört olay (`TransferReversalRequested`,
   `...Approved`, `...Rejected`, `TransferReversed`) iki maker-checker çiftini de taşır.
 - **Denetim izi (ADR-0010, ADR-0011):** audit-service her katalog topic'ini `corebank.audit-service.audit-trail`
   olarak tüketir ve her olayı, mesajı yayınlandığı gibi, bir SHA-256 hash zincirine bir kez kaydeder
   (`processed_events`). Mesaj şifreli saklanır ve hash şifreli metni kapsar, yani zincir hiçbir anahtar olmadan
   doğrulanır (ADR-0014). Eklemeler kilitli tek bir zincir başında sırayla yapılır, tetikleyiciler UPDATE, DELETE ve
-  TRUNCATE'i reddeder ve `GET /audit/verify` ilk değişmiş, eksik ya da kesilmiş kaydı bildirir. Geçersiz olaylar bir
+  TRUNCATE'i reddeder ve `GET /audit/verify` ilk değişmiş, eksik ya da kesilmiş denetim kaydını bildirir. Geçersiz olaylar bir
   ERROR satırıyla (olay id'si, topic, hata türü) `banking.dlt.audit-service`'e gider. Dead-letter topic, işlenemeyen
   olayların bekletildiği ayrı bir topic'tir. Veritabanı hataları sınırsız yeniden denenir, yani hiçbir şey sessizce
   atlanmaz.
 - **Gece mutabakatı (ADR-0023):** İstanbul saatiyle 02:00'de, ShedLock altında tek bir örnekte, account-service her
-  müşteri hesabının saklı bakiyesini defter satırlarının toplamıyla karşılaştırır ve defteri para birimi ve kayıt
-  başına toplar; hepsi tek bir repeatable-read anlık görüntüsünde, böylece o sırada çalışan kayıtlar asla fark olarak
-  bildirilmez. Her koşu bir kez, yalnız eklenebilir olarak, her farkla birlikte hesap id'si, para birimi ya da kayıt
+  müşteri hesabının saklı bakiyesini defter satırlarının toplamıyla karşılaştırır ve defteri para birimi ve muhasebe kaydı
+  başına toplar; hepsi tek bir repeatable-read anlık görüntüsünde, böylece o sırada yapılan muhasebe kayıtları asla fark olarak
+  bildirilmez. Her koşu bir kez, yalnız eklenebilir olarak, her farkla birlikte hesap id'si, para birimi ya da muhasebe kaydı
   id'sine göre kaydedilir; hiçbir şey kendiliğinden düzeltilmez. Son koşu bir fark bulduğu sürece
   `CorebankLedgerImbalance` çalar. Denetçiler koşuları gateway üzerinden `/ops/reconciliation-runs` adresinde okur.
 - **Bildirimler (ADR-0010, ADR-0016):** notification-service sonuçlanan, başarısız ve ters kayda alınan havale
@@ -463,8 +463,8 @@ Tarayıcı testi ayrıca panelin imajını derler ve Playwright'ı çalıştır�
   `POSTED` kalır ve yeni bir talep kabul edilir. İki hesap sahibi de ters kayıttan haberdar edilir. Müşteri, olmayan bir
   ters kaydın 404'ünü alır, asla gerekçe kodunu değil; talep eden ve havalenin checker'ı ona karar veremez.
 - Çöküş sonrası kurtarma: account-service dondurulur, bu yüzden onay 202 `APPROVED` döner; transfer-service öldürülüp
-  yeniden başlatılır, kurtarma işi havaleyi kaydeder ve para tam olarak bir kez taşınır.
-- İz sürme: bir havale Jaeger'de tek bir izdir; gateway, transfer-service, account-service'e gRPC kayıt çağrısı ve
+  yeniden başlatılır, kurtarma işi havalenin muhasebe kaydını yapar ve para tam olarak bir kez taşınır.
+- İz sürme: bir havale Jaeger'de tek bir izdir; gateway, transfer-service, account-service'e gRPC muhasebe kaydı çağrısı ve
   audit-service ile notification-service'teki tüketiciler boyunca; hiçbir span bir ad ya da IBAN tutmaz.
 - Metrikler: her yönetim portu kişisel veri olmadan sağlık ve Prometheus metrikleri sunar ve bir alarm kuralının
   okuduğu her uygulama metriğini bir servis yayınlar.
@@ -508,7 +508,7 @@ mutabakat koşusunun hiçbir dengesizlik bulmadığını denetler. Yöntem, maki
 
 Kullanıcı başına limitler hiç değiştirilmedi; yük bunun yerine 50 müşteriye dağıtıldı. B koşusu istemci adresi başına
 daha yüksek limit ister, çünkü her k6 isteği tek bir konteynerden gelir. Denetim izi iki koşuda da yetişti; bir
-birikim üzerinde ölçülen tavanı saniyede yaklaşık 2 300 kayıttır.
+birikim üzerinde ölçülen tavanı saniyede yaklaşık 2 300 denetim kaydıdır.
 
 ## P1 durumu
 
@@ -520,7 +520,7 @@ P1, mini çekirdek bankacılık sistemi, tamamlandı (2026-12-13). Kabul ölçü
 | %80'in üstünde satır kapsamı, SonarCloud kalite kapısı yeşil | `./mvnw verify` içindeki JaCoCo kapısı ve yukarıdaki tablo; en üstteki kalite kapısı rozeti |
 | k6 yükü altında bakiye tutarsızlığı yok, p95 yayınlandı | [Performans](#performans) ve [docs/performance.md](docs/performance.md) (İngilizce): 0 dengesizlik, para korundu |
 | transfer-service bir havalenin ortasında ölür, sistem tutarlı biter | [`RecoveryAfterRestartE2EIT`](e2e-tests/src/test/java/io/github/egeozdemirr/corebank/e2e/RecoveryAfterRestartE2EIT.java): para tam olarak bir kez taşınır |
-| `/audit/verify` yeşildir ve bir kayıt elle değiştirilince kırmızıdır | [`AuditChainTamperIT`](services/audit-service/src/test/java/io/github/egeozdemirr/corebank/audit/AuditChainTamperIT.java) ve [`TransferAuditNotificationE2EIT`](e2e-tests/src/test/java/io/github/egeozdemirr/corebank/e2e/TransferAuditNotificationE2EIT.java) |
+| `/audit/verify` yeşildir ve bir denetim kaydı elle değiştirilince kırmızıdır | [`AuditChainTamperIT`](services/audit-service/src/test/java/io/github/egeozdemirr/corebank/audit/AuditChainTamperIT.java) ve [`TransferAuditNotificationE2EIT`](e2e-tests/src/test/java/io/github/egeozdemirr/corebank/e2e/TransferAuditNotificationE2EIT.java) |
 
 İşlem izleme bileşeninin (P4) P1'den neye ihtiyaç duyduğu, aldığı topic'ler, roller ve erişim ve açık kalanlar:
 [docs/p4-handover.md](docs/p4-handover.md) (İngilizce).
@@ -541,15 +541,15 @@ P1, mini çekirdek bankacılık sistemi, tamamlandı (2026-12-13). Kabul ölçü
   gidebilir (en az bir kez); bildirim id'si aynı kalır, yani gerçek bir sağlayıcı kopyayı atabilir.
 - audit-service'in dead-letter topic'indeki bir olay, elle yeniden işlenene kadar denetim izinde eksiktir (yöntem
   ADR-0010'da); `CorebankEventDeadLettered` bunu bildirir (ADR-0018). Hash zinciri veritabanı dışında bir yere
-  sabitlenmez, bu yüzden her kaydı ve zincir başını yeniden yazan süper kullanıcı yetkili biri fark edilmez
+  sabitlenmez, bu yüzden her denetim kaydını ve zincir başını yeniden yazan süper kullanıcı yetkili biri fark edilmez
   (ADR-0011).
 - İnceleme için işaretlenen havaleler ve ters kayıtlar (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`,
   `POSTING_ALREADY_REVERSED`) bir log satırına, bir tablo satırına ve bir kuyruk büyüdüğünde bir alarma sahiptir
   (ADR-0018), ama API'leri yoktur.
 - Bir kullanıcı yöneticisi Keycloak'ta müşteri parolalarını sıfırlayabilir ve bir girişin `customer_id`'sini
   ayarlayabilir; ikisi de denetim izinden ayrı olan Keycloak admin olayları olarak kaydedilir (ADR-0012).
-- Bir müşteri hesabındaki kayıtlar satır kilidiyle sıraya girer (ADR-0003 ölçümünde hesap başına saniyede 500'ün biraz
-  altında). Bir funding hesabının bakiyesi defter satırları üzerinde bir toplamdır; bu okuma yavaşlarsa planlanan yanıt
+- Bir müşteri hesabındaki muhasebe kayıtları satır kilidiyle sıraya girer (ADR-0003 ölçümünde hesap başına saniyede 500'ün biraz
+  altında). Bir fon hesabının bakiyesi defter satırları üzerinde bir toplamdır; bu okuma yavaşlarsa planlanan yanıt
   dönemsel anlık görüntülerdir.
 - Redis'in kalıcılığı yoktur ve tek örnektir; parolaları konteynerlere ortam değişkeni olarak ulaşır (ADR-0006).
 - Kafka olayları hesap sahibi ve alıcı adlarını ve IBAN'ları hâlâ şifresiz taşır (7 gün, dead-letter topic'leri

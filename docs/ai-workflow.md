@@ -1353,3 +1353,11 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **What AI got wrong:** moving "Inside the setup" out of the README in #80 left two references to "Identity, below"
   and one to "Known limits" pointing at nothing. The translation found them; both files now link to
   `docs/inside-the-setup.md` and to the limitations section.
+- **Corrections to README.tr.md after the owner's reading.** The translation had three terminology mistakes:
+  - it rendered "unprivileged nginx" as "yetkisiz" (unauthorised); it is "ayrıcalıksız (root olmayan)";
+  - it left "funding" untranslated; it is "fon hesapları", with "(funding)" where it first appears;
+  - it used "kayıt" both for a ledger posting and for an audit record. They are now "muhasebe kaydı" (posting) and
+    "denetim kaydı" (audit record) throughout, with short "kayıt" only where the context is plain, and "ters kayıt"
+    for a reversal.
+
+  **Caught by:** the owner's review. The heading check cannot see wording.
