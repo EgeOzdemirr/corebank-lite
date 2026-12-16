@@ -69,6 +69,9 @@ Context for AI assistants (and humans) working in this repository.
 - `load-tests/`: the k6 load test, run by `scripts/load-test.sh` in a compose project of its own (`corebank-perf`, never
   the working stack); method and results in `docs/performance.md`. A gateway limit is changed only for one run, and
   the results say so.
+- `scripts/demo-gif.sh`: records the README's `docs/demo/demo.gif` in a compose project of its own (`corebank-demo`,
+  deleted at the end) with the Playwright scenes in `e2e-tests/browser/demo` (never part of the e2e run). A change to a
+  page it shows records it again.
 - `docs/p4-handover.md`: what P4 gets from P1 (topics, envelope, access, consumer rules, open limits); a change to a
   topic, an event field, a role or an ACL updates it. `docs/inside-the-setup.md`: how the compose setup works.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,

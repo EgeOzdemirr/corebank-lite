@@ -7,6 +7,9 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY playwright.config.ts ./
 COPY tests tests
+# The README's demo GIF (scripts/demo-gif.sh); only its own config reads it, never the end-to-end run.
+COPY demo.config.ts ./
+COPY demo demo
 # The image's unprivileged user; the browser needs no root.
 USER pwuser
 CMD ["npx", "playwright", "test"]
