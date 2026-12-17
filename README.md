@@ -144,7 +144,7 @@ flowchart LR
 | `frontend/panel` | done | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
 | `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, and dead-letters invalid events |
 | `services/itgc-controls` | planned (P4) | IT general controls of P1 and of the monitoring, independent of what they test, with evidence packs (ADR-0028) |
-| `tools/synthetic-generator` | planned (P4) | Synthetic events with labelled suspicious patterns, so P4 runs and is measured without P1 (ADR-0028) |
+| `tools/synthetic-generator` | in progress (P4) | Synthetic events with labelled suspicious patterns, so P4 runs and is measured without P1 (ADR-0028). It writes accounts and posted transfers, checked against the schemas and the same for a seed, with structuring, pass-through, dormant and new account patterns and their near misses, to files or to Kafka |
 | `infra/k8s` | done | Kustomize manifests of the services, run locally on kind (ADR-0027) |
 | `e2e-tests` | done | End-to-end tests of the whole system as containers, and the panel in a browser (`-Pe2e`) |
 | `load-tests` | done | k6 load test of transfers through the gateway, with a reconciliation afterwards ([performance](docs/performance.md)) |

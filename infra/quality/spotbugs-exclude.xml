@@ -54,6 +54,20 @@
         </Or>
     </Match>
 
+    <!--
+        The synthetic generator's adapters receive the shared JSON mapper, the Kafka template and each other through
+        constructor injection (ADR-0028); as above, sharing them is intended.
+    -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Or>
+            <Class name="io.github.egeozdemirr.corebank.generator.infrastructure.contract.ContractEvents"/>
+            <Class name="io.github.egeozdemirr.corebank.generator.infrastructure.output.FileTrafficOutput"/>
+            <Class name="io.github.egeozdemirr.corebank.generator.infrastructure.output.KafkaTrafficOutput"/>
+            <Class name="io.github.egeozdemirr.corebank.generator.infrastructure.output.LabelLines"/>
+        </Or>
+    </Match>
+
     <!-- Key sources hand out Tink KeysetHandles, which are immutable; sharing them exposes nothing (ADR-0014). -->
     <Match>
         <Bug pattern="EI_EXPOSE_REP"/>

@@ -83,7 +83,8 @@ Context for AI assistants (and humans) working in this repository.
   8096, database `corebank_aml`), `services/itgc-controls/` (IT general controls, independent of the systems it
   tests: its own database `corebank_itgc`, Keycloak client and Kafka user, read-only rights only; HTTP 8086,
   management 8097) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
-  without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish). aml-monitor
+  without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
+  same for the same seed, and nothing in it reads the clock (ArchUnit)). aml-monitor
   holds no Keycloak admin right and no GitHub token; Streams state and P4's own events hold no name.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, created when
   missing on every start by `postgres-databases`, Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and
