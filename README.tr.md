@@ -134,7 +134,7 @@ flowchart LR
 | `contracts` | bitti | Sürümlü olay şemaları (JSON Schema) ve üretilen DTO'lar; `aml-monitor` ile paylaşılır |
 | `contracts-grpc` | bitti | İç defter, hesap bilgisi ve ödeme başlatma API'lerinin sürümlü `.proto`'su ve üretilen gRPC stub'ları |
 | `libs/crypto` | bitti | Alan şifreleme, anahtarlı hash'ler ve anahtar yükleme (ADR-0014); account-, transfer- ve audit-service paylaşır; yalnız JDK ve Tink (ADR-0001) |
-| `libs/consumers` | bitti | Kafka reddettiğinde durmak yerine bekleyip yeniden deneyen Kafka tüketicileri (consumer) ve `CorebankConsumerNotConsuming` alarmının okuduğu tüketici başına bir metrik (ADR-0010, ADR-0018); olay tüketen servisler paylaşır (ADR-0001) |
+| `libs/consumers` | bitti | Kafka reddettiğinde durmak yerine bekleyip yeniden deneyen Kafka tüketicileri (consumer) ve Kafka Streams uygulamaları; `CorebankConsumerNotConsuming` alarmının okuduğu tüketici başına bir metrik (ADR-0010, ADR-0018); olay tüketen servisler paylaşır (ADR-0001) |
 | `libs/jobs` | bitti | Zamanlanmış işlerin metrikleri: koşular, sonuçlar, son başarı ve hata, bayatlık sınırı (ADR-0018); zamanlanmış iş çalıştıran servisler paylaşır (ADR-0001) |
 | `libs/security` | bitti | Servlet servislerinin erişim token'ları: token kuralları ve çözücü, realm rolleri, 401/403 problem ayrıntıları, yönetim zinciri, iç gRPC için servis hesabı token'ı (ADR-0012, ADR-0013) |
 | `libs/outbox` | bitti | Transactional outbox yazıcısı ve Kafka'ya aktarıcısı (relay): bölümleme anahtarı başına sırayla, temizlik ve birikme metriğiyle (ADR-0007); olay yayınlayan servisler paylaşır (ADR-0001) |

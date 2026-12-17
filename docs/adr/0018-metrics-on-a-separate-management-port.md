@@ -218,3 +218,12 @@ until kafka-init has run (about a minute locally), so it does not alarm. The rul
 Slow consumption (lag) remains without an alarm, as before. A Kafka that does not answer at all shows in the outbox
 alarms (`CorebankJobFailing`, `CorebankOutboxBacklogOld`), not here: the consumer then keeps waiting for the broker
 and no refusal event is published.
+
+## Amendment: Kafka Streams applications report through the same gauge (2026-12-17)
+
+`corebank_consumer_consuming` also covers a service's Kafka Streams application (ADR-0010, amendment of 2026-12-17;
+ADR-0028), one series whose `listener` and `consumer` labels are both the application id. It is 1 while the
+application is `RUNNING` and 0 from the moment a stream thread fails until the application is running again, and in
+every other state: created, rebalancing (state restoration included), shutting down, failed. A rebalance lasts seconds,
+so `CorebankConsumerNotConsuming` (5 minutes) fires only for an application that stays refused, failing or restoring;
+its rule and tests are unchanged.

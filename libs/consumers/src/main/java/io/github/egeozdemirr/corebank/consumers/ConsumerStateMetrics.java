@@ -25,7 +25,8 @@ import org.springframework.kafka.listener.MessageListenerContainer;
  *
  * <p>The state follows Spring Kafka's events, one series per consumer thread ({@value #CONSUMER_TAG}) of each
  * listener ({@value #LISTENER_TAG}). A series appears when its consumer starts, so a listener that never starts has
- * none; the service's own alarms cover a service that does not start.
+ * none; the service's own alarms cover a service that does not start. A Kafka Streams application reports through
+ * {@link #record} instead, with its application id as both tags ({@link StreamsConsumerMonitor}).
  */
 public class ConsumerStateMetrics {
 
@@ -72,19 +73,28 @@ public class ConsumerStateMetrics {
         }
     }
 
-    /** Sets the consumer's state, registering its gauge on first sight; true when the state changed. */
-    private boolean update(KafkaEvent event, int state) {
-        AtomicInteger current = stateByConsumer.computeIfAbsent(consumerId(event),
-                consumer -> register(event, consumer));
+    /**
+     * Sets whether a consumer is consuming, registering its gauge on first sight.
+     *
+     * @return true when the state changed
+     */
+    boolean record(String listener, String consumer, boolean consuming) {
+        int state = consuming ? CONSUMING : NOT_CONSUMING;
+        AtomicInteger current = stateByConsumer.computeIfAbsent(consumer,
+                newConsumer -> register(listener, newConsumer));
         return current.getAndSet(state) != state;
     }
 
-    private AtomicInteger register(KafkaEvent event, String consumer) {
+    private boolean update(KafkaEvent event, int state) {
+        return record(listenerId(event), consumerId(event), state == CONSUMING);
+    }
+
+    private AtomicInteger register(String listener, String consumer) {
         AtomicInteger state = new AtomicInteger(NOT_CONSUMING);
         Gauge.builder(METER, state, AtomicInteger::get)
                 .description("1 while the Kafka consumer runs and Kafka accepts it, 0 while it retries after Kafka "
                         + "refused it or after it stopped")
-                .tag(LISTENER_TAG, listenerId(event))
+                .tag(LISTENER_TAG, listener)
                 .tag(CONSUMER_TAG, consumer)
                 .register(meters);
         return state;

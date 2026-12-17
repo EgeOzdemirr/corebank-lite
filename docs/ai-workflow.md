@@ -1389,3 +1389,21 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     decision, reason, who closed and who approved) are now separate, the record kept for false positives too.
 
   **Caught by:** the owner's review of the plan.
+- **libs/consumers for Kafka Streams (PR 2, ADR-0010 and ADR-0018 amendments).** **Checked rather than assumed:**
+  - Spring Kafka 4.1.3 applies every `StreamsBuilderFactoryBeanConfigurer` bean to the factory bean of
+    `@EnableKafkaStreams`, which has setters for the state listener and the uncaught exception handler, and also
+    `setDeadLetterTopicName` (for aml-monitor's dead-letter topic later).
+  - `kafka-streams` 4.2.2 (Apache-2.0) comes from Spring Boot's dependency management; its `rocksdbjni` 10.1.3 is
+    dual-licensed Apache-2.0 or GPL-2.0 and is used under Apache-2.0. It is optional in the library, so audit-service
+    and notification-service do not get it; a test with Kafka Streams hidden from the class loader shows the library
+    still starts without it.
+
+  **Wrong:**
+  - The first loop that named an exception's causes guarded against a cause loop by comparing full class names with
+    a list of simple names, so it never stopped on a loop. It now walks the chain once with an identity set, and a
+    test builds a loop.
+  - Every state outside running and rebalancing was logged as a WARN, so every normal shutdown would have written
+    one; only the error states warn now.
+  - One line was 121 characters long.
+
+  **Caught by:** reading the code again before the tests (the first two) and Checkstyle (the third).

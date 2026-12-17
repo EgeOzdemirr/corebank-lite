@@ -16,7 +16,8 @@
     <description>
         Keeps the Kafka consumers of a service consuming and shows when they do not (ADR-0010, ADR-0018): a consumer
         whose credentials Kafka refuses retries instead of stopping, and a metric per consumer says whether it is
-        consuming. Shared by the services that consume events (ADR-0001). No service code and no domain code.
+        consuming. The same for a Kafka Streams application, if the service has one (ADR-0028). Shared by the services
+        that consume events (ADR-0001). No service code and no domain code.
     </description>
 
     <dependencies>
@@ -27,6 +28,12 @@
         <dependency>
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka</artifactId>
+        </dependency>
+        <!-- Optional: only a service that runs a Kafka Streams application brings it, and only then is it monitored. -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-streams</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>io.micrometer</groupId>
