@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1;
@@ -312,6 +314,44 @@ class EventSchemaConformanceTest {
     }
 
     @Test
+    void amlAlertRaised_generatedDto_conformsToSchema() {
+        assertThat(validator.validate(EventCatalog.AML_ALERT_RAISED_V1,
+                jsonMapper.writeValueAsString(amlAlertRaised()))).isEmpty();
+    }
+
+    /** P4's own events hold identifiers, rule versions, facts and scores only (ADR-0028). */
+    @Test
+    void amlAlertRaised_withPersonalData_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(amlAlertRaised());
+        ((ObjectNode) tree.get("payload")).put("beneficiaryName", "Ayşe Yılmaz");
+
+        assertThat(validator.validate(EventCatalog.AML_ALERT_RAISED_V1, tree.toString())).isNotEmpty();
+    }
+
+    /** An alert always keeps the events that made its rule match. */
+    @Test
+    void amlAlertRaised_withoutTriggeringEvents_isRejected() {
+        AmlAlertRaisedV1 event = amlAlertRaised();
+        event.getPayload().setTriggeringEventIds(List.of());
+
+        assertThat(validator.validate(EventCatalog.AML_ALERT_RAISED_V1,
+                jsonMapper.writeValueAsString(event))).isNotEmpty();
+    }
+
+    @Test
+    void amlAlertRaised_withAMalformedRuleOrDigest_isRejected() {
+        AmlAlertRaisedV1 badRule = amlAlertRaised();
+        badRule.getPayload().setRuleId("structuring");
+        AmlAlertRaisedV1 badDigest = amlAlertRaised();
+        badDigest.getPayload().setParameterDigest("ABC");
+
+        assertThat(validator.validate(EventCatalog.AML_ALERT_RAISED_V1,
+                jsonMapper.writeValueAsString(badRule))).isNotEmpty();
+        assertThat(validator.validate(EventCatalog.AML_ALERT_RAISED_V1,
+                jsonMapper.writeValueAsString(badDigest))).isNotEmpty();
+    }
+
+    @Test
     void paymentClosed_generatedDto_conformsToSchema() {
         assertThat(validator.validate(EventCatalog.PAYMENT_CLOSED_V1,
                 jsonMapper.writeValueAsString(paymentClosed(PaymentClosedPayloadV1.Reason.EXPIRED, null)))).isEmpty();
@@ -470,6 +510,31 @@ class EventSchemaConformanceTest {
                         .withDebtorAccountId(UUID.randomUUID())
                         .withTransferId(UUID.randomUUID())
                         .withInitiatedAt(NOW));
+    }
+
+    private static AmlAlertRaisedV1 amlAlertRaised() {
+        UUID transferId = UUID.randomUUID();
+        return new AmlAlertRaisedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_ALERT_RAISED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_ALERT_RAISED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("system:aml-detection")
+                .withPayload(new AmlAlertRaisedPayloadV1()
+                        .withAlertId(UUID.randomUUID())
+                        .withRuleId("R01")
+                        .withRuleVersion(1)
+                        .withParameterDigest("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+                        .withAccountId(UUID.randomUUID())
+                        .withTriggeringEventIds(List.of(UUID.randomUUID(), UUID.randomUUID()))
+                        .withTransferIds(List.of(transferId))
+                        .withWindowFrom(NOW.minusSeconds(3600))
+                        .withWindowUntil(NOW)
+                        .withTransferCount(3)
+                        .withTotalAmount(new MonetaryAmountV1().withAmount("141000.00").withCurrency("TRY"))
+                        .withThresholdAmount(new MonetaryAmountV1().withAmount("50000.00").withCurrency("TRY"))
+                        .withScore("1.00"));
     }
 
     private static PaymentClosedV1 paymentClosed(PaymentClosedPayloadV1.Reason reason, String failureReason) {

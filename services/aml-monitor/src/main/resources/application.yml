@@ -29,6 +29,19 @@ spring:
       sasl.jaas.config: org.apache.kafka.common.security.scram.ScramLoginModule required username="aml-monitor" password="${KAFKA_AML_MONITOR_PASSWORD}";
       ssl.truststore.type: PEM
       ssl.truststore.location: ${KAFKA_TLS_CA:../../infra/tls/generated/ca.crt}
+    consumer:
+      # The alert store (ADR-0010, ADR-0028): corebank.<service>.<purpose>. Kafka Streams uses its application id.
+      group-id: corebank.aml-monitor.alert-store
+      auto-offset-reset: earliest
+    producer:
+      # Dead-letter messages of the alert store (ADR-0010): handled only once every in-sync replica has them.
+      acks: all
+      properties:
+        enable.idempotence: true
+        request.timeout.ms: 5000
+        # Must be at least linger.ms + request.timeout.ms, or the producer cannot even be created.
+        delivery.timeout.ms: 10000
+        max.block.ms: 5000
     streams:
       # Detection (ADR-0028). The id starts with the group prefix corebank.aml-monitor. (ADR-0010), so the same prefixed
       # ACLs cover its consumer group, its internal topics (corebank.aml-monitor.detection-*-changelog) and its
@@ -40,6 +53,12 @@ spring:
 
 corebank:
   aml:
+    alert-store:
+      dead-letter-topic: banking.dlt.aml-monitor
+      # Waits of 1, 2, 4, 8, 16 seconds, then every 30 seconds, without a limit (an alert is never lost).
+      initial-backoff: 1s
+      backoff-multiplier: 2
+      max-backoff: 30s
     detection:
       dead-letter-topic: banking.dlt.aml-monitor
       # Longer than the topics keep events (7 days), so a duplicate within a topic's retention is always recognised.

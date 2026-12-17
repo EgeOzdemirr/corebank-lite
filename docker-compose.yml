@@ -210,6 +210,7 @@ services:
         banking.consents.closed.v1
         banking.payments.initiated.v1
         banking.payments.closed.v1
+        banking.aml.alerts.v1
       DEAD_LETTER_TOPICS: >-
         banking.dlt.audit-service
         banking.dlt.notification-service

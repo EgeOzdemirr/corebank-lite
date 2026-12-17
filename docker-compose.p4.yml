@@ -76,8 +76,8 @@ services:
       timeout: 10s
       retries: 20
 
-  # The topics the generator fills and aml-monitor reads, aml-monitor's dead-letter topic, and two users: aml-monitor
-  # and the generator, with the rights of infra/kafka/acls.sh. Retention as in P1's stack.
+  # The topics the generator fills and aml-monitor reads, the alerts, aml-monitor's dead-letter topic, and two users:
+  # aml-monitor and the generator, with the rights of infra/kafka/acls.sh. Retention as in P1's stack.
   kafka-init:
     <<: *kafka-image
     image: corebank-p4/kafka-init:local
@@ -87,7 +87,7 @@ services:
         condition: service_healthy
     entrypoint: ["bash", "/opt/corebank/init-kafka.sh"]
     environment:
-      TOPICS: banking.accounts.opened.v1 banking.transfers.posted.v1
+      TOPICS: banking.accounts.opened.v1 banking.transfers.posted.v1 banking.aml.alerts.v1
       DEAD_LETTER_TOPICS: banking.dlt.aml-monitor
       PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
       RETENTION_MS: ${KAFKA_TOPIC_RETENTION_MS:-604800000}
