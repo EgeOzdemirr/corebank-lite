@@ -130,7 +130,7 @@ flowchart LR
 | `contracts` | done | Versioned event schemas (JSON Schema) and generated DTOs, shared with `aml-monitor` |
 | `contracts-grpc` | done | Versioned `.proto` of the internal ledger, account information and payment initiation APIs and generated gRPC stubs |
 | `libs/crypto` | done | Field encryption, keyed hashes and key loading (ADR-0014), shared by account-, transfer- and audit-service; JDK and Tink only (ADR-0001) |
-| `libs/consumers` | done | Kafka consumers that wait and retry when Kafka refuses them instead of stopping, and a metric per consumer that the alarm `CorebankConsumerNotConsuming` reads (ADR-0010, ADR-0018), shared by the services that consume events (ADR-0001) |
+| `libs/consumers` | done | Kafka consumers and Kafka Streams applications that wait and retry when Kafka refuses them instead of stopping, and a metric per consumer that the alarm `CorebankConsumerNotConsuming` reads (ADR-0010, ADR-0018), shared by the services that consume events (ADR-0001) |
 | `libs/jobs` | done | Metrics of scheduled jobs: runs, outcomes, last success and failure, staleness limit (ADR-0018), shared by the services that run scheduled jobs (ADR-0001) |
 | `libs/security` | done | Access tokens of the servlet services: token rules and decoder, realm roles, 401/403 problem details, management chain, service account token for internal gRPC (ADR-0012, ADR-0013) |
 | `libs/outbox` | done | The transactional outbox writer and its relay to Kafka, in order per partition key, with cleanup and backlog metric (ADR-0007), shared by the services that publish events (ADR-0001) |

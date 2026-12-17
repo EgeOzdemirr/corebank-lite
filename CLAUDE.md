@@ -28,8 +28,9 @@ Context for AI assistants (and humans) working in this repository.
   rules, token converter and client registration. The gateway is reactive and keeps its own.
 - `libs/consumers/`: Kafka consumers wait and retry when Kafka refuses their credentials or access, and never stop
   (`corebank.consumers.auth-retry-interval`); the gauge `corebank_consumer_consuming` feeds the alarm
-  `CorebankConsumerNotConsuming` (ADR-0010, ADR-0018). Spring Boot auto-configuration for every listener container;
-  knows no service or domain (ArchUnit). Every consuming service depends on it.
+  `CorebankConsumerNotConsuming` (ADR-0010, ADR-0018). Spring Boot auto-configuration for every listener container,
+  and for a Kafka Streams application when Kafka Streams is on the class path (failed threads replaced after the same
+  interval, ADR-0028); knows no service or domain (ArchUnit). Every consuming service depends on it.
 - `libs/jobs/`: metrics of scheduled jobs (`ScheduledJobMetrics`, ADR-0018) as Spring Boot auto-configuration. Knows
   no service or domain (ArchUnit); each service lists its jobs in `corebank.jobs.monitoring.stale-after`.
 - Shared code is the two contract modules and small technical libraries whose mistakes are security problems or lose

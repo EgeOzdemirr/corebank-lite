@@ -165,3 +165,25 @@ never stops on its own. The end-to-end test `RefusedConsumerE2EIT` shows it with
    consuming again.
 
 That it is not consuming is reported, not just retried (ADR-0018, amendment of 2026-12-13).
+
+## Amendment: a Kafka Streams application follows the same rules (2026-12-17)
+
+P4's aml-monitor detects with Kafka Streams (ADR-0028). A stream thread that throws dies, and Kafka Streams' default
+answer shuts the whole application down for good: a refused credential or a missing ACL would stop it while the
+service stays healthy, the failure this ADR's previous amendment fixed for listener containers.
+
+`libs/consumers` now gives every Streams application of a service that has Kafka Streams on its class path an
+uncaught exception handler and a state listener (`StreamsConsumerMonitor`, through Spring Kafka's
+`StreamsBuilderFactoryBeanConfigurer`):
+
+- A failed thread waits `corebank.consumers.auth-retry-interval` (10 s) and is replaced, whatever the cause. The new
+  thread continues from the committed offsets, so nothing is skipped. A refusal by Kafka and any other failure are
+  told apart in the WARN line, which names exception classes only, never a message.
+- Invalid events must not reach that handler: each Streams application sends them to its dead-letter topic with its
+  own deserialization and processing handlers, as listeners do (aml-monitor's, ADR-0028). Otherwise an invalid event
+  would be retried for ever instead of dead-lettered.
+- A failure that repeats on the same record (a bug) is retried every 10 seconds without limit, like a database outage
+  for a listener: the partition waits and the metric shows it.
+
+Services without Kafka Streams are unchanged: the dependency is optional in the library, and its configuration is
+loaded only when Kafka Streams is present.
