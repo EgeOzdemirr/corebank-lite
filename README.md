@@ -187,6 +187,7 @@ grep -q "^KAFKA_AUDIT_SERVICE_PASSWORD=." .env || echo "KAFKA_AUDIT_SERVICE_PASS
 grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATION_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
 The appended lines override the empty ones copied from `.env.example`. The five database passwords are equal because
@@ -532,6 +533,17 @@ criteria:
 | An alert's detail shows the transactions that triggered it and the version of its rule | open |
 | Every segregation of duties conflict and unapproved change added on purpose is found by the controls | open |
 | An evidence pack's digest matches when it is computed again | open |
+
+P4 also runs without P1, on synthetic traffic, in a compose project of its own (`corebank-p4`, beside or instead of
+the stack above). With the same `.env`:
+
+```bash
+scripts/p4-standalone.sh
+```
+
+It starts Kafka and aml-monitor, publishes one run of the synthetic generator as its own Kafka user, a user P1's
+stack never has, and waits until aml-monitor has read every event. `docker compose -f docker-compose.p4.yml down -v`
+removes it.
 
 ## Known limitations
 

@@ -1,0 +1,16 @@
+# The "kafka" profile: publish the events to Kafka as the generator's own user (ADR-0025, ADR-0028). Only the
+# standalone P4 project (docker-compose.p4.yml) creates that user, so this profile reaches no other broker. The labels
+# still go to output-directory.
+spring:
+  kafka:
+    security:
+      protocol: SASL_SSL
+    properties:
+      sasl.mechanism: SCRAM-SHA-512
+      sasl.jaas.config: org.apache.kafka.common.security.scram.ScramLoginModule required username="synthetic-generator" password="${KAFKA_SYNTHETIC_GENERATOR_PASSWORD}";
+      ssl.truststore.type: PEM
+      ssl.truststore.location: ${KAFKA_TLS_CA}
+
+corebank:
+  generator:
+    output: KAFKA

@@ -1,0 +1,13 @@
+# CI only, as compose.ci.yml for P1's stack (ADR-0017, ADR-0024): the images are built offline from the Maven
+# repository the dependencies job resolved.
+x-maven-seed: &maven-seed
+  additional_contexts:
+    maven-seed: ${HOME}/.m2
+  args:
+    MAVEN_OFFLINE: --offline
+
+services:
+  aml-monitor:
+    build: *maven-seed
+  synthetic-generator:
+    build: *maven-seed

@@ -4,8 +4,8 @@
 # topics they consume, only under their own consumer group prefix corebank.<service>. (ADR-0010), and write only their
 # own dead-letter topic. Nobody but admin reads a dead-letter topic.
 #
-# Usage: acls.sh <bootstrap server> <admin client config>; run by init-kafka.sh. Adding an ACL that exists changes
-# nothing, so the script runs on every start.
+# Usage: KAFKA_USER_NAMES=<users> acls.sh <bootstrap server> <admin client config>; run by init-kafka.sh, which names
+# the users it created. Adding an ACL that exists changes nothing, so the script runs on every start.
 set -euo pipefail
 
 readonly BOOTSTRAP="$1"
@@ -18,6 +18,8 @@ readonly PAYMENT_TOPICS=banking.payments.
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
 # What aml-monitor's detection reads; services/aml-monitor's MonitoredTopics names the same topics (ADR-0028).
 readonly MONITORED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)
+# What the synthetic generator publishes (tools/synthetic-generator, ADR-0028).
+readonly GENERATED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)
 
 # shellcheck source=infra/kafka/kafka-calls.sh
 source "$(dirname "$0")/kafka-calls.sh"
@@ -77,6 +79,15 @@ allow aml-monitor --operation Create --operation Read --operation Write --operat
   --operation DescribeConfigs --topic corebank.aml-monitor. --resource-pattern-type prefixed
 allow aml-monitor --operation Write --operation Describe --transactional-id corebank.aml-monitor. \
   --resource-pattern-type prefixed
+
+# The synthetic generator (P4, ADR-0028) writes the topics it fills, and only where it has a user: the standalone P4
+# project creates one, P1's stack never does, so synthetic transfers cannot reach P1's consumers or its audit trail.
+if [[ " ${KAFKA_USER_NAMES:-} " == *" synthetic-generator "* ]]; then
+  generated_topics=()
+  for topic in "${GENERATED_TOPICS[@]}"; do generated_topics+=(--topic "$topic"); done
+  allow synthetic-generator --operation Write "${generated_topics[@]}"
+  allow synthetic-generator --operation IdempotentWrite --cluster
+fi
 
 wait_for_calls acls.sh explain_refusal || exit 1
 echo "acls.sh: access control lists are in place"

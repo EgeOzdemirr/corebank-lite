@@ -1,0 +1,149 @@
+# P4 without P1 (ADR-0028): Kafka, aml-monitor and the synthetic generator in a compose project of their own,
+# corebank-p4, beside or instead of P1's stack. scripts/p4-standalone.sh runs it:
+#   docker compose -f docker-compose.p4.yml up -d --build --wait     # Kafka, its users and topics, aml-monitor
+#   docker compose -f docker-compose.p4.yml run --rm synthetic-generator
+# The generator's Kafka user exists only here: P1's stack never creates it, so synthetic transfers cannot reach P1's
+# consumers or its audit trail. Nothing is published to the host. Values come from the same .env as P1's stack; only
+# KAFKA_SYNTHETIC_GENERATOR_PASSWORD is new. The services P4 adds later join this project when they arrive (its
+# database with the alert table, Keycloak, the gateway and the panel with the API).
+name: corebank-p4
+
+# Kafka and kafka-init run the repository's Kafka image (infra/kafka/Dockerfile), built on every "up" as in P1's stack.
+# This project tags its images apart: an image built under P1's tag here would carry this project's labels, and
+# P1's next "up" would recreate its broker, empty.
+x-kafka-image: &kafka-image
+  build: ./infra/kafka
+  pull_policy: build
+
+services:
+  # Development certificates (ADR-0013): the same CA as P1's stack (infra/tls/generated, kept while valid), copied for
+  # Kafka and for the clients that trust it.
+  certs-init:
+    image: apache/kafka:4.3.1
+    network_mode: none
+    user: "0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        /bin/sh /tls/generate-dev-certs.sh /tls/generated
+        cp /tls/generated/ca.crt /service-ca/ca.crt
+        chown 0:0 /service-ca/ca.crt
+        chmod 0444 /service-ca/ca.crt
+        cp /tls/generated/ca.crt /tls/generated/kafka.crt /tls/generated/kafka.key /kafka-tls/
+        chown 1000:1000 /kafka-tls/ca.crt /kafka-tls/kafka.crt /kafka-tls/kafka.key
+        chmod 0444 /kafka-tls/ca.crt /kafka-tls/kafka.crt
+        chmod 0400 /kafka-tls/kafka.key
+    volumes:
+      - ./infra/tls:/tls
+      - service-ca:/service-ca
+      - kafka-tls:/kafka-tls
+    restart: "no"
+
+  # Single-node KRaft broker, SASL_SSL with SCRAM users only, as in P1's stack (ADR-0025); no port on the host.
+  kafka:
+    <<: *kafka-image
+    image: corebank-p4/kafka:local
+    networks: [p4]
+    entrypoint: ["bash", "/opt/corebank/start-kafka.sh"]
+    environment:
+      KAFKA_ADMIN_PASSWORD: ${KAFKA_ADMIN_PASSWORD:?set KAFKA_ADMIN_PASSWORD in .env}
+    depends_on:
+      certs-init:
+        condition: service_completed_successfully
+    volumes:
+      - kafka-tls:/etc/kafka/tls:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  # The topics the generator fills and aml-monitor reads, aml-monitor's dead-letter topic, and two users: aml-monitor
+  # and the generator, with the rights of infra/kafka/acls.sh. Retention as in P1's stack.
+  kafka-init:
+    <<: *kafka-image
+    image: corebank-p4/kafka-init:local
+    networks: [p4]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["bash", "/opt/corebank/init-kafka.sh"]
+    environment:
+      TOPICS: banking.accounts.opened.v1 banking.transfers.posted.v1
+      DEAD_LETTER_TOPICS: banking.dlt.aml-monitor
+      PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
+      RETENTION_MS: ${KAFKA_TOPIC_RETENTION_MS:-604800000}
+      DEAD_LETTER_RETENTION_MS: "1209600000"
+      KAFKA_USERS: aml-monitor:KAFKA_AML_MONITOR_PASSWORD synthetic-generator:KAFKA_SYNTHETIC_GENERATOR_PASSWORD
+      KAFKA_ADMIN_PASSWORD: ${KAFKA_ADMIN_PASSWORD:?set KAFKA_ADMIN_PASSWORD in .env}
+      KAFKA_AML_MONITOR_PASSWORD: ${KAFKA_AML_MONITOR_PASSWORD:?set KAFKA_AML_MONITOR_PASSWORD in .env}
+      KAFKA_SYNTHETIC_GENERATOR_PASSWORD: ${KAFKA_SYNTHETIC_GENERATOR_PASSWORD:?set KAFKA_SYNTHETIC_GENERATOR_PASSWORD in .env}
+    volumes:
+      - service-ca:/etc/kafka/tls:ro
+    restart: "no"
+
+  # Transaction monitoring, as in P1's stack but fed by the generator. No Jaeger here: it sends no spans.
+  aml-monitor:
+    build:
+      context: .
+      target: aml-monitor
+    image: corebank-p4/aml-monitor:local
+    networks: [p4]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19093
+      KAFKA_TLS_CA: /etc/corebank/tls/ca.crt
+      KAFKA_AML_MONITOR_PASSWORD: ${KAFKA_AML_MONITOR_PASSWORD:?set KAFKA_AML_MONITOR_PASSWORD in .env}
+      TRACING_SAMPLING_PROBABILITY: "0.0"
+    volumes:
+      - service-ca:/etc/corebank/tls:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8096/actuator/health/readiness"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+
+  # One run of synthetic traffic (tools/synthetic-generator): publishes the events as its own user, writes the labels
+  # to the volume p4-labels and exits. Started on demand ("run"), never by "up". Settings such as the seed can be
+  # changed per run, for example COREBANK_GENERATOR_TRAFFIC_SEED.
+  synthetic-generator:
+    build:
+      context: .
+      target: synthetic-generator
+    image: corebank-p4/synthetic-generator:local
+    profiles: [generate]
+    networks: [p4]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      SPRING_PROFILES_ACTIVE: kafka
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19093
+      KAFKA_TLS_CA: /etc/corebank/tls/ca.crt
+      KAFKA_SYNTHETIC_GENERATOR_PASSWORD: ${KAFKA_SYNTHETIC_GENERATOR_PASSWORD:?set KAFKA_SYNTHETIC_GENERATOR_PASSWORD in .env}
+      COREBANK_GENERATOR_OUTPUT_DIRECTORY: /labels
+    volumes:
+      - service-ca:/etc/corebank/tls:ro
+      - p4-labels:/labels
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: "no"
+
+volumes:
+  service-ca:
+  kafka-tls:
+  # The labels of the last run (labels.jsonl): which events form which pattern, by ids only.
+  p4-labels:
+
+# Internal: no route to the host or the internet, and nothing published.
+networks:
+  p4:
+    internal: true

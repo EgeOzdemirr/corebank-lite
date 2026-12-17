@@ -26,6 +26,7 @@ class KafkaSecurityE2EIT {
     private static final String CONTROLLER_PORT = "29093";
     private static final String EXTERNAL_PORT = "9093";
     private static final String AUTHENTICATION_FAILED = "SaslAuthenticationException";
+    private static final String SYNTHETIC_GENERATOR = "synthetic-generator";
 
     private static final CorebankEnvironment ENVIRONMENT = CorebankEnvironment.get();
     private static KafkaClient client;
@@ -61,10 +62,11 @@ class KafkaSecurityE2EIT {
         assertThat(result.getStdout() + result.getStderr()).contains(AUTHENTICATION_FAILED);
     }
 
+    /** The synthetic generator's user exists only in the standalone P4 project, never here (ADR-0028). */
     @Test
-    void anUnknownUserIsRefused() {
+    void theSyntheticGeneratorHasNoUserHere() {
         ExecResult result = client.listTopics(KafkaClient.INTERNAL_LISTENER,
-                KafkaClient.scram("aml-monitor", ENVIRONMENT.kafkaPassword(CorebankEnvironment.AUDIT_SERVICE)));
+                KafkaClient.scram(SYNTHETIC_GENERATOR, ENVIRONMENT.kafkaPassword(CorebankEnvironment.AUDIT_SERVICE)));
 
         assertRefused(result);
         assertThat(result.getStdout() + result.getStderr()).contains(AUTHENTICATION_FAILED);

@@ -196,8 +196,10 @@ A run writes `events.jsonl` and `labels.jsonl` to a directory, or publishes the 
 java -jar tools/synthetic-generator/target/synthetic-generator-0.1.0-SNAPSHOT.jar --corebank.generator.output-directory=/tmp/p4-run
 ```
 
-It publishes only where it has a Kafka user of its own, which the standalone P4 project gives it; never into P1's
-stack, whose audit trail would take synthetic transfers for real ones.
+It publishes only where it has a Kafka user of its own. The standalone P4 project gives it one: `scripts/p4-standalone.sh`
+starts `docker-compose.p4.yml` (project `corebank-p4`: Kafka, aml-monitor), publishes one run and waits until
+aml-monitor has read every event, none dead-lettered. CI runs it in the job "P4 standalone smoke test". P1's stack
+never creates the generator's user (`KafkaSecurityE2EIT`), so synthetic transfers cannot reach its audit trail.
 
 P1's compose stack can feed `aml-monitor` too: `docker compose --profile demo run --rm demo-data` and the k6 load test
 (`scripts/load-test.sh`, its own compose project) produce real events through the gateway.

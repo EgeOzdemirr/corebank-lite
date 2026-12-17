@@ -99,6 +99,9 @@ Context for AI assistants (and humans) working in this repository.
   `docker compose up -d --build --force-recreate --wait` (Compose 2.38 keeps a container whose image alone changed).
   `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one.
   `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo).
+  `docker-compose.p4.yml` (project `corebank-p4`) runs P4 without P1, fed by the synthetic generator, whose Kafka user
+  exists only there (`KAFKA_USERS` in kafka-init); `scripts/p4-standalone.sh` runs it and CI checks it. Its images are
+  tagged `corebank-p4/*`, never a P1 tag.
 - Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081 and gRPC 9091, audit-service HTTP 8082,
   gateway 8083, open-banking-service HTTP 8084, panel 4200;
   management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8096; Prometheus 9095,
