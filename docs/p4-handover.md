@@ -10,9 +10,13 @@ the ADRs it names; where this note and an ADR differ, the ADR wins.
 - `services/aml-monitor/`: the monitoring service. It depends on `contracts` (JSON Schemas and generated DTOs) and
   on `libs/consumers`, never on `contracts-grpc` or on another service's code (ADR-0001, ADR-0004). Domain code is
   not shared.
+- `services/itgc-controls/`: the IT general controls, a service of its own so that it is independent of the systems
+  it tests, the monitoring included, and holds the Keycloak and GitHub read rights apart from personal data
+  (ADR-0028).
 - `tools/synthetic-generator/`: produces events that follow the same schemas, so `aml-monitor` can run and be tested
   without P1 (below).
-- Both directories are reserved and do not exist yet; nothing in P1 has to change when they are added (ADR-0001).
+- P4 started on 2026-12-17; the modules are added step by step, and nothing in P1's producers changes (ADR-0001,
+  ADR-0028). The access below is added with each service.
 
 ## The event envelope
 

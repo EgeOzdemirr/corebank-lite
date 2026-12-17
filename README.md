@@ -114,8 +114,9 @@ flowchart LR
     notification --> notificationDb[(PostgreSQL<br/>notification,<br/>processed_events)]
     openBanking[open-banking-service] --> openBankingDb[(PostgreSQL<br/>consent, payment,<br/>outbox_event)]
     openBankingDb -->|outbox relay| kafka
-    kafka -. own consumer group .-> aml[services/aml-monitor<br/><i>reserved for P4</i>]
-    generator[tools/synthetic-generator<br/><i>reserved for P4</i>] -.-> aml
+    kafka -. own consumer group .-> aml[services/aml-monitor<br/><i>P4, in progress</i>]
+    kafka -. own consumer group .-> itgc[services/itgc-controls<br/><i>P4, in progress</i>]
+    generator[tools/synthetic-generator<br/><i>P4, in progress</i>] -.-> aml
     customer[customer-service<br/><i>skeleton, not deployed</i>]
 
     contracts[[contracts<br/>JSON Schema + DTOs]] -.- account
@@ -141,8 +142,9 @@ flowchart LR
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
 | `services/open-banking-service` | done | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, account information (accounts, balances, transactions) checked again against the consent and account-service on every read, and payment initiation: payments the customer authorises become transfers through transfer-service's payment initiation API, followed live, with the payee encrypted and erased once final (ADR-0026) |
 | `frontend/panel` | done | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
-| `services/aml-monitor` | reserved | Transaction monitoring and IT general controls (P4); added later, consumes `contracts` |
-| `tools/synthetic-generator` | reserved | Synthetic event generator so `aml-monitor` can run without P1 (P4) |
+| `services/aml-monitor` | planned (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028) |
+| `services/itgc-controls` | planned (P4) | IT general controls of P1 and of the monitoring, independent of what they test, with evidence packs (ADR-0028) |
+| `tools/synthetic-generator` | planned (P4) | Synthetic events with labelled suspicious patterns, so P4 runs and is measured without P1 (ADR-0028) |
 | `infra/k8s` | done | Kustomize manifests of the six services, run locally on kind (ADR-0027) |
 | `e2e-tests` | done | End-to-end tests of the whole system as containers, and the panel in a browser (`-Pe2e`) |
 | `load-tests` | done | k6 load test of transfers through the gateway, with a reconciliation afterwards ([performance](docs/performance.md)) |
@@ -312,6 +314,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0025: Kafka accepts only TLS with a SCRAM user per service](docs/adr/0025-kafka-tls-and-scram-users.md)
 - [ADR-0026: Open banking consents in their own service](docs/adr/0026-open-banking-consents.md)
 - [ADR-0027: Kubernetes manifests with Kustomize, run locally on kind](docs/adr/0027-kubernetes-manifests-for-kind.md)
+- [ADR-0028: Transaction monitoring and IT general controls are two services fed by Kafka, and run without P1](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -515,6 +518,19 @@ P1, the mini core banking system, is complete (2026-12-13). Its acceptance crite
 
 What the transaction monitoring component (P4) needs from P1, the topics, roles and access it gets, and what is left
 open: [docs/p4-handover.md](docs/p4-handover.md).
+
+## P4 status
+
+P4, transaction monitoring and IT general controls, started on 2026-12-17 and is built on top of P1 without changing
+its producers ([ADR-0028](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)). Its acceptance
+criteria:
+
+| Criterion | State |
+| --- | --- |
+| Precision and recall of every rule, measured on labelled synthetic data, in a table here | open |
+| An alert's detail shows the transactions that triggered it and the version of its rule | open |
+| Every segregation of duties conflict and unapproved change added on purpose is found by the controls | open |
+| An evidence pack's digest matches when it is computed again | open |
 
 ## Known limitations
 

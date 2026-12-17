@@ -118,8 +118,9 @@ flowchart LR
     notification --> notificationDb[(PostgreSQL<br/>notification,<br/>processed_events)]
     openBanking[open-banking-service] --> openBankingDb[(PostgreSQL<br/>consent, payment,<br/>outbox_event)]
     openBankingDb -->|outbox relay| kafka
-    kafka -. kendi tüketici grubu .-> aml[services/aml-monitor<br/><i>P4 için ayrıldı</i>]
-    generator[tools/synthetic-generator<br/><i>P4 için ayrıldı</i>] -.-> aml
+    kafka -. kendi tüketici grubu .-> aml[services/aml-monitor<br/><i>P4, yapılıyor</i>]
+    kafka -. kendi tüketici grubu .-> itgc[services/itgc-controls<br/><i>P4, yapılıyor</i>]
+    generator[tools/synthetic-generator<br/><i>P4, yapılıyor</i>] -.-> aml
     customer[customer-service<br/><i>iskelet, kurulmuyor</i>]
 
     contracts[[contracts<br/>JSON Schema + DTO'lar]] -.- account
@@ -145,8 +146,9 @@ flowchart LR
 | `services/notification-service` | bitti | Sonuçlanan, başarısız olan ve ters kayda alınan havaleleri iki hesap sahibine simüle edilmiş e-posta ve SMS ile bildirir; HTTP API'si yok |
 | `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için müşteri rızaları: üçüncü taraflar ve müşteriler için rıza API'si, onayda account-service ile sahiplik denetimi, süre dolum işi, verilen ve kapanan rızaların yayınlanması, her okumada rızaya ve account-service'e yeniden bakılan hesap bilgisi (hesaplar, bakiyeler, hareketler) ve ödeme başlatma: müşterinin onayladığı ödemeler transfer-service'in ödeme başlatma API'si üzerinden havaleye dönüşür, canlı izlenir; alıcı bilgisi şifrelenir ve ödeme kesinleşince silinir (ADR-0026) |
 | `frontend/panel` | bitti | Personel için yönetim paneli: ayrıcalıksız (root olmayan) kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
-| `services/aml-monitor` | ayrıldı | İşlem izleme ve BT genel kontrolleri (P4); sonra eklenecek, `contracts`'ı tüketir |
-| `tools/synthetic-generator` | ayrıldı | `aml-monitor` P1 olmadan çalışabilsin diye sentetik olay üreticisi (P4) |
+| `services/aml-monitor` | planlandı (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028) |
+| `services/itgc-controls` | planlandı (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsız, kanıt paketleriyle (ADR-0028) |
+| `tools/synthetic-generator` | planlandı (P4) | Etiketli şüpheli örüntüler içeren sentetik olaylar; P4 P1 olmadan çalışır ve ölçülür (ADR-0028) |
 | `infra/k8s` | bitti | Altı servisin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
 | `e2e-tests` | bitti | Bütün sistemin konteyner olarak uçtan uca testleri ve tarayıcıda panel (`-Pe2e`) |
 | `load-tests` | bitti | Gateway üzerinden havalelerin k6 yük testi, ardından bir mutabakat ([performans](docs/performance.md), İngilizce) |
@@ -318,6 +320,7 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 - [ADR-0025: Kafka yalnız TLS ve servis başına bir SCRAM kullanıcısı kabul eder](docs/adr/0025-kafka-tls-and-scram-users.md)
 - [ADR-0026: Açık bankacılık rızaları kendi servislerinde](docs/adr/0026-open-banking-consents.md)
 - [ADR-0027: Kustomize ile Kubernetes manifestleri, yerelde kind üzerinde](docs/adr/0027-kubernetes-manifests-for-kind.md)
+- [ADR-0028: İşlem izleme ve BT genel kontrolleri Kafka'dan beslenen iki servistir ve P1 olmadan da çalışır](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)
 
 Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
 
@@ -524,6 +527,19 @@ P1, mini çekirdek bankacılık sistemi, tamamlandı (2026-12-13). Kabul ölçü
 
 İşlem izleme bileşeninin (P4) P1'den neye ihtiyaç duyduğu, aldığı topic'ler, roller ve erişim ve açık kalanlar:
 [docs/p4-handover.md](docs/p4-handover.md) (İngilizce).
+
+## P4 durumu
+
+P4, işlem izleme ve BT genel kontrolleri, 2026-12-17'de başladı ve P1'in üretici servislerini değiştirmeden onun
+üzerine kuruluyor ([ADR-0028](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md), İngilizce).
+Kabul ölçütleri:
+
+| Ölçüt | Durum |
+| --- | --- |
+| Her kuralın etiketli sentetik veriyle ölçülen isabet (precision) ve yakalama (recall) oranı burada bir tabloda | açık |
+| Bir alarmın detayı onu tetikleyen işlemleri ve kuralının sürümünü gösterir | açık |
+| Bilerek eklenen her görevler ayrılığı çakışmasını ve onaysız değişikliği kontroller bulur | açık |
+| Bir kanıt paketinin özeti yeniden hesaplandığında eşleşir | açık |
 
 ## Bilinen sınırlar
 

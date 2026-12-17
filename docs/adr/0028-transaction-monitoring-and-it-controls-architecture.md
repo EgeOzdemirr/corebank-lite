@@ -1,0 +1,158 @@
+# ADR-0028: Transaction monitoring and IT general controls are two services fed by Kafka, and run without P1
+
+- **Status:** Accepted (implemented step by step during P4)
+- **Date:** 2026-12-17
+
+## Context
+
+P1 is complete and was built for P4 from the start (ADR-0001): versioned topics, one envelope, the account id as the
+partition key, seven days of retention, the consumer group prefix `corebank.aml-monitor.` reserved, `libs/consumers`,
+`/audit/verify`, `/ops/reconciliation-runs` and fixed role names. `docs/p4-handover.md` lists what P4 receives.
+
+P4 adds two things that answer to different people:
+
+- **Transaction monitoring (AML):** rules over the transfer events (structuring, pass-through, dormant and new
+  accounts, round trips), sanctions screening of names, a customer risk score, and case management from alert to a
+  closure that a second person approves. Compliance runs it.
+- **IT general controls (ITGC):** automated tests of P1 itself and of the AML component: conflicting roles,
+  access reviews against a staff list, change management on the repository, the nightly reconciliation and the audit
+  chain, and application controls such as a transfer whose maker is its checker. Each control gives a verdict, a
+  sample and an evidence pack. Internal audit relies on it.
+
+Both must also run without P1, on synthetic events (`tools/synthetic-generator/`), so that rules can be measured
+against labelled data and the component can be shown on its own.
+
+## Decision
+
+### Three new modules
+
+| Module | Role | Ports (HTTP, management) | Database |
+| --- | --- | --- | --- |
+| `services/aml-monitor/` | Detection, alerts, sanctions screening, risk score, cases, case evidence packs | 8085, 8096 | `corebank_aml` |
+| `services/itgc-controls/` | IT general controls, control report, ITGC evidence packs | 8086, 8097 | `corebank_itgc` |
+| `tools/synthetic-generator/` | Events that follow `contracts`, with labelled suspicious patterns | none | none |
+
+Both services follow the layers of CLAUDE.md, checked by ArchUnit, depend on `contracts` and the shared libraries,
+never on `contracts-grpc` or on another service's code. Domain code is not shared (ADR-0001).
+
+### Why two services, not one
+
+**Independence.** Transaction monitoring is the second line of defence (compliance); testing controls is the third
+(internal audit). A control that tests a system cannot live inside it: the segregation of duties matrix checks the
+AML roles too, and an application control checks that every AML case closure had a second approver. If the controls
+ran in aml-monitor, a change to aml-monitor could change what is reported about it.
+
+**Least privilege.** The controls need to read Keycloak's users, roles and events, and need a token that reads the
+repository on GitHub. aml-monitor processes names and IBANs. Putting both in one process would let one compromise
+reach both. So itgc-controls has its own database, its own Keycloak client and its own Kafka user, and holds only
+read rights on what it controls; aml-monitor has no service account, no Keycloak admin rights and no GitHub token.
+ADR-0032 records the controls and their rights in detail.
+
+### Detection in Kafka Streams, persistence in a plain consumer
+
+aml-monitor detects with **Kafka Streams** (windowed counts and sums per account, state such as the last activity of
+an account or its opening date). The topology knows no database: its output is an alert event on a versioned topic,
+`banking.aml.alerts.v1`, carrying identifiers only. A plain Spring Kafka consumer of the same service writes alerts to
+PostgreSQL under ADR-0010 exactly as audit-service does: `processed_events` in the transaction of the effect, only an
+invalid event to the dead-letter topic, everything else retried without limit. Case management, the API and the panel
+work on that database.
+
+The split keeps the topology testable without Docker (`TopologyTestDriver`, the same events give the same alerts),
+keeps database side effects out of Streams' transactions, and lets case management use the consumer rules P1 has
+already proved.
+
+**ADR-0010 inside Streams:**
+
+- Deduplication on `eventId` in a windowed state store that keeps ids for eight days, longer than the topics' seven.
+- `processing.guarantee=exactly_once_v2` for the topology's own state and output.
+- Windows run on event time: a timestamp extractor reads `occurredAt` from the envelope, with a grace period from
+  configuration, because events of one transfer arrive out of order across topics (ADR-0011, amendment of
+  2026-12-13). The generator can then produce months of history in minutes.
+- An invalid event goes to `banking.dlt.aml-monitor` with one ERROR line (event id, topic, error type).
+- When Kafka refuses the application, its stream thread is replaced after `corebank.consumers.auth-retry-interval`,
+  and the gauge `corebank_consumer_consuming` reports the Streams state, so `CorebankConsumerNotConsuming` covers it.
+  That support goes into `libs/consumers`, the library's first change of behaviour since it was created (ADR-0001).
+- No message content in any log, metric or span.
+
+### Kafka: users and access control lists
+
+Each new service gets its own SCRAM user and only the rights below (ADR-0025's `acls.sh`); what no ACL allows is
+refused.
+
+| User | Resource | Pattern | Operations |
+| --- | --- | --- | --- |
+| aml-monitor | topics `banking.accounts.`, `banking.transfers.`, `banking.consents.`, `banking.payments.` | prefixed | Read, Describe |
+| aml-monitor | group `corebank.aml-monitor.` | prefixed | Read, Describe |
+| aml-monitor | topics `corebank.aml-monitor.` (Streams' internal changelog and repartition topics) | prefixed | Create, Read, Write, Describe, DescribeConfigs, Delete |
+| aml-monitor | transactional id `corebank.aml-monitor.` | prefixed | Write, Describe |
+| aml-monitor | topics `banking.aml.` | prefixed | Read, Write |
+| aml-monitor | topic `banking.dlt.aml-monitor` | literal | Write |
+| itgc-controls | topics `banking.transfers.`, `banking.aml.` | prefixed | Read, Describe |
+| itgc-controls | group `corebank.itgc-controls.` | prefixed | Read, Describe |
+| itgc-controls | topics `banking.itgc.` | prefixed | Read, Write |
+| itgc-controls | topic `banking.dlt.itgc-controls` | literal | Write |
+| both | cluster | — | IdempotentWrite |
+
+Streams names its internal topics after its `application.id` and uses it as its consumer group. The application id
+is `corebank.aml-monitor.detection`, inside ADR-0010's group prefix, so one set of prefixed ACLs covers the group,
+the internal topics and the transactional ids, and aml-monitor may create topics under its own prefix and nowhere
+else. itgc-controls does not use Streams and creates no topic. audit-service gets Read on `banking.aml.` and
+`banking.itgc.`, so alerts, case decisions, control runs and evidence pack digests enter the hash chain. The
+end-to-end access control test pins each grant with a refused counterpart.
+
+### Personal data stays where it is needed
+
+P1's events carry names and IBANs (ADR-0014's known limit). P4 does not add copies:
+
+- State stores and their changelog topics, which Kafka keeps compacted and therefore without end, hold identifiers,
+  amounts and keyed hashes of IBANs only, never a name.
+- A name is kept only for an alerting transfer, encrypted with `libs/crypto`, and erased on a schedule separate from
+  the case record, which is kept longer (ADR-0029, to follow).
+- Events P4 publishes (`banking.aml.*`, `banking.itgc.*`) carry identifiers, rule ids and versions, scores and reason
+  codes; no name, IBAN or free text.
+- itgc-controls keeps identifiers, actors and states only and needs no encryption key.
+
+### Running without P1
+
+`tools/synthetic-generator` builds events with the generated DTOs of `contracts`, validates each against its schema,
+keys and fills the envelope as P1 does (handover, "Running P4 without P1"), and is deterministic for a given seed. It
+embeds labelled suspicious patterns among normal traffic and writes the labels to a separate file; labels never go
+into an event, because the schemas refuse unknown properties. It writes to Kafka or to files.
+
+Without P1, P4 runs in a compose project of its own, `corebank-p4`: Kafka, PostgreSQL, Keycloak, the gateway, the
+panel, the two P4 services and the generator, but no P1 service. The generator's Kafka user exists only in that
+project, so it can never publish a transfer into a running P1 stack or into its audit trail. Controls whose source
+is a P1 endpoint report that the source is unavailable there; that is never a pass.
+
+### Topics and contracts
+
+New events follow ADR-0001: versioned topics named `banking.aml.<event>.v<N>` and `banking.itgc.<event>.v<N>`,
+schemas in `contracts`, listed in `EventCatalog`, the usual envelope, decisions by people with their user id as the
+actor and scheduled work as `system:<job>` (ADR-0008). Alert events are keyed by the account id; control run and
+evidence pack events by the control id. Each new topic is added to the handover note.
+
+### P1 is not changed
+
+No P1 producer changes. P1 receives configuration only: the new Kafka users and ACLs, the two databases in
+`SERVICE_DATABASES`, the gateway routes `/api/v1/aml/**` and `/api/v1/itgc/**`, the realm's new roles and clients, and
+audit-service's read access to the new topics.
+
+## Options considered
+
+| Option | For | Against |
+| --- | --- | --- |
+| **Two services, detection in Streams, persistence in a plain consumer (chosen)** | Controls independent of what they test; least privilege; deterministic topology tests; ADR-0010 kept as it is | Two more services to run and secure |
+| One service with an AML and an ITGC package | Fewer moving parts | The controls would live inside one of the systems they test, and the Keycloak and GitHub rights would sit next to personal data |
+| ITGC as a command-line tool run by CI | No running service | No panel, no scheduled runs, no access review campaign; the controls would test the repository rather than the running system |
+| Everything in Streams, including writes to PostgreSQL | One processing model | Database writes are side effects outside Streams' transactions, so a retry could write twice |
+| No Streams: a plain consumer with windows in PostgreSQL | One consumer model | Every window becomes queries and locks on a table; the guide asks for Kafka Streams |
+| The generator in the working stack under a profile | One compose file | Synthetic transfers would enter the real audit trail and P1's consumers |
+
+## Consequences
+
+- Two more services, databases, Kafka users and Keycloak clients; one more e2e job may be needed if the end-to-end
+  run nears its 20-minute limit.
+- Streams keeps local state (RocksDB) and changelog topics; a lost local state is rebuilt from the changelogs, and a
+  lost changelog from the source topics only as far as their seven days reach.
+- The rules can be measured without Docker and without P1, on labelled synthetic data.
+- Monitoring is detective: it reads posted events, so it can raise an alert but never stop a transfer.
