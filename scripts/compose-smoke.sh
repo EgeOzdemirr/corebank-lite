@@ -24,6 +24,7 @@ readonly UNPUBLISHED_PORTS=(
   audit-service:8082 audit-service:8092
   notification-service:8094
   open-banking-service:8084 open-banking-service:8095
+  aml-monitor:8096
   gateway:8093
 )
 

@@ -17,6 +17,7 @@ resources:
   - audit-service.yaml
   - notification-service.yaml
   - open-banking-service.yaml
+  - aml-monitor.yaml
   - gateway.yaml
   - network-policies.yaml
 

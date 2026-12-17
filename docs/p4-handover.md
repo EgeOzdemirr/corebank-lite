@@ -108,6 +108,8 @@ The rules of ADR-0010, which audit-service and notification-service already foll
 
 - Consumer group `corebank.aml-monitor.<purpose>` (the prefix is reserved), earliest offset.
 - Write `processed_events` (the `eventId`) in the same transaction as the effect; a duplicate is skipped.
+  `aml-monitor`'s Kafka Streams detection keeps the ids in a state store instead, for 8 days, exactly once
+  (ADR-0028).
 - Only an invalid event (fails its schema, unknown type) goes to `banking.dlt.aml-monitor`, with one ERROR line of
   event id, topic and error type. Everything else is retried without limit, never skipped.
 - No message content in any log, metric or span: events carry names and IBANs (ADR-0014, ADR-0019).
@@ -115,21 +117,24 @@ The rules of ADR-0010, which audit-service and notification-service already foll
   before its users are back) then waits `corebank.consumers.auth-retry-interval` (10 s), polls again and continues
   from its committed offset, instead of stopping for good. Its health stays UP; the gauge
   `corebank_consumer_consuming` drops to 0 and the alarm `CorebankConsumerNotConsuming` fires after 5 minutes
-  (ADR-0010, ADR-0018). The rule matches every service, so `aml-monitor` is covered once its management port is
-  scraped.
+  (ADR-0010, ADR-0018). The rule matches every service; Prometheus scrapes `aml-monitor`'s management port (8096),
+  and its Kafka Streams application reports through the same gauge.
 - Scheduled jobs run under ShedLock as a named system actor and report through `libs/jobs` (ADR-0008, ADR-0018).
 
 ## Access P4 has to be given
 
-**Kafka** (ADR-0025). Nothing for `aml-monitor` exists yet; add it together with the service:
+**Kafka** (ADR-0025). `aml-monitor` has its SCRAM user, created by `infra/kafka/init-kafka.sh` with the password
+`KAFKA_AML_MONITOR_PASSWORD` from `.env` (and its Kubernetes Secret), and in `infra/kafka/acls.sh` only what its
+detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the change that uses them):
 
-- a SCRAM user `aml-monitor`, created by `infra/kafka/init-kafka.sh` like the others, with its password in `.env`
-  (documented in `.env.example`, generated with `openssl rand -hex`), and its Kubernetes Secret;
-- in `infra/kafka/acls.sh`: `consumer aml-monitor` (read under the group prefix `corebank.aml-monitor.`, write its
-  dead-letter topic) and Read on the prefixed topics `banking.accounts.`, `banking.transfers.`, `banking.consents.`
-  and `banking.payments.`, as audit-service has;
-- `banking.dlt.aml-monitor` in the dead-letter topic list of compose and of the kind overlay
-  (`infra/k8s/overlays/kind/infrastructure/kustomization.yaml`).
+- Read on `banking.accounts.opened.v1` and `banking.transfers.posted.v1`, the topics its Kafka Streams topology reads;
+- under the prefix `corebank.aml-monitor.`: its consumer group (`corebank.aml-monitor.detection`, the Streams
+  application id), its internal topics (Create, Read, Write, Describe, DescribeConfigs) and its transactional ids
+  (exactly once);
+- Write on its dead-letter topic `banking.dlt.aml-monitor`, which compose and the kind overlay create.
+
+A rule that needs another topic, and P4's own `banking.aml.` topics, add their grants in the change that uses them.
+`itgc-controls` gets its user and rights with its skeleton.
 
 `allow.everyone.if.no.acl.found` is false: without these, Kafka refuses the consumer, and the alarm above fires.
 

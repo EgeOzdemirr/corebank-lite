@@ -77,7 +77,7 @@ Redis accepts only TLS and named users; the `default` user is disabled (ADR-0006
 
 **Metrics (ADR-0018).** Every service serves health and Prometheus metrics on a management port of its own, without
 a token: account-service `8090`, transfer-service `8091`, audit-service `8092`, gateway `8093`, notification-service
-`8094`, open-banking-service `8095` (for example `docker compose exec account-service curl -s localhost:8090/actuator/health`). Nothing else of
+`8094`, open-banking-service `8095`, aml-monitor `8096` (for example `docker compose exec account-service curl -s localhost:8090/actuator/health`). Nothing else of
 Actuator is exposed, and the API ports and the gateway serve none of it. Compose publishes none of these ports;
 Prometheus scrapes them inside the compose network (ADR-0024), and a service run on the host binds its port to
 127.0.0.1. Prometheus evaluates the alert rules in `infra/prometheus/rules`: a service down, a scheduled job failing
@@ -157,8 +157,9 @@ consumers where Kafka is (default `localhost:9093`).
 compose network and `localhost:9093` (`KAFKA_HOST_PORT`) for the host; no port accepts plaintext, and the controller
 listens inside Kafka's container only. Each service connects as its own user with its password from `.env` and trusts
 only the development CA; `certs-init` makes Kafka's certificate along with the others. Access control lists let each
-service write only its own topics and read only those it consumes, in groups under its own prefix; only admin reads
-the dead-letter topics, which keep 14 days (ADR-0010). Published events can be watched
+service write only its own topics and read only those it consumes, in groups under its own prefix; aml-monitor's
+Kafka Streams application also creates its internal topics under that prefix (ADR-0028). Only admin reads the
+dead-letter topics, which keep 14 days (ADR-0010). Published events can be watched
 as admin, whose client settings Kafka's container keeps:
 `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19093
 --command-config /tmp/kafka/admin.properties --topic banking.accounts.opened.v1 --from-beginning

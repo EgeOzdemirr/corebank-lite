@@ -1407,3 +1407,34 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - One line was 121 characters long.
 
   **Caught by:** reading the code again before the tests (the first two) and Checkstyle (the third).
+- **aml-monitor skeleton (PR 3, ADR-0028 amendment).** **Given:** the approved plan's PR 3 and the owner's two answers
+  of 2026-12-17: the database moves to the PR of its first table, and Kafka rights come with the change that uses them.
+
+  **Checked rather than assumed:**
+  - Kafka Streams 4.2.2 has KIP-1034's dead letter queue (`errors.dead.letter.queue.topic.name`), but its built-in
+    handlers log the exception's message and write its stack trace into the record. The topology checks envelopes
+    itself instead and keeps ADR-0010's headers, line and counter.
+  - Testcontainers' Kafka sets the transaction log's replication factor to 1, so exactly once runs in the integration
+    tests too. `DetectionIT` checks the dead-letter topic and the deduplication changelog against a real broker, and
+    `TransactionMonitoringE2EIT` checks that the application runs over SASL_SSL with nothing but its own ACLs.
+
+  **Wrong:**
+  - The test's publication time had microseconds, but Kafka keeps milliseconds.
+  - A record nested in an interface is public, so its compact constructor has to be public too.
+  - The refused message's record held the exception, a mutable object. It now holds the error type and the reason.
+    Its equality still compared the array by reference; it now compares the bytes, and its `toString` names their size
+    only, never the content.
+  - The reader threw away parse causes, as the old exception did. It now keeps them without their message, as
+    notification-service does.
+  - Two lines were too long, and a test declared a `double`. One more case made the e2e environment's container
+    switch too complex; it is a map lookup now.
+  - The root `Dockerfile`'s project list was wrapped with the new project on a line of its own starting with a comma.
+    The shell would have passed it as a separate argument, and compose would have built no aml-monitor jar.
+
+  **Caught by:**
+  - the topology test (the first);
+  - the compiler (the second);
+  - SpotBugs (the third, and SonarCloud for the record's equality);
+  - PMD (the fourth);
+  - Checkstyle (the fifth);
+  - reading the diff before the compose run (the last).

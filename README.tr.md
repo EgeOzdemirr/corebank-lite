@@ -146,10 +146,10 @@ flowchart LR
 | `services/notification-service` | bitti | Sonuçlanan, başarısız olan ve ters kayda alınan havaleleri iki hesap sahibine simüle edilmiş e-posta ve SMS ile bildirir; HTTP API'si yok |
 | `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için müşteri rızaları: üçüncü taraflar ve müşteriler için rıza API'si, onayda account-service ile sahiplik denetimi, süre dolum işi, verilen ve kapanan rızaların yayınlanması, her okumada rızaya ve account-service'e yeniden bakılan hesap bilgisi (hesaplar, bakiyeler, hareketler) ve ödeme başlatma: müşterinin onayladığı ödemeler transfer-service'in ödeme başlatma API'si üzerinden havaleye dönüşür, canlı izlenir; alıcı bilgisi şifrelenir ve ödeme kesinleşince silinir (ADR-0026) |
 | `frontend/panel` | bitti | Personel için yönetim paneli: ayrıcalıksız (root olmayan) kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
-| `services/aml-monitor` | planlandı (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028) |
+| `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur ve geçersiz olayları dead-letter topic'ine gönderir |
 | `services/itgc-controls` | planlandı (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsız, kanıt paketleriyle (ADR-0028) |
 | `tools/synthetic-generator` | planlandı (P4) | Etiketli şüpheli örüntüler içeren sentetik olaylar; P4 P1 olmadan çalışır ve ölçülür (ADR-0028) |
-| `infra/k8s` | bitti | Altı servisin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
+| `infra/k8s` | bitti | Servislerin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
 | `e2e-tests` | bitti | Bütün sistemin konteyner olarak uçtan uca testleri ve tarayıcıda panel (`-Pe2e`) |
 | `load-tests` | bitti | Gateway üzerinden havalelerin k6 yük testi, ardından bir mutabakat ([performans](docs/performance.md), İngilizce) |
 
@@ -190,6 +190,7 @@ grep -q "^KAFKA_TRANSFER_SERVICE_PASSWORD=." .env || echo "KAFKA_TRANSFER_SERVIC
 grep -q "^KAFKA_AUDIT_SERVICE_PASSWORD=." .env || echo "KAFKA_AUDIT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATION_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
 Eklenen satırlar `.env.example`'dan kopyalanan boş satırların önüne geçer. Beş veritabanı parolası aynıdır, çünkü her
@@ -200,7 +201,7 @@ bir daha okunamaz (ADR-0014). Sonra her şeyi tek komutla başlatın:
 docker compose up -d --build --wait
 ```
 
-Bu komut altı servisi kaynaktan derler ve onları PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), sürümlü topic'ler,
+Bu komut servisleri (P1'in altı servisi ve P4'ün aml-monitor'ü) kaynaktan derler ve onları PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), sürümlü topic'ler,
 Keycloak 26, geliştirme sertifikaları, Prometheus, Grafana, Jaeger ve yönetim paneliyle birlikte başlatır; hepsi
 sağlıklı olunca döner. Servisler Docker içinde kök `Dockerfile` ile derlenir (ADR-0024); ilk derleme Maven
 bağımlılıklarını bir derleme önbelleğine indirir ve birkaç dakika sürer, sonrakiler önbelleği kullanır. Her servis

@@ -63,7 +63,7 @@ Context for AI assistants (and humans) working in this repository.
   final. JDBC only.
 - `services/gateway/`: the single entry point (ADR-0015). `services/customer-service/`: a skeleton, not deployed and
   left out of P1 (decision K17); `docs/p4-handover.md` says what that leaves open.
-- `infra/k8s/`: Kustomize manifests (ADR-0027): `base/` holds the six services (Deployment, Service, ConfigMap, network
+- `infra/k8s/`: Kustomize manifests (ADR-0027): `base/` holds the services (Deployment, Service, ConfigMap, network
   policies; restricted Pod Security, read-only root, probes on the management port), `overlays/kind/` adds the
   infrastructure. `scripts/kind-up.sh` runs it locally (Secrets from `.env`, never in a file); CI only renders and
   checks it with kubeconform. A setting added to a service in `docker-compose.yml` goes into its ConfigMap too.
@@ -87,7 +87,7 @@ Context for AI assistants (and humans) working in this repository.
   holds no Keycloak admin right and no GitHub token; Streams state and P4's own events hold no name.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, created when
   missing on every start by `postgres-databases`, Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and
-  the six services, built from source by the root `Dockerfile`
+  the six services and aml-monitor, built from source by the root `Dockerfile`
   (ADR-0024). Each service gets only its own secrets, named one by one (no `env_file`). Kafka accepts only SASL_SSL
   with one SCRAM user per service (`infra/kafka/`, ADR-0025); the Testcontainers ITs use a plain broker. The root `Dockerfile`'s
   runtime lines must equal `services/<name>/Dockerfile`'s, which e2e builds (`scripts/check-service-images.sh`).
@@ -100,9 +100,10 @@ Context for AI assistants (and humans) working in this repository.
   `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo).
 - Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081 and gRPC 9091, audit-service HTTP 8082,
   gateway 8083, open-banking-service HTTP 8084, panel 4200;
-  management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8095; Prometheus 9095,
+  management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8096; Prometheus 9095,
   Grafana 3000 and Jaeger 16686 (UI) and 4318 (OTLP) in compose (all configurable through `.env`). P4 takes
-  aml-monitor HTTP 8085 and management 8096, itgc-controls HTTP 8086 and management 8097 as they arrive.
+  aml-monitor HTTP 8085 (with its API) and management 8096 (in use), itgc-controls HTTP 8086 and management 8097 as
+  they arrive.
 - Tracing (ADR-0019): the outbox stores each event's `traceparent` and the relay sends it as a Kafka header; logs are
   ECS JSON with `traceId`. Never put personal data in span attributes.
 
@@ -142,6 +143,8 @@ infrastructure (implements application ports)
 - P4's own events (`banking.aml.*`, `banking.itgc.*`) carry identifiers, rule ids and versions, scores and reason
   codes only: no name, IBAN or free text. Every alert keeps the events that triggered it and its rule's version;
   thresholds come from versioned configuration, never from code (ADR-0028).
+- Kafka rights come with the change that uses them: aml-monitor reads only the topics its topology consumes
+  (`MonitoredTopics` and `infra/kafka/acls.sh` change together), and `KafkaAccessControlE2EIT` pins the refusals.
 - Kafka Streams (aml-monitor only): `application.id` starts with the service's group prefix, so its internal topics
   and transactional ids fall under the service's prefixed ACLs; its state stores and changelog topics hold
   identifiers, amounts and keyed hashes, never a name (ADR-0028).

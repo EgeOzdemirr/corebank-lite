@@ -18,6 +18,8 @@ services:
     build: *maven-seed
   open-banking-service:
     build: *maven-seed
+  aml-monitor:
+    build: *maven-seed
   gateway:
     build: *maven-seed
 

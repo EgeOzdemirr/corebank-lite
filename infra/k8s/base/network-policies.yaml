@@ -127,4 +127,4 @@ spec:
               app.kubernetes.io/name: prometheus
       ports:
         - port: 8090
-          endPort: 8095
+          endPort: 8096

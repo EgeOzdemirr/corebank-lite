@@ -29,7 +29,7 @@ import org.testcontainers.utility.MountableFile;
 
 /**
  * The whole system as containers, started once per test run and shared by all end-to-end tests: PostgreSQL with one
- * database per service, Redis, Kafka with the versioned topics, Keycloak with the repository's realm, and the four
+ * database per service, Redis, Kafka with the versioned topics, Keycloak with the repository's realm, and the
  * services and the gateway built from their jars with their own Dockerfiles. Images and versions are those of
  * docker-compose.yml. account-service serves its gRPC API over TLS with certificates from the repository's development
  * script, and transfer-service calls it with its service account token from Keycloak (ADR-0013). Redis runs the
@@ -51,6 +51,8 @@ public final class CorebankEnvironment {
     public static final String AUDIT_SERVICE = "audit-service";
     public static final String NOTIFICATION_SERVICE = "notification-service";
     public static final String OPEN_BANKING_SERVICE = "open-banking-service";
+    /** P4's transaction monitoring (ADR-0028): a Kafka Streams application with only its management port so far. */
+    public static final String AML_MONITOR = "aml-monitor";
     public static final String GATEWAY = "gateway";
     /**
      * The management panel as its browser reaches it; the realm's panel client sends a login back only to this address
@@ -115,7 +117,8 @@ public final class CorebankEnvironment {
             TRANSFER_SERVICE, "KAFKA_TRANSFER_SERVICE_PASSWORD",
             AUDIT_SERVICE, "KAFKA_AUDIT_SERVICE_PASSWORD",
             NOTIFICATION_SERVICE, "KAFKA_NOTIFICATION_SERVICE_PASSWORD",
-            OPEN_BANKING_SERVICE, "KAFKA_OPEN_BANKING_SERVICE_PASSWORD");
+            OPEN_BANKING_SERVICE, "KAFKA_OPEN_BANKING_SERVICE_PASSWORD",
+            AML_MONITOR, "KAFKA_AML_MONITOR_PASSWORD");
     private static final int ACCOUNT_HTTP_PORT = 8080;
     private static final String RECONCILIATION_EVERY_TEN_SECONDS = "*/10 * * * * *";
     private static final String RECONCILIATION_LOCK_AT_LEAST_FOR = "5s";
@@ -137,7 +140,8 @@ public final class CorebankEnvironment {
             GATEWAY, 8093,
             GATEWAY_SMALL_LIMITS, 8093,
             NOTIFICATION_SERVICE, 8094,
-            OPEN_BANKING_SERVICE, 8095);
+            OPEN_BANKING_SERVICE, 8095,
+            AML_MONITOR, 8096);
     private static final int REDIS_PORT = 6379;
     private static final String REDIS = "redis";
     /**
@@ -154,7 +158,7 @@ public final class CorebankEnvironment {
     private static final int OWNER_READ = 0400;
     private static final int PARTITIONS = 3;
     private static final List<String> DEAD_LETTER_TOPICS = List.of("banking.dlt.audit-service",
-            "banking.dlt.notification-service");
+            "banking.dlt.notification-service", "banking.dlt.aml-monitor");
     private static final Duration SERVICE_STARTUP_TIMEOUT = Duration.ofMinutes(3);
     /** Where the services find the development PKI (ADR-0013) inside their containers. */
     private static final String TLS_DIRECTORY = "/etc/corebank/tls/";
@@ -223,6 +227,7 @@ public final class CorebankEnvironment {
     private final GenericContainer<?> auditService;
     private final GenericContainer<?> notificationService;
     private final GenericContainer<?> openBankingService;
+    private final GenericContainer<?> amlMonitor;
     private final GenericContainer<?> gateway;
     private final GenericContainer<?> gatewaySmallLimits;
 
@@ -329,6 +334,7 @@ public final class CorebankEnvironment {
                 "OPEN_BANKING_SERVICE_CLIENT_SECRET", openBankingServiceClientSecret,
                 "OPEN_BANKING_PII_KEYS", openBankingPiiKeys,
                 "SPRING_APPLICATION_JSON", FAST_CONSENT_EXPIRY));
+        amlMonitor = service(AML_MONITOR, 0, Map.of());
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).
         gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL));
@@ -347,8 +353,8 @@ public final class CorebankEnvironment {
         Stream.of(postgres, redis, redisSmallLimits, kafka, keycloak, jaeger).parallel()
                 .forEach(GenericContainer::start);
         kafkaInit.start();
-        Stream.of(accountService, transferService, auditService, notificationService, openBankingService, gateway,
-                        gatewaySmallLimits)
+        Stream.of(accountService, transferService, auditService, notificationService, openBankingService, amlMonitor,
+                        gateway, gatewaySmallLimits)
                 .parallel().forEach(GenericContainer::start);
     }
 
@@ -490,7 +496,7 @@ public final class CorebankEnvironment {
         try {
             Files.createDirectories(directory);
             for (String service : List.of(ACCOUNT_SERVICE, TRANSFER_SERVICE, AUDIT_SERVICE, NOTIFICATION_SERVICE,
-                    OPEN_BANKING_SERVICE, GATEWAY, GATEWAY_SMALL_LIMITS)) {
+                    OPEN_BANKING_SERVICE, AML_MONITOR, GATEWAY, GATEWAY_SMALL_LIMITS)) {
                 if (container(service).isRunning()) {
                     Files.writeString(directory.resolve(service + ".log"), logs(service), StandardCharsets.UTF_8);
                 }
@@ -508,16 +514,14 @@ public final class CorebankEnvironment {
     }
 
     private GenericContainer<?> container(String service) {
-        return switch (service) {
-            case ACCOUNT_SERVICE -> accountService;
-            case TRANSFER_SERVICE -> transferService;
-            case AUDIT_SERVICE -> auditService;
-            case NOTIFICATION_SERVICE -> notificationService;
-            case OPEN_BANKING_SERVICE -> openBankingService;
-            case GATEWAY -> gateway;
-            case GATEWAY_SMALL_LIMITS -> gatewaySmallLimits;
-            default -> throw new IllegalArgumentException("Unknown service " + service);
-        };
+        GenericContainer<?> container = Map.of(ACCOUNT_SERVICE, accountService, TRANSFER_SERVICE, transferService,
+                AUDIT_SERVICE, auditService, NOTIFICATION_SERVICE, notificationService,
+                OPEN_BANKING_SERVICE, openBankingService, AML_MONITOR, amlMonitor, GATEWAY, gateway,
+                GATEWAY_SMALL_LIMITS, gatewaySmallLimits).get(service);
+        if (container == null) {
+            throw new IllegalArgumentException("Unknown service " + service);
+        }
+        return container;
     }
 
     private GenericContainer<?> service(String name, int httpPort, Map<String, String> environment) {
