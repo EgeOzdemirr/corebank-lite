@@ -1510,12 +1510,15 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 - **Alert contract and store (PR 6b, ADR-0028 amendment).** **Given:** the rest of the plan's step 6.
 
   **Checked rather than assumed:**
-  - The listener's gauge is tagged with the listener id (`alert-store`), not the group. Reading `ConsumerStateMetrics`
-    showed it, so the e2e pattern uses the listener id.
   - An e2e "aml-monitor reads the alerts" case with the console consumer would need a message on an empty topic, and
     any message there would reach the alert store and the audit trail as an invalid event. The case checks the alert
     store's consuming gauge instead: a refused Read sets it to 0.
 
-  **Wrong:** `uniqueItems` in the schema made jsonschema2pojo emit a Jackson 2 annotation that does not compile
-  under Jackson 3. Dropped; the domain refuses duplicates instead.
+  **Wrong:**
+  - `uniqueItems` in the schema made jsonschema2pojo emit a Jackson 2 annotation that does not compile under
+    Jackson 3. Dropped; the domain refuses duplicates instead.
+  - The e2e check of the alert store's gauge matched `consumer="alert-store"`. Reading `ConsumerStateMetrics` had
+    shown the listener id, but the consumer tag is the container's (`alert-store-0`); the listener id is the
+    `listener` tag. The e2e run caught it, with the gauge at 1.0 next to the failed match, and the pattern now uses
+    `listener`.
 
