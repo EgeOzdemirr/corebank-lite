@@ -98,11 +98,9 @@ services:
       KAFKA_TLS_CA: /etc/corebank/tls/ca.crt
       KAFKA_AML_MONITOR_PASSWORD: ${KAFKA_AML_MONITOR_PASSWORD:?set KAFKA_AML_MONITOR_PASSWORD in .env}
       TRACING_SAMPLING_PROBABILITY: "0.0"
+    # Not read-only, as in P1's stack: RocksDB loads its native library from /tmp, which a tmpfs mounts without exec.
     volumes:
       - service-ca:/etc/corebank/tls:ro
-    read_only: true
-    tmpfs:
-      - /tmp
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8096/actuator/health/readiness"]
       interval: 10s

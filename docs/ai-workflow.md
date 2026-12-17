@@ -1477,9 +1477,15 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     It passed only because the password was wrong. It now uses the generator's user, which truly does not exist in
     P1's stack.
 
-  **Wrong:** the first way of reading the user list took only its first line (`read -a` with a multi-line string);
-  ShellCheck's warning on the same line led to it, and a quick run of both cases confirmed the fix.
+  **Wrong:**
+  - The first way of reading the user list took only its first line (`read -a` with a multi-line string). ShellCheck's
+    warning on the same line led to it, and a quick run of both cases confirmed the fix.
+  - aml-monitor was made read-only with a tmpfs `/tmp`. Docker mounts a tmpfs without exec, so RocksDB's native
+    library could not load, and every stream thread failed and was replaced while health stayed UP, as designed. The
+    script's first message hid it: partitions that never committed show no lag, so the sum of the lags was 0. It now
+    counts them and prints the group. aml-monitor is no longer read-only, as in P1's stack.
 
   **Caught by:** reading the existing comment on image tags in `docker-compose.yml` (the tags); thinking through the
-  volume before the first run (the owner); ShellCheck (the user list).
+  volume before the first run (the owner); ShellCheck (the user list); the new CI smoke job and aml-monitor's own
+  warning line (the tmpfs).
 

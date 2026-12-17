@@ -51,7 +51,11 @@ while true; do
   if ((published > 0 && lag == 0 && pending == 0)); then
     break
   fi
-  ((SECONDS < deadline)) || fail "aml-monitor did not catch up in ${WAIT_SECONDS}s: $published events, lag $lag"
+  if ((SECONDS >= deadline)); then
+    kafka_tool kafka-consumer-groups.sh --describe --group "$DETECTION_GROUP" >&2 || true
+    fail "aml-monitor did not catch up in ${WAIT_SECONDS}s: $published events, lag $lag," \
+      "$pending partitions without a committed offset; its log says why (docker compose logs aml-monitor)"
+  fi
   sleep "$POLL_SECONDS"
 done
 
