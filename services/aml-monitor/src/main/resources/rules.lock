@@ -1,0 +1,8 @@
+# SHA-256 of every rule version's parameters (aml-rules.yml, ADR-0028), one line per version: rule, version, digest.
+# Lines are only ever added: a locked version keeps its parameters for good, and alerts name it. A changed parameter or
+# weight is a new version in aml-rules.yml and a new line here; RulesLockTest fails the build until both agree and
+# names the line to add. The digest covers RuleDefinition's canonical text (rule, version, weight, parameters).
+R01 1 eedc96319ad0202de8c7b4c592320e0b6eb63a1cd163151a0955b5374986e3fb
+R02 1 5e6c2c5aa3e068767ae8340e050ae9c68c4804002287708d1fe2ee3fbfd761bf
+R03 1 11cfe8f5a327c9e3a0c97f24e1a407d2e7ca808c5f62edd6ca0d0a3fd88d33dc
+R04 1 0568cf28812617c200cc42a5fcdcaf123d674d066048e468c9627f43d1e7368a

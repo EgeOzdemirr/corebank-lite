@@ -1,0 +1,38 @@
+# The rule versions in force (ADR-0028): one version of each rule, its weight in the risk score and its parameters.
+# Thresholds live here, never in code. A changed parameter or weight is a new version with its own line in rules.lock;
+# the build fails when a locked version's parameters change (RulesLockTest), and the service does not start with a
+# version whose parameters differ from rules.lock or from the ones it was registered with. Changes go through a pull
+# request, so the change-management controls cover them. Amounts are in the currency below; durations are ISO-8601 or
+# Spring's short form (24h, 90d).
+corebank:
+  aml:
+    rules:
+      currency: TRY
+      # R01: several transfers from one account within the window, each just below the approval threshold.
+      structuring:
+        version: 1
+        weight: 1.00
+        threshold: 50000.00
+        band-from: 0.900
+        band-until: 1.000
+        window: 24h
+        minimum-transfers: 3
+      # R02: most of a large incoming amount leaves the account again soon.
+      pass-through:
+        version: 1
+        weight: 1.50
+        window: 24h
+        minimum-outgoing-share: 0.900
+        minimum-incoming: 25000.00
+      # R03: a large transfer after a long time without any.
+      dormant-account:
+        version: 1
+        weight: 1.00
+        quiet-period: 90d
+        minimum-amount: 35000.00
+      # R04: a large transfer in the first days after the account was opened.
+      new-account:
+        version: 1
+        weight: 1.00
+        period-after-opening: 7d
+        minimum-amount: 35000.00

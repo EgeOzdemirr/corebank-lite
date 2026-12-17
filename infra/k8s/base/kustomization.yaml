@@ -63,6 +63,9 @@ configMapGenerator:
       - TRANSFER_SERVICE_GRPC_TARGET=static://transfer-service:9091
       - GRPC_TLS_CA=file:/etc/corebank/tls/ca.crt
       - KEYCLOAK_TOKEN_URI=http://keycloak:8080/realms/corebank/protocol/openid-connect/token
+  - name: aml-monitor
+    literals:
+      - AML_DB_URL=jdbc:postgresql://postgres:5432/corebank_aml
   - name: gateway
     literals:
       - REDIS_HOST=redis

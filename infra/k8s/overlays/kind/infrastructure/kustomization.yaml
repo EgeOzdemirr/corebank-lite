@@ -27,7 +27,7 @@ configMapGenerator:
     literals:
       - PGHOST=postgres
       - POSTGRES_DB=corebank_account
-      - SERVICE_DATABASES=corebank_transfer corebank_audit corebank_notification corebank_open_banking
+      - SERVICE_DATABASES=corebank_transfer corebank_audit corebank_notification corebank_open_banking corebank_aml
   # The topics of docker-compose.yml's kafka-init (ADR-0025).
   - name: kafka-init
     literals:

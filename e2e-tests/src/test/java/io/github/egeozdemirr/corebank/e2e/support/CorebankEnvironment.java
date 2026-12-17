@@ -71,6 +71,7 @@ public final class CorebankEnvironment {
     static final String AUDIT_DATABASE = "corebank_audit";
     static final String NOTIFICATION_DATABASE = "corebank_notification";
     static final String OPEN_BANKING_DATABASE = "corebank_open_banking";
+    static final String AML_DATABASE = "corebank_aml";
 
     private static final String POSTGRES_IMAGE = "postgres:18-alpine";
     private static final String REDIS_IMAGE = "redis:8-alpine";
@@ -236,7 +237,7 @@ public final class CorebankEnvironment {
                 .withNetwork(network).withNetworkAliases("postgres")
                 .withDatabaseName(ACCOUNT_DATABASE).withUsername(DATABASE_USER).withPassword(databasePassword)
                 .withEnv("SERVICE_DATABASES", String.join(" ", TRANSFER_DATABASE, AUDIT_DATABASE,
-                        NOTIFICATION_DATABASE, OPEN_BANKING_DATABASE))
+                        NOTIFICATION_DATABASE, OPEN_BANKING_DATABASE, AML_DATABASE))
                 // docker compose runs the same script on every start (postgres-databases); here, from the init
                 // directory of a fresh database, over the local socket.
                 .withCopyFileToContainer(MountableFile.forHostPath(
@@ -334,7 +335,10 @@ public final class CorebankEnvironment {
                 "OPEN_BANKING_SERVICE_CLIENT_SECRET", openBankingServiceClientSecret,
                 "OPEN_BANKING_PII_KEYS", openBankingPiiKeys,
                 "SPRING_APPLICATION_JSON", FAST_CONSENT_EXPIRY));
-        amlMonitor = service(AML_MONITOR, 0, Map.of());
+        amlMonitor = service(AML_MONITOR, 0, Map.of(
+                "AML_DB_URL", jdbcUrlInNetwork(AML_DATABASE),
+                "AML_DB_USERNAME", DATABASE_USER,
+                "AML_DB_PASSWORD", databasePassword));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).
         gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL));

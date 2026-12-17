@@ -1494,4 +1494,17 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **Caught by:** reading the existing comment on image tags in `docker-compose.yml` (the tags); thinking through the
   volume before the first run (the owner); ShellCheck (the user list); the new CI smoke job, aml-monitor's own
   warning line (the tmpfs) and the broker's InvalidTimestampException (the period).
+- **Rule versions (PR 6a, ADR-0028 amendment).** **Given:** the plan's step 6 (database, rule parameters, `rules.lock`,
+  `rule_version`, alert contract and store). I split it into two pull requests, as P1 split its larger steps. This
+  one covers the database and the rule versions; the alert contract and the alert store follow in the next.
+
+  **Checked rather than assumed:**
+  - A duration's canonical text is Java's `Duration.toString()`, so 90 days reads `PT2160H`. The lock's digests
+    were computed outside Java from the same text, and `RulesLockTest` confirmed them.
+  - Spring Boot's `spring.config.import` lets an environment variable override a rule parameter. The registration
+    check sees the changed digest and stops the start, so an override cannot slip in without a new version.
+
+  **Wrong:** private helper methods named like the record's components (`structuring()`) would have clashed with
+  the implicit accessors; renamed before compiling. Checkstyle caught a magic index in the lock reader and a long
+  line.
 

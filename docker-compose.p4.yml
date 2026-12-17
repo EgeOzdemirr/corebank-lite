@@ -1,11 +1,11 @@
-# P4 without P1 (ADR-0028): Kafka, aml-monitor and the synthetic generator in a compose project of their own,
-# corebank-p4, beside or instead of P1's stack. scripts/p4-standalone.sh runs it:
-#   docker compose -f docker-compose.p4.yml up -d --build --wait     # Kafka, its users and topics, aml-monitor
+# P4 without P1 (ADR-0028): PostgreSQL, Kafka, aml-monitor and the synthetic generator in a compose project of their
+# own, corebank-p4, beside or instead of P1's stack. scripts/p4-standalone.sh runs it:
+#   docker compose -f docker-compose.p4.yml up -d --build --wait   # database, Kafka, users and topics, aml-monitor
 #   docker compose -f docker-compose.p4.yml run --rm synthetic-generator
 # The generator's Kafka user exists only here: P1's stack never creates it, so synthetic transfers cannot reach P1's
 # consumers or its audit trail. Nothing is published to the host. Values come from the same .env as P1's stack; only
-# KAFKA_SYNTHETIC_GENERATOR_PASSWORD is new. The services P4 adds later join this project when they arrive (its
-# database with the alert table, Keycloak, the gateway and the panel with the API).
+# KAFKA_SYNTHETIC_GENERATOR_PASSWORD is new. The services P4 adds later join this project when they arrive (Keycloak,
+# the gateway and the panel with the API).
 name: corebank-p4
 
 # Kafka and kafka-init run the repository's Kafka image (infra/kafka/Dockerfile), built on every "up" as in P1's stack.
@@ -39,6 +39,23 @@ services:
       - service-ca:/service-ca
       - kafka-tls:/kafka-tls
     restart: "no"
+
+  # aml-monitor's database, the only one here: rule versions now, alerts and cases as they arrive (ADR-0028). No port
+  # on the host.
+  postgres:
+    image: postgres:18-alpine
+    networks: [p4]
+    environment:
+      POSTGRES_DB: ${AML_DB_NAME:?set AML_DB_NAME in .env}
+      POSTGRES_USER: ${AML_DB_USERNAME:?set AML_DB_USERNAME in .env}
+      POSTGRES_PASSWORD: ${AML_DB_PASSWORD:?set AML_DB_PASSWORD in .env}
+    volumes:
+      - p4-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   # Single-node KRaft broker, SASL_SSL with SCRAM users only, as in P1's stack (ADR-0025); no port on the host.
   kafka:
@@ -91,9 +108,14 @@ services:
     image: corebank-p4/aml-monitor:local
     networks: [p4]
     depends_on:
+      postgres:
+        condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
     environment:
+      AML_DB_URL: jdbc:postgresql://postgres:5432/${AML_DB_NAME}
+      AML_DB_USERNAME: ${AML_DB_USERNAME}
+      AML_DB_PASSWORD: ${AML_DB_PASSWORD}
       KAFKA_BOOTSTRAP_SERVERS: kafka:19093
       KAFKA_TLS_CA: /etc/corebank/tls/ca.crt
       KAFKA_AML_MONITOR_PASSWORD: ${KAFKA_AML_MONITOR_PASSWORD:?set KAFKA_AML_MONITOR_PASSWORD in .env}
@@ -138,6 +160,7 @@ services:
 volumes:
   service-ca:
   kafka-tls:
+  p4-postgres-data:
   # The labels of the last run (labels.jsonl): which events form which pattern, by ids only.
   p4-labels:
 

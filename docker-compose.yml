@@ -88,6 +88,7 @@ services:
         ${AUDIT_DB_NAME:?set AUDIT_DB_NAME in .env}
         ${NOTIFICATION_DB_NAME:?set NOTIFICATION_DB_NAME in .env}
         ${OPEN_BANKING_DB_NAME:?set OPEN_BANKING_DB_NAME in .env}
+        ${AML_DB_NAME:?set AML_DB_NAME in .env}
     restart: "no"
 
   # Idempotency store of transfer-service (ADR-0006). TLS only, with a certificate from the development CA of
@@ -497,12 +498,17 @@ services:
     image: corebank-lite/aml-monitor:local
     networks: [backend]
     depends_on:
+      postgres-databases:
+        condition: service_completed_successfully
       kafka-init:
         condition: service_completed_successfully
       jaeger:
         condition: service_started
     environment:
       <<: *service-environment
+      AML_DB_URL: jdbc:postgresql://postgres:5432/${AML_DB_NAME}
+      AML_DB_USERNAME: ${AML_DB_USERNAME}
+      AML_DB_PASSWORD: ${AML_DB_PASSWORD}
       KAFKA_AML_MONITOR_PASSWORD: ${KAFKA_AML_MONITOR_PASSWORD:?set KAFKA_AML_MONITOR_PASSWORD in .env}
     volumes:
       - service-ca:/etc/corebank/tls:ro
