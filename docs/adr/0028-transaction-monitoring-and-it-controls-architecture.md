@@ -243,3 +243,25 @@ no lag left and its dead-letter topic is empty; CI runs it as the job "P4 standa
   reads no clock to check). P1's services stamp `occurredAt` from their own clocks; a clock more than an hour ahead
   would stop detection the same way. That is an open limit. `CorebankConsumerNotConsuming` may miss it, because each
   replaced thread runs briefly before it fails again; the detection group's lag would show it.
+
+## Amendment: rule versions (2026-12-18)
+
+aml-monitor gets its database (`corebank_aml`, JDBC and Flyway, no JPA) and the rules their parameters. Detection
+itself comes next.
+
+- **Parameters in the repository.** `services/aml-monitor/src/main/resources/aml-rules.yml` holds one version of each
+  rule: its weight in the risk score and its typed parameters (R01 threshold, band, window and count; R02 window,
+  outgoing share and smallest incoming amount; R03 quiet period and amount; R04 period after opening and amount).
+  Each rule has its own value object in the domain. A missing or invalid value stops the start.
+- **A version's parameters are fixed.** A version's canonical text names the rule, the version, the weight and every
+  parameter, one `name=value` per line; `rules.lock` keeps its SHA-256, one line per version, and lines are only
+  added. `RulesLockTest` fails the build when a locked version's parameters change or a new version has no line, and
+  names the line to add. A changed threshold is therefore a new version, reviewed in a pull request.
+- **The start registers them.** The versions in force are written to `rule_version` (append-only: triggers refuse
+  UPDATE, DELETE and TRUNCATE) before any event is read. A version that differs from `rules.lock`, or from the
+  parameters it was registered with, stops the start; so does an environment variable that overrides a parameter.
+  Alerts will name a row of this table, so a version means the same parameters for every alert.
+- **Split from the plan's step.** The alert contract, its topic and ACLs, the audit chain's access and the alert
+  store follow in a pull request of their own. The `TransactionRule` interface arrives with the first rule that
+  implements it.
+

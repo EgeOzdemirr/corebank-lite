@@ -12,7 +12,7 @@ cp .env.example .env
 database_password=$(openssl rand -hex 24)
 {
   for name in ACCOUNT_DB_PASSWORD TRANSFER_DB_PASSWORD AUDIT_DB_PASSWORD NOTIFICATION_DB_PASSWORD \
-      OPEN_BANKING_DB_PASSWORD; do
+      OPEN_BANKING_DB_PASSWORD AML_DB_PASSWORD; do
     echo "$name=$database_password"
   done
   echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)"

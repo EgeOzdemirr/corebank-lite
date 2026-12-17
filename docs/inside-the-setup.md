@@ -39,7 +39,7 @@ debug account-service; transfer-service on the host reaches account-service in c
 `localhost:8083`. Prometheus does not scrape a service on the host. `docker compose up -d` brings the containers back.
 
 The one-shot service `postgres-databases` creates the other services' databases (`TRANSFER_DB_NAME`, `AUDIT_DB_NAME`,
-`NOTIFICATION_DB_NAME`, `OPEN_BANKING_DB_NAME`) on every `docker compose up`, before any service starts: a database that
+`NOTIFICATION_DB_NAME`, `OPEN_BANKING_DB_NAME`, `AML_DB_NAME`) on every `docker compose up`, before any service starts: a database that
 is missing is created for the shared database user, one that exists is left as it is (ADR-0026). A data volume created
 before a service existed therefore gets that service's database without losing anything.
 

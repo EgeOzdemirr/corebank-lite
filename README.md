@@ -166,6 +166,7 @@ grep -q "^TRANSFER_DB_PASSWORD=." .env || echo "TRANSFER_DB_PASSWORD=$(grep '^AC
 grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
 grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
 grep -q "^OPEN_BANKING_DB_PASSWORD=." .env || echo "OPEN_BANKING_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
+grep -q "^AML_DB_PASSWORD=." .env || echo "AML_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
 grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
+import io.github.egeozdemirr.corebank.aml.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.TestMessages;
 import io.github.egeozdemirr.corebank.aml.support.TopicClient;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
@@ -29,7 +30,7 @@ import org.testcontainers.kafka.KafkaContainer;
  * changelog.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(KafkaContainerConfiguration.class)
+@Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
 class DetectionIT {
 
     private static final String POSTED = EventCatalog.TRANSFER_POSTED_V1.topic();

@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
+import io.github.egeozdemirr.corebank.aml.support.PostgresContainerConfiguration;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  * of the actuator, and no other path, answers.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(KafkaContainerConfiguration.class)
+@Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
 class ManagementEndpointsIT {
 
     private static final int OK = 200;

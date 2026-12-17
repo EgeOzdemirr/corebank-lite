@@ -2,8 +2,20 @@ spring:
   application:
     name: aml-monitor
   config:
-    # Local runs read secrets from the repository's .env (never committed); containers get real env variables.
-    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+    # The rule versions in force (aml-rules.yml, ADR-0028). Local runs read secrets from the repository's .env (never
+    # committed); containers get real env variables.
+    import: "classpath:aml-rules.yml,optional:file:.env[.properties],optional:file:../../.env[.properties]"
+  datasource:
+    url: ${AML_DB_URL:jdbc:postgresql://localhost:5432/corebank_aml}
+    username: ${AML_DB_USERNAME}
+    password: ${AML_DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        # PostgreSQL copies the whole failing row ("Failing row contains ...") into constraint errors; keep row data out
+        # of logged stack traces as a rule.
+        logServerErrorDetail: false
+  flyway:
+    locations: classpath:db/migration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9093}
     # Kafka accepts only SASL_SSL with SCRAM-SHA-512 users (ADR-0025). This service's user and password; no default for

@@ -20,6 +20,7 @@ spec:
                   - audit-service
                   - notification-service
                   - open-banking-service
+                  - aml-monitor
                   - postgres-databases
       ports:
         - port: 5432

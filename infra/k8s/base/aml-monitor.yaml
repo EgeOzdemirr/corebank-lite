@@ -35,6 +35,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: corebank-common
+            - configMapRef:
+                name: aml-monitor
             - secretRef:
                 name: aml-monitor-env
           securityContext:

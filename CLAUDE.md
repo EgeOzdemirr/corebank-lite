@@ -80,7 +80,7 @@ Context for AI assistants (and humans) working in this repository.
   which forwards `/api/` and `/audit/` to the gateway (ADR-0020, ADR-0022). npm, not Maven; Node >= 24.15.
 - P4 (ADR-0028), added step by step: `services/aml-monitor/` (transaction monitoring: Kafka Streams detection, a
   plain consumer that stores alerts under ADR-0010, sanctions screening, risk score, cases; HTTP 8085, management
-  8096, database `corebank_aml`), `services/itgc-controls/` (IT general controls, independent of the systems it
+  8096, database `corebank_aml`, JDBC only), `services/itgc-controls/` (IT general controls, independent of the systems it
   tests: its own database `corebank_itgc`, Keycloak client and Kafka user, read-only rights only; HTTP 8086,
   management 8097) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
   without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
@@ -146,7 +146,9 @@ infrastructure (implements application ports)
   content in any log.
 - P4's own events (`banking.aml.*`, `banking.itgc.*`) carry identifiers, rule ids and versions, scores and reason
   codes only: no name, IBAN or free text. Every alert keeps the events that triggered it and its rule's version;
-  thresholds come from versioned configuration, never from code (ADR-0028).
+  thresholds come from versioned configuration, never from code (ADR-0028): aml-monitor's `aml-rules.yml`, whose
+  versions `rules.lock` pins (`RulesLockTest` fails the build on a changed parameter) and the append-only
+  `rule_version` table keeps.
 - Kafka rights come with the change that uses them: aml-monitor reads only the topics its topology consumes
   (`MonitoredTopics` and `infra/kafka/acls.sh` change together), and `KafkaAccessControlE2EIT` pins the refusals.
 - Kafka Streams (aml-monitor only): `application.id` starts with the service's group prefix, so its internal topics
