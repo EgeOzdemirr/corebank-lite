@@ -1361,3 +1361,31 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     for a reversal.
 
   **Caught by:** the owner's review. The heading check cannot see wording.
+
+## P4: transaction monitoring and IT general controls
+
+- **Plan (2026-12-17).** **Given:** the private project guide (common standards and the P4 section), the P4 handover
+  note, CLAUDE.md, this file and the ADRs that P4 builds on (0001, 0010, 0011, 0012, 0014, 0018, 0023, 0025, 0026),
+  with the owner's eight points: architecture, personal data, sanctions lists, versioned rules, case management, IT
+  general controls, evidence packs with a COBIT 2019 and BDDK mapping, and the optional parts.
+
+  **Checked rather than assumed:**
+  - The repository's ruleset requires no approving review, and none of the 84 merged P1 pull requests has one. The
+    change management control will report this; the owner decided to accept the risk with a dated, reviewed
+    acceptance and compensating controls, shown in the report as accepted, never hidden.
+  - The three public sanctions lists (OFAC, UN, EU) name real people, so only synthetic lists in their formats enter
+    the repository, whatever their licences say. None of the three states an open licence that could be confirmed.
+  - The Kafka client managed by Spring Boot 4.1.3 is 4.2.2 (Apache-2.0); the broker is 4.3.1.
+
+  **Wrong:**
+  - The first draft was written without the guide's P4 section, which was not in the repository's private folder.
+    It planned six weeks instead of the guide's three, missed rules the guide lists (dormant account, round trips,
+    a whitelist for sanctions hits, a risk score, a report draft) and added rules it does not. The owner supplied the
+    section and the plan was redone against it.
+  - The draft put the IT general controls inside aml-monitor. The owner moved them into a service of their own: a
+    control cannot live inside the system it tests, and the Keycloak and GitHub read rights should not sit next to
+    personal data (ADR-0028).
+  - The draft had one retention period for a case. Erasing its personal fields and keeping its record (rule, version,
+    decision, reason, who closed and who approved) are now separate, the record kept for false positives too.
+
+  **Caught by:** the owner's review of the plan.

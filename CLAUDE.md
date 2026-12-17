@@ -4,9 +4,10 @@ Context for AI assistants (and humans) working in this repository.
 
 ## Scope
 
-- **Scope is P1 only** (mini core banking: account, transfer, ledger services), plus the P1 items that prepare for
-  the later transaction monitoring component (P4). P2, P3 and P5 are out of scope.
-- The binding project guide is `docs/private/proje-rehberi.md` (git-ignored; ask the owner if it is missing).
+- **Scope is P1 and P4.** P1 (mini core banking: account, transfer, ledger services) is complete; P4 (transaction
+  monitoring and IT general controls) is being built on top of it. P2, P3 and P5 are out of scope.
+- The binding project guide is `docs/private/proje-rehberi.md` (common standards and P1) with
+  `docs/private/proje-rehberi-p4.md` (P4); both git-ignored, ask the owner if one is missing.
 - Follow the roadmap: do only the step that was asked for, nothing ahead of it.
 
 ## Architecture
@@ -76,7 +77,13 @@ Context for AI assistants (and humans) working in this repository.
   topic, an event field, a role or an ACL updates it. `docs/inside-the-setup.md`: how the compose setup works.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
   which forwards `/api/` and `/audit/` to the gateway (ADR-0020, ADR-0022). npm, not Maven; Node >= 24.15.
-- Reserved for P4: `services/aml-monitor/` and `tools/synthetic-generator/` (do not create them yet).
+- P4 (ADR-0028), added step by step: `services/aml-monitor/` (transaction monitoring: Kafka Streams detection, a
+  plain consumer that stores alerts under ADR-0010, sanctions screening, risk score, cases; HTTP 8085, management
+  8096, database `corebank_aml`), `services/itgc-controls/` (IT general controls, independent of the systems it
+  tests: its own database `corebank_itgc`, Keycloak client and Kafka user, read-only rights only; HTTP 8086,
+  management 8097) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
+  without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish). aml-monitor
+  holds no Keycloak admin right and no GitHub token; Streams state and P4's own events hold no name.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, created when
   missing on every start by `postgres-databases`, Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and
   the six services, built from source by the root `Dockerfile`
@@ -93,7 +100,8 @@ Context for AI assistants (and humans) working in this repository.
 - Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081 and gRPC 9091, audit-service HTTP 8082,
   gateway 8083, open-banking-service HTTP 8084, panel 4200;
   management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8095; Prometheus 9095,
-  Grafana 3000 and Jaeger 16686 (UI) and 4318 (OTLP) in compose (all configurable through `.env`).
+  Grafana 3000 and Jaeger 16686 (UI) and 4318 (OTLP) in compose (all configurable through `.env`). P4 takes
+  aml-monitor HTTP 8085 and management 8096, itgc-controls HTTP 8086 and management 8097 as they arrive.
 - Tracing (ADR-0019): the outbox stores each event's `traceparent` and the relay sends it as a Kafka header; logs are
   ECS JSON with `traceId`. Never put personal data in span attributes.
 
@@ -112,7 +120,8 @@ infrastructure (implements application ports)
 - `api`: HTTP and gRPC translation only (request -> command, result -> response). One exception handler per protocol
   (`GlobalExceptionHandler`, `GrpcExceptionTranslator`), both mapping by `ErrorCategory`.
 - `infrastructure`: JPA/JDBC adapters, outbox, configuration. Only the outbox adapter knows the event contracts; only
-  the gRPC adapter knows the gRPC contracts; only the outbox library talks to Kafka (ADR-0007).
+  the gRPC adapter knows the gRPC contracts; only the outbox library talks to Kafka (ADR-0007), apart from consumers
+  and aml-monitor's Kafka Streams topology, which live in infrastructure (ADR-0028).
 
 ## P4 integration rules
 
@@ -129,6 +138,12 @@ infrastructure (implements application ports)
   `processed_events` written in the same transaction as the effect. Only invalid events go to `banking.dlt.<service>`
   (one ERROR line: eventId, topic, error type); everything else is retried without limit, never skipped. No message
   content in any log.
+- P4's own events (`banking.aml.*`, `banking.itgc.*`) carry identifiers, rule ids and versions, scores and reason
+  codes only: no name, IBAN or free text. Every alert keeps the events that triggered it and its rule's version;
+  thresholds come from versioned configuration, never from code (ADR-0028).
+- Kafka Streams (aml-monitor only): `application.id` starts with the service's group prefix, so its internal topics
+  and transactional ids fall under the service's prefixed ACLs; its state stores and changelog topics hold
+  identifiers, amounts and keyed hashes, never a name (ADR-0028).
 
 ## Code rules (SOLID and Clean Code are binding)
 
