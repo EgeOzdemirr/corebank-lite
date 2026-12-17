@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.aml.support.TestMessages;
@@ -53,7 +54,7 @@ class DetectionTopologyTest {
     @TempDir
     private Path stateDirectory;
 
-    private final Counter deadLettered = DetectionConfig.deadLetteredCounter(new SimpleMeterRegistry());
+    private final Counter deadLettered = DeadLetters.counter(new SimpleMeterRegistry());
     private TopologyTestDriver driver;
     private TestInputTopic<String, String> posted;
     private TestInputTopic<String, String> opened;
@@ -166,7 +167,7 @@ class DetectionTopologyTest {
         assertThat(deadLetter.key()).isEqualTo(accountId.toString());
         assertThat(new String(deadLetter.value(), StandardCharsets.UTF_8)).isEqualTo(wrongType);
         Headers headers = deadLetter.headers();
-        assertThat(text(headers, DeadLetterRouting.EVENT_ID_HEADER)).isEqualTo(eventId.toString());
+        assertThat(text(headers, DeadLetters.EVENT_ID_HEADER)).isEqualTo(eventId.toString());
         assertThat(text(headers, KafkaHeaders.DLT_ORIGINAL_TOPIC)).isEqualTo(POSTED);
         assertThat(headers.lastHeader(KafkaHeaders.DLT_ORIGINAL_PARTITION).value())
                 .isEqualTo(ByteBuffer.allocate(Integer.BYTES).putInt(0).array());
@@ -226,7 +227,7 @@ class DetectionTopologyTest {
     @Test
     void deadLetterLine_neverQuotesAMalformedEventIdHeader(CapturedOutput output) {
         UUID accountId = UUID.randomUUID();
-        Headers smuggling = new RecordHeaders().add(DeadLetterRouting.EVENT_ID_HEADER,
+        Headers smuggling = new RecordHeaders().add(DeadLetters.EVENT_ID_HEADER,
                 TestMessages.BENEFICIARY_NAME.getBytes(StandardCharsets.UTF_8));
 
         posted.pipeInput(new TestRecord<>(accountId.toString(), "not json", smuggling, PUBLISHED_AT));
@@ -240,7 +241,7 @@ class DetectionTopologyTest {
     }
 
     private static Headers eventIdHeader(UUID eventId) {
-        return new RecordHeaders().add(DeadLetterRouting.EVENT_ID_HEADER,
+        return new RecordHeaders().add(DeadLetters.EVENT_ID_HEADER,
                 eventId.toString().getBytes(StandardCharsets.UTF_8));
     }
 

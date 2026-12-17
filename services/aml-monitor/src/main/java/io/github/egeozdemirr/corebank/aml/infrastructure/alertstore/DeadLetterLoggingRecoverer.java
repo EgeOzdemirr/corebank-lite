@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.alertstore;
 
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import io.micrometer.core.instrument.Counter;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
@@ -29,7 +30,7 @@ final class DeadLetterLoggingRecoverer implements ConsumerRecordRecoverer {
         deadLetterPublisher.accept(message, exception);
         deadLettered.increment();
         LOG.error("Event sent to the dead-letter topic; its alert is not stored until it is reprocessed: "
-                        + "eventId={} topic={} errorType={}", MessageLogFields.eventId(message), message.topic(),
-                MessageLogFields.errorType(exception));
+                        + "eventId={} topic={} errorType={}", DeadLetters.eventId(message.headers()), message.topic(),
+                DeadLetters.errorType(exception));
     }
 }

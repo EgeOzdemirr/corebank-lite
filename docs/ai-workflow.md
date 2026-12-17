@@ -1521,4 +1521,7 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     shown the listener id, but the consumer tag is the container's (`alert-store-0`); the listener id is the
     `listener` tag. The e2e run caught it, with the gauge at 1.0 next to the failed match, and the pattern now uses
     `listener`.
+  - I copied notification-service's message log helpers into the alert store, though aml-monitor's detection already
+    had the same event-id parsing and dead-letter counter. SonarCloud's duplication gate (3.5% of new lines) caught
+    it. Both now use one `DeadLetters` class in `infrastructure.messaging`.
 

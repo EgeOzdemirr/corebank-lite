@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -68,7 +69,7 @@ class DetectionIT {
         assertThat(TopicClient.text(deadLetter.value())).isEqualTo(wrongType);
         assertThat(TopicClient.text(deadLetter.headers().lastHeader(KafkaHeaders.DLT_ORIGINAL_TOPIC).value()))
                 .isEqualTo(POSTED);
-        assertThat(meters.get(DetectionConfig.DEAD_LETTERED_METER).counter().count()).isPositive();
+        assertThat(meters.get(DeadLetters.METER).counter().count()).isPositive();
     }
 
     @Test

@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.alertstore;
 
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import io.github.egeozdemirr.corebank.aml.domain.alert.InvalidAlertException;
-import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -32,29 +32,17 @@ class AlertStoreConsumerConfig {
     /** Lets Kafka choose the partition of the dead-letter topic from the message key (the account id). */
     private static final int ANY_PARTITION = -1;
 
-    static final String DEAD_LETTERED_METER = "corebank.consumer.dead.lettered";
-
     @Bean
     DefaultErrorHandler alertStoreErrorHandler(KafkaOperations<?, ?> kafkaOperations, AlertStoreProperties properties,
                                                MeterRegistry meters) {
         DeadLetterPublishingRecoverer deadLetterPublisher = new DeadLetterPublishingRecoverer(kafkaOperations,
                 (message, exception) -> new TopicPartition(properties.deadLetterTopic(), ANY_PARTITION));
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(
-                new DeadLetterLoggingRecoverer(deadLetterPublisher, deadLetteredCounter(meters)),
+                new DeadLetterLoggingRecoverer(deadLetterPublisher, DeadLetters.counter(meters)),
                 unlimitedBackOff(properties));
         errorHandler.addNotRetryableExceptions(InvalidAlertException.class);
         errorHandler.setRetryListeners(new FailedAttemptLogger());
         return errorHandler;
-    }
-
-    /**
-     * One counter for the consumer, registered at zero on startup, so Prometheus's {@code increase} sees the first dead
-     * letter (ADR-0018). The topic is in the ERROR line instead.
-     */
-    static Counter deadLetteredCounter(MeterRegistry meters) {
-        return Counter.builder(DEAD_LETTERED_METER)
-                .description("Events sent to the dead-letter topic because they can never be processed")
-                .register(meters);
     }
 
     /** Replaces Spring Boot's default listener, which logs the key and the whole message of every failed send. */

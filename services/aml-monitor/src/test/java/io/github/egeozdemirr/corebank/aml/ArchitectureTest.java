@@ -34,6 +34,7 @@ class ArchitectureTest {
     private static final String INFRASTRUCTURE = "..aml.infrastructure..";
     private static final String DETECTION = "..aml.infrastructure.detection..";
     private static final String ALERT_STORE = "..aml.infrastructure.alertstore..";
+    private static final String MESSAGING = "..aml.infrastructure.messaging..";
 
     @ArchTest
     static final ArchRule LAYERS_RESPECT_DEPENDENCY_DIRECTION = layeredArchitecture()
@@ -69,7 +70,7 @@ class ArchitectureTest {
 
     @ArchTest
     static final ArchRule ONLY_DETECTION_AND_THE_ALERT_STORE_KNOW_KAFKA = noClasses()
-            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE)
+            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE, MESSAGING)
             .should().dependOnClassesThat().resideInAnyPackage("org.apache.kafka..", "org.springframework.kafka..");
 
     /** Rows will be written with SQL only; an ORM would hide when and how rows are touched. */
