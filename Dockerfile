@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     --mount=type=bind,from=maven-seed,target=/maven-seed \
     cp -a /maven-seed/. /root/.m2/ && \
     ./mvnw --batch-mode --quiet ${MAVEN_OFFLINE} package -DskipTests -Dcheckstyle.skip --also-make --projects \
-      :account-service,:transfer-service,:audit-service,:notification-service,:open-banking-service,:gateway,:aml-monitor
+      :account-service,:transfer-service,:audit-service,:notification-service,:open-banking-service,:gateway,:aml-monitor,:synthetic-generator
 
 # A fixed non-root user. The jar belongs to root and is only readable, and nothing else is written, so the image also
 # runs under an arbitrary UID in group 0 (OpenShift's restricted policy).
@@ -59,3 +59,12 @@ COPY --from=build /workspace/services/aml-monitor/target/*.jar /app/app.jar
 FROM runtime AS gateway
 EXPOSE 8083 8093
 COPY --from=build /workspace/services/gateway/target/*.jar /app/app.jar
+
+# The synthetic generator (ADR-0028): runs once, publishes, writes its labels and exits; no port. Only the standalone
+# P4 project (docker-compose.p4.yml) builds it.
+FROM runtime AS synthetic-generator
+# The labels' directory belongs to the runtime user; a new named volume mounted on it takes that owner.
+USER 0
+RUN install --directory --owner 10001 --group 0 --mode 0770 /labels
+USER 10001
+COPY --from=build /workspace/tools/synthetic-generator/target/*.jar /app/app.jar

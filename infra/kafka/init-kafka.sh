@@ -7,8 +7,10 @@
 # existing ACLs stay. The calls run side by side (kafka-calls.sh, next to this script): one JVM each is the cost.
 #
 # Needs KAFKA_BOOTSTRAP (default kafka:19093), KAFKA_ADMIN_PASSWORD, ca.crt in KAFKA_TLS_DIRECTORY, TOPICS,
-# DEAD_LETTER_TOPICS, PARTITIONS, RETENTION_MS, DEAD_LETTER_RETENTION_MS, and one KAFKA_<SERVICE>_PASSWORD per user
-# below.
+# DEAD_LETTER_TOPICS, PARTITIONS, RETENTION_MS, DEAD_LETTER_RETENTION_MS, and one KAFKA_<SERVICE>_PASSWORD per user.
+# The users are P1's services and aml-monitor, unless KAFKA_USERS lists others as user:PASSWORD_VARIABLE pairs: the
+# standalone P4 project (docker-compose.p4.yml) lists aml-monitor and the synthetic generator, whose user exists
+# nowhere else (ADR-0028).
 set -euo pipefail
 
 readonly BOOTSTRAP="${KAFKA_BOOTSTRAP:-kafka:19093}"
@@ -17,14 +19,12 @@ readonly ADMIN_CLIENT_CONFIG=/tmp/kafka-init/admin.properties
 readonly MECHANISM=SCRAM-SHA-512
 readonly KAFKA_BIN=/opt/kafka/bin
 # user name and the variable that holds its password
-readonly SERVICE_USERS=(
-  account-service:KAFKA_ACCOUNT_SERVICE_PASSWORD
-  transfer-service:KAFKA_TRANSFER_SERVICE_PASSWORD
-  audit-service:KAFKA_AUDIT_SERVICE_PASSWORD
-  notification-service:KAFKA_NOTIFICATION_SERVICE_PASSWORD
-  open-banking-service:KAFKA_OPEN_BANKING_SERVICE_PASSWORD
-  aml-monitor:KAFKA_AML_MONITOR_PASSWORD
-)
+readonly DEFAULT_USERS="account-service:KAFKA_ACCOUNT_SERVICE_PASSWORD transfer-service:KAFKA_TRANSFER_SERVICE_PASSWORD
+  audit-service:KAFKA_AUDIT_SERVICE_PASSWORD notification-service:KAFKA_NOTIFICATION_SERVICE_PASSWORD
+  open-banking-service:KAFKA_OPEN_BANKING_SERVICE_PASSWORD aml-monitor:KAFKA_AML_MONITOR_PASSWORD"
+# Split on blanks and line breaks; read returns non-zero at the end of its input, which is expected here.
+read -r -d '' -a SERVICE_USERS <<< "${KAFKA_USERS:-$DEFAULT_USERS}" || true
+readonly SERVICE_USERS
 
 fail() {
   echo "init-kafka.sh: $*" >&2
@@ -93,6 +93,6 @@ for entry in "${SERVICE_USERS[@]}"; do
     kafka_configs --alter --entity-type users --entity-name "$user" --add-config "$MECHANISM=[password=${!variable}]"
 done
 wait_for_calls init-kafka.sh || fail "the topics or users are incomplete (see the lines above)"
-bash "$(dirname "$0")/acls.sh" "$BOOTSTRAP" "$ADMIN_CLIENT_CONFIG" \
+KAFKA_USER_NAMES="${SERVICE_USERS[*]%%:*}" bash "$(dirname "$0")/acls.sh" "$BOOTSTRAP" "$ADMIN_CLIENT_CONFIG" \
   || fail "the access control lists are incomplete (see the line above)"
 echo "init-kafka.sh: topics, users and access control lists are in place"

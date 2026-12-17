@@ -191,6 +191,7 @@ grep -q "^KAFKA_AUDIT_SERVICE_PASSWORD=." .env || echo "KAFKA_AUDIT_SERVICE_PASS
 grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATION_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
 Eklenen satırlar `.env.example`'dan kopyalanan boş satırların önüne geçer. Beş veritabanı parolası aynıdır, çünkü her
@@ -541,6 +542,17 @@ Kabul ölçütleri:
 | Bir alarmın detayı onu tetikleyen işlemleri ve kuralının sürümünü gösterir | açık |
 | Bilerek eklenen her görevler ayrılığı çakışmasını ve onaysız değişikliği kontroller bulur | açık |
 | Bir kanıt paketinin özeti yeniden hesaplandığında eşleşir | açık |
+
+P4, P1 olmadan da sentetik trafikle kendi compose projesinde çalışır (`corebank-p4`; yukarıdaki yığının yanında ya da
+onun yerine). Aynı `.env` ile:
+
+```bash
+scripts/p4-standalone.sh
+```
+
+Betik Kafka'yı ve aml-monitor'ü başlatır, sentetik üretecin bir çalışmasını kendi Kafka kullanıcısıyla yayımlar (bu
+kullanıcı P1'in yığınında hiç yoktur) ve aml-monitor her olayı okuyana kadar bekler.
+`docker compose -f docker-compose.p4.yml down -v` projeyi kaldırır.
 
 ## Bilinen sınırlar
 

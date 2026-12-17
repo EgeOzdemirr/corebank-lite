@@ -390,6 +390,48 @@ jobs:
         if: always()
         run: docker compose down --volumes
 
+  # P4 without P1 (ADR-0028): scripts/p4-standalone.sh starts the compose project corebank-p4 (Kafka, aml-monitor),
+  # publishes one run of the synthetic generator as its own Kafka user and waits until aml-monitor has read every
+  # event, none dead-lettered. Built offline like the compose smoke test (compose.p4.ci.yml).
+  p4-standalone:
+    name: P4 standalone smoke test
+    needs: dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: docker-compose.p4.yml:compose.p4.ci.yml
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore the Maven repository
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.MAVEN_CACHE_PATHS }}
+          key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          fail-on-cache-miss: true
+
+      - name: Generate a .env with random secrets
+        run: scripts/generate-ci-env.sh
+
+      - name: Start P4 alone, generate traffic and check that aml-monitor read it
+        run: scripts/p4-standalone.sh
+
+      # Synthetic data only; kept for a week to find out why a run failed.
+      - name: Collect the containers' logs
+        if: failure()
+        run: docker compose logs --no-color --timestamps > p4-logs.txt
+      - name: Upload the containers' logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: p4-logs
+          path: p4-logs.txt
+          retention-days: 7
+
+      - name: Remove the containers and their volumes
+        if: always()
+        run: docker compose --profile generate down --volumes
+
   # Updates a running system the way a developer does after "git pull" (scripts/compose-upgrade-smoke.sh): the earlier
   # revision runs with its demo data, then this one's compose smoke test runs over it. A container that compose leaves
   # running although what configures it changed fails here, which a fresh start cannot show. The earlier revision is

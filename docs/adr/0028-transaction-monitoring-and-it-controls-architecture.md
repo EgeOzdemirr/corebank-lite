@@ -220,3 +220,26 @@ their quiet.
   `TransferPosted`, since no rule reads one yet.
 - **Where it publishes.** A file run needs nothing. Kafka gets the generator's events only through a user of its own,
   which only the standalone P4 project creates (next step), so a run can never reach P1's stack.
+
+## Amendment: the standalone P4 project (2026-12-17)
+
+`docker-compose.p4.yml` (project `corebank-p4`) holds only what P4 uses so far: the development certificates, Kafka
+and its set-up, aml-monitor, and the synthetic generator, started on demand. PostgreSQL, Keycloak, the gateway and the
+panel join it with the change that first needs them (the alert table, the API), as Kafka rights do (owner decision of
+2026-12-17). `scripts/p4-standalone.sh` starts it, publishes one run and waits until aml-monitor's consumer group has
+no lag left and its dead-letter topic is empty; CI runs it as the job "P4 standalone smoke test".
+
+- **The generator's user exists only there.** `infra/kafka/init-kafka.sh` creates P1's users and aml-monitor's unless
+  `KAFKA_USERS` lists others. The P4 project lists aml-monitor and the generator, and `acls.sh` grants the generator
+  Write on the topics it fills only when it is among the users. P1's stack never has the user (`KafkaSecurityE2EIT`),
+  so synthetic transfers cannot reach P1's consumers or its audit trail.
+- **Images of its own.** The project tags its images `corebank-p4/*`. Building one under a P1 tag would label it
+  with this project, and P1's next `up` would recreate its broker with an empty log.
+- **Nothing on the host.** Its network is internal and no port is published, so it runs beside P1's stack without a
+  clash. The labels of the last run stay in the volume `p4-labels`.
+- **Synthetic time lies in the past.** aml-monitor keeps an event's time (`occurredAt`) on the records it writes to
+  its internal topics. Kafka 4 refuses a record more than an hour ahead of the broker's clock, and the refused write
+  stops detection until the event is gone. So the generator's default period ends before the day it was set (it
+  reads no clock to check). P1's services stamp `occurredAt` from their own clocks; a clock more than an hour ahead
+  would stop detection the same way. That is an open limit. `CorebankConsumerNotConsuming` may miss it, because each
+  replaced thread runs briefly before it fails again; the detection group's lag would show it.

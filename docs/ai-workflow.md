@@ -1464,3 +1464,34 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - the tests themselves (the bank code and the null);
   - CI's compose smoke and upgrade tests (the build context);
   - Checkstyle, PMD and SpotBugs (the smaller slips).
+- **Standalone P4 project (PR 5, ADR-0028 amendment).** **Given:** the approved plan's PR 5: `corebank-p4`, a script,
+  a CI smoke test and the generator's password. Following the owner's rule that rights and infrastructure come with
+  the change that uses them, the project holds Kafka, aml-monitor and the generator only for now.
+
+  **Checked rather than assumed:**
+  - Image tags are shared between compose projects. A P1 tag built here would carry this project's labels, and P1's
+    next `up` would recreate its broker empty. The P4 project tags its own images.
+  - A named volume mounted where the image has no directory belongs to root, which the generator's user cannot write.
+    The image now has the directory, owned by that user, and a new volume takes its owner.
+  - An e2e test meant to show that an unknown user is refused had used `aml-monitor`, a user that exists since PR 3.
+    It passed only because the password was wrong. It now uses the generator's user, which truly does not exist in
+    P1's stack.
+
+  **Wrong:**
+  - The first way of reading the user list took only its first line (`read -a` with a multi-line string). ShellCheck's
+    warning on the same line led to it, and a quick run of both cases confirmed the fix.
+  - aml-monitor was made read-only with a tmpfs `/tmp`. Docker mounts a tmpfs without exec, so RocksDB's native
+    library could not load, and every stream thread failed and was replaced while health stayed UP, as designed. The
+    script's first message hid it: partitions that never committed show no lag, so the sum of the lags was 0. It now
+    counts them and prints the group. aml-monitor is no longer read-only, as in P1's stack.
+  - The generator's default period ran to 2027-01-01, and the run was on 2026-12-17. aml-monitor writes event time to
+    its changelog, and Kafka 4 refuses a timestamp more than an hour ahead of the broker's clock. Every event after
+    the run's date failed, and detection stopped there. The default period now lies in the past. The ADR notes the
+    same limit for P1's clocks. I first wrote that the consuming alarm reports it. Reading `StreamsConsumerMonitor`
+    showed otherwise: every replaced thread sets the gauge back to 1, so the alarm's five minutes start over. The
+    ADR now calls it an open limit.
+
+  **Caught by:** reading the existing comment on image tags in `docker-compose.yml` (the tags); thinking through the
+  volume before the first run (the owner); ShellCheck (the user list); the new CI smoke job, aml-monitor's own
+  warning line (the tmpfs) and the broker's InvalidTimestampException (the period).
+

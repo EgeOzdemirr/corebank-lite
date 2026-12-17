@@ -34,7 +34,10 @@ corebank:
     output-directory: target/synthetic-traffic
     traffic:
       seed: 20261217
-      start: 2026-11-02T00:00:00Z
+      # The whole period lies in the past: aml-monitor keeps event time (occurredAt) on what it writes, and Kafka 4
+      # refuses a record more than an hour ahead of the broker's clock (log.message.timestamp.after.max.ms). The
+      # generator reads no clock, so it cannot check this itself.
+      start: 2026-09-01T00:00:00Z
       days: 60
       maximum-publication-lag: 5m
       bank:
