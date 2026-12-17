@@ -1438,3 +1438,26 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - PMD (the fourth);
   - Checkstyle (the fifth);
   - reading the diff before the compose run (the last).
+- **Synthetic generator (PR 4, ADR-0028 amendment).** **Given:** the approved plan's PR 4: events validated against
+  the schemas, deterministic, to files and Kafka. The patterns follow the first week's rules R01 to R04, each with a
+  near miss; the patterns of later rules come with those rules.
+
+  **Checked rather than assumed:** no new dependency. Datafaker and the JSON Schema validator were already managed by
+  the parent, both under Apache-2.0. The contracts' schema validator ships in their test jar, so the generator keeps a
+  copy rather than depending on test code at run time.
+
+  **Wrong:**
+  - The label lines were first written from a map whose key order changes with every JVM. The "byte for byte" promise
+    would have broken between runs.
+  - A Kafka integration test helper compared lists in a way that could never fail.
+  - A test expected `00010` to be refused as a bank code, but it has five digits and is a valid format.
+  - A test expected an illegal argument for a null amount; the record refuses nulls with a null pointer exception.
+  - Smaller slips: a magic number, two long lines, an ArchUnit predicate above the complexity limit, a local map
+    PMD wanted concurrent, and collaborators SpotBugs called exposed. The use case is now a `*Service`, as the
+    existing exclusion expects; the adapters have their own exclusion entry.
+
+  **Caught by:**
+  - reading the code before the first test (the map, and the helper, which now compares each account's transfers in
+    order);
+  - the tests themselves (the bank code and the null);
+  - Checkstyle, PMD and SpotBugs (the smaller slips).

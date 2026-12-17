@@ -176,15 +176,28 @@ Keycloak, not in Kafka or the audit trail (ADR-0012).
 
 ## Running P4 without P1
 
-`aml-monitor` needs only Kafka with the topics above, its user and ACLs, and events that follow `contracts`. The
-synthetic generator should:
+`aml-monitor` needs only Kafka with the topics above, its user and ACLs, and events that follow `contracts`.
+`tools/synthetic-generator` produces them (ADR-0028):
 
-- produce through the generated DTOs of `contracts`, and validate against the schemas as P1's outbox tests do;
-- key each event as the table says (account id, source account id, customer id, debtor account id);
-- fill the envelope fully: a new `eventId` per event, one `correlationId` per simulated request, realistic
-  `occurredAt` (out of order across topics, as in P1), user actors that never start with `system:`;
-- create the scenarios monitoring rules look for (new accounts with sudden activity, amounts just under the approval
-  threshold, many open banking payments from one third party, reversals) with synthetic data only.
+- through the generated DTOs of `contracts`, each event checked against its schema before it is written;
+- keyed as the table says, with the relay's headers (`eventId`, `eventType`, `schemaVersion`) and the full envelope:
+  a new `eventId` per event, one `correlationId` per simulated request, `occurredAt` in event time (each account's
+  events in order, the topics a few minutes out of order, as P1's relays publish them), user actors only;
+- `AccountOpened` and `TransferPosted` so far, with the patterns of rules R01 to R04 (structuring, pass-through,
+  dormant and new accounts) and a near miss for each, labelled in `labels.jsonl` by event ids only; the patterns of
+  later rules come with those rules;
+- synthetic data only: Datafaker's Turkish names, IBANs of the bank code 99999, no TCKN;
+- the same events and labels, byte for byte, for the same settings and seed (`corebank.generator.traffic.seed`).
+
+A run writes `events.jsonl` and `labels.jsonl` to a directory, or publishes the events to Kafka and writes the labels:
+
+```bash
+./mvnw -q -pl tools/synthetic-generator -am package -DskipTests
+java -jar tools/synthetic-generator/target/synthetic-generator-0.1.0-SNAPSHOT.jar --corebank.generator.output-directory=/tmp/p4-run
+```
+
+It publishes only where it has a Kafka user of its own, which the standalone P4 project gives it; never into P1's
+stack, whose audit trail would take synthetic transfers for real ones.
 
 P1's compose stack can feed `aml-monitor` too: `docker compose --profile demo run --rm demo-data` and the k6 load test
 (`scripts/load-test.sh`, its own compose project) produce real events through the gateway.

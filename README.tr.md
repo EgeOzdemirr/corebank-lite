@@ -148,7 +148,7 @@ flowchart LR
 | `frontend/panel` | bitti | Personel için yönetim paneli: ayrıcalıksız (root olmayan) kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
 | `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur ve geçersiz olayları dead-letter topic'ine gönderir |
 | `services/itgc-controls` | planlandı (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsız, kanıt paketleriyle (ADR-0028) |
-| `tools/synthetic-generator` | planlandı (P4) | Etiketli şüpheli örüntüler içeren sentetik olaylar; P4 P1 olmadan çalışır ve ölçülür (ADR-0028) |
+| `tools/synthetic-generator` | yapılıyor (P4) | Etiketli şüpheli örüntüler içeren sentetik olaylar; P4 P1 olmadan çalışır ve ölçülür (ADR-0028). Şemalara göre denetlenen ve aynı seed için hep aynı olan hesap açılışları ve gerçekleşen transferler üretir; parçalı işlem, hızlı geçiş, uyuyan hesap ve yeni hesap örüntülerini ve bunların "neredeyse" örneklerini dosyaya ya da Kafka'ya yazar |
 | `infra/k8s` | bitti | Servislerin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
 | `e2e-tests` | bitti | Bütün sistemin konteyner olarak uçtan uca testleri ve tarayıcıda panel (`-Pe2e`) |
 | `load-tests` | bitti | Gateway üzerinden havalelerin k6 yük testi, ardından bir mutabakat ([performans](docs/performance.md), İngilizce) |

@@ -188,3 +188,35 @@ until its first table (owner decision of 2026-12-17).
 - **Resources.** RocksDB keeps the state stores outside the heap, in `/tmp`, rebuilt from the changelog when the
   container is replaced; the Kubernetes manifest gives aml-monitor more memory and a larger `/tmp` than the other
   services.
+
+## Amendment: the synthetic generator (2026-12-17)
+
+`tools/synthetic-generator` is a Spring Boot command-line application that runs once and exits. Its synthetic bank is
+plain Java (ArchUnit): customers open accounts and transfer to each other, and four patterns are hidden among them,
+one per rule of the first week:
+
+| Pattern | Rule | The pattern | Its near miss |
+| --- | --- | --- | --- |
+| Structuring | R01 | Four transfers at 90 to 99.9 per cent of the approval threshold within 20 hours | The same four, 30 hours apart |
+| Pass-through | R02 | 90 to 100 per cent of a large incoming amount leaves within 6 hours | It leaves after 72 hours |
+| Dormant account | R03 | A large transfer after 180 days or more without any | After 30 days or less |
+| New account | R04 | A large transfer within 3 days of opening | After 20 days |
+
+The values are settings (`corebank.generator.traffic`), not code, and are independent of the rules' own parameters,
+which arrive with the rules; a pattern of a later rule (sanctions, cycles) arrives with that rule. Each pattern's
+subject carries one pattern only, and the dormant and new accounts take no part in normal traffic, so nothing breaks
+their quiet.
+
+- **Labels** go to `labels.jsonl`, by ids only: pattern, rule, expectation (suspicious or near miss), subject account,
+  event ids, first and last time. Near misses keep the evaluation from rewarding a rule that alerts on everything.
+- **Repeatable.** One seed drives every choice, names included; each part of a run draws from its own split of it, so
+  a change to one pattern leaves the others' events as they were. Nothing reads the clock or an unseeded source of
+  chance (ArchUnit), and the same settings write the same files byte for byte.
+- **Like P1's relays.** Events are built with the generated DTOs and checked against their schemas, keyed by the
+  account, with the relay's headers. Each account's events are published in the order they occurred, the topics up to
+  five minutes out of order. Kafka's record time is the time of sending: the topics keep messages for seven days by
+  it, while consumers read the event's time from `occurredAt`, which may lie months back.
+- **Not simulated:** balances, since no rule reads them, and every event type other than `AccountOpened` and
+  `TransferPosted`, since no rule reads one yet.
+- **Where it publishes.** A file run needs nothing. Kafka gets the generator's events only through a user of its own,
+  which only the standalone P4 project creates (next step), so a run can never reach P1's stack.

@@ -1,0 +1,87 @@
+# Synthetic traffic for P4 (ADR-0028). Every value here is synthetic: the bank code belongs to no real bank, the names
+# come from Datafaker, and no TCKN is generated, as no event carries one.
+spring:
+  application:
+    name: synthetic-generator
+  main:
+    web-application-type: none
+    banner-mode: off
+  kafka:
+    # Used only with corebank.generator.output=KAFKA. The connection's security is set where the generator runs
+    # with its own Kafka user (the standalone P4 project).
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        # One account's events stay in order, as the relay keeps them (ADR-0007).
+        enable.idempotence: true
+
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    # The schemas carry jsonschema2pojo's keywords (javaType, extends), which the validator does not know and warns
+    # about once per schema; they do not take part in validation.
+    com.networknt.schema.keyword.UnknownKeywordFactory: ERROR
+
+corebank:
+  generator:
+    output: FILE
+    # Under target/, which git ignores; a run elsewhere names its own directory.
+    output-directory: target/synthetic-traffic
+    traffic:
+      seed: 20261217
+      start: 2026-11-02T00:00:00Z
+      days: 60
+      maximum-publication-lag: 5m
+      bank:
+        bank-code: "99999"
+        currency: TRY
+        # As P1's transfer policy for TRY: above it a transfer names its checker.
+        approval-threshold: 50000.00
+        staff: 8
+      normal:
+        customers: 300
+        history: 720d
+        new-customers: 20
+        daily-transfer-per-mille: 250
+        amount-from: 20.00
+        amount-to: 7500.00
+        large-transfer-per-mille: 15
+        large-amount-to: 30000.00
+      structuring:
+        instances: 12
+        near-misses: 12
+        transfers: 4
+        within: 20h
+        near-miss-interval: 30h
+        band-from: 0.900
+        band-to: 0.999
+      pass-through:
+        instances: 12
+        near-misses: 12
+        incoming-from: 30000.00
+        incoming-to: 90000.00
+        outgoing-ratio-from: 0.900
+        outgoing-ratio-to: 1.000
+        maximum-delay: 6h
+        near-miss-delay: 72h
+      dormant-account:
+        instances: 12
+        near-misses: 12
+        quiet: 180d
+        near-miss-quiet: 30d
+        earlier-transfers: 3
+        earlier-amount-to: 2000.00
+        amount-from: 40000.00
+        amount-to: 90000.00
+      new-account:
+        instances: 12
+        near-misses: 12
+        within: 3d
+        near-miss-after: 20d
+        amount-from: 40000.00
+        amount-to: 90000.00
