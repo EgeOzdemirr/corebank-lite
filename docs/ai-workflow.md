@@ -1452,6 +1452,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - A Kafka integration test helper compared lists in a way that could never fail.
   - A test expected `00010` to be refused as a bank code, but it has five digits and is a valid format.
   - A test expected an illegal argument for a null amount; the record refuses nulls with a null pointer exception.
+  - The new module was added to the reactor but not to the image build's context (`.dockerignore`), so every compose
+    build failed to find its pom.
   - Smaller slips: a magic number, two long lines, an ArchUnit predicate above the complexity limit, a local map
     PMD wanted concurrent, and collaborators SpotBugs called exposed. The use case is now a `*Service`, as the
     existing exclusion expects; the adapters have their own exclusion entry.
@@ -1460,4 +1462,5 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - reading the code before the first test (the map, and the helper, which now compares each account's transfers in
     order);
   - the tests themselves (the bank code and the null);
+  - CI's compose smoke and upgrade tests (the build context);
   - Checkstyle, PMD and SpotBugs (the smaller slips).
