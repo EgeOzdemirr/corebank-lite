@@ -1422,6 +1422,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - The test's publication time had microseconds, but Kafka keeps milliseconds.
   - A record nested in an interface is public, so its compact constructor has to be public too.
   - The refused message's record held the exception, a mutable object. It now holds the error type and the reason.
+    Its equality still compared the array by reference; it now compares the bytes, and its `toString` names their size
+    only, never the content.
   - The reader threw away parse causes, as the old exception did. It now keeps them without their message, as
     notification-service does.
   - Two lines were too long, and a test declared a `double`. One more case made the e2e environment's container
@@ -1432,7 +1434,7 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **Caught by:**
   - the topology test (the first);
   - the compiler (the second);
-  - SpotBugs (the third);
+  - SpotBugs (the third, and SonarCloud for the record's equality);
   - PMD (the fourth);
   - Checkstyle (the fifth);
   - reading the diff before the compose run (the last).

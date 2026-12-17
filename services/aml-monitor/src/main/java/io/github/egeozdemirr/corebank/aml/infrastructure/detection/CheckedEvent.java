@@ -1,7 +1,9 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
 import io.github.egeozdemirr.corebank.aml.domain.event.MonitoredEvent;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /** The outcome of the envelope check: an event to monitor, or a message for the dead-letter topic. */
 sealed interface CheckedEvent {
@@ -33,6 +35,24 @@ sealed interface CheckedEvent {
         @Override
         public byte[] message() {
             return message == null ? null : message.clone();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Refused refused && Arrays.equals(message, refused.message)
+                    && Objects.equals(errorType, refused.errorType) && Objects.equals(reason, refused.reason);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(Arrays.hashCode(message), errorType, reason);
+        }
+
+        /** Names the message's size only: its content may hold personal data and never reaches a log. */
+        @Override
+        public String toString() {
+            String size = message == null ? "none" : message.length + " bytes";
+            return "Refused[message=" + size + ", errorType=" + errorType + ", reason=" + reason + "]";
         }
     }
 }
