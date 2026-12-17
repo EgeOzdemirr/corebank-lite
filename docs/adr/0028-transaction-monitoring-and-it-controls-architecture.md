@@ -237,3 +237,9 @@ no lag left and its dead-letter topic is empty; CI runs it as the job "P4 standa
   with this project, and P1's next `up` would recreate its broker with an empty log.
 - **Nothing on the host.** Its network is internal and no port is published, so it runs beside P1's stack without a
   clash. The labels of the last run stay in the volume `p4-labels`.
+- **Synthetic time lies in the past.** aml-monitor keeps an event's time (`occurredAt`) on the records it writes to
+  its internal topics. Kafka 4 refuses a record more than an hour ahead of the broker's clock, and the refused write
+  stops detection until the event is gone. So the generator's default period ends before the day it was set (it
+  reads no clock to check). P1's services stamp `occurredAt` from their own clocks; a clock more than an hour ahead
+  would stop detection the same way. That is an open limit. `CorebankConsumerNotConsuming` may miss it, because each
+  replaced thread runs briefly before it fails again; the detection group's lag would show it.

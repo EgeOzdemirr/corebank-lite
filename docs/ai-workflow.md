@@ -1484,8 +1484,14 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     library could not load, and every stream thread failed and was replaced while health stayed UP, as designed. The
     script's first message hid it: partitions that never committed show no lag, so the sum of the lags was 0. It now
     counts them and prints the group. aml-monitor is no longer read-only, as in P1's stack.
+  - The generator's default period ran to 2027-01-01, and the run was on 2026-12-17. aml-monitor writes event time to
+    its changelog, and Kafka 4 refuses a timestamp more than an hour ahead of the broker's clock. Every event after
+    the run's date failed, and detection stopped there. The default period now lies in the past. The ADR notes the
+    same limit for P1's clocks. I first wrote that the consuming alarm reports it. Reading `StreamsConsumerMonitor`
+    showed otherwise: every replaced thread sets the gauge back to 1, so the alarm's five minutes start over. The
+    ADR now calls it an open limit.
 
   **Caught by:** reading the existing comment on image tags in `docker-compose.yml` (the tags); thinking through the
-  volume before the first run (the owner); ShellCheck (the user list); the new CI smoke job and aml-monitor's own
-  warning line (the tmpfs).
+  volume before the first run (the owner); ShellCheck (the user list); the new CI smoke job, aml-monitor's own
+  warning line (the tmpfs) and the broker's InvalidTimestampException (the period).
 
