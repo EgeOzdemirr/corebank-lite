@@ -2,8 +2,7 @@
 # Kafka's access control lists (ADR-0025): each service may do only what its role needs, and anything not listed here
 # is refused (allow.everyone.if.no.acl.found=false). The producers write only their own topics; the consumers read the
 # topics they consume, only under their own consumer group prefix corebank.<service>. (ADR-0010), and write only their
-# own dead-letter topic. Nobody but admin reads a dead-letter topic. P4's aml-monitor gets no ACL here: its grants
-# (READ under corebank.aml-monitor.) are listed in the handover notes and added with its user.
+# own dead-letter topic. Nobody but admin reads a dead-letter topic.
 #
 # Usage: acls.sh <bootstrap server> <admin client config>; run by init-kafka.sh. Adding an ACL that exists changes
 # nothing, so the script runs on every start.
@@ -17,6 +16,8 @@ readonly TRANSFER_TOPICS=banking.transfers.
 readonly CONSENT_TOPICS=banking.consents.
 readonly PAYMENT_TOPICS=banking.payments.
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
+# What aml-monitor's detection reads; services/aml-monitor's MonitoredTopics names the same topics (ADR-0028).
+readonly MONITORED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)
 
 # shellcheck source=infra/kafka/kafka-calls.sh
 source "$(dirname "$0")/kafka-calls.sh"
@@ -46,7 +47,7 @@ allow open-banking-service --operation Write --topic "$CONSENT_TOPICS" --topic "
   --resource-pattern-type prefixed
 
 # The idempotent producers' cluster right, for every service that writes (ADR-0007, ADR-0010).
-allow "account-service,transfer-service,open-banking-service,audit-service,notification-service" \
+allow "account-service,transfer-service,open-banking-service,audit-service,notification-service,aml-monitor" \
   --operation IdempotentWrite --cluster
 
 # A consumer's group prefix and dead-letter topic (ADR-0010); its topics are granted below.
@@ -63,6 +64,19 @@ consumer notification-service
 notified_topics=()
 for topic in "${NOTIFIED_TOPICS[@]}"; do notified_topics+=(--topic "$topic"); done
 allow notification-service --operation Read "${notified_topics[@]}"
+
+# aml-monitor (P4, ADR-0028) detects with Kafka Streams. Its application id starts with its group prefix
+# (corebank.aml-monitor.detection), so the prefixed grants below cover its consumer group, its internal topics
+# (<application id>-...-changelog, which only it creates) and its transactional ids (exactly once). It reads only the
+# topics its topology consumes; a rule that needs another topic adds it here in the same change.
+consumer aml-monitor
+monitored_topics=()
+for topic in "${MONITORED_TOPICS[@]}"; do monitored_topics+=(--topic "$topic"); done
+allow aml-monitor --operation Read "${monitored_topics[@]}"
+allow aml-monitor --operation Create --operation Read --operation Write --operation Describe \
+  --operation DescribeConfigs --topic corebank.aml-monitor. --resource-pattern-type prefixed
+allow aml-monitor --operation Write --operation Describe --transactional-id corebank.aml-monitor. \
+  --resource-pattern-type prefixed
 
 wait_for_calls acls.sh explain_refusal || exit 1
 echo "acls.sh: access control lists are in place"

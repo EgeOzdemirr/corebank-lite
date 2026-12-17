@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The five services built from source inside Docker (ADR-0024): docker compose builds one target of this file per
+# The services built from source inside Docker (ADR-0024): docker compose builds one target of this file per
 # service, so a host needs nothing but Docker. The end-to-end tests build services/<name>/Dockerfile from a jar instead;
 # scripts/check-service-images.sh keeps the runtime lines of both the same.
 
@@ -17,8 +17,8 @@ COPY . .
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     --mount=type=bind,from=maven-seed,target=/maven-seed \
     cp -a /maven-seed/. /root/.m2/ && \
-    ./mvnw --batch-mode --quiet ${MAVEN_OFFLINE} package -DskipTests -Dcheckstyle.skip --also-make \
-      --projects :account-service,:transfer-service,:audit-service,:notification-service,:open-banking-service,:gateway
+    ./mvnw --batch-mode --quiet ${MAVEN_OFFLINE} package -DskipTests -Dcheckstyle.skip --also-make --projects \
+      :account-service,:transfer-service,:audit-service,:notification-service,:open-banking-service,:gateway,:aml-monitor
 
 # A fixed non-root user. The jar belongs to root and is only readable, and nothing else is written, so the image also
 # runs under an arbitrary UID in group 0 (OpenShift's restricted policy).
@@ -51,6 +51,10 @@ COPY --from=build /workspace/services/notification-service/target/*.jar /app/app
 FROM runtime AS open-banking-service
 EXPOSE 8084 8095
 COPY --from=build /workspace/services/open-banking-service/target/*.jar /app/app.jar
+
+FROM runtime AS aml-monitor
+EXPOSE 8096
+COPY --from=build /workspace/services/aml-monitor/target/*.jar /app/app.jar
 
 FROM runtime AS gateway
 EXPOSE 8083 8093

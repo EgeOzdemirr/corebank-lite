@@ -64,6 +64,7 @@ spec:
                   - audit-service
                   - notification-service
                   - open-banking-service
+                  - aml-monitor
                   - kafka-init
       ports:
         - port: 19093

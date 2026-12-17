@@ -156,3 +156,35 @@ audit-service's read access to the new topics.
   lost changelog from the source topics only as far as their seven days reach.
 - The rules can be measured without Docker and without P1, on labelled synthetic data.
 - Monitoring is detective: it reads posted events, so it can raise an alert but never stop a transfer.
+
+## Amendment: the detection skeleton (2026-12-17)
+
+aml-monitor's first step is the front of detection, with no rule yet: a Kafka Streams application
+(`corebank.aml-monitor.detection`, exactly once) that reads the topics its rules will use, in event time, once per event
+id, and dead-letters invalid events. It serves only its management port (8096) until it has an API, and has no database
+until its first table (owner decision of 2026-12-17).
+
+- **Rights come with the change that uses them** (owner decision of 2026-12-17). Kafka grants aml-monitor Read on
+  `banking.accounts.opened.v1` and `banking.transfers.posted.v1` only, the group, internal topics and transactional ids
+  under `corebank.aml-monitor.`, and Write on `banking.dlt.aml-monitor`; no Delete, since the topology has no
+  repartition topic yet. The topics of P4's own events, and any further source topic, get their grants with the rule
+  or event that needs them. `KafkaAccessControlE2EIT` pins what is refused.
+- **Event time.** A timestamp extractor reads the envelope's `occurredAt`. A record without a readable one keeps
+  Kafka's time instead of a negative one, which Kafka Streams would drop, and is dead-lettered by the envelope check.
+- **Invalid events, without Kafka Streams' dead letter queue.** Kafka 4.2 has one (KIP-1034,
+  `errors.dead.letter.queue.topic.name`), but its built-in handlers log the exception's message, which can quote the
+  event, and add its stack trace to the record. The topology checks each envelope against the event catalog itself and
+  sends what fails to `banking.dlt.aml-monitor` with the listeners' headers (`kafka_dlt-original-*`,
+  `kafka_dlt-exception-*`), one ERROR line of event id, topic and error type, and the counter
+  `corebank_consumer_dead_lettered_total`, so ADR-0010's reprocessing steps and the alarm apply unchanged. The line and
+  the count come before the transaction commits: if it aborts, both come twice, while the topic holds the message once.
+  Messages are read as bytes, so reading never fails; any other failure is the stream thread's and is retried
+  (libs/consumers, ADR-0010).
+- **Deduplication.** Seen event ids are kept in a window store for 8 days around each event's time, longer than the
+  topics keep events; its changelog holds ids and times only. An event further than that from the latest one of its
+  partition is no longer compared and passes; within the topics' retention that cannot happen with P1's relays.
+- **Tracing.** Kafka Streams starts no span of its own, so detection does not continue the traces of the events it
+  reads (ADR-0019); the persisting consumer that follows will.
+- **Resources.** RocksDB keeps the state stores outside the heap, in `/tmp`, rebuilt from the changelog when the
+  container is replaced; the Kubernetes manifest gives aml-monitor more memory and a larger `/tmp` than the other
+  services.

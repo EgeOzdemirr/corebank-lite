@@ -1,0 +1,103 @@
+package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
+import io.github.egeozdemirr.corebank.aml.support.TestMessages;
+import io.github.egeozdemirr.corebank.aml.support.TopicClient;
+import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.testcontainers.kafka.KafkaContainer;
+
+/**
+ * Detection against a real broker, exactly once (ADR-0028): the application runs and reports it, invalid events reach
+ * the dead-letter topic in a committed transaction, and each event id is remembered once in the state store's
+ * changelog.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(KafkaContainerConfiguration.class)
+class DetectionIT {
+
+    private static final String POSTED = EventCatalog.TRANSFER_POSTED_V1.topic();
+    private static final String APPLICATION_ID = "corebank.aml-monitor.detection";
+    private static final String CHANGELOG = APPLICATION_ID + "-" + DetectionTopology.SEEN_EVENT_IDS + "-changelog";
+    private static final Duration STARTUP = Duration.ofSeconds(60);
+
+    @Autowired
+    private KafkaContainer kafka;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    private TopicClient topics;
+
+    @BeforeEach
+    void waitForDetection() {
+        topics = new TopicClient(kafka.getBootstrapServers());
+        await().atMost(STARTUP).untilAsserted(() -> assertThat(consuming().value()).isOne());
+    }
+
+    @Test
+    void invalidEvent_reachesTheDeadLetterTopic() {
+        UUID eventId = UUID.randomUUID();
+        String accountId = UUID.randomUUID().toString();
+        String wrongType = TestMessages.accountOpened(eventId, UUID.randomUUID(), TestMessages.OCCURRED_AT);
+
+        topics.publish(POSTED, accountId, wrongType, eventId);
+
+        ConsumerRecord<byte[], byte[]> deadLetter = topics.readUntil(KafkaContainerConfiguration.DEAD_LETTER_TOPIC,
+                        received -> received.stream().anyMatch(message -> accountId.equals(TopicClient.text(
+                                message.key())))).stream()
+                .filter(message -> accountId.equals(TopicClient.text(message.key())))
+                .findFirst().orElseThrow();
+        assertThat(TopicClient.text(deadLetter.value())).isEqualTo(wrongType);
+        assertThat(TopicClient.text(deadLetter.headers().lastHeader(KafkaHeaders.DLT_ORIGINAL_TOPIC).value()))
+                .isEqualTo(POSTED);
+        assertThat(meters.get(DetectionConfig.DEAD_LETTERED_METER).counter().count()).isPositive();
+    }
+
+    @Test
+    void eventDeliveredTwice_isRememberedOnce() {
+        UUID repeated = UUID.randomUUID();
+        UUID next = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        String message = TestMessages.transferPosted(repeated, accountId, TestMessages.OCCURRED_AT);
+
+        topics.publish(POSTED, accountId.toString(), message, repeated);
+        topics.publish(POSTED, accountId.toString(), message, repeated);
+        topics.publish(POSTED, accountId.toString(), TestMessages.transferPosted(next, accountId,
+                TestMessages.OCCURRED_AT.plusSeconds(1)), next);
+
+        // One partition, in order: once the next event is remembered, the repeated one has been processed twice.
+        List<ConsumerRecord<byte[], byte[]>> remembered = topics.readUntil(CHANGELOG,
+                received -> rememberedTimes(received, next) == 1);
+        assertThat(rememberedTimes(remembered, repeated)).isOne();
+    }
+
+    /** A window store's changelog key is the stored key followed by the window's time and a sequence number. */
+    private static long rememberedTimes(List<ConsumerRecord<byte[], byte[]>> changelog, UUID eventId) {
+        byte[] key = eventId.toString().getBytes(StandardCharsets.UTF_8);
+        return changelog.stream()
+                .filter(record -> record.key().length > key.length
+                        && Arrays.equals(Arrays.copyOf(record.key(), key.length), key))
+                .count();
+    }
+
+    private Gauge consuming() {
+        return meters.get("corebank.consumer.consuming").tag("consumer", APPLICATION_ID).gauge();
+    }
+}

@@ -37,7 +37,7 @@ configMapGenerator:
         banking.transfers.reversal-approved.v1 banking.transfers.reversal-rejected.v1 banking.transfers.reversed.v1
         banking.consents.granted.v1 banking.consents.closed.v1 banking.payments.initiated.v1
         banking.payments.closed.v1
-      - DEAD_LETTER_TOPICS=banking.dlt.audit-service banking.dlt.notification-service
+      - DEAD_LETTER_TOPICS=banking.dlt.audit-service banking.dlt.notification-service banking.dlt.aml-monitor
       - PARTITIONS=3
       - RETENTION_MS=604800000
       - DEAD_LETTER_RETENTION_MS=1209600000

@@ -22,6 +22,8 @@ images:
     newTag: local
   - name: corebank-lite/open-banking-service
     newTag: local
+  - name: corebank-lite/aml-monitor
+    newTag: local
   - name: corebank-lite/gateway
     newTag: local
 

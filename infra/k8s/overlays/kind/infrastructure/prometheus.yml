@@ -26,3 +26,6 @@ scrape_configs:
       - targets: ["open-banking-service:8095"]
         labels:
           service: open-banking-service
+      - targets: ["aml-monitor:8096"]
+        labels:
+          service: aml-monitor

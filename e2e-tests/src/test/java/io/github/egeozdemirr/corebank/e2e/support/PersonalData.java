@@ -13,7 +13,7 @@ public final class PersonalData {
 
     private static final List<String> LOGGING_CONTAINERS = List.of(CorebankEnvironment.ACCOUNT_SERVICE,
             CorebankEnvironment.TRANSFER_SERVICE, CorebankEnvironment.AUDIT_SERVICE,
-            CorebankEnvironment.NOTIFICATION_SERVICE, CorebankEnvironment.GATEWAY);
+            CorebankEnvironment.NOTIFICATION_SERVICE, CorebankEnvironment.AML_MONITOR, CorebankEnvironment.GATEWAY);
 
     private final List<String> values = new ArrayList<>();
 

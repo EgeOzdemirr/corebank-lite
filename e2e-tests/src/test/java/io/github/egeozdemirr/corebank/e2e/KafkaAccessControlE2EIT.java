@@ -15,7 +15,7 @@ import org.testcontainers.containers.Container.ExecResult;
  * dead-letter topic, and read only the topics it consumes, as a member of a group under its own prefix
  * {@code corebank.<service>.} (ADR-0010). Each refusal has an allowed counterpart, so a refusal never passes because
  * the client failed for another reason. Nothing is written to an event topic: a test message there would reach
- * audit-service and notification-service as an invalid event.
+ * audit-service, notification-service and aml-monitor as an invalid event.
  */
 class KafkaAccessControlE2EIT {
 
@@ -29,6 +29,10 @@ class KafkaAccessControlE2EIT {
     /** Not under notification-service's prefix, though it names the service. */
     private static final String FOREIGN_GROUP = "notification-service-e2e-access-check";
     private static final String AUDIT_GROUP = "corebank.audit-service.e2e-access-check";
+    private static final String AML_MONITOR_GROUP = "corebank.aml-monitor.e2e-access-check";
+    private static final String AML_MONITOR_DEAD_LETTERS = "banking.dlt.aml-monitor";
+    /** Another service's internal topic name: aml-monitor may create topics only under its own prefix. */
+    private static final String FOREIGN_INTERNAL_TOPIC = "corebank.audit-service.e2e-access-check";
     private static final Pattern REFUSED = Pattern.compile("(?i)authorization(Exception| failed)");
     private static final String CONSUMED = "Processed a total of";
 
@@ -117,6 +121,32 @@ class KafkaAccessControlE2EIT {
     void auditServiceCannotReadNotificationServicesDeadLetters() {
         assertRefused(client.consumeOne(as(CorebankEnvironment.AUDIT_SERVICE), NOTIFICATION_DEAD_LETTERS,
                 AUDIT_GROUP));
+    }
+
+    /** aml-monitor reads what its detection consumes (ADR-0028), in a group under its own prefix. */
+    @Test
+    void amlMonitorReadsAMonitoredTopicInItsOwnGroup() {
+        assertConsumed(client.consumeOne(as(CorebankEnvironment.AML_MONITOR), POSTED, AML_MONITOR_GROUP));
+    }
+
+    @Test
+    void amlMonitorCannotReadATopicItDoesNotMonitor() {
+        assertRefused(client.consumeOne(as(CorebankEnvironment.AML_MONITOR), REQUESTED, AML_MONITOR_GROUP));
+    }
+
+    @Test
+    void amlMonitorCannotPublishATransferEvent() {
+        assertRefused(client.produce(as(CorebankEnvironment.AML_MONITOR), POSTED));
+    }
+
+    @Test
+    void amlMonitorWritesItsOwnDeadLetterTopic() {
+        assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), AML_MONITOR_DEAD_LETTERS));
+    }
+
+    @Test
+    void amlMonitorCannotWriteUnderAnotherServicesPrefix() {
+        assertRefused(client.produce(as(CorebankEnvironment.AML_MONITOR), FOREIGN_INTERNAL_TOPIC));
     }
 
     private static String as(String service) {

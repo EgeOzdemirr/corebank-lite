@@ -1,0 +1,77 @@
+spring:
+  application:
+    name: aml-monitor
+  config:
+    # Local runs read secrets from the repository's .env (never committed); containers get real env variables.
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9093}
+    # Kafka accepts only SASL_SSL with SCRAM-SHA-512 users (ADR-0025). This service's user and password; no default for
+    # the password, so the service does not start without it. Only the development CA is trusted; the default is the
+    # file of infra/tls/generate-dev-certs.sh for a run from this module's directory. Testcontainers' plain broker in
+    # the integration tests replaces the protocol with PLAINTEXT, so there these settings go unused.
+    security:
+      protocol: SASL_SSL
+    properties:
+      sasl.mechanism: SCRAM-SHA-512
+      sasl.jaas.config: org.apache.kafka.common.security.scram.ScramLoginModule required username="aml-monitor" password="${KAFKA_AML_MONITOR_PASSWORD}";
+      ssl.truststore.type: PEM
+      ssl.truststore.location: ${KAFKA_TLS_CA:../../infra/tls/generated/ca.crt}
+    streams:
+      # Detection (ADR-0028). The id starts with the group prefix corebank.aml-monitor. (ADR-0010), so the same prefixed
+      # ACLs cover its consumer group, its internal topics (corebank.aml-monitor.detection-*-changelog) and its
+      # transactional ids. Exactly once: what a record changes in the state stores, what it writes to the dead-letter
+      # topic and its offset commit together or not at all. Internal topics get the broker's replication factor.
+      application-id: corebank.aml-monitor.detection
+      properties:
+        processing.guarantee: exactly_once_v2
+
+corebank:
+  aml:
+    detection:
+      dead-letter-topic: banking.dlt.aml-monitor
+      # Longer than the topics keep events (7 days), so a duplicate within a topic's retention is always recognised.
+      deduplication-window: 8d
+
+# No HTTP API yet: the service only monitors events. Its web server carries only the management endpoints, on the
+# management port (ADR-0018); local runs bind it to the loopback interface only, the container image to every interface.
+# Not named MANAGEMENT_SERVER_ADDRESS: Spring would bind that variable to management.server.address, which a service
+# without a separate management port refuses to start with.
+server:
+  port: ${AML_MONITOR_MANAGEMENT_PORT:8096}
+  address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
+
+management:
+  # Traces (ADR-0019): spans go to an OTLP collector over HTTP, Jaeger in compose. Kafka Streams starts no span of its
+  # own, so detection does not continue the traces of the events it reads. Every trace is kept locally; production would
+  # sample a share and keep errors.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  endpoints:
+    web:
+      exposure:
+        # Nothing else is reachable over HTTP: no env, beans, heap dump or thread dump.
+        include: health, prometheus
+  endpoint:
+    health:
+      # Liveness and readiness groups for the container platform (week 6); details are never shown.
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      # Every series names its service, so one Prometheus can tell the services apart whatever their job is called.
+      application: ${spring.application.name}
+
+# One JSON object per line in Elastic Common Schema, with the trace and span id of the work that wrote it (ADR-0019).
+# The same rules as before apply to what goes into a line: identifiers and error types, never personal data.
+logging:
+  structured:
+    format:
+      console: ecs

@@ -142,10 +142,10 @@ flowchart LR
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
 | `services/open-banking-service` | done | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, account information (accounts, balances, transactions) checked again against the consent and account-service on every read, and payment initiation: payments the customer authorises become transfers through transfer-service's payment initiation API, followed live, with the payee encrypted and erased once final (ADR-0026) |
 | `frontend/panel` | done | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
-| `services/aml-monitor` | planned (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028) |
+| `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, and dead-letters invalid events |
 | `services/itgc-controls` | planned (P4) | IT general controls of P1 and of the monitoring, independent of what they test, with evidence packs (ADR-0028) |
 | `tools/synthetic-generator` | planned (P4) | Synthetic events with labelled suspicious patterns, so P4 runs and is measured without P1 (ADR-0028) |
-| `infra/k8s` | done | Kustomize manifests of the six services, run locally on kind (ADR-0027) |
+| `infra/k8s` | done | Kustomize manifests of the services, run locally on kind (ADR-0027) |
 | `e2e-tests` | done | End-to-end tests of the whole system as containers, and the panel in a browser (`-Pe2e`) |
 | `load-tests` | done | k6 load test of transfers through the gateway, with a reconciliation afterwards ([performance](docs/performance.md)) |
 
@@ -186,6 +186,7 @@ grep -q "^KAFKA_TRANSFER_SERVICE_PASSWORD=." .env || echo "KAFKA_TRANSFER_SERVIC
 grep -q "^KAFKA_AUDIT_SERVICE_PASSWORD=." .env || echo "KAFKA_AUDIT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATION_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
 The appended lines override the empty ones copied from `.env.example`. The five database passwords are equal because
@@ -196,7 +197,7 @@ every service uses the one PostgreSQL user (ADR-0026). Keep the keys: data encry
 docker compose up -d --build --wait
 ```
 
-It builds the six services from source and starts them with PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the
+It builds the services from source (P1's six and P4's aml-monitor) and starts them with PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the
 versioned topics, Keycloak 26, the development certificates, Prometheus, Grafana, Jaeger and the management panel, and
 returns once every one is healthy. The services are built inside Docker by the root `Dockerfile` (ADR-0024); the first
 build downloads Maven's dependencies into a build cache and takes a few minutes, later ones reuse it. Each service gets

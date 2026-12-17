@@ -23,6 +23,7 @@ readonly SERVICE_USERS=(
   audit-service:KAFKA_AUDIT_SERVICE_PASSWORD
   notification-service:KAFKA_NOTIFICATION_SERVICE_PASSWORD
   open-banking-service:KAFKA_OPEN_BANKING_SERVICE_PASSWORD
+  aml-monitor:KAFKA_AML_MONITOR_PASSWORD
 )
 
 fail() {
