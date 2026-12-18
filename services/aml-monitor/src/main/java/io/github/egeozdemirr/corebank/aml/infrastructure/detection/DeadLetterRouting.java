@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
 import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.InvalidEventException;
 import io.micrometer.core.instrument.Counter;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;

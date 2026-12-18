@@ -179,6 +179,8 @@ grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand 
 grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^OPEN_BANKING_PII_KEYS=." .env || echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^AML_PII_KEYS=." .env || echo "AML_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^AML_IBAN_INDEX_KEY=." .env || echo "AML_IBAN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
@@ -235,9 +237,11 @@ docker compose up -d --build --force-recreate --wait
 
 `scripts/update-env.sh`, bütün servislerin PostgreSQL'in tek kullanıcısını kullandığı ADR-0029 öncesi bir `.env`'i
 servis başına role taşır: yönetici anahtarları o kullanıcının adını ve parolasını, her `*_DB_USERNAME` ve
-`*_DB_PASSWORD` de servisin rolünü ve yeni bir rastgele parolayı alır. `.env`'i yerinde değiştirir (deponun dışında bir
-kopyasını saklayın), hiçbir parolayı yazmaz ve `.env` değişiklik gerektirmiyorsa hiçbir şey yapmaz. Ardından
-`postgres-databases` rolleri oluşturur ve her birine kendi veritabanını, bütün satırlarıyla devreder.
+`*_DB_PASSWORD` de servisin rolünü ve yeni bir rastgele parolayı alır. Değeri olmayan `AML_PII_KEYS` ve
+`AML_IBAN_INDEX_KEY` anahtarlarına (ADR-0030) rastgele anahtar verir, değeri olan bir anahtarı asla değiştirmez.
+`.env`'i yerinde değiştirir (deponun dışında bir kopyasını saklayın), hiçbir parolayı ya da anahtarı yazmaz ve `.env`
+değişiklik gerektirmiyorsa hiçbir şey yapmaz. Ardından `postgres-databases` rolleri oluşturur ve her birine kendi
+veritabanını, bütün satırlarıyla devreder.
 
 Bu komut çalışan bir sistemi günceller ve veri volume'lerini korur: compose değişeni yeniden derler ve her konteyneri
 bu sürümün imaj ve ayarlarıyla yeniden oluşturur. `--force-recreate` gereklidir: Docker Compose 2.38 servislerin
@@ -336,6 +340,7 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 - [ADR-0027: Kustomize ile Kubernetes manifestleri, yerelde kind üzerinde](docs/adr/0027-kubernetes-manifests-for-kind.md)
 - [ADR-0028: İşlem izleme ve BT genel kontrolleri Kafka'dan beslenen iki servistir ve P1 olmadan da çalışır](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)
 - [ADR-0029: Servis başına veritabanı rolü](docs/adr/0029-a-database-role-per-service.md)
+- [ADR-0030: İşlem izlemede kişisel veri](docs/adr/0030-personal-data-in-transaction-monitoring.md)
 
 Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
 

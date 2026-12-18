@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
+package io.github.egeozdemirr.corebank.aml.infrastructure.messaging;
 
 import java.util.Objects;
 
@@ -8,12 +8,12 @@ import java.util.Objects;
  * names. For the same reason a cause is kept without its message, because parsers quote the text they failed on: its
  * type and stack trace are kept, which is what locating the problem needs.
  */
-final class InvalidEventException extends RuntimeException {
+public final class InvalidEventException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
     /** Why the event was refused; logged as the error type of a dead-lettered event. */
-    enum Violation {
+    public enum Violation {
         MALFORMED_JSON,
         MISSING_FIELD,
         INVALID_FIELD,
@@ -24,22 +24,22 @@ final class InvalidEventException extends RuntimeException {
 
     private final Violation violation;
 
-    InvalidEventException(Violation violation, String field) {
+    public InvalidEventException(Violation violation, String field) {
         super(describe(violation, field));
         this.violation = Objects.requireNonNull(violation, "violation");
     }
 
-    InvalidEventException(Violation violation, String field, Throwable cause) {
+    public InvalidEventException(Violation violation, String field, Throwable cause) {
         super(describe(violation, field), new RedactedCause(cause));
         this.violation = Objects.requireNonNull(violation, "violation");
     }
 
-    Violation violation() {
+    public Violation violation() {
         return violation;
     }
 
     /** The error type of the ERROR line and the dead-letter headers: the class and the violation, nothing else. */
-    String errorType() {
+    public String errorType() {
         return InvalidEventException.class.getSimpleName() + "/" + violation;
     }
 

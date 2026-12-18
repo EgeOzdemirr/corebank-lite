@@ -30,11 +30,12 @@ spring:
       ssl.truststore.type: PEM
       ssl.truststore.location: ${KAFKA_TLS_CA:../../infra/tls/generated/ca.crt}
     consumer:
-      # The alert store (ADR-0010, ADR-0028): corebank.<service>.<purpose>. Kafka Streams uses its application id.
+      # The alert store (ADR-0010, ADR-0028): corebank.<service>.<purpose>. The parties' hold names its own group
+      # (corebank.aml-monitor.party-hold) on its listener; Kafka Streams uses its application id.
       group-id: corebank.aml-monitor.alert-store
       auto-offset-reset: earliest
     producer:
-      # Dead-letter messages of the alert store (ADR-0010): handled only once every in-sync replica has them.
+      # Dead-letter messages of the plain consumers (ADR-0010): handled only once every in-sync replica has them.
       acks: all
       properties:
         enable.idempotence: true
@@ -63,6 +64,34 @@ corebank:
       dead-letter-topic: banking.dlt.aml-monitor
       # Longer than the topics keep events (7 days), so a duplicate within a topic's retention is always recognised.
       deduplication-window: 8d
+    # The parties of every posted transfer, held encrypted so that those of the transfers an alert names can be kept
+    # (ADR-0030). The hold must outlast the longest rule window (24h), the late-arrival allowance and the interval
+    # together, or the service does not start: 48h is a day more than that.
+    parties:
+      hold: 48h
+      # How far detection may run behind the holding consumer, such as an account opening that arrives late (ADR-0028).
+      late-arrival-allowance: 12h
+      interval: 1m
+      initial-delay: 30s
+      lock-at-most-for: 10m
+      batch-size: 500
+    # Erasing kept parties whose retention period has ended; the period starts when a case closes (a later step).
+    retention:
+      interval: 1h
+      initial-delay: 5m
+      lock-at-most-for: 30m
+      batch-size: 500
+  # The parties of transfers, encrypted (ADR-0014, ADR-0030): comma-separated id:base64 AES-256 keys, the first one
+  # encrypts, and the HMAC-SHA256 key of the IBANs' keyed hash. No defaults: the service does not start without them.
+  crypto:
+    field-keys: ${AML_PII_KEYS:}
+    iban-index-key: ${AML_IBAN_INDEX_KEY:}
+  # How long each scheduled job may go without a successful run before the CorebankJobStale alarm fires (ADR-0018).
+  jobs:
+    monitoring:
+      stale-after:
+        aml-party-hold: 10m     # every minute
+        aml-retention: 3h       # hourly
 
 # No HTTP API yet: the service only monitors events. Its web server carries only the management endpoints, on the
 # management port (ADR-0018); local runs bind it to the loopback interface only, the container image to every interface.

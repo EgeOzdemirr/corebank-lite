@@ -19,7 +19,8 @@ readonly PAYMENT_TOPICS=banking.payments.
 readonly AML_TOPICS=banking.aml.
 readonly ALERT_TOPIC=banking.aml.alerts.v1
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
-# What aml-monitor's detection reads; services/aml-monitor's MonitoredTopics names the same topics (ADR-0028).
+# What aml-monitor's detection reads; services/aml-monitor's MonitoredTopics names the same topics (ADR-0028). Its party
+# hold reads banking.transfers.posted.v1 too (group corebank.aml-monitor.party-hold, ADR-0030).
 readonly MONITORED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)
 # What the synthetic generator publishes (tools/synthetic-generator, ADR-0028).
 readonly GENERATED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)

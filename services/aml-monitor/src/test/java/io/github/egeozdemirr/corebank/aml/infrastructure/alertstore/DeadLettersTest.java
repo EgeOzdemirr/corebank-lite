@@ -1,10 +1,12 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.alertstore;
 
-import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.InvalidEventException;
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.InvalidEventException.Violation;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +35,15 @@ class DeadLettersTest {
 
         assertThat(DeadLetters.errorType(wrapped)).isEqualTo("IllegalArgumentException");
         assertThat(DeadLetters.errorType(null)).isEqualTo(DeadLetters.UNKNOWN);
+    }
+
+    /** The parser's error is kept only as a redacted cause, which names nothing; the violation names the problem. */
+    @Test
+    void anInvalidEventNamesItsViolation() {
+        Exception wrapped = new IllegalStateException("listener failed", new InvalidEventException(
+                Violation.INVALID_FIELD, "sourceIban", new IllegalArgumentException("not a Turkish IBAN")));
+
+        assertThat(DeadLetters.errorType(wrapped)).isEqualTo("InvalidEventException/INVALID_FIELD");
     }
 
     @Test

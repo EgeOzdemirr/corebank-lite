@@ -1,0 +1,153 @@
+# ADR-0030: Personal data in transaction monitoring
+
+- **Status:** Accepted
+- **Date:** 2026-12-18
+- **Builds on:** ADR-0014 (field encryption and keys), ADR-0028 ("Personal data stays where it is needed")
+
+## Context
+
+An alert of aml-monitor (ADR-0028) names an account, a rule and the transfers that triggered it. An analyst who opens
+the case must also see who sent and who received the money: the source and target IBANs and the beneficiary's name.
+P1's `TransferPosted` events carry them; P4's own events, its Kafka Streams state and its changelog topics never do
+(ADR-0028).
+
+Detection does not know, when a transfer arrives, whether it will ever be part of an alert. A structuring alert (R01)
+names transfers up to 24 hours old; a pass-through alert (R02) names the incoming transfer when the outgoing one
+arrives; a new-account alert (R04) may be raised only when an account's opening arrives late, after its transfers
+(ADR-0028, amendment "late account openings"). So the parties of a transfer must be available for some time after it,
+whether it ends up in an alert or not. The question is where, for how long and in which form.
+
+The legal frame, cited by article only and to be confirmed by the bank's legal and compliance function before any
+period is set: KVKK (Law No. 6698) art. 5/2(ç) (processing required by a legal obligation, here Law No. 5549 and the
+MASAK regulations on monitoring and reporting), art. 4 (purpose limitation, data minimisation, kept only as long as
+needed) and art. 7 with the regulation on erasure (periodic destruction once the purpose ends).
+
+## Decision
+
+### Two tables: a short hold for every transfer, kept parties for alerted ones
+
+- **`held_transfer_party`.** A plain Kafka consumer (`corebank.aml-monitor.party-hold`, under ADR-0010's rules:
+  `processed_events` in the same transaction, unlimited retries, invalid events to `banking.dlt.aml-monitor`) reads
+  `banking.transfers.posted.v1` and holds each transfer's parties: transfer id, event time, the time it was recorded,
+  both IBANs and the beneficiary's name. Nothing else of the event is stored.
+- **`aml_alert_party`.** The parties of the transfers alerts name, kept as long as the case needs them.
+- **The hold job (`aml-party-hold`, `system:aml-party-hold`, ShedLock, every minute)** does three things in this order,
+  each in a transaction of its own: it copies the held parties of alerted transfers into `aml_alert_party`, marks
+  alerted transfers whose parties can no longer arrive as `UNAVAILABLE`, and deletes every held row older than the hold
+  (`corebank.aml.parties.hold`, 48 hours), alerted or not.
+
+The copy is made by the job, not by the alert store's consumer as first proposed. Detection (Kafka Streams) and the
+holding consumer run apart, so an alert may be stored before or after the parties of its transfers are held. A job
+that runs after both have committed needs no order between them; the alert store would have to wait for, or miss,
+parties that arrive after the alert. ADR-0028's late-opening fix came from the same kind of race.
+
+### Minimisation: why every transfer is held, and why 48 hours
+
+Holding the parties of transfers that will never be part of an alert is processing personal data without an alert.
+It is proportionate for three reasons:
+
+- **The obligation covers every transaction.** Monitoring under Law No. 5549 is not limited to suspicious transfers;
+  every transfer is examined, and its parties must be at hand until it is clear whether it is part of an alert.
+- **48 hours is the shortest period that serves the purpose.** The hold must outlast the longest rule window
+  (24 hours for the rules in force), the allowance for late events (`corebank.aml.parties.late-arrival-allowance`,
+  12 hours: a late account opening, a consumer catching up) and the job's interval. 48 hours leaves room for a
+  detection outage of about half a day; anything longer gains little and keeps more.
+- **It adds no exposure P1 does not already have.** P1's topics keep the same names and IBANs in plain text for 7 days
+  (`KAFKA_TOPIC_RETENTION_MS`, ADR-0014's known limit). The hold keeps them for 2 days, encrypted.
+
+**The hold is checked against the rules when the service starts.** The service refuses to start
+(`PartyHoldTooShortException`) unless the hold is longer than the longest rule window plus the late-arrival allowance
+plus the job's interval. A rule window made longer in `aml-rules.yml` without a longer hold would otherwise lose the
+parties of its alerts without anyone noticing.
+
+### Alternatives considered
+
+- **Ask the source system by transfer id when an alert is raised** (a gRPC call to transfer-service). Rejected: P4 must
+  run without P1 (ADR-0028, project `corebank-p4`), where there is no transfer-service to ask. It would also need a new
+  trust between services: a client and role for aml-monitor and a gRPC API of transfer-service that reads any transfer's
+  parties, a right no service has today (ADR-0013). A reader of every transfer's parties is a larger exposure than a
+  48-hour encrypted hold.
+- **Read the event again from Kafka by offset when the alert is stored.** Rejected: the alert would depend on the
+  topic's retention and on the offset being known, the read would need a consumer outside any group's ordering, and the
+  synthetic generator's record timestamps are send times, not event times, so a search by time is unreliable.
+- **Keep the parties in Kafka Streams state.** Rejected by ADR-0028: state stores and their compacted changelog topics
+  keep data without end and hold no name.
+
+### Encryption, search and masking
+
+- **Encryption.** Every name and IBAN in both tables is encrypted with `libs/crypto` (AES-256-GCM, ADR-0014) under
+  `AML_PII_KEYS`, keys of aml-monitor's own. The ciphertext is bound to its table, column and transfer id (associated
+  data `held_transfer_party.<column>` or `aml_alert_party.<column>` and the id), so it cannot be moved to another row
+  or column; copying a held row into `aml_alert_party` decrypts and encrypts it again.
+- **Search.** IBANs are searched only by their HMAC-SHA256 under `AML_IBAN_INDEX_KEY` (32 bytes, indexed); a keyed
+  hash cannot be turned back into an IBAN without the key. Rows are matched only by transfer id and event time,
+  never by a name.
+- **Masking.** `Iban` and `PartyName` (aml-monitor's domain) mask themselves in `toString`: an IBAN shows its last four
+  digits (`TR** **** **** **** **** ** 1234`, as ADR-0021), a name the first letter of each part (`Ş*** Ö***`). Logs and
+  exceptions therefore never hold a full value. The API and the panel show parties masked by default (PR 16, PR 17);
+  opening the full value takes a case assignment and a reason code, and is logged and audited (PR 16).
+
+### Erasure: the mechanism now, the periods with the cases
+
+`aml_alert_party` is never deleted from, because the case record outlives the personal data (K6). Instead:
+
+- **`erase_after`.** When a case closes, PR 16 sets the time the row's personal fields are erased: 90 days after closure
+  for a false positive, 8 years for a case with a report draft (proposals, from configuration, pending legal
+  confirmation). Until a case sets it, the column is empty and nothing is erased.
+- **The retention job (`aml-retention`, `system:aml-retention`, ShedLock, hourly)** sets every personal field of a
+  due row to NULL, marks it `ERASED` and records when. The case record (alert, rule, version, triggering transfers,
+  decisions) is untouched and stays readable.
+- **The database refuses anything else.** A check refuses a half-erased row (`KEPT` has every field, `ERASED` and
+  `UNAVAILABLE` have none) and a trigger refuses a delete, a truncate, a change of transfer id or recording time, an
+  erase time moved earlier or removed, a change of a kept field, and every state change but `UNAVAILABLE` to `KEPT`
+  and `KEPT` to `ERASED`.
+- **Crypto-shredding by key period.** A field key is retired by putting a new one first in `AML_PII_KEYS`; new rows
+  use the new key. The gauge `aml_personal_data_rows{key_id}` counts the rows each key still protects (both tables,
+  read from the key id in the ciphertext's header). Once a retired key protects no row, it can be destroyed, which
+  makes every copy encrypted with it, backups included, unreadable.
+
+### Visible when it does not work
+
+- `aml_parties_overdue`: held rows older than the hold, read from the database on each scrape. Zero while the hold
+  job keeps up; above zero for 15 minutes fires `CorebankPersonalDataOverdue`.
+- A job that does not run at all is `CorebankJobStale`'s (`aml-party-hold` 10 minutes, `aml-retention` 3 hours,
+  `corebank.jobs.monitoring.stale-after`), and one that keeps failing is `CorebankJobFailing`'s.
+- `aml_parties_unavailable_total`, with a WARN line per transfer id: parties of an alerted transfer that were gone
+  before they could be kept, for example after detection or the consumer was down longer than the hold allows. It fires
+  `CorebankAlertPartiesUnavailable` for a day. The row says `UNAVAILABLE`, never silently missing, and becomes `KEPT` if
+  the parties arrive after all.
+- `aml_parties_kept_total`, `aml_parties_released_total` and `aml_parties_erased_total` count each step.
+
+## Consequences
+
+- Every posted transfer's parties are processed by aml-monitor for up to 48 hours, encrypted, and only those of
+  alerted transfers are kept longer. Names and IBANs never reach P4's events, Streams state or logs.
+- aml-monitor needs two new secrets, `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY`, and does not start without them.
+  `scripts/update-env.sh` adds them to an existing `.env` if they have no value, and never replaces one: data encrypted
+  with a lost key cannot be read again.
+- The alert store's dead-letter handling now covers two consumers; an invalid `TransferPosted` (an IBAN or a name
+  missing or invalid) goes to `banking.dlt.aml-monitor` from the hold's consumer, while detection keeps its own rules.
+- Nothing is erased until PR 16 closes cases and sets `erase_after`; the mechanism, its constraints and its metrics
+  are in place and tested before any data is due.
+
+## Known limits
+
+- **The periods need legal confirmation.** The 48-hour hold, 90 days and 8 years are proposals; the bank's legal and
+  compliance function confirms them, and they come from configuration, never from code.
+- **Kafka still holds the parties in plain text for 7 days** (ADR-0014's known limit). The hold does not widen that
+  exposure, and it cannot reduce it.
+- **A detection outage longer than the hold loses parties.** Such alerts are marked `UNAVAILABLE` and alarmed; the
+  parties must then be looked up in the source system by transfer id, a manual step outside aml-monitor.
+- **Destroying a key is manual.** The gauge says when a retired key protects nothing; destroying it, in `.env` and in
+  every backup of it, is an operator's step.
+
+## Tests
+
+- `PartyValuesTest`, `PartyHoldTest`: masking, validation, and a hold the rules outgrow refused.
+- `PartyServicesTest`: holding once per event and transfer, keeping only alerted transfers, releasing after the hold,
+  marking and later keeping unavailable parties, erasing only due rows (in-memory ports).
+- `TransferPartiesReaderTest`, `PartyHoldConfigTest`: what the consumer reads and refuses without quoting a value; the
+  service does not start with a hold that is too short.
+- `PersonalDataIT` (PostgreSQL and Kafka): held rows hold no plain value and only keyed hashes of IBANs; an invalid
+  event reaches the dead-letter topic; the jobs keep, release, mark and erase; the database refuses every other change.
+- `infra/prometheus/tests/corebank-personal-data.test.yml`: both alerts fire and clear as described.

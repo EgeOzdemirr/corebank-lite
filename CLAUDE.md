@@ -85,7 +85,11 @@ Context for AI assistants (and humans) working in this repository.
   management 8097) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
   without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
   same for the same seed, and nothing in it reads the clock (ArchUnit)). aml-monitor
-  holds no Keycloak admin right and no GitHub token; Streams state and P4's own events hold no name.
+  holds no Keycloak admin right and no GitHub token; Streams state and P4's own events hold no name. Its party hold
+  (ADR-0030, group `corebank.aml-monitor.party-hold`) keeps every posted transfer's IBANs and name for 48 hours,
+  encrypted under `AML_PII_KEYS`, IBANs searched only by HMAC (`AML_IBAN_INDEX_KEY`); a job keeps those of alerted
+  transfers in `aml_alert_party`, which is erased in place, never deleted. The service refuses to start with a hold
+  shorter than the longest rule window plus the late-arrival allowance.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and

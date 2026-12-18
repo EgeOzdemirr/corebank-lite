@@ -8,9 +8,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 
 /**
- * Logs an ERROR for every alert event that went to the dead-letter topic: it is not stored until an operator
- * reprocesses it (ADR-0010). The line carries the event id, the source topic and the error type, nothing else. Each
- * one also counts in {@code corebank.consumer.dead.lettered}, the meter the dead-letter alarm watches (ADR-0018).
+ * Logs an ERROR for every event aml-monitor's plain consumers sent to the dead-letter topic: an alert is not stored,
+ * and a transfer's parties are not held, until an operator reprocesses it (ADR-0010). The line carries the event id,
+ * the source topic and the error type, nothing else. Each one also counts in {@code corebank.consumer.dead.lettered},
+ * the meter the dead-letter alarm watches (ADR-0018).
  */
 final class DeadLetterLoggingRecoverer implements ConsumerRecordRecoverer {
 
@@ -29,7 +30,7 @@ final class DeadLetterLoggingRecoverer implements ConsumerRecordRecoverer {
     public void accept(ConsumerRecord<?, ?> message, Exception exception) {
         deadLetterPublisher.accept(message, exception);
         deadLettered.increment();
-        LOG.error("Event sent to the dead-letter topic; its alert is not stored until it is reprocessed: "
+        LOG.error("Event sent to the dead-letter topic; nothing of it is stored until it is reprocessed: "
                         + "eventId={} topic={} errorType={}", DeadLetters.eventId(message.headers()), message.topic(),
                 DeadLetters.errorType(exception));
     }

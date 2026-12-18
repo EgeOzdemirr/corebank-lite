@@ -175,6 +175,8 @@ grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand 
 grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^OPEN_BANKING_PII_KEYS=." .env || echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^AML_PII_KEYS=." .env || echo "AML_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^AML_IBAN_INDEX_KEY=." .env || echo "AML_IBAN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
@@ -231,9 +233,10 @@ docker compose up -d --build --force-recreate --wait
 
 `scripts/update-env.sh` moves a `.env` from before ADR-0029, when every service used PostgreSQL's one user, to a role
 per service: the administrator keys get that user's name and password, and every `*_DB_USERNAME` and `*_DB_PASSWORD`
-gets the service's role and a new random password. It changes `.env` in place (keep a copy outside the repository),
-prints no password, and does nothing when the `.env` needs no change. `postgres-databases` then creates the roles and
-hands each its database, with every row kept.
+gets the service's role and a new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030)
+random keys if they have no value, and never replaces a key that has one. It changes `.env` in place (keep a copy
+outside the repository), prints no password or key, and does nothing when the `.env` needs no change.
+`postgres-databases` then creates the roles and hands each its database, with every row kept.
 
 This updates a running system and keeps its data volumes: compose rebuilds what changed and recreates every container
 from this revision's images and settings. `--force-recreate` is needed: Docker Compose 2.38 rebuilt the services'
@@ -330,6 +333,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0027: Kubernetes manifests with Kustomize, run locally on kind](docs/adr/0027-kubernetes-manifests-for-kind.md)
 - [ADR-0028: Transaction monitoring and IT general controls are two services fed by Kafka, and run without P1](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)
 - [ADR-0029: A database role per service](docs/adr/0029-a-database-role-per-service.md)
+- [ADR-0030: Personal data in transaction monitoring](docs/adr/0030-personal-data-in-transaction-monitoring.md)
 
 Further decisions in code, each enforced by a test:
 

@@ -1,8 +1,10 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
-import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import io.github.egeozdemirr.corebank.aml.domain.detection.MonitoredEvent;
-import io.github.egeozdemirr.corebank.aml.infrastructure.detection.InvalidEventException.Violation;
+import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.InvalidEventException.Violation;
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.InvalidEventException;
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.JsonFields;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.time.Instant;
 import java.util.Optional;
@@ -76,10 +78,6 @@ final class EventEnvelopeReader {
     }
 
     private static int schemaVersion(JsonNode event) {
-        JsonNode value = JsonFields.present(event, SCHEMA_VERSION);
-        if (!value.isIntegralNumber() || !value.canConvertToInt()) {
-            throw new InvalidEventException(Violation.INVALID_FIELD, SCHEMA_VERSION);
-        }
-        return value.intValue();
+        return JsonFields.integer(event, SCHEMA_VERSION);
     }
 }

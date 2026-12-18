@@ -1631,3 +1631,27 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 
   **Wrong:** a test helper read the late-opening alert counter with `get`, which fails when no rule needs the
   opening. The control run without re-evaluation found it. The helper now uses `find`.
+- **Personal data in transaction monitoring (PR 9, ADR-0030).** **Given:** the plan's section on personal data and
+  the owner's two decisions. First, hold every transfer's parties encrypted for a short time and keep those of
+  alerted transfers. The owner added four conditions: the hold is checked against the rule windows at startup;
+  overdue rows and a job that does not run are alarmed; IBANs are searched by HMAC only; and the ADR states the
+  minimisation rationale and why asking transfer-service was rejected. Second, ship the erase mechanism now and the
+  periods with the cases (PR 16).
+
+  **Changed from the proposal, and why:** the proposal had the alert store copy the parties when it stores an alert.
+  Detection and the holding consumer run apart, so the parties may arrive after the alert, the same kind of race as
+  the late R04 opening. A job that copies after both have committed needs no order between them. Parties that can no
+  longer arrive are marked `UNAVAILABLE`, counted and alarmed rather than silently missing.
+
+  **Checked rather than assumed:**
+  - The startup check uses the detector's own memory (the longest rule window of the rules in force), not a copy of
+    the number. A rule window made longer in `aml-rules.yml` therefore stops the start until the hold is longer.
+  - The database, not only the code, refuses a half-erased row, a deleted row and every state change but the two
+    allowed ones; `PersonalDataIT` runs each refused statement.
+  - The new consumer needs no new Kafka grant: the topic and the group prefix were already granted. The end-to-end
+    test pins that it consumes as aml-monitor's user.
+  - The compose upgrade test starts from the previous revision's `.env`, which has no AML keys, so
+    `scripts/update-env.sh` adds them when they have no value and never replaces one.
+
+  **Wrong:** Checkstyle caught an unused import left by moving the event readers to `messaging`, and `double` in a
+  test helper reading Micrometer values (now `long`). PMD caught a nested record declared before the class's fields.

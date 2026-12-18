@@ -48,15 +48,18 @@ public final class DeadLetters {
         }
     }
 
-    /** The class of the innermost cause, without its message: a listener container wraps what failed. */
+    /**
+     * The class of the innermost cause, without its message: a listener container wraps what failed. An invalid event
+     * names its violation instead; its own cause is a redacted copy of the parser's error.
+     */
     public static String errorType(@Nullable Throwable exception) {
         if (exception == null) {
             return UNKNOWN;
         }
         Throwable cause = exception;
-        while (cause.getCause() != null) {
+        while (!(cause instanceof InvalidEventException) && cause.getCause() != null) {
             cause = cause.getCause();
         }
-        return cause.getClass().getSimpleName();
+        return cause instanceof InvalidEventException invalid ? invalid.errorType() : cause.getClass().getSimpleName();
     }
 }
