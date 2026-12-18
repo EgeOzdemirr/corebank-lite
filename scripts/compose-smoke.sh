@@ -100,8 +100,9 @@ for service in "${DATABASE_SERVICES[@]}"; do
     WHERE owner <> (SELECT datdba FROM pg_database WHERE datname = current_database())")
   [[ "$others" == 0 ]] || fail "$others objects in $database belong to another role than $role"
 done
-open_to_everyone=$(admin_sql postgres \
-  "SELECT string_agg(datname, ' ') FROM pg_database WHERE has_database_privilege('public', datname, 'CONNECT')")
+# template0 accepts no connection at all (datallowconn), whatever its rights say.
+open_to_everyone=$(admin_sql postgres "SELECT string_agg(datname, ' ') FROM pg_database
+  WHERE datallowconn AND has_database_privilege('public', datname, 'CONNECT')")
 [[ -z "$open_to_everyone" ]] || fail "every role may connect to: $open_to_everyone (ADR-0029)"
 # A role's own password over TCP, as the services log in; the password goes to psql through the environment only.
 if PGPASSWORD=$(env_value TRANSFER_DB_PASSWORD '') docker compose exec -T -e PGPASSWORD postgres \
