@@ -7,7 +7,8 @@ import java.util.List;
  * come from versioned configuration, never from code.
  */
 public sealed interface RuleParameters
-        permits StructuringParameters, PassThroughParameters, DormantAccountParameters, NewAccountParameters {
+        permits StructuringParameters, PassThroughParameters, DormantAccountParameters, NewAccountParameters,
+        RoundTripParameters {
 
     /** The rule these parameters belong to. */
     RuleId ruleId();

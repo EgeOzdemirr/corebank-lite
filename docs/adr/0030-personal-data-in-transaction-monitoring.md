@@ -49,9 +49,11 @@ It is proportionate for three reasons:
 - **The obligation covers every transaction.** Monitoring under Law No. 5549 is not limited to suspicious transfers;
   every transfer is examined, and its parties must be at hand until it is clear whether it is part of an alert.
 - **48 hours is the shortest period that serves the purpose.** The hold must outlast the longest rule window
-  (24 hours for the rules in force), the allowance for late events (`corebank.aml.parties.late-arrival-allowance`,
-  12 hours: a late account opening, a consumer catching up) and the job's interval. 48 hours leaves room for a
-  detection outage of about half a day; anything longer gains little and keeps more.
+  (24 hours when the hold was decided; 32 hours since R06, round trips, in P4's PR 13), the allowance for late events
+  (`corebank.aml.parties.late-arrival-allowance`, 12 hours: a late account opening, a consumer catching up) and the
+  job's interval. With R06, 48 hours leaves about four hours beyond the allowance; R06's window was chosen to fit the
+  hold rather than the hold lengthened. A longer rule window needs a longer hold first, and that is a decision on
+  personal data, taken here.
 - **It adds no exposure P1 does not already have.** P1's topics keep the same names and IBANs in plain text for 7 days
   (`KAFKA_TOPIC_RETENTION_MS`, ADR-0014's known limit). The hold keeps them for 2 days, encrypted.
 

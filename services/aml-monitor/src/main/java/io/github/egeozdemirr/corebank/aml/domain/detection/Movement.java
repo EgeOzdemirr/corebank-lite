@@ -7,9 +7,13 @@ import io.github.egeozdemirr.corebank.aml.domain.rule.Money;
 import java.time.Instant;
 import java.util.Objects;
 
-/** A posted transfer seen from one of its accounts: money leaving it or arriving. */
+/**
+ * A posted transfer seen from one of its accounts: money leaving it or arriving, and the account on the other side.
+ * The counterparty is null only for a movement remembered in Kafka Streams state before counterparties were kept
+ * (rule R06); such a movement is with no account, and is forgotten once no rule needs it.
+ */
 public record Movement(EventId eventId, TransferId transferId, AccountId account, Direction direction, Money amount,
-                       Instant at) implements AccountActivity {
+                       Instant at, AccountId counterparty) implements AccountActivity {
 
     public Movement {
         Objects.requireNonNull(eventId, "eventId");
@@ -18,6 +22,11 @@ public record Movement(EventId eventId, TransferId transferId, AccountId account
         Objects.requireNonNull(direction, "direction");
         Objects.requireNonNull(amount, "amount");
         Objects.requireNonNull(at, "at");
+    }
+
+    /** Whether the money came from or went to this account. */
+    public boolean isWith(AccountId other) {
+        return other.equals(counterparty);
     }
 
     public boolean isOutgoing() {

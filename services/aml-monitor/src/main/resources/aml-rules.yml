@@ -36,3 +36,12 @@ corebank:
         weight: 1.00
         period-after-opening: 7d
         minimum-amount: 35000.00
+      # R06: money sent to another account comes back from it, most of it and soon (A to B to A). The window is the
+      # longest rule window, which the party hold must outlast with the late-arrival allowance (application.yml,
+      # ADR-0030): a longer window needs a longer hold of personal data first.
+      round-trip:
+        version: 1
+        weight: 1.50
+        window: 32h
+        minimum-returned-share: 0.800
+        minimum-amount: 25000.00
