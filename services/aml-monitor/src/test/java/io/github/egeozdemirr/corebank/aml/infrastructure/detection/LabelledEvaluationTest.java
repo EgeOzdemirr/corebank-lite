@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.infrastructure.detection.LabelledTraffic.RaisedAlert;
+import io.github.egeozdemirr.corebank.generator.domain.Expectation;
 import io.github.egeozdemirr.corebank.generator.domain.GeneratedTraffic;
+import io.github.egeozdemirr.corebank.generator.domain.GenerationSettings;
+import io.github.egeozdemirr.corebank.generator.domain.Label;
+import io.github.egeozdemirr.corebank.generator.domain.SuspiciousPattern;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +17,7 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -29,7 +34,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * limits in docs/aml-evaluation.md). The traffic follows the generator's own settings with seeds of the evaluation's
  * own, never the generator's default one, which the rules were developed against; besides the patterns it holds
  * their near misses and normal traffic. On every seed each rule finds at least {@link #MINIMUM_RECALL} of its
- * patterns, and at least {@link #MINIMUM_PRECISION} of its alerts are right.
+ * patterns, and at least {@link #MINIMUM_PRECISION} of its alerts are right. The traffic also holds known blind
+ * spots, suspicious behaviour a rule does not cover by design; they are reported, not held to a bound.
  */
 class LabelledEvaluationTest {
 
@@ -49,12 +55,18 @@ class LabelledEvaluationTest {
     @TempDir
     private static Path stateDirectory;
 
-    private static Map<Long, List<RuleScore>> scoresBySeed;
+    private static final String BLIND_SPOT_TABLE_HEAD = """
+            | Blind spot | Gets past | Instances | Alerted by that rule | Alerted by another rule | Other rules |
+            | --- | --- | ---: | ---: | ---: | --- |
+            """;
+
+    private static Map<Long, Evaluation> evaluationsBySeed;
 
     @BeforeAll
     static void evaluate() {
         RuleSet rules = LabelledTraffic.rulesInForce();
-        scoresBySeed = SEEDS.stream().collect(Collectors.toMap(Function.identity(), seed -> evaluate(rules, seed)));
+        evaluationsBySeed = SEEDS.stream()
+                .collect(Collectors.toMap(Function.identity(), seed -> evaluate(rules, seed)));
     }
 
     static Stream<Long> seeds() {
@@ -64,7 +76,7 @@ class LabelledEvaluationTest {
     @ParameterizedTest(name = "seed {0}")
     @MethodSource("seeds")
     void everyRuleKeepsItsLowerBounds(long seed) {
-        assertThat(scoresBySeed.get(seed)).hasSize(RULES_IN_FORCE).allSatisfy(score -> {
+        assertThat(evaluationsBySeed.get(seed).rules()).hasSize(RULES_IN_FORCE).allSatisfy(score -> {
             assertThat(score.patterns()).as("patterns of %s", score.ruleId()).isPositive();
             assertThat(score.recall()).as("recall of %s: %s", score.ruleId(), score)
                     .isGreaterThanOrEqualTo(MINIMUM_RECALL);
@@ -76,22 +88,60 @@ class LabelledEvaluationTest {
     /** A change to a rule, its parameters or the traffic changes these tables, and the document with them. */
     @Test
     void theDocumentShowsTheseResults() throws IOException {
-        List<RuleScore> totals = scoresBySeed.values().stream().flatMap(Collection::stream)
+        List<RuleScore> totals = evaluationsBySeed.values().stream().map(Evaluation::rules)
+                .flatMap(Collection::stream)
                 .collect(Collectors.groupingBy(RuleScore::ruleId, Collectors.reducing(RuleScore::plus)))
                 .values().stream().flatMap(Optional::stream)
                 .sorted(Comparator.comparing(RuleScore::ruleId)).toList();
+        List<BlindSpotScore> blindSpotTotals = evaluationsBySeed.values().stream().map(Evaluation::blindSpots)
+                .flatMap(Collection::stream)
+                .collect(Collectors.groupingBy(BlindSpotScore::blindSpot, Collectors.reducing(BlindSpotScore::plus)))
+                .values().stream().flatMap(Optional::stream)
+                .sorted(Comparator.comparing(BlindSpotScore::blindSpot)).toList();
+
+        long warmUpAlerts = evaluationsBySeed.values().stream().mapToLong(Evaluation::warmUpAlerts).sum();
 
         assertThat(Files.readString(DOCUMENT, StandardCharsets.UTF_8))
-                .contains(table(scoresBySeed.get(SEEDS.getFirst())))
-                .contains(table(totals));
+                .contains(table(evaluationsBySeed.get(SEEDS.getFirst()).rules()))
+                .contains(table(totals))
+                .contains(blindSpotTable(blindSpotTotals))
+                .contains("Alerts raised during the warm-up, on all five seeds together: **%d**.".formatted(
+                        warmUpAlerts));
     }
 
-    private static List<RuleScore> evaluate(RuleSet rules, long seed) {
-        GeneratedTraffic traffic = LabelledTraffic.generate(LabelledTraffic.settings(seed));
+    private static Evaluation evaluate(RuleSet rules, long seed) {
+        GenerationSettings settings = LabelledTraffic.settings(seed);
+        GeneratedTraffic traffic = LabelledTraffic.generate(settings);
         List<RaisedAlert> alerts = LabelledTraffic.detect(traffic, rules, stateDirectory.resolve(Long.toString(seed)));
-        return rules.references().stream()
+        return new Evaluation(rules.references().stream()
                 .map(rule -> RuleScore.of(rule.ruleId().value(), traffic.labels(), alerts))
-                .toList();
+                .toList(),
+                traffic.labels().stream().filter(label -> label.expectation() == Expectation.EXPECTED_MISS)
+                        .map(Label::pattern).distinct()
+                        .map(blindSpot -> BlindSpotScore.of(blindSpot, traffic.labels(), alerts)).toList(),
+                alerts.stream().filter(alert -> alert.detectedAt().isBefore(settings.start())).count());
+    }
+
+    private static String blindSpotTable(List<BlindSpotScore> scores) {
+        return scores.stream().map(score -> "| %s | %s | %d | %d | %d | %s |%n".formatted(
+                        readable(score.blindSpot()), score.rule(), score.instances(), score.alertedByItsRule(),
+                        score.alertedByAnotherRule(),
+                        score.otherRules().isEmpty() ? "none" : String.join(", ", score.otherRules())))
+                .collect(Collectors.joining("", BLIND_SPOT_TABLE_HEAD, ""));
+    }
+
+    /** STRUCTURING_ACROSS_ACCOUNTS as "Structuring across accounts". */
+    private static String readable(SuspiciousPattern pattern) {
+        String words = pattern.name().replace('_', ' ').toLowerCase(Locale.ROOT);
+        return Character.toUpperCase(words.charAt(0)) + words.substring(1);
+    }
+
+    /**
+     * One seed's results: every rule's, every blind spot's, and how many alerts the warm-up before the period raised.
+     * Those alerts are in the rules' counts like any other; the warm-up holds no labelled pattern, so each would be a
+     * false positive on normal traffic.
+     */
+    private record Evaluation(List<RuleScore> rules, List<BlindSpotScore> blindSpots, long warmUpAlerts) {
     }
 
     private static String table(List<RuleScore> scores) {

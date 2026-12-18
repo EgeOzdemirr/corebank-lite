@@ -24,6 +24,7 @@ class SettingsTest {
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100.00");
     private static final BigDecimal TEN = BigDecimal.TEN;
     private static final BigDecimal NINETY_PER_CENT = new BigDecimal("0.9");
+    private static final BigDecimal EIGHTY_PER_CENT = new BigDecimal("0.8");
     private static final Duration HOUR = Duration.ofHours(1);
     private static final Duration DAY = Duration.ofDays(1);
     private static final Currency TRY = Currency.getInstance("TRY");
@@ -50,21 +51,29 @@ class SettingsTest {
                 invalid("customers", () -> normal(0, TEN, ONE_HUNDRED)),
                 invalid("amounts reversed", () -> normal(1, ONE_HUNDRED, TEN)),
                 invalid("negative new customers", () -> new NormalTrafficSettings(1, DAY, -1, 1, TEN, ONE_HUNDRED,
-                        0, ONE_HUNDRED)),
-                invalid("band above one", () -> new StructuringSettings(1, 1, 2, HOUR, DAY, NINETY_PER_CENT,
-                        new BigDecimal("1.01"))),
-                invalid("negative instances", () -> new StructuringSettings(-1, 1, 2, HOUR, DAY,
-                        NINETY_PER_CENT, BigDecimal.ONE)),
-                invalid("pass-through near miss not later", () -> new PassThroughSettings(1, 1, TEN, ONE_HUNDRED,
-                        NINETY_PER_CENT, BigDecimal.ONE, DAY, HOUR)),
+                        0, ONE_HUNDRED, Duration.ZERO)),
+                invalid("warm-up longer than history", () -> new NormalTrafficSettings(1, DAY, 0, 1, TEN,
+                        ONE_HUNDRED, 0, ONE_HUNDRED, DAY.multipliedBy(2))),
+                invalid("band above one", () -> structuring(1, 1, NINETY_PER_CENT, new BigDecimal("1.01"),
+                        EIGHTY_PER_CENT)),
+                invalid("negative instances", () -> structuring(-1, 1, NINETY_PER_CENT, BigDecimal.ONE,
+                        EIGHTY_PER_CENT)),
+                invalid("structuring near miss not fewer", () -> structuring(1, 2, NINETY_PER_CENT, BigDecimal.ONE,
+                        EIGHTY_PER_CENT)),
+                invalid("below the band not below", () -> structuring(1, 1, NINETY_PER_CENT, BigDecimal.ONE,
+                        NINETY_PER_CENT)),
+                invalid("pass-through near miss share not smaller", () -> passThrough(NINETY_PER_CENT, DAY)),
+                invalid("slow pass-through not later", () -> passThrough(EIGHTY_PER_CENT, HOUR)),
                 invalid("dormant near miss not shorter", () -> new DormantAccountSettings(1, 1, DAY, DAY, 1, TEN,
-                        TEN, ONE_HUNDRED)),
+                        TEN, ONE_HUNDRED, 1)),
                 invalid("dormant quiet", () -> new DormantAccountSettings(1, 1, Duration.ZERO, DAY, 1, TEN, TEN,
-                        ONE_HUNDRED)),
+                        ONE_HUNDRED, 1)),
+                invalid("negative dormant blind spots", () -> new DormantAccountSettings(1, 1, DAY.multipliedBy(2),
+                        DAY, 1, TEN, TEN, ONE_HUNDRED, -1)),
                 invalid("new account near miss not later", () -> new NewAccountSettings(1, 1, DAY, DAY, TEN,
-                        ONE_HUNDRED)),
+                        ONE_HUNDRED, 1)),
                 invalid("new account amounts", () -> new NewAccountSettings(1, 1, HOUR, DAY, BigDecimal.ZERO,
-                        ONE_HUNDRED)));
+                        ONE_HUNDRED, 1)));
     }
 
     static Stream<Arguments> validSettings() {
@@ -72,11 +81,25 @@ class SettingsTest {
                 Arguments.of("generation", TestSettings.small()),
                 Arguments.of("normal", normal(1, TEN, ONE_HUNDRED)),
                 Arguments.of("dormant", new DormantAccountSettings(0, 0, DAY.multipliedBy(2), DAY, 1, TEN, TEN,
-                        ONE_HUNDRED)));
+                        ONE_HUNDRED, 0)),
+                Arguments.of("structuring", structuring(1, 1, NINETY_PER_CENT, BigDecimal.ONE, EIGHTY_PER_CENT)),
+                Arguments.of("pass-through", passThrough(EIGHTY_PER_CENT, DAY)));
+    }
+
+    private static StructuringSettings structuring(int instances, int nearMissTransfers, BigDecimal bandFrom,
+                                                   BigDecimal bandTo, BigDecimal belowBandTo) {
+        return new StructuringSettings(instances, 1, 2, HOUR, nearMissTransfers, bandFrom, bandTo, 1, DAY, 2, DAY,
+                new BigDecimal("0.5"), belowBandTo);
+    }
+
+    /** A pass-through with a near miss's share up to the given one and slow money leaving from the given delay. */
+    private static PassThroughSettings passThrough(BigDecimal nearMissRatioTo, Duration slowDelayFrom) {
+        return new PassThroughSettings(1, 1, TEN, ONE_HUNDRED, NINETY_PER_CENT, BigDecimal.ONE, HOUR,
+                new BigDecimal("0.1"), nearMissRatioTo, 1, slowDelayFrom, DAY.multipliedBy(2));
     }
 
     private static NormalTrafficSettings normal(int customers, BigDecimal amountFrom, BigDecimal amountTo) {
-        return new NormalTrafficSettings(customers, DAY, 0, 1, amountFrom, amountTo, 0, amountTo);
+        return new NormalTrafficSettings(customers, DAY, 0, 1, amountFrom, amountTo, 0, amountTo, Duration.ZERO);
     }
 
     private static Arguments invalid(String setting, ThrowingCallable construction) {

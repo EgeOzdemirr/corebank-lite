@@ -14,14 +14,16 @@ import java.util.stream.Collectors;
 
 /**
  * One rule's result on labelled traffic (docs/aml-evaluation.md). An alert hits a label when it is on the label's
- * account and shares a triggering event with it. A true positive hits a suspicious pattern of its rule; every other
+ * account and shares a triggering event with it. Alerts that hit a known blind spot are left out: the activity is
+ * suspicious, so such an alert is not a false positive, and it is not the rule's own pattern either (see
+ * {@link BlindSpotScore}). A true positive hits a suspicious pattern of its rule; every other
  * alert is a false positive, whether it hit one of the rule's near misses, was triggered by an event of another
  * labelled pattern (an account on the other side of one), or neither. A suspicious pattern no alert of its rule hit is
  * missed.
  *
  * @param patterns suspicious patterns labelled for the rule
  * @param found those an alert of the rule hit
- * @param alerts alerts the rule raised
+ * @param alerts alerts the rule raised, apart from those on blind spots
  * @param truePositives alerts that hit a suspicious pattern of the rule
  * @param onNearMisses false positives that hit one of the rule's near misses
  * @param besideOtherPatterns other false positives triggered by an event of another labelled pattern
@@ -34,7 +36,10 @@ record RuleScore(String ruleId, int patterns, int found, int alerts, int truePos
     static RuleScore of(String ruleId, List<Label> labels, List<RaisedAlert> alerts) {
         List<Label> patterns = labelsOf(ruleId, Expectation.SUSPICIOUS, labels);
         List<Label> nearMisses = labelsOf(ruleId, Expectation.NEAR_MISS, labels);
-        List<RaisedAlert> raised = alerts.stream().filter(alert -> alert.ruleId().equals(ruleId)).toList();
+        List<Label> blindSpots = labels.stream().filter(label -> label.expectation() == Expectation.EXPECTED_MISS)
+                .toList();
+        List<RaisedAlert> raised = alerts.stream()
+                .filter(alert -> alert.ruleId().equals(ruleId) && !hitsAny(alert, blindSpots)).toList();
         List<RaisedAlert> wrong = raised.stream().filter(alert -> !hitsAny(alert, patterns)).toList();
         List<RaisedAlert> notOnNearMisses = wrong.stream().filter(alert -> !hitsAny(alert, nearMisses)).toList();
         return new RuleScore(ruleId, patterns.size(),
@@ -83,11 +88,11 @@ record RuleScore(String ruleId, int patterns, int found, int alerts, int truePos
                 .toList();
     }
 
-    private static boolean hitsAny(RaisedAlert alert, List<Label> labels) {
+    static boolean hitsAny(RaisedAlert alert, List<Label> labels) {
         return labels.stream().anyMatch(label -> hits(alert, label));
     }
 
-    private static boolean hits(RaisedAlert alert, Label label) {
+    static boolean hits(RaisedAlert alert, Label label) {
         return label.subject().value().equals(alert.accountId()) && sharesAnEvent(alert, label);
     }
 

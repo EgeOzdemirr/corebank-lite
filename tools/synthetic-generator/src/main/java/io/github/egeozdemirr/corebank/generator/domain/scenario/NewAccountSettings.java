@@ -13,9 +13,11 @@ import java.time.Duration;
  * @param nearMissAfter how long after opening a near miss makes it; longer than {@code within}
  * @param amountFrom smallest large transfer
  * @param amountTo largest large transfer
+ * @param blindSpots how many accounts receive a large transfer within {@code within} of opening and keep it, a
+ *                   blind spot
  */
 public record NewAccountSettings(int instances, int nearMisses, Duration within, Duration nearMissAfter,
-                                 BigDecimal amountFrom, BigDecimal amountTo) {
+                                 BigDecimal amountFrom, BigDecimal amountTo, int blindSpots) {
 
     public NewAccountSettings {
         Settings.notNegative(instances, "newAccount.instances");
@@ -26,5 +28,6 @@ public record NewAccountSettings(int instances, int nearMisses, Duration within,
             throw new IllegalArgumentException("newAccount.nearMissAfter must be longer than within");
         }
         Settings.range(amountFrom, amountTo, "newAccount.amount");
+        Settings.notNegative(blindSpots, "newAccount.blindSpots");
     }
 }

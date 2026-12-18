@@ -33,13 +33,14 @@ public final class Bank {
 
     /** Opens an account for a new customer at the given time. */
     public SyntheticAccount openAccount(Instant openedAt) {
-        lastAccountNumber++;
-        SyntheticAccount account = new SyntheticAccount(new AccountId(randomness.uuid()),
-                new CustomerId(randomness.uuid()), userId(), Iban.of(settings.bankCode(), lastAccountNumber),
-                names.next(), settings.currency(), openedAt);
-        events.add(new AccountOpening(new EventId(randomness.uuid()), new CorrelationId(randomness.uuid()),
-                randomness.pick(staff), account));
-        return account;
+        AccountId accountId = new AccountId(randomness.uuid());
+        return open(accountId, new CustomerId(randomness.uuid()), userId(), names.next(), openedAt);
+    }
+
+    /** Opens another account for the customer who holds the given one, under the same holder and name. */
+    public SyntheticAccount openAnotherAccount(SyntheticAccount customersAccount, Instant openedAt) {
+        return open(new AccountId(randomness.uuid()), customersAccount.customerId(), customersAccount.holder(),
+                customersAccount.holderName(), openedAt);
     }
 
     /** Posts a transfer the source's holder made; above the approval threshold a member of staff approved it. */
@@ -63,6 +64,16 @@ public final class Bank {
         labels.add(new Label(randomness.uuid(), pattern, expectation, subject.accountId(),
                 inOrder.stream().map(TransferPosting::eventId).toList(), inOrder.getFirst().occurredAt(),
                 inOrder.getLast().occurredAt()));
+    }
+
+    private SyntheticAccount open(AccountId accountId, CustomerId customerId, UserId holder, String holderName,
+                                  Instant openedAt) {
+        lastAccountNumber++;
+        SyntheticAccount account = new SyntheticAccount(accountId, customerId, holder,
+                Iban.of(settings.bankCode(), lastAccountNumber), holderName, settings.currency(), openedAt);
+        events.add(new AccountOpening(new EventId(randomness.uuid()), new CorrelationId(randomness.uuid()),
+                randomness.pick(staff), account));
+        return account;
     }
 
     public BigDecimal approvalThreshold() {
