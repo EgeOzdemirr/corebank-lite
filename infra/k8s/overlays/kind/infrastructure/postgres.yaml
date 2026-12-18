@@ -31,8 +31,9 @@ spec:
             - name: postgres
               containerPort: 5432
           env:
+            # The administrator, used by no service (ADR-0029); the Job below creates the databases and roles.
             - name: POSTGRES_DB
-              value: corebank_account
+              value: postgres
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
@@ -81,8 +82,8 @@ spec:
       port: 5432
       targetPort: postgres
 ---
-# Creates the services' databases that are missing (infra/postgres/create-databases.sh); retried until PostgreSQL
-# answers. scripts/kind-up.sh recreates it on every run, like compose's postgres-databases.
+# Gives every service its own database and role (infra/postgres/create-databases.sh, ADR-0029); retried until
+# PostgreSQL answers. scripts/kind-up.sh recreates it on every run, like compose's postgres-databases.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -112,6 +113,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: postgres-databases
+            - secretRef:
+                name: postgres-databases-env
           env:
             - name: POSTGRES_USER
               valueFrom:

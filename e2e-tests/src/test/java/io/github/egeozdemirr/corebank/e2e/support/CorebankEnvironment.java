@@ -96,7 +96,9 @@ public final class CorebankEnvironment {
     private static final String KEYCLOAK_IN_NETWORK = "http://keycloak:" + KEYCLOAK_HTTP_PORT;
     /** Tokens name this issuer however they were requested; it is the address the services reach Keycloak at. */
     private static final String KEYCLOAK_ISSUER = KEYCLOAK_IN_NETWORK + REALM_PATH;
-    private static final String DATABASE_USER = "corebank";
+    /** PostgreSQL's administrator: it creates the databases and roles, and no service uses it (ADR-0029). */
+    private static final String DATABASE_ADMIN = "corebank";
+    private static final String MAINTENANCE_DATABASE = "postgres";
     private static final String KAFKA = "kafka";
     /** The listener the services use inside the network: SASL_SSL with SCRAM-SHA-512 (ADR-0025). */
     private static final String KAFKA_INTERNAL_LISTENER = KAFKA + ":19093";
@@ -191,7 +193,15 @@ public final class CorebankEnvironment {
     private final Path repository = Path.of(System.getProperty("corebank.repository.dir", ".."));
     private final String version = System.getProperty("corebank.version", "0.1.0-SNAPSHOT");
     /** Generated per run: the databases live only as long as the test run. */
-    private final String databasePassword = UUID.randomUUID().toString();
+    private final String databaseAdminPassword = UUID.randomUUID().toString();
+    /** Each service's own role and password (ADR-0029), generated per run like the administrator's password. */
+    private final List<DatabaseLogin> databaseLogins = List.of(
+            DatabaseLogin.generated("ACCOUNT", ACCOUNT_DATABASE, "account_service"),
+            DatabaseLogin.generated("TRANSFER", TRANSFER_DATABASE, "transfer_service"),
+            DatabaseLogin.generated("AUDIT", AUDIT_DATABASE, "audit_service"),
+            DatabaseLogin.generated("NOTIFICATION", NOTIFICATION_DATABASE, "notification_service"),
+            DatabaseLogin.generated("OPEN_BANKING", OPEN_BANKING_DATABASE, "open_banking_service"),
+            DatabaseLogin.generated("AML", AML_DATABASE, "aml_monitor"));
     /** Generated per run like the database password: the realm's placeholders, never a committed value. */
     private final String demoUserPassword = "e2e-" + UUID.randomUUID();
     private final String keycloakAdminPassword = UUID.randomUUID().toString();
@@ -235,9 +245,9 @@ public final class CorebankEnvironment {
     private CorebankEnvironment() {
         postgres = new PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
                 .withNetwork(network).withNetworkAliases("postgres")
-                .withDatabaseName(ACCOUNT_DATABASE).withUsername(DATABASE_USER).withPassword(databasePassword)
-                .withEnv("SERVICE_DATABASES", String.join(" ", TRANSFER_DATABASE, AUDIT_DATABASE,
-                        NOTIFICATION_DATABASE, OPEN_BANKING_DATABASE, AML_DATABASE))
+                .withDatabaseName(MAINTENANCE_DATABASE).withUsername(DATABASE_ADMIN)
+                .withPassword(databaseAdminPassword)
+                .withEnv(databaseRolesEnvironment())
                 // docker compose runs the same script on every start (postgres-databases); here, from the init
                 // directory of a fresh database, over the local socket.
                 .withCopyFileToContainer(MountableFile.forHostPath(
@@ -277,8 +287,8 @@ public final class CorebankEnvironment {
 
         accountService = service(ACCOUNT_SERVICE, ACCOUNT_HTTP_PORT, Map.of(
                 "ACCOUNT_DB_URL", jdbcUrlInNetwork(ACCOUNT_DATABASE),
-                "ACCOUNT_DB_USERNAME", DATABASE_USER,
-                "ACCOUNT_DB_PASSWORD", databasePassword,
+                "ACCOUNT_DB_USERNAME", login(ACCOUNT_DATABASE).role(),
+                "ACCOUNT_DB_PASSWORD", login(ACCOUNT_DATABASE).password(),
                 "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
                 "GRPC_TLS_CERTIFICATE", "file:" + TLS_DIRECTORY + DevelopmentCertificates.SERVER_CERTIFICATE,
                 "GRPC_TLS_PRIVATE_KEY", "file:" + TLS_DIRECTORY + DevelopmentCertificates.SERVER_PRIVATE_KEY,
@@ -293,8 +303,8 @@ public final class CorebankEnvironment {
                         OWNER_AND_GROUP_READ), TLS_DIRECTORY + DevelopmentCertificates.SERVER_PRIVATE_KEY);
         transferService = service(TRANSFER_SERVICE, TRANSFER_HTTP_PORT, Map.ofEntries(
                 Map.entry("TRANSFER_DB_URL", jdbcUrlInNetwork(TRANSFER_DATABASE)),
-                Map.entry("TRANSFER_DB_USERNAME", DATABASE_USER),
-                Map.entry("TRANSFER_DB_PASSWORD", databasePassword),
+                Map.entry("TRANSFER_DB_USERNAME", login(TRANSFER_DATABASE).role()),
+                Map.entry("TRANSFER_DB_PASSWORD", login(TRANSFER_DATABASE).password()),
                 Map.entry("REDIS_HOST", REDIS),
                 Map.entry("REDIS_TRANSFER_SERVICE_USERNAME", REDIS_USERNAME),
                 Map.entry("REDIS_TRANSFER_SERVICE_PASSWORD", redisPassword),
@@ -316,18 +326,18 @@ public final class CorebankEnvironment {
                         OWNER_AND_GROUP_READ), TLS_DIRECTORY + DevelopmentCertificates.TRANSFER_SERVICE_PRIVATE_KEY);
         auditService = service(AUDIT_SERVICE, AUDIT_HTTP_PORT, Map.of(
                 "AUDIT_DB_URL", jdbcUrlInNetwork(AUDIT_DATABASE),
-                "AUDIT_DB_USERNAME", DATABASE_USER,
-                "AUDIT_DB_PASSWORD", databasePassword,
+                "AUDIT_DB_USERNAME", login(AUDIT_DATABASE).role(),
+                "AUDIT_DB_PASSWORD", login(AUDIT_DATABASE).password(),
                 "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
                 "AUDIT_PII_KEYS", auditPiiKeys));
         notificationService = service(NOTIFICATION_SERVICE, 0, Map.of(
                 "NOTIFICATION_DB_URL", jdbcUrlInNetwork(NOTIFICATION_DATABASE),
-                "NOTIFICATION_DB_USERNAME", DATABASE_USER,
-                "NOTIFICATION_DB_PASSWORD", databasePassword));
+                "NOTIFICATION_DB_USERNAME", login(NOTIFICATION_DATABASE).role(),
+                "NOTIFICATION_DB_PASSWORD", login(NOTIFICATION_DATABASE).password()));
         openBankingService = service(OPEN_BANKING_SERVICE, OPEN_BANKING_HTTP_PORT, Map.of(
                 "OPEN_BANKING_DB_URL", jdbcUrlInNetwork(OPEN_BANKING_DATABASE),
-                "OPEN_BANKING_DB_USERNAME", DATABASE_USER,
-                "OPEN_BANKING_DB_PASSWORD", databasePassword,
+                "OPEN_BANKING_DB_USERNAME", login(OPEN_BANKING_DATABASE).role(),
+                "OPEN_BANKING_DB_PASSWORD", login(OPEN_BANKING_DATABASE).password(),
                 "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
                 "ACCOUNT_SERVICE_GRPC_TARGET", "static://" + ACCOUNT_SERVICE + ":9090",
                 "TRANSFER_SERVICE_GRPC_TARGET", "static://" + TRANSFER_SERVICE + ":9091",
@@ -337,8 +347,8 @@ public final class CorebankEnvironment {
                 "SPRING_APPLICATION_JSON", FAST_CONSENT_EXPIRY));
         amlMonitor = service(AML_MONITOR, 0, Map.of(
                 "AML_DB_URL", jdbcUrlInNetwork(AML_DATABASE),
-                "AML_DB_USERNAME", DATABASE_USER,
-                "AML_DB_PASSWORD", databasePassword));
+                "AML_DB_USERNAME", login(AML_DATABASE).role(),
+                "AML_DB_PASSWORD", login(AML_DATABASE).password()));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).
         gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL));
@@ -457,10 +467,42 @@ public final class CorebankEnvironment {
         return demoUserPassword;
     }
 
+    /** The services' databases as PostgreSQL's administrator, the way an operator would look into them. */
     public Databases databases() {
-        return new Databases(database -> "jdbc:postgresql://" + postgres.getHost() + ":"
-                + postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT) + "/" + database,
-                DATABASE_USER, databasePassword);
+        return new Databases(this::jdbcUrlOnHost, DATABASE_ADMIN, databaseAdminPassword);
+    }
+
+    /** Every service's own login to PostgreSQL in this run (ADR-0029). */
+    public List<DatabaseLogin> databaseLogins() {
+        return databaseLogins;
+    }
+
+    /** The address of one of PostgreSQL's databases from the host running the tests. */
+    public String jdbcUrlOnHost(String database) {
+        return "jdbc:postgresql://" + postgres.getHost() + ":"
+                + postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT) + "/" + database;
+    }
+
+    /** PostgreSQL's own database, which no service's role may connect to either. */
+    public static String maintenanceDatabase() {
+        return MAINTENANCE_DATABASE;
+    }
+
+    private DatabaseLogin login(String database) {
+        return databaseLogins.stream().filter(login -> login.database().equals(database)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("no login for " + database));
+    }
+
+    /** What create-databases.sh needs to create every service's role and database (ADR-0029). */
+    private Map<String, String> databaseRolesEnvironment() {
+        Map<String, String> environment = new HashMap<>();
+        environment.put("SERVICE_DATABASES", databaseLogins.stream().map(DatabaseLogin::serviceDatabasesEntry)
+                .collect(Collectors.joining(" ")));
+        databaseLogins.forEach(login -> {
+            environment.put(login.roleVariable(), login.role());
+            environment.put(login.passwordVariable(), login.password());
+        });
+        return environment;
     }
 
     /** Everything the service has written to standard output and error since its container started. */

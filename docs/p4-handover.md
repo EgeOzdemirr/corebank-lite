@@ -142,6 +142,12 @@ adds its grant in the change that uses it.
 
 `allow.everyone.if.no.acl.found` is false: without these, Kafka refuses the consumer, and the alarm above fires.
 
+**PostgreSQL** (ADR-0029). `aml-monitor` logs in as the role `aml_monitor` (`AML_DB_USERNAME`, `AML_DB_PASSWORD`),
+which owns `corebank_aml` and may connect to no other database; `postgres-databases` creates it. `itgc-controls` gets
+its own role and database the same way (one more `SERVICE_DATABASES` entry). The superuser `POSTGRES_ADMIN_USERNAME`
+(`corebank`) is for administration only and no service uses it: ITGC-AR-02 lists it as a privileged account with that
+owner and justification, and every service role with its one database.
+
 **HTTP, through the gateway** (ADR-0015). All three endpoints need the realm role `AUDIT_READ`:
 
 | Endpoint | Service | What it gives |

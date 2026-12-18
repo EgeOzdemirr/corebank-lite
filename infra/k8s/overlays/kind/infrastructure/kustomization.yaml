@@ -26,8 +26,16 @@ configMapGenerator:
   - name: postgres-databases
     literals:
       - PGHOST=postgres
-      - POSTGRES_DB=corebank_account
-      - SERVICE_DATABASES=corebank_transfer corebank_audit corebank_notification corebank_open_banking corebank_aml
+      - POSTGRES_DB=postgres
+      # <database>:<role variable>:<password variable> (infra/postgres/create-databases.sh, ADR-0029); the variables
+      # come from the Secret postgres-databases-env.
+      - >-
+        SERVICE_DATABASES=corebank_account:ACCOUNT_DB_USERNAME:ACCOUNT_DB_PASSWORD
+        corebank_transfer:TRANSFER_DB_USERNAME:TRANSFER_DB_PASSWORD
+        corebank_audit:AUDIT_DB_USERNAME:AUDIT_DB_PASSWORD
+        corebank_notification:NOTIFICATION_DB_USERNAME:NOTIFICATION_DB_PASSWORD
+        corebank_open_banking:OPEN_BANKING_DB_USERNAME:OPEN_BANKING_DB_PASSWORD
+        corebank_aml:AML_DB_USERNAME:AML_DB_PASSWORD
   # The topics of docker-compose.yml's kafka-init (ADR-0025).
   - name: kafka-init
     literals:

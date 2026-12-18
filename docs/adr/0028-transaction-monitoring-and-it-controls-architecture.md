@@ -46,7 +46,7 @@ ran in aml-monitor, a change to aml-monitor could change what is reported about 
 repository on GitHub. aml-monitor processes names and IBANs. Putting both in one process would let one compromise
 reach both. So itgc-controls has its own database, its own Keycloak client and its own Kafka user, and holds only
 read rights on what it controls; aml-monitor has no service account, no Keycloak admin rights and no GitHub token.
-ADR-0032 records the controls and their rights in detail.
+ADR-0033 records the controls and their rights in detail.
 
 ### Detection in Kafka Streams, persistence in a plain consumer
 
@@ -107,7 +107,7 @@ P1's events carry names and IBANs (ADR-0014's known limit). P4 does not add copi
 - State stores and their changelog topics, which Kafka keeps compacted and therefore without end, hold identifiers,
   amounts and keyed hashes of IBANs only, never a name.
 - A name is kept only for an alerting transfer, encrypted with `libs/crypto`, and erased on a schedule separate from
-  the case record, which is kept longer (ADR-0029, to follow).
+  the case record, which is kept longer (ADR-0030, to follow).
 - Events P4 publishes (`banking.aml.*`, `banking.itgc.*`) carry identifiers, rule ids and versions, scores and reason
   codes; no name, IBAN or free text.
 - itgc-controls keeps identifiers, actors and states only and needs no encryption key.

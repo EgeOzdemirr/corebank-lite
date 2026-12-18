@@ -78,6 +78,40 @@ stale=$(awk '$2 != $3 { print $1 }' <<< "$images")
 [[ -z "$stale" ]] || fail "these containers still run an earlier image: ${stale//$'\n'/ }"
 passed "every container runs the image built from this tree"
 
+# Every service's database belongs to the service's own role, and so does everything in it; no other role may connect
+# to it, nor to PostgreSQL's own databases (ADR-0029). On an updated stack this checks the move from the shared user.
+readonly DATABASE_SERVICES=(ACCOUNT TRANSFER AUDIT NOTIFICATION OPEN_BANKING AML)
+admin_sql() { # admin_sql <database> <query>: the result, as the administrator over the container's own socket
+  docker compose exec -T postgres sh -c \
+    'psql --no-psqlrc --tuples-only --no-align -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -c "$2"' sh "$1" "$2"
+}
+for service in "${DATABASE_SERVICES[@]}"; do
+  database=$(env_value "${service}_DB_NAME" '')
+  role=$(env_value "${service}_DB_USERNAME" '')
+  owner=$(admin_sql "$database" "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = current_database()")
+  [[ "$owner" == "$role" ]] || fail "$database belongs to $owner, not to its service's role $role (ADR-0029)"
+  others=$(admin_sql "$database" "SELECT count(*) FROM (
+      SELECT c.relowner AS owner FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public'
+      UNION ALL
+      SELECT p.proowner FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'
+      UNION ALL
+      SELECT nspowner FROM pg_namespace WHERE nspname = 'public') objects
+    WHERE owner <> (SELECT datdba FROM pg_database WHERE datname = current_database())")
+  [[ "$others" == 0 ]] || fail "$others objects in $database belong to another role than $role"
+done
+# template0 accepts no connection at all (datallowconn), whatever its rights say.
+open_to_everyone=$(admin_sql postgres "SELECT string_agg(datname, ' ') FROM pg_database
+  WHERE datallowconn AND has_database_privilege('public', datname, 'CONNECT')")
+[[ -z "$open_to_everyone" ]] || fail "every role may connect to: $open_to_everyone (ADR-0029)"
+# A role's own password over TCP, as the services log in; the password goes to psql through the environment only.
+if PGPASSWORD=$(env_value TRANSFER_DB_PASSWORD '') docker compose exec -T -e PGPASSWORD postgres \
+    psql --no-psqlrc -h 127.0.0.1 -U "$(env_value TRANSFER_DB_USERNAME '')" -d "$(env_value ACCOUNT_DB_NAME '')" \
+    -c 'SELECT 1' > /dev/null 2>&1; then
+  fail "transfer-service's role connects to account-service's database (ADR-0029)"
+fi
+passed "every database belongs to its service's role alone, and no other role connects to it"
+
 token=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
   --data client_id=corebank-cli --data grant_type=password --data username=accountadmin1 \
   --data-urlencode "password=$(env_value COREBANK_DEMO_USER_PASSWORD '')" \

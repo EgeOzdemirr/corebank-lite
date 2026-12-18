@@ -165,12 +165,14 @@ henüz değeri yoksa ekler, yani satırları yeniden çalıştırmak hiçbir de�
 
 ```bash
 [ -f .env ] || cp .env.example .env
+scripts/update-env.sh
+grep -q "^POSTGRES_ADMIN_PASSWORD=." .env || echo "POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^ACCOUNT_DB_PASSWORD=." .env || echo "ACCOUNT_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^TRANSFER_DB_PASSWORD=." .env || echo "TRANSFER_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
-grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
-grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
-grep -q "^OPEN_BANKING_DB_PASSWORD=." .env || echo "OPEN_BANKING_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
-grep -q "^AML_DB_PASSWORD=." .env || echo "AML_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
+grep -q "^TRANSFER_DB_PASSWORD=." .env || echo "TRANSFER_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^OPEN_BANKING_DB_PASSWORD=." .env || echo "OPEN_BANKING_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^AML_DB_PASSWORD=." .env || echo "AML_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
@@ -195,9 +197,11 @@ grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD
 grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
-Eklenen satırlar `.env.example`'dan kopyalanan boş satırların önüne geçer. Beş veritabanı parolası aynıdır, çünkü her
-servis tek PostgreSQL kullanıcısını kullanır (ADR-0026). Anahtarları saklayın: kaybolan bir anahtarla şifrelenmiş veri
-bir daha okunamaz (ADR-0014). Sonra her şeyi tek komutla başlatın:
+Eklenen satırlar `.env.example`'dan kopyalanan boş satırların önüne geçer. Her servisin kendi veritabanı rolü ve
+parolası, hiçbir servisin kullanmadığı PostgreSQL yöneticisinin de ayrı bir parolası vardır (ADR-0029);
+`scripts/update-env.sh` yeni bir `.env`'de hiçbir şey yapmaz, ADR-0029'dan önceki bir `.env`'i taşır (bkz. [`git pull`
+sonrası güncelleme](#git-pull-sonrası-güncelleme)). Anahtarları saklayın: kaybolan bir anahtarla şifrelenmiş veri bir
+daha okunamaz (ADR-0014). Sonra her şeyi tek komutla başlatın:
 
 ```bash
 docker compose up -d --build --wait
@@ -225,8 +229,15 @@ yazar.
 ### `git pull` sonrası güncelleme
 
 ```bash
+scripts/update-env.sh
 docker compose up -d --build --force-recreate --wait
 ```
+
+`scripts/update-env.sh`, bütün servislerin PostgreSQL'in tek kullanıcısını kullandığı ADR-0029 öncesi bir `.env`'i
+servis başına role taşır: yönetici anahtarları o kullanıcının adını ve parolasını, her `*_DB_USERNAME` ve
+`*_DB_PASSWORD` de servisin rolünü ve yeni bir rastgele parolayı alır. `.env`'i yerinde değiştirir (deponun dışında bir
+kopyasını saklayın), hiçbir parolayı yazmaz ve `.env` değişiklik gerektirmiyorsa hiçbir şey yapmaz. Ardından
+`postgres-databases` rolleri oluşturur ve her birine kendi veritabanını, bütün satırlarıyla devreder.
 
 Bu komut çalışan bir sistemi günceller ve veri volume'lerini korur: compose değişeni yeniden derler ve her konteyneri
 bu sürümün imaj ve ayarlarıyla yeniden oluşturur. `--force-recreate` gereklidir: Docker Compose 2.38 servislerin
@@ -324,6 +335,7 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 - [ADR-0026: Açık bankacılık rızaları kendi servislerinde](docs/adr/0026-open-banking-consents.md)
 - [ADR-0027: Kustomize ile Kubernetes manifestleri, yerelde kind üzerinde](docs/adr/0027-kubernetes-manifests-for-kind.md)
 - [ADR-0028: İşlem izleme ve BT genel kontrolleri Kafka'dan beslenen iki servistir ve P1 olmadan da çalışır](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)
+- [ADR-0029: Servis başına veritabanı rolü](docs/adr/0029-a-database-role-per-service.md)
 
 Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
 

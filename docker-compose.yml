@@ -52,10 +52,11 @@ services:
   postgres:
     image: postgres:18-alpine
     networks: [backend, infrastructure-ports]
+    # The administrator, used by no service (ADR-0029); postgres-databases creates the services' databases and roles.
     environment:
-      POSTGRES_DB: ${ACCOUNT_DB_NAME:?set ACCOUNT_DB_NAME in .env}
-      POSTGRES_USER: ${ACCOUNT_DB_USERNAME:?set ACCOUNT_DB_USERNAME in .env}
-      POSTGRES_PASSWORD: ${ACCOUNT_DB_PASSWORD:?set ACCOUNT_DB_PASSWORD in .env}
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${POSTGRES_ADMIN_USERNAME:?set POSTGRES_ADMIN_USERNAME in .env (scripts/update-env.sh)}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env (scripts/update-env.sh)}
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
@@ -66,9 +67,10 @@ services:
       timeout: 3s
       retries: 20
 
-  # Creates the other services' databases that are missing (infra/postgres/create-databases.sh, ADR-0026), on every
-  # "up" and before any service starts: on the first start, and on an existing data volume when a service with a new
-  # database arrives. An existing database is left as it is. Every database belongs to the one user the services share.
+  # Gives every service its own database and role (infra/postgres/create-databases.sh, ADR-0029), on every "up" and
+  # before any service starts: creates what is missing, sets the roles' passwords from .env, hands each database and
+  # everything in it to its role, and lets no other role connect. On a data volume from before ADR-0029 this moves
+  # the databases from the shared user to the roles; nothing is deleted.
   postgres-databases:
     build: ./infra/postgres
     image: corebank-lite/postgres-databases:local
@@ -80,15 +82,28 @@ services:
     entrypoint: ["sh", "/opt/corebank/create-databases.sh"]
     environment:
       PGHOST: postgres
-      POSTGRES_DB: ${ACCOUNT_DB_NAME}
-      POSTGRES_USER: ${ACCOUNT_DB_USERNAME}
-      PGPASSWORD: ${ACCOUNT_DB_PASSWORD}
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${POSTGRES_ADMIN_USERNAME}
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD}
       SERVICE_DATABASES: >-
-        ${TRANSFER_DB_NAME:?set TRANSFER_DB_NAME in .env}
-        ${AUDIT_DB_NAME:?set AUDIT_DB_NAME in .env}
-        ${NOTIFICATION_DB_NAME:?set NOTIFICATION_DB_NAME in .env}
-        ${OPEN_BANKING_DB_NAME:?set OPEN_BANKING_DB_NAME in .env}
-        ${AML_DB_NAME:?set AML_DB_NAME in .env}
+        ${ACCOUNT_DB_NAME:?set ACCOUNT_DB_NAME in .env}:ACCOUNT_DB_USERNAME:ACCOUNT_DB_PASSWORD
+        ${TRANSFER_DB_NAME:?set TRANSFER_DB_NAME in .env}:TRANSFER_DB_USERNAME:TRANSFER_DB_PASSWORD
+        ${AUDIT_DB_NAME:?set AUDIT_DB_NAME in .env}:AUDIT_DB_USERNAME:AUDIT_DB_PASSWORD
+        ${NOTIFICATION_DB_NAME:?set NOTIFICATION_DB_NAME in .env}:NOTIFICATION_DB_USERNAME:NOTIFICATION_DB_PASSWORD
+        ${OPEN_BANKING_DB_NAME:?set OPEN_BANKING_DB_NAME in .env}:OPEN_BANKING_DB_USERNAME:OPEN_BANKING_DB_PASSWORD
+        ${AML_DB_NAME:?set AML_DB_NAME in .env}:AML_DB_USERNAME:AML_DB_PASSWORD
+      ACCOUNT_DB_USERNAME: ${ACCOUNT_DB_USERNAME:?set ACCOUNT_DB_USERNAME in .env}
+      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:?set ACCOUNT_DB_PASSWORD in .env}
+      TRANSFER_DB_USERNAME: ${TRANSFER_DB_USERNAME:?set TRANSFER_DB_USERNAME in .env}
+      TRANSFER_DB_PASSWORD: ${TRANSFER_DB_PASSWORD:?set TRANSFER_DB_PASSWORD in .env}
+      AUDIT_DB_USERNAME: ${AUDIT_DB_USERNAME:?set AUDIT_DB_USERNAME in .env}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?set AUDIT_DB_PASSWORD in .env}
+      NOTIFICATION_DB_USERNAME: ${NOTIFICATION_DB_USERNAME:?set NOTIFICATION_DB_USERNAME in .env}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD in .env}
+      OPEN_BANKING_DB_USERNAME: ${OPEN_BANKING_DB_USERNAME:?set OPEN_BANKING_DB_USERNAME in .env}
+      OPEN_BANKING_DB_PASSWORD: ${OPEN_BANKING_DB_PASSWORD:?set OPEN_BANKING_DB_PASSWORD in .env}
+      AML_DB_USERNAME: ${AML_DB_USERNAME:?set AML_DB_USERNAME in .env}
+      AML_DB_PASSWORD: ${AML_DB_PASSWORD:?set AML_DB_PASSWORD in .env}
     restart: "no"
 
   # Idempotency store of transfer-service (ADR-0006). TLS only, with a certificate from the development CA of
@@ -471,7 +486,6 @@ services:
       <<: [*service-environment, *token-check]
       OPEN_BANKING_DB_URL: jdbc:postgresql://postgres:5432/${OPEN_BANKING_DB_NAME}
       OPEN_BANKING_DB_USERNAME: ${OPEN_BANKING_DB_USERNAME}
-      # The services share one database user (ADR-0026), so this is ACCOUNT_DB_PASSWORD's value.
       OPEN_BANKING_DB_PASSWORD: ${OPEN_BANKING_DB_PASSWORD}
       KAFKA_OPEN_BANKING_SERVICE_PASSWORD: ${KAFKA_OPEN_BANKING_SERVICE_PASSWORD:?set KAFKA_OPEN_BANKING_SERVICE_PASSWORD in .env}
       # Account lookups only (ACCOUNT_LOOKUP), over TLS with this service's own client credentials token (ADR-0013).

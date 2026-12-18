@@ -86,8 +86,9 @@ Context for AI assistants (and humans) working in this repository.
   without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
   same for the same seed, and nothing in it reads the clock (ArchUnit)). aml-monitor
   holds no Keycloak admin right and no GitHub token; Streams state and P4's own events hold no name.
-- Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, created when
-  missing on every start by `postgres-databases`, Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and
+- Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
+  the service's own role, which may connect to no other database; created when missing on every start by
+  `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and
   the six services and aml-monitor, built from source by the root `Dockerfile`
   (ADR-0024). Each service gets only its own secrets, named one by one (no `env_file`). Kafka accepts only SASL_SSL
   with one SCRAM user per service (`infra/kafka/`, ADR-0025); the Testcontainers ITs use a plain broker. The root `Dockerfile`'s
@@ -97,7 +98,8 @@ Context for AI assistants (and humans) working in this repository.
   Kafka, Redis and Keycloak run small images with their scripts and realm inside (`pull_policy: build`), so a changed
   script changes the image; never bind-mount a script that configures a long-running container. The update command is
   `docker compose up -d --build --force-recreate --wait` (Compose 2.38 keeps a container whose image alone changed).
-  `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one.
+  `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one, running
+  `scripts/update-env.sh` (moves an older `.env`; never prints a secret) in between.
   `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo).
   `docker-compose.p4.yml` (project `corebank-p4`) runs P4 without P1, fed by the synthetic generator, whose Kafka user
   exists only there (`KAFKA_USERS` in kafka-init); `scripts/p4-standalone.sh` runs it and CI checks it. Its images are
@@ -188,7 +190,8 @@ infrastructure (implements application ports)
 - API: `@WebMvcTest` slices. Persistence and messaging: Testcontainers (`*IT`, run by failsafe).
 - Architecture: `ArchitectureTest` (ArchUnit) guards the layer rules.
 - End-to-end: `e2e-tests` (`*E2EIT`) runs the services as containers built from their jars and `Dockerfile`s; only
-  with `-Pe2e` (`./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests`) and in the CI job "End-to-end tests". The panel's
+  with `-Pe2e` (`./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests`; `-DskipTests` skips the services' tests, only
+  `-DskipE2ETests` skips the end-to-end tests) and in the CI job "End-to-end tests". The panel's
   browser test is Playwright in `e2e-tests/browser`, run by `PanelBrowserE2EIT` in the Playwright image; keep that
   image's version equal to `@playwright/test`. If the job nears its 20-minute limit, move it to its own CI job.
 - `README.tr.md` is the full Turkish translation of `README.md`. Every PR that changes `README.md` updates

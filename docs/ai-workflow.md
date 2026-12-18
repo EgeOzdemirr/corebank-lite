@@ -1575,3 +1575,29 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **Wrong:** an edit script replaced two settings files' content with a doubled copy. The diff showed it before any
   build, and the files were restored from git.
 
+
+- **A database role per service (PR 8c, ADR-0029).** **Given:** the owner's request to replace ADR-0026's shared
+  superuser with a role per service that owns only its database, with an upgrade path that keeps existing data, a
+  test that one service's role cannot open another's database, and no password ever printed.
+
+  **Decided with the owner:**
+  - `corebank` stays as the administrator under keys of its own, used by no service. ITGC-AR-02 will list it with its
+    owner and justification rather than report it as a finding.
+  - The known limit (an owner role can disable its own append-only triggers) is written into the ADR with its
+    compensating controls. A schema owner role for Flyway apart from a data-only role became an optional P4 PR.
+  - `scripts/update-env.sh` moves an existing `.env`, and CI's upgrade test runs it between the two revisions on the
+    earlier revision's own `.env`.
+
+  **Checked rather than assumed:**
+  - The compensating controls. The plan named the audit chain and `/audit/verify` as the control for any changed row,
+    but the chain covers audit records only, not the ledger. The nightly reconciliation catches a ledger change that breaks a balance or
+    a posting's sum, but not one made consistently on both lines and both balances. The ADR says exactly that.
+  - `REASSIGN OWNED BY corebank` cannot move the objects, because the bootstrap superuser also owns the system
+    catalogues. The script hands over the database, the schema and each object one by one.
+
+  **Wrong, and what it cost:** to check that the end-to-end module compiled, AI ran
+  `./mvnw -Pe2e -pl e2e-tests -am install -DskipTests` while the owner's compose stack was running. That module skips
+  its tests only with `-DskipE2ETests`. The whole suite started, and Docker ran out of memory and killed the owner's
+  Kafka (exit 137), the second time after 2026-12-13. Nothing was lost: Kafka kept its storage, and the services'
+  outboxes and consumers waited. The owner restarted Kafka. **Change:** CLAUDE.md now says which flag skips what, and
+  any Maven command naming the e2e module counts as a heavy Docker run, checked with `docker ps` first.

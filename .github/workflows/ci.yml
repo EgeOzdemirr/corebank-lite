@@ -456,19 +456,27 @@ jobs:
           key: maven-${{ env.MAVEN_CACHE_VERSION }}-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
           fail-on-cache-miss: true
 
-      - name: Generate a .env with random secrets
-        run: scripts/generate-ci-env.sh
-
-      - name: Start the earlier revision, then update it to this one and check it
+      - name: Choose the earlier revision
         env:
           BASE_BRANCH: ${{ github.base_ref }}
           PUSHED_OVER: ${{ github.event.before }}
         run: |
           if [[ -n "$BASE_BRANCH" ]]; then
-            scripts/compose-upgrade-smoke.sh "origin/$BASE_BRANCH"
+            echo "EARLIER_REVISION=origin/$BASE_BRANCH" >> "$GITHUB_ENV"
           else
-            scripts/compose-upgrade-smoke.sh "$PUSHED_OVER"
+            echo "EARLIER_REVISION=$PUSHED_OVER" >> "$GITHUB_ENV"
           fi
+
+      # The .env a developer of the earlier revision has: made by that revision's own script from its own example, so
+      # the update has to move it (scripts/update-env.sh, run by compose-upgrade-smoke.sh) as README says.
+      - name: Generate the earlier revision's .env with random secrets
+        run: |
+          git checkout --quiet --detach "$EARLIER_REVISION"
+          scripts/generate-ci-env.sh
+          git checkout --quiet --detach "$GITHUB_SHA"
+
+      - name: Start the earlier revision, then update it to this one and check it
+        run: scripts/compose-upgrade-smoke.sh "$EARLIER_REVISION"
 
       # Synthetic data only; kept for a week to find out why a run failed.
       - name: Collect the containers' logs

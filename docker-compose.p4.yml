@@ -41,14 +41,14 @@ services:
     restart: "no"
 
   # aml-monitor's database, the only one here: rule versions now, alerts and cases as they arrive (ADR-0028). No port
-  # on the host.
+  # on the host. The administrator is used by no service (ADR-0029).
   postgres:
     image: postgres:18-alpine
     networks: [p4]
     environment:
-      POSTGRES_DB: ${AML_DB_NAME:?set AML_DB_NAME in .env}
-      POSTGRES_USER: ${AML_DB_USERNAME:?set AML_DB_USERNAME in .env}
-      POSTGRES_PASSWORD: ${AML_DB_PASSWORD:?set AML_DB_PASSWORD in .env}
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${POSTGRES_ADMIN_USERNAME:?set POSTGRES_ADMIN_USERNAME in .env (scripts/update-env.sh)}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env (scripts/update-env.sh)}
     volumes:
       - p4-postgres-data:/var/lib/postgresql
     healthcheck:
@@ -56,6 +56,26 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # aml-monitor's database and role, as postgres-databases does in P1's stack (infra/postgres/create-databases.sh).
+  postgres-databases:
+    build: ./infra/postgres
+    image: corebank-p4/postgres-databases:local
+    pull_policy: build
+    networks: [p4]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "/opt/corebank/create-databases.sh"]
+    environment:
+      PGHOST: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${POSTGRES_ADMIN_USERNAME}
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      SERVICE_DATABASES: ${AML_DB_NAME:?set AML_DB_NAME in .env}:AML_DB_USERNAME:AML_DB_PASSWORD
+      AML_DB_USERNAME: ${AML_DB_USERNAME:?set AML_DB_USERNAME in .env}
+      AML_DB_PASSWORD: ${AML_DB_PASSWORD:?set AML_DB_PASSWORD in .env}
+    restart: "no"
 
   # Single-node KRaft broker, SASL_SSL with SCRAM users only, as in P1's stack (ADR-0025); no port on the host.
   kafka:
@@ -108,8 +128,8 @@ services:
     image: corebank-p4/aml-monitor:local
     networks: [p4]
     depends_on:
-      postgres:
-        condition: service_healthy
+      postgres-databases:
+        condition: service_completed_successfully
       kafka-init:
         condition: service_completed_successfully
     environment:
