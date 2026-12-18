@@ -15,7 +15,7 @@ import java.util.List;
 /**
  * A large amount goes to another account and most of it comes back from that account a day or so later (R06). The
  * money stays with the other account for longer than a day, so that it is a round trip and not also a pass-through
- * of the other account. Its near misses get only a small share back, as soon. Its blind spot gets the money back
+ * of the other account, which, like the subject, is no other pattern's subject. Its near misses get only a small share back, as soon. Its blind spot gets the money back
  * through a third account: A to B, B to C, C to A.
  */
 public final class RoundTrip implements Scenario {
@@ -46,7 +46,8 @@ public final class RoundTrip implements Scenario {
 
     private void roundTrip(Trip trip, Expectation expectation, BigDecimal returnedRatio) {
         SyntheticAccount subject = trip.activeAccounts().takeSubject(trip.randomness());
-        SyntheticAccount other = trip.activeAccounts().counterpartOf(subject, trip.randomness());
+        // The other account takes part in the pattern: as for its subject, no other pattern uses it as theirs.
+        SyntheticAccount other = trip.activeAccounts().takeSubject(trip.randomness());
         Instant sentAt = trip.period().momentLeaving(settings.returnDelayTo(), trip.randomness());
         BigDecimal amount = trip.randomness().amountBetween(settings.amountFrom(), settings.amountTo());
         TransferPosting sent = trip.bank().transfer(subject, other, amount, sentAt);
