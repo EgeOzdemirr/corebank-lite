@@ -6,6 +6,7 @@ import io.github.egeozdemirr.corebank.generator.domain.scenario.DormantAccountSe
 import io.github.egeozdemirr.corebank.generator.domain.scenario.NewAccountSettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.NormalTrafficSettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.PassThroughSettings;
+import io.github.egeozdemirr.corebank.generator.domain.scenario.RoundTripSettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.StructuringSettings;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -46,6 +47,9 @@ public final class TestSettings {
     public static final Duration NEW_ACCOUNT_NEAR_MISS_AFTER = Duration.ofDays(20);
     public static final BigDecimal LARGE_FROM = new BigDecimal("40000.00");
     public static final BigDecimal LARGE_TO = new BigDecimal("90000.00");
+    public static final BigDecimal RETURNED_RATIO_FROM = new BigDecimal("0.850");
+    public static final Duration RETURN_DELAY_FROM = Duration.ofHours(25);
+    public static final Duration RETURN_DELAY_TO = Duration.ofHours(31);
 
     private TestSettings() {
     }
@@ -68,6 +72,9 @@ public final class TestSettings {
                 new DormantAccountSettings(INSTANCES, NEAR_MISSES, QUIET, NEAR_MISS_QUIET, 3,
                         new BigDecimal("2000.00"), LARGE_FROM, LARGE_TO, BLIND_SPOTS),
                 new NewAccountSettings(INSTANCES, NEAR_MISSES, NEW_ACCOUNT_WITHIN, NEW_ACCOUNT_NEAR_MISS_AFTER,
-                        LARGE_FROM, LARGE_TO, BLIND_SPOTS));
+                        LARGE_FROM, LARGE_TO, BLIND_SPOTS),
+                new RoundTripSettings(INSTANCES, NEAR_MISSES, new BigDecimal("30000.00"), LARGE_TO,
+                        RETURNED_RATIO_FROM, BigDecimal.ONE, RETURN_DELAY_FROM, RETURN_DELAY_TO, NEAR_MISS_RATIO_FROM,
+                        NEAR_MISS_RATIO_TO, BLIND_SPOTS, RETURN_DELAY_FROM, RETURN_DELAY_TO));
     }
 }
