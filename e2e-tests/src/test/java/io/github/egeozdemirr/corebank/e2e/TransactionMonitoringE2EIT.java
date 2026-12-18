@@ -32,6 +32,9 @@ class TransactionMonitoringE2EIT {
     private static final Pattern CONSUMING = Pattern.compile(
             "^corebank_consumer_consuming\\{[^}]*consumer=\"corebank.aml-monitor.detection\"[^}]*} 1\\.0$",
             Pattern.MULTILINE);
+    /** The alert store's listener (ADR-0028); Kafka refusing its user or its topic would set it to 0. */
+    private static final Pattern ALERT_STORE_CONSUMING = Pattern.compile(
+            "^corebank_consumer_consuming\\{[^}]*listener=\"alert-store\"[^}]*} 1\\.0$", Pattern.MULTILINE);
     /** The deduplication store's changelog (ADR-0010), named after the application id. */
     private static final String SEEN_EVENT_IDS = "corebank.aml-monitor.detection-seen-event-ids-changelog";
     private static final String KAFKA_ADMIN = "admin";
@@ -46,6 +49,11 @@ class TransactionMonitoringE2EIT {
     @Test
     void detection_consumesAsItsOwnUserExactlyOnce() {
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(prometheus()).containsPattern(CONSUMING));
+    }
+
+    @Test
+    void alertStore_consumesTheAlertsAsItsOwnUser() {
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(prometheus()).containsPattern(ALERT_STORE_CONSUMING));
     }
 
     @Test

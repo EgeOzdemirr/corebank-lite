@@ -1,10 +1,9 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import io.micrometer.core.instrument.Counter;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
-import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.streams.processor.api.FixedKeyProcessor;
@@ -27,8 +26,6 @@ import org.springframework.kafka.support.KafkaHeaders;
  */
 final class DeadLetterRouting implements FixedKeyProcessor<String, CheckedEvent.Refused, byte[]> {
 
-    static final String EVENT_ID_HEADER = "eventId";
-    static final String UNKNOWN = "unknown";
     private static final Logger LOG = LoggerFactory.getLogger(DeadLetterRouting.class);
 
     private final Counter deadLettered;
@@ -56,24 +53,9 @@ final class DeadLetterRouting implements FixedKeyProcessor<String, CheckedEvent.
                 .add(KafkaHeaders.DLT_EXCEPTION_MESSAGE, utf8(refused.reason()));
         deadLettered.increment();
         LOG.error("Event sent to the dead-letter topic; it is not monitored until it is reprocessed: "
-                + "eventId={} topic={} errorType={}", eventId(record.headers()), source.topic(), refused.errorType());
+                + "eventId={} topic={} errorType={}", DeadLetters.eventId(record.headers()), source.topic(),
+                refused.errorType());
         context.forward(record.withValue(refused.message()).withHeaders(headers));
-    }
-
-    /**
-     * The event id from the header the outbox relays set. The header is producer input: it is logged only if it is a
-     * UUID, so a malformed header cannot smuggle message content into the log.
-     */
-    static String eventId(Headers headers) {
-        Header header = headers.lastHeader(EVENT_ID_HEADER);
-        if (header == null || header.value() == null) {
-            return UNKNOWN;
-        }
-        try {
-            return UUID.fromString(new String(header.value(), StandardCharsets.UTF_8)).toString();
-        } catch (IllegalArgumentException notAnId) {
-            return UNKNOWN;
-        }
     }
 
     private static byte[] utf8(String value) {

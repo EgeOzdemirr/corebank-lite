@@ -265,3 +265,24 @@ itself comes next.
   store follow in a pull request of their own. The `TransactionRule` interface arrives with the first rule that
   implements it.
 
+## Amendment: the alert contract and the alert store (2026-12-18)
+
+The second half of the plan's step 6.
+
+- **`AmlAlertRaised` v1** on `banking.aml.alerts.v1`, keyed by the account. It carries the alert id, the rule's id,
+  version and parameter digest, and the account. It also carries the triggering event ids and the transfer ids
+  among them, each in event-time order and each once. The facts are the window, the transfer count, the total and
+  the threshold amount, and the score (the rule version's weight). The actor is `system:aml-detection`, and
+  `occurredAt` is the event time of the match. No name, IBAN or free text: the schema refuses any other field.
+  The alert id is derived from the rule version, the account and the window, so the same match raised twice is one
+  alert. The arrays hold no duplicates; the domain refuses them, because the schema generator turns `uniqueItems`
+  into a Jackson 2 annotation this build does not have.
+- **The alert store** is a plain Spring Kafka consumer in aml-monitor (group `corebank.aml-monitor.alert-store`,
+  `libs/consumers`), under ADR-0010. `processed_events` and the alert are written in one transaction. An invalid
+  event, including an alert whose parameter digest is not its rule version's, goes to `banking.dlt.aml-monitor` with
+  one ERROR line. An alert of a rule version not registered yet is retried, because an instance with that version
+  may still be starting. The tables `aml_alert`, `aml_alert_trigger` and `aml_alert_transfer` are append-only, and an
+  alert row references its `rule_version` row.
+- **Access.** aml-monitor reads the alert topic; it gets Write with the detection that raises alerts (step 7).
+  audit-service reads `banking.aml.`, so alerts enter the hash chain. `KafkaAccessControlE2EIT` pins the refusals.
+

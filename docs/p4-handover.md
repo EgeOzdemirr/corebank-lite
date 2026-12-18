@@ -64,6 +64,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.consents.closed.v1` | `ConsentClosed` | customer id | Rejected, revoked or expired |
 | `banking.payments.initiated.v1` | `PaymentInitiated` | debtor account id | A payment the customer authorised became a transfer |
 | `banking.payments.closed.v1` | `PaymentClosed` | debtor account id | Rejected, expired or failed before or without a transfer |
+| `banking.aml.alerts.v1` | `AmlAlertRaised` | account id | P4's own: a rule matched (rule version, triggering event ids, facts, score; ids only) |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
 (`BRANCH`, `INTERNET_BANKING`, `MOBILE`, `OPEN_BANKING`, `API`), `makerUserId`, `checkerUserId` (null when nobody
@@ -131,9 +132,11 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
 - under the prefix `corebank.aml-monitor.`: its consumer group (`corebank.aml-monitor.detection`, the Streams
   application id), its internal topics (Create, Read, Write, Describe, DescribeConfigs) and its transactional ids
   (exactly once);
-- Write on its dead-letter topic `banking.dlt.aml-monitor`, which compose and the kind overlay create.
+- Write on its dead-letter topic `banking.dlt.aml-monitor`, which compose and the kind overlay create;
+- Read on `banking.aml.alerts.v1`, for its alert store (group `corebank.aml-monitor.alert-store`).
 
-A rule that needs another topic, and P4's own `banking.aml.` topics, add their grants in the change that uses them.
+audit-service reads the prefix `banking.aml.`, so P4's events enter the hash chain. A rule that needs another topic,
+and Write on the alerts (with the detection that raises them), add their grants in the change that uses them.
 `itgc-controls` gets its user and rights with its skeleton.
 
 `allow.everyone.if.no.acl.found` is false: without these, Kafka refuses the consumer, and the alarm above fires.
@@ -197,7 +200,7 @@ java -jar tools/synthetic-generator/target/synthetic-generator-0.1.0-SNAPSHOT.ja
 ```
 
 It publishes only where it has a Kafka user of its own. The standalone P4 project gives it one: `scripts/p4-standalone.sh`
-starts `docker-compose.p4.yml` (project `corebank-p4`: Kafka, aml-monitor), publishes one run and waits until
+starts `docker-compose.p4.yml` (project `corebank-p4`: PostgreSQL, Kafka, aml-monitor), publishes one run and waits until
 aml-monitor has read every event, none dead-lettered. CI runs it in the job "P4 standalone smoke test". P1's stack
 never creates the generator's user (`KafkaSecurityE2EIT`), so synthetic transfers cannot reach its audit trail.
 

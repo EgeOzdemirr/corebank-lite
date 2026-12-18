@@ -31,6 +31,7 @@ class KafkaAccessControlE2EIT {
     private static final String AUDIT_GROUP = "corebank.audit-service.e2e-access-check";
     private static final String AML_MONITOR_GROUP = "corebank.aml-monitor.e2e-access-check";
     private static final String AML_MONITOR_DEAD_LETTERS = "banking.dlt.aml-monitor";
+    private static final String ALERTS = "banking.aml.alerts.v1";
     /** Another service's internal topic name: aml-monitor may create topics only under its own prefix. */
     private static final String FOREIGN_INTERNAL_TOPIC = "corebank.audit-service.e2e-access-check";
     private static final Pattern REFUSED = Pattern.compile("(?i)authorization(Exception| failed)");
@@ -142,6 +143,23 @@ class KafkaAccessControlE2EIT {
     @Test
     void amlMonitorWritesItsOwnDeadLetterTopic() {
         assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), AML_MONITOR_DEAD_LETTERS));
+    }
+
+    /** Its alert store reads the alerts; writing them comes with the detection that raises them (ADR-0028). */
+    @Test
+    void amlMonitorCannotPublishAnAlertYet() {
+        assertRefused(client.produce(as(CorebankEnvironment.AML_MONITOR), ALERTS));
+    }
+
+    @Test
+    void aP1ServiceCannotPublishAnAlert() {
+        assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), ALERTS));
+    }
+
+    /** Only aml-monitor and the audit trail read P4's events. */
+    @Test
+    void notificationServiceCannotReadTheAlerts() {
+        assertRefused(client.consumeOne(as(CorebankEnvironment.NOTIFICATION_SERVICE), ALERTS, NOTIFICATION_GROUP));
     }
 
     @Test

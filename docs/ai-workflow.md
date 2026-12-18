@@ -1507,4 +1507,21 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **Wrong:** private helper methods named like the record's components (`structuring()`) would have clashed with
   the implicit accessors; renamed before compiling. Checkstyle caught a magic index in the lock reader and a long
   line.
+- **Alert contract and store (PR 6b, ADR-0028 amendment).** **Given:** the rest of the plan's step 6.
+
+  **Checked rather than assumed:**
+  - An e2e "aml-monitor reads the alerts" case with the console consumer would need a message on an empty topic, and
+    any message there would reach the alert store and the audit trail as an invalid event. The case checks the alert
+    store's consuming gauge instead: a refused Read sets it to 0.
+
+  **Wrong:**
+  - `uniqueItems` in the schema made jsonschema2pojo emit a Jackson 2 annotation that does not compile under
+    Jackson 3. Dropped; the domain refuses duplicates instead.
+  - The e2e check of the alert store's gauge matched `consumer="alert-store"`. Reading `ConsumerStateMetrics` had
+    shown the listener id, but the consumer tag is the container's (`alert-store-0`); the listener id is the
+    `listener` tag. The e2e run caught it, with the gauge at 1.0 next to the failed match, and the pattern now uses
+    `listener`.
+  - I copied notification-service's message log helpers into the alert store, though aml-monitor's detection already
+    had the same event-id parsing and dead-letter counter. SonarCloud's duplication gate (3.5% of new lines) caught
+    it. Both now use one `DeadLetters` class in `infrastructure.messaging`.
 

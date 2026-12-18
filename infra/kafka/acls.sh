@@ -15,6 +15,9 @@ readonly ACCOUNT_TOPICS=banking.accounts.
 readonly TRANSFER_TOPICS=banking.transfers.
 readonly CONSENT_TOPICS=banking.consents.
 readonly PAYMENT_TOPICS=banking.payments.
+# P4's own events (ADR-0028).
+readonly AML_TOPICS=banking.aml.
+readonly ALERT_TOPIC=banking.aml.alerts.v1
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
 # What aml-monitor's detection reads; services/aml-monitor's MonitoredTopics names the same topics (ADR-0028).
 readonly MONITORED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)
@@ -60,7 +63,7 @@ consumer() { # consumer <user>
 
 consumer audit-service
 allow audit-service --operation Read --topic "$ACCOUNT_TOPICS" --topic "$TRANSFER_TOPICS" --topic "$CONSENT_TOPICS" \
-  --topic "$PAYMENT_TOPICS" --resource-pattern-type prefixed
+  --topic "$PAYMENT_TOPICS" --topic "$AML_TOPICS" --resource-pattern-type prefixed
 
 consumer notification-service
 notified_topics=()
@@ -75,6 +78,9 @@ consumer aml-monitor
 monitored_topics=()
 for topic in "${MONITORED_TOPICS[@]}"; do monitored_topics+=(--topic "$topic"); done
 allow aml-monitor --operation Read "${monitored_topics[@]}"
+# Its alert store reads the alerts (group corebank.aml-monitor.alert-store). Writing them comes with the detection
+# that raises them.
+allow aml-monitor --operation Read --topic "$ALERT_TOPIC"
 allow aml-monitor --operation Create --operation Read --operation Write --operation Describe \
   --operation DescribeConfigs --topic corebank.aml-monitor. --resource-pattern-type prefixed
 allow aml-monitor --operation Write --operation Describe --transactional-id corebank.aml-monitor. \
