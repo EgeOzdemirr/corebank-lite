@@ -32,6 +32,13 @@ check_name() { # check_name <what> <name>
   esac
 }
 
+# Environment variable names: upper-case letters, digits and underscores.
+check_variable() { # check_variable <name>
+  case "$1" in
+    "" | [!A-Z_]* | *[!A-Z0-9_]*) fail "refusing variable name '$1'" ;;
+  esac
+}
+
 # The value of the environment variable named $1, without evaluating anything else.
 variable() {
   printenv "$1" || true
@@ -110,8 +117,8 @@ for entry in $SERVICE_DATABASES; do
     fail "entry '$entry' is not <database>:<role variable>:<password variable>"
   fi
   check_name "database" "$database"
-  check_name "variable" "$(printf '%s' "$role_variable" | tr 'A-Z' 'a-z')"
-  check_name "variable" "$(printf '%s' "$password_variable" | tr 'A-Z' 'a-z')"
+  check_variable "$role_variable"
+  check_variable "$password_variable"
   role=$(variable "$role_variable")
   check_name "role in $role_variable" "$role"
   if [ "$role" = "$POSTGRES_USER" ]; then
