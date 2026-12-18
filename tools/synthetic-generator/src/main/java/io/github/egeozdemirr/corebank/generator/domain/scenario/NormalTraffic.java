@@ -11,8 +11,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Customers making everyday transfers to each other. Not a {@link Scenario}: it plays first and hands the accounts
- * it keeps active to the patterns.
+ * Customers making everyday transfers to each other, from the warm-up before the period to its end. Not a
+ * {@link Scenario}: it plays first and hands the accounts it keeps active to the patterns, which happen within the
+ * period only.
  */
 public final class NormalTraffic {
 
@@ -36,6 +37,10 @@ public final class NormalTraffic {
             everyone.add(bank.openAccount(randomness.within(period.start(), period.length())));
         }
         ActiveAccounts active = new ActiveAccounts(established);
+        long warmUpDays = settings.warmUp().toDays();
+        for (long day = warmUpDays; day > 0; day--) {
+            transfersOn(period.start().minus(DAY.multipliedBy(day)), established, bank, active, randomness);
+        }
         for (int day = 0; day < period.days(); day++) {
             transfersOn(period.day(day), everyone, bank, active, randomness);
         }

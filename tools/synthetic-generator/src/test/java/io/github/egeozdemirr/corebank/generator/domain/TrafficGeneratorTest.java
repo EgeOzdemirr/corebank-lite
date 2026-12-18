@@ -40,23 +40,34 @@ class TrafficGeneratorTest {
     }
 
     @ParameterizedTest
-    @EnumSource(SuspiciousPattern.class)
+    @EnumSource(names = {"STRUCTURING", "PASS_THROUGH", "DORMANT_ACCOUNT", "NEW_ACCOUNT"})
     void eachPattern_isLabelledAsOftenAsConfigured(SuspiciousPattern pattern) {
         assertThat(labels(pattern, Expectation.SUSPICIOUS)).hasSize(TestSettings.INSTANCES);
         assertThat(labels(pattern, Expectation.NEAR_MISS)).hasSize(TestSettings.NEAR_MISSES);
+        assertThat(labels(pattern, Expectation.EXPECTED_MISS)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"STRUCTURING", "PASS_THROUGH", "DORMANT_ACCOUNT", "NEW_ACCOUNT"},
+            mode = EnumSource.Mode.EXCLUDE)
+    void eachBlindSpot_isLabelledAsAnExpectedMissAsOftenAsConfigured(SuspiciousPattern blindSpot) {
+        assertThat(TRAFFIC.labels()).filteredOn(label -> label.pattern() == blindSpot)
+                .hasSize(TestSettings.BLIND_SPOTS)
+                .allSatisfy(label -> assertThat(label.expectation()).isEqualTo(Expectation.EXPECTED_MISS));
     }
 
     @Test
-    void labels_nameTransfersOfTheirSubject_andEachSubjectOnce() {
+    void labels_nameTransfersOfTheirSubjectsCustomer_andEachSubjectOnce() {
         for (Label label : TRAFFIC.labels()) {
-            assertThat(label.eventIds()).allSatisfy(eventId -> assertThat(involves(posting(eventId),
-                    label.subject())).as(label.pattern().name()).isTrue());
+            CustomerId customer = opening(label.subject()).account().customerId();
+            assertThat(label.eventIds()).allSatisfy(eventId -> assertThat(involves(posting(eventId), customer))
+                    .as(label.pattern().name()).isTrue());
         }
         assertThat(TRAFFIC.labels()).extracting(Label::subject).doesNotHaveDuplicates();
     }
 
     @Test
-    void structuring_staysJustUnderTheThresholdWithinADay_andANearMissSpreadsOut() {
+    void structuring_staysJustUnderTheThresholdWithinADay_andANearMissMakesFewerTransfers() {
         BigDecimal lowest = TestSettings.APPROVAL_THRESHOLD.multiply(TestSettings.BAND_FROM);
         for (Label label : labels(SuspiciousPattern.STRUCTURING, Expectation.SUSPICIOUS)) {
             List<TransferPosting> postings = postings(label);
@@ -68,16 +79,42 @@ class TrafficGeneratorTest {
             assertThat(Duration.between(label.from(), label.until())).isLessThan(TestSettings.STRUCTURING_WITHIN);
         }
         for (Label label : labels(SuspiciousPattern.STRUCTURING, Expectation.NEAR_MISS)) {
-            List<TransferPosting> postings = postings(label);
-            for (int index = 1; index < postings.size(); index++) {
-                assertThat(Duration.between(postings.get(index - 1).occurredAt(), postings.get(index).occurredAt()))
-                        .isEqualTo(TestSettings.STRUCTURING_NEAR_MISS_INTERVAL);
-            }
+            assertThat(postings(label)).hasSize(TestSettings.STRUCTURING_NEAR_MISS_TRANSFERS).allSatisfy(posting ->
+                    assertThat(posting.amount().amount()).isBetween(lowest, TestSettings.APPROVAL_THRESHOLD));
+            assertThat(Duration.between(label.from(), label.until())).isLessThan(TestSettings.STRUCTURING_WITHIN);
         }
     }
 
     @Test
-    void passThrough_sendsMostOfWhatArrivedWithinHours_andANearMissDaysLater() {
+    void structuringsBlindSpots_spreadTheTransfers_splitThem_orStayBelowTheBand() {
+        for (Label label : labels(SuspiciousPattern.STRUCTURING_OVER_A_LONGER_WINDOW, Expectation.EXPECTED_MISS)) {
+            List<TransferPosting> postings = postings(label);
+            assertThat(postings).hasSize(TestSettings.STRUCTURING_TRANSFERS);
+            for (int index = 1; index < postings.size(); index++) {
+                assertThat(Duration.between(postings.get(index - 1).occurredAt(), postings.get(index).occurredAt()))
+                        .isEqualTo(TestSettings.STRUCTURING_SPREAD_INTERVAL);
+            }
+        }
+        for (Label label : labels(SuspiciousPattern.STRUCTURING_ACROSS_ACCOUNTS, Expectation.EXPECTED_MISS)) {
+            Map<AccountId, Long> perAccount = postings(label).stream()
+                    .collect(Collectors.groupingBy(posting -> posting.source().accountId(), Collectors.counting()));
+            assertThat(perAccount).hasSize(TestSettings.SPLIT_ACCOUNTS).containsKey(label.subject());
+            assertThat(perAccount.values()).allSatisfy(count -> assertThat(count).isLessThan(
+                    (long) TestSettings.STRUCTURING_TRANSFERS));
+            assertThat(Duration.between(label.from(), label.until())).isLessThan(TestSettings.STRUCTURING_WITHIN);
+            assertThat(postings(label)).extracting(posting -> posting.source().customerId()).containsOnly(
+                    opening(label.subject()).account().customerId());
+        }
+        BigDecimal belowFrom = TestSettings.APPROVAL_THRESHOLD.multiply(TestSettings.BELOW_BAND_FROM);
+        BigDecimal belowTo = TestSettings.APPROVAL_THRESHOLD.multiply(TestSettings.BELOW_BAND_TO);
+        for (Label label : labels(SuspiciousPattern.STRUCTURING_BELOW_THE_BAND, Expectation.EXPECTED_MISS)) {
+            assertThat(postings(label)).hasSize(TestSettings.STRUCTURING_TRANSFERS).allSatisfy(posting ->
+                    assertThat(posting.amount().amount()).isBetween(belowFrom, belowTo));
+        }
+    }
+
+    @Test
+    void passThrough_sendsMostOfWhatArrivedWithinHours_aNearMissLittleOfIt_andABlindSpotDaysLater() {
         for (Label label : labels(SuspiciousPattern.PASS_THROUGH, Expectation.SUSPICIOUS)) {
             TransferPosting in = postings(label).getFirst();
             TransferPosting out = postings(label).getLast();
@@ -91,8 +128,15 @@ class TrafficGeneratorTest {
                     .isLessThanOrEqualTo(in.amount().amount());
         }
         for (Label label : labels(SuspiciousPattern.PASS_THROUGH, Expectation.NEAR_MISS)) {
+            BigDecimal incoming = postings(label).getFirst().amount().amount();
+            assertThat(postings(label).getLast().amount().amount())
+                    .isLessThanOrEqualTo(incoming.multiply(TestSettings.NEAR_MISS_RATIO_TO));
             assertThat(Duration.between(label.from(), label.until()))
-                    .isEqualTo(TestSettings.PASS_THROUGH_NEAR_MISS_DELAY);
+                    .isLessThanOrEqualTo(TestSettings.PASS_THROUGH_DELAY);
+        }
+        for (Label label : labels(SuspiciousPattern.SLOW_PASS_THROUGH, Expectation.EXPECTED_MISS)) {
+            assertThat(Duration.between(label.from(), label.until()))
+                    .isBetween(TestSettings.SLOW_DELAY_FROM, TestSettings.SLOW_DELAY_TO);
         }
     }
 
@@ -104,6 +148,11 @@ class TrafficGeneratorTest {
         }
         for (Label label : labels(SuspiciousPattern.DORMANT_ACCOUNT, Expectation.NEAR_MISS)) {
             assertThat(quietBefore(label)).isLessThanOrEqualTo(TestSettings.NEAR_MISS_QUIET).isPositive();
+        }
+        for (Label label : labels(SuspiciousPattern.LARGE_INTO_A_DORMANT_ACCOUNT, Expectation.EXPECTED_MISS)) {
+            assertThat(quietBefore(label)).isGreaterThanOrEqualTo(TestSettings.QUIET);
+            assertThat(postings(label).getFirst().target().accountId()).isEqualTo(label.subject());
+            assertLarge(postings(label).getFirst());
         }
     }
 
@@ -121,6 +170,21 @@ class TrafficGeneratorTest {
             assertThat(Duration.between(large.source().openedAt(), large.occurredAt()))
                     .isEqualTo(TestSettings.NEW_ACCOUNT_NEAR_MISS_AFTER);
         }
+        for (Label label : labels(SuspiciousPattern.LARGE_INTO_A_NEW_ACCOUNT, Expectation.EXPECTED_MISS)) {
+            TransferPosting large = postings(label).getFirst();
+            assertThat(large.target().accountId()).isEqualTo(label.subject());
+            assertThat(Duration.between(large.target().openedAt(), large.occurredAt()))
+                    .isPositive().isLessThanOrEqualTo(TestSettings.NEW_ACCOUNT_WITHIN);
+            assertLarge(large);
+        }
+    }
+
+    @Test
+    void normalTraffic_startsWithTheWarmUp_whilePatternsHappenWithinThePeriod() {
+        Instant warmUpStart = TestSettings.START.minus(TestSettings.WARM_UP);
+        assertThat(TRAFFIC.events()).filteredOn(TransferPosting.class::isInstance)
+                .anySatisfy(event -> assertThat(event.occurredAt()).isBetween(warmUpStart, TestSettings.START));
+        assertThat(TRAFFIC.labels()).allSatisfy(label -> assertThat(label.from()).isAfterOrEqualTo(TestSettings.START));
     }
 
     @Test
@@ -180,6 +244,10 @@ class TrafficGeneratorTest {
 
     private static boolean involves(TransferPosting posting, AccountId account) {
         return posting.source().accountId().equals(account) || posting.target().accountId().equals(account);
+    }
+
+    private static boolean involves(TransferPosting posting, CustomerId customer) {
+        return posting.source().customerId().equals(customer) || posting.target().customerId().equals(customer);
     }
 
     /** How long the subject had no transfer at all before the labelled one. */

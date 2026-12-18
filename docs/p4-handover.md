@@ -188,8 +188,10 @@ Keycloak, not in Kafka or the audit trail (ADR-0012).
   a new `eventId` per event, one `correlationId` per simulated request, `occurredAt` in event time (each account's
   events in order, the topics a few minutes out of order, as P1's relays publish them), user actors only;
 - `AccountOpened` and `TransferPosted` so far, with the patterns of rules R01 to R04 (structuring, pass-through,
-  dormant and new accounts) and a near miss for each, labelled in `labels.jsonl` by event ids only; the patterns of
-  later rules come with those rules;
+  dormant and new accounts), a near miss for each and six known blind spots (`EXPECTED_MISS`, behaviour a rule
+  misses by design; `docs/aml-evaluation.md`), labelled in `labels.jsonl` by event ids only; the patterns of later
+  rules come with those rules;
+- normal traffic from a 30-day warm-up before the period, so that accounts in use have a history when it starts;
 - synthetic data only: Datafaker's Turkish names, IBANs of the bank code 99999, no TCKN;
 - the same events and labels, byte for byte, for the same settings and seed (`corebank.generator.traffic.seed`).
 

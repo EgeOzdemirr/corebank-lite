@@ -1,5 +1,5 @@
 # What a run of the synthetic generator produces (ADR-0028): normal traffic and the labelled patterns among it, with
-# their near misses. A file of its own, imported by application.yml, so that aml-monitor's labelled evaluation
+# their near misses and blind spots. A file of its own, imported by application.yml, so that aml-monitor's labelled evaluation
 # (docs/aml-evaluation.md) generates its traffic with these same settings and only a seed of its own.
 corebank:
   generator:
@@ -26,14 +26,24 @@ corebank:
         amount-to: 7500.00
         large-transfer-per-mille: 15
         large-amount-to: 30000.00
+        warm-up: 30d
+      # Each pattern comes with near misses, innocent behaviour close to it that its rule should leave alone, and
+      # blind spots, suspicious behaviour that gets past its rule by design (labelled EXPECTED_MISS): the evaluation
+      # reports how often another rule catches those (docs/aml-evaluation.md).
       structuring:
         instances: 12
         near-misses: 12
         transfers: 4
         within: 20h
-        near-miss-interval: 30h
+        near-miss-transfers: 2
         band-from: 0.900
         band-to: 0.999
+        blind-spots: 12
+        spread-interval: 30h
+        split-accounts: 3
+        split-accounts-opened-before: 30d
+        below-band-from: 0.800
+        below-band-to: 0.890
       pass-through:
         instances: 12
         near-misses: 12
@@ -42,7 +52,11 @@ corebank:
         outgoing-ratio-from: 0.900
         outgoing-ratio-to: 1.000
         maximum-delay: 6h
-        near-miss-delay: 72h
+        near-miss-ratio-from: 0.200
+        near-miss-ratio-to: 0.450
+        blind-spots: 12
+        slow-delay-from: 48h
+        slow-delay-to: 72h
       dormant-account:
         instances: 12
         near-misses: 12
@@ -52,6 +66,7 @@ corebank:
         earlier-amount-to: 2000.00
         amount-from: 40000.00
         amount-to: 90000.00
+        blind-spots: 12
       new-account:
         instances: 12
         near-misses: 12
@@ -59,3 +74,4 @@ corebank:
         near-miss-after: 20d
         amount-from: 40000.00
         amount-to: 90000.00
+        blind-spots: 12

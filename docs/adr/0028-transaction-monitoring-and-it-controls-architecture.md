@@ -202,12 +202,16 @@ one per rule of the first week:
 | Dormant account | R03 | A large transfer after 180 days or more without any | After 30 days or less |
 | New account | R04 | A large transfer within 3 days of opening | After 20 days |
 
+(The near misses of R01 and R02 changed with the known blind spots, and normal traffic gained a warm-up: see the
+amendment of 2026-12-18 on blind spots.)
+
 The values are settings (`corebank.generator.traffic`), not code, and are independent of the rules' own parameters,
 which arrive with the rules; a pattern of a later rule (sanctions, cycles) arrives with that rule. Each pattern's
 subject carries one pattern only, and the dormant and new accounts take no part in normal traffic, so nothing breaks
 their quiet.
 
-- **Labels** go to `labels.jsonl`, by ids only: pattern, rule, expectation (suspicious or near miss), subject account,
+- **Labels** go to `labels.jsonl`, by ids only: pattern, rule, expectation (suspicious, near miss or, since the
+  blind spots, expected miss), subject account,
   event ids, first and last time. Near misses keep the evaluation from rewarding a rule that alerts on everything.
 - **Repeatable.** One seed drives every choice, names included; each part of a run draws from its own split of it, so
   a change to one pattern leaves the others' events as they were. Nothing reads the clock or an unseeded source of
@@ -319,9 +323,14 @@ the amendment on rule versions).
   - **R04, new account:** a transfer out of at least 35,000.00 within 7 days of the account's opening. The opening is
     among the triggering events.
 
-  R01, R03 and R04 look at money leaving the account: the pattern is the account holder's action. A large transfer
-  into a new or quiet account is the sender's, and normal traffic sends such transfers to new accounts. Every rule
-  compares amounts only in its threshold's currency.
+  R01, R03 and R04 look at money leaving the account. In the typologies behind them the risk is the funds leaving the
+  bank's control: structuring splits a sum so that it can be moved on below the approval threshold, and a dormant or
+  newly opened account used as a mule matters when it passes money on. Money that arrives and soon leaves is R02's
+  case, whatever the account's age or quiet. Money that arrives in a new or quiet account and stays there is not
+  covered by any rule: a known blind spot, measured in `docs/aml-evaluation.md`. Every rule compares amounts only in
+  its threshold's currency. (Rewritten on 2026-12-18. The first version also argued that the generator's normal
+  traffic sends large transfers to new accounts. Synthetic data is no reason for a rule's scope, and tuning a rule to
+  it is model risk.)
 - **Open limits.**
   - Events of different partitions can be processed out of event-time order. R02 still matches when the incoming
     transfer is seen after the outgoing ones. R04 does not compare a transfer seen before its account's opening.
@@ -350,3 +359,33 @@ and limits are in [docs/aml-evaluation.md](../aml-evaluation.md).
 - **Counting.** An alert is right when it is on a suspicious pattern's account, belongs to that pattern's rule and
   shares a triggering event with the pattern. Every other alert is a false positive, including alerts that match their
   rule's definition on accounts that met two patterns.
+
+## Amendment: known blind spots (2026-12-18)
+
+The rules are measured on what they miss by design as well as on what they find, so that a gap is reported rather
+than discovered.
+
+- **Blind spots.** The generator labels a third kind of pattern, `EXPECTED_MISS`: suspicious behaviour that gets past
+  a rule by design. Each instance has a subject account of its own:
+
+  | Blind spot | Gets past | How |
+  | --- | --- | --- |
+  | Structuring over a longer window | R01 | Four transfers in the band, 30 hours apart |
+  | Structuring across accounts | R01 | Four transfers in the band within 20 hours, taken in turn by three accounts of one customer, opened 30 days earlier |
+  | Structuring below the band | R01 | Four transfers at 80 to 89 per cent of the approval threshold within 20 hours |
+  | Slow pass-through | R02 | 90 to 100 per cent of a large incoming amount leaves after 48 to 72 hours |
+  | Large into a dormant account | R03 | A large transfer into an account quiet for 180 days or more, which stays |
+  | Large into a new account | R04 | A large transfer into an account within 3 days of opening, which stays |
+
+- **New near misses.** Two near misses were themselves ways around their rule: structuring spread over 30 hours and a
+  pass-through after 72 hours are now blind spots. The near misses that replace them are innocent: two transfers in
+  the band within 20 hours (one fewer than R01 needs), and a pass-through of only 20 to 45 per cent within 6 hours.
+- **Not in the lower bounds.** Blind spots are reported in their own table, not held to a bound. An alert on a blind
+  spot counts neither as a true nor as a false positive of its rule: the activity is suspicious, but it is not the
+  rule's pattern.
+- **Warm-up.** Normal traffic now starts 30 days before the period, among the customers whose accounts were already
+  open. Before that, an account's first large payment in the period looked dormant, because the data held no earlier
+  transfer, and R03 alerted on payers of other patterns. Thirty days follows from the customers' daily activity, not
+  from R03's 90. The warm-up only creates history: alerts raised during it count like any other, and their number is
+  reported (none so far).
+

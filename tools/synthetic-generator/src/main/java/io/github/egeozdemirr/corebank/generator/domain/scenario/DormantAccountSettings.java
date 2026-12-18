@@ -15,10 +15,12 @@ import java.time.Duration;
  * @param earlierAmountTo largest of those
  * @param amountFrom smallest large transfer
  * @param amountTo largest large transfer
+ * @param blindSpots how many accounts receive a large transfer after being quiet for {@code quiet} and keep it, a
+ *                   blind spot
  */
 public record DormantAccountSettings(int instances, int nearMisses, Duration quiet, Duration nearMissQuiet,
                                      int earlierTransfers, BigDecimal earlierAmountTo, BigDecimal amountFrom,
-                                     BigDecimal amountTo) {
+                                     BigDecimal amountTo, int blindSpots) {
 
     public DormantAccountSettings {
         Settings.notNegative(instances, "dormantAccount.instances");
@@ -31,5 +33,6 @@ public record DormantAccountSettings(int instances, int nearMisses, Duration qui
         Settings.positive(earlierTransfers, "dormantAccount.earlierTransfers");
         Settings.positive(earlierAmountTo, "dormantAccount.earlierAmountTo");
         Settings.range(amountFrom, amountTo, "dormantAccount.amount");
+        Settings.notNegative(blindSpots, "dormantAccount.blindSpots");
     }
 }

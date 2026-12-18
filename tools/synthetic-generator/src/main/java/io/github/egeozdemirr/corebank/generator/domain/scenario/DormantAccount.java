@@ -6,15 +6,15 @@ import io.github.egeozdemirr.corebank.generator.domain.Randomness;
 import io.github.egeozdemirr.corebank.generator.domain.SimulatedPeriod;
 import io.github.egeozdemirr.corebank.generator.domain.SuspiciousPattern;
 import io.github.egeozdemirr.corebank.generator.domain.SyntheticAccount;
-import io.github.egeozdemirr.corebank.generator.domain.SyntheticEvent.TransferPosting;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
 /**
- * An account used a little long ago, then quiet, then suddenly sending a large amount (R03). Its accounts take no
- * part in normal traffic, so nothing breaks the quiet.
+ * An account used a little long ago, then quiet, then suddenly sending a large amount (R03). Its near misses were quiet
+ * for a few weeks only. Its blind spot receives the large amount instead, and keeps it. Its accounts take no part in
+ * normal traffic, so nothing breaks the quiet.
  */
 public final class DormantAccount implements Scenario {
 
@@ -40,14 +40,17 @@ public final class DormantAccount implements Scenario {
         for (int nearMiss = 0; nearMiss < settings.nearMisses(); nearMiss++) {
             awaken(bank, period, activeAccounts, randomness, Expectation.NEAR_MISS);
         }
+        for (int blindSpot = 0; blindSpot < settings.blindSpots(); blindSpot++) {
+            awaken(bank, period, activeAccounts, randomness, Expectation.EXPECTED_MISS);
+        }
     }
 
     private void awaken(Bank bank, SimulatedPeriod period, ActiveAccounts activeAccounts, Randomness randomness,
                         Expectation expectation) {
         Instant awakening = period.momentLeaving(Duration.ZERO, randomness);
-        Duration quiet = expectation == Expectation.SUSPICIOUS
-                ? settings.quiet().plus(randomness.upTo(settings.quiet().dividedBy(QUIET_SPREAD)))
-                : settings.nearMissQuiet().minus(randomness.upTo(settings.nearMissQuiet().dividedBy(QUIET_SPREAD)));
+        Duration quiet = expectation == Expectation.NEAR_MISS
+                ? settings.nearMissQuiet().minus(randomness.upTo(settings.nearMissQuiet().dividedBy(QUIET_SPREAD)))
+                : settings.quiet().plus(randomness.upTo(settings.quiet().dividedBy(QUIET_SPREAD)));
         Instant lastActivity = awakening.minus(quiet);
         Instant openedAt = lastActivity.minus(DAY.multipliedBy(settings.earlierTransfers() + 1L));
         SyntheticAccount subject = bank.openAccount(openedAt);
@@ -56,8 +59,14 @@ public final class DormantAccount implements Scenario {
                     randomness.amountBetween(SMALLEST_AMOUNT, settings.earlierAmountTo()),
                     lastActivity.minus(DAY.multipliedBy(earlier - 1L)));
         }
-        TransferPosting large = bank.transfer(subject, activeAccounts.counterpartOf(subject, randomness),
-                randomness.amountBetween(settings.amountFrom(), settings.amountTo()), awakening);
-        bank.label(SuspiciousPattern.DORMANT_ACCOUNT, expectation, subject, List.of(large));
+        SyntheticAccount counterpart = activeAccounts.counterpartOf(subject, randomness);
+        BigDecimal amount = randomness.amountBetween(settings.amountFrom(), settings.amountTo());
+        if (expectation == Expectation.EXPECTED_MISS) {
+            bank.label(SuspiciousPattern.LARGE_INTO_A_DORMANT_ACCOUNT, expectation, subject,
+                    List.of(bank.transfer(counterpart, subject, amount, awakening)));
+        } else {
+            bank.label(SuspiciousPattern.DORMANT_ACCOUNT, expectation, subject,
+                    List.of(bank.transfer(subject, counterpart, amount, awakening)));
+        }
     }
 }

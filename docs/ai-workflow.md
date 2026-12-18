@@ -1554,3 +1554,24 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **Checked rather than assumed:** every false positive, before the document explained them. All came from labelled
   patterns meeting, for example the payer of a pass-through looking dormant because the generator plays no history
   before its period. None came from normal traffic alone. The limits section says what that means for the numbers.
+- **Known blind spots (PR 8b, ADR-0028 amendment).** **Given:** the owner's request for blind spots labelled as
+  expected misses, reported outside the K9 gate, and for a rule rationale based on typology instead of the generator's
+  traffic.
+
+  **Decided with the owner:**
+  - Two near misses were evasion themselves (structuring spread over 30 hours, a pass-through after 72 hours). They
+    became blind spots, and innocent near misses replaced them.
+  - The blind spots made R03 fail K9 on one seed. Its four false positives were payers that looked dormant because the
+    generator played no transfers before the period. I measured a 30-day warm-up and asked before keeping it, since
+    changing data after a failing gate is close to tuning. The owner chose it, on two conditions: warm-up alerts count
+    like any other and are reported (none), and R02, at exactly 0.80 on one seed, is reported as is.
+
+  **Checked rather than assumed:**
+  - Every alert on a blind spot, before writing what the "alerted by another rule" column means. All were overlaps
+    between patterns, not one rule designed to cover another, and the document says so.
+  - R02's false positives. My first wording said they all involved two labelled patterns; tracing them showed that one
+    involved a large everyday transfer, and the text was corrected before the commit.
+
+  **Wrong:** an edit script replaced two settings files' content with a doubled copy. The diff showed it before any
+  build, and the files were restored from git.
+
