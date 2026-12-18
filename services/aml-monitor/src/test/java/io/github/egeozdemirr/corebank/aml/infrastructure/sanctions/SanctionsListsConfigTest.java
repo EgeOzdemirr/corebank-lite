@@ -70,12 +70,12 @@ class SanctionsListsConfigTest {
     @Test
     void everySourceNeedsALocation() {
         assertThatIllegalArgumentException().isThrownBy(() -> new SanctionsListsProperties(
-                Map.of(SanctionsSource.OFAC_SDN, "classpath:sanctions/ofac-sdn.xml")))
+                Map.of(SanctionsSource.OFAC_SDN, "classpath:sanctions/ofac-sdn.xml"), List.of()))
                 .withMessageContaining("no location for");
     }
 
     private SanctionsListsInForce load(Map<SanctionsSource, String> locations) {
-        return new SanctionsListsConfig().sanctionsListsInForce(new SanctionsListsProperties(locations),
+        return new SanctionsListsConfig().sanctionsListsInForce(new SanctionsListsProperties(locations, List.of()),
                 new DefaultResourceLoader(), List.of(new OfacSdnSource(), new UnConsolidatedSource(),
                         new EuFsfSource()), loadService);
     }

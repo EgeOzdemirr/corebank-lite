@@ -92,7 +92,10 @@ Context for AI assistants (and humans) working in this repository.
   shorter than the longest rule window plus the late-arrival allowance. Sanctions lists (ADR-0031): synthetic files
   only, each in its publisher's XML format (OFAC SDN, UN consolidated, EU FSF), read by `SanctionsListSource`s that
   refuse a DOCTYPE, loaded at start-up into the append-only `sanctions_list_version` (a version per file SHA-256); an
-  invalid list stops the start. Never add a real list or a command that downloads one.
+  invalid list stops the start. Never add a real list or a command that downloads one. Names are compared after
+  `NameNormaliser` (domain, never `String.toLowerCase()`: the result must not depend on the default locale) with
+  word-by-word Jaro-Winkler behind `TokenSimilarity`; the match threshold is chosen on `NameVariants`' precision and
+  recall curve, which `NameMatchingCalibrationTest` keeps equal to ADR-0031.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and
