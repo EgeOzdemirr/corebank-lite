@@ -530,7 +530,7 @@ criteria:
 
 | Criterion | State |
 | --- | --- |
-| Precision and recall of every rule, measured on labelled synthetic data, in a table here | open |
+| Precision and recall of every rule, measured on labelled synthetic data, in a table here | in progress: R01-R04 measured in every build ([docs/aml-evaluation.md](docs/aml-evaluation.md)); the table comes here when P4 closes |
 | An alert's detail shows the transactions that triggered it and the version of its rule | open |
 | Every segregation of duties conflict and unapproved change added on purpose is found by the controls | open |
 | An evidence pack's digest matches when it is computed again | open |

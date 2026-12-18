@@ -65,7 +65,7 @@ class DetectionTopologyTest {
     void startTopology() {
         StreamsBuilder builder = new StreamsBuilder();
         new DetectionTopology(new EventEnvelopeReader(JsonMapper.builder().build()),
-                new DetectionProperties(DEAD_LETTERS, WINDOW), deadLettered)
+                new DetectionProperties(DEAD_LETTERS, WINDOW), deadLettered, DetectionStores.PERSISTENT)
                 .monitoredEvents(builder)
                 .mapValues(event -> event.eventType() + " " + event.eventId())
                 .to(MONITORED, Produced.with(Serdes.String(), Serdes.String()));

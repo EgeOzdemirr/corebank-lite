@@ -332,3 +332,21 @@ the amendment on rule versions).
   - The history store keeps one small record per account and is never cleaned up. That is enough for this system's
     volumes.
 
+
+## Amendment: labelled evaluation (2026-12-18)
+
+The plan's step 8: precision and recall of every rule, measured on the generator's labelled traffic. Method, results
+and limits are in [docs/aml-evaluation.md](../aml-evaluation.md).
+
+- **Where it runs.** `LabelledEvaluationTest` in aml-monitor, a unit test, so every `./mvnw verify` and CI build runs
+  it. No broker and no Docker are involved: the generator's own code (a test dependency on its plain jar; the runnable
+  jar now has the classifier `exec`) produces a run from its own settings (`synthetic-traffic.yml`) with another seed.
+  The events go through the service's whole detection topology on `TopologyTestDriver`, with the rule versions in
+  force. Its stores are in memory there (`DetectionStores.IN_MEMORY`); the service keeps RocksDB
+  (`DetectionStores.PERSISTENT`). Both keep a changelog, so only the local copy differs.
+- **Lower bounds.** On each of five seeds of its own, never the generator's default seed, every rule reaches a recall
+  of at least 0.90 and a precision of at least 0.80, or the build fails. The test also checks that the document's
+  tables are this run's, so a change to a rule, its parameters or the traffic updates them in the same pull request.
+- **Counting.** An alert is right when it is on a suspicious pattern's account, belongs to that pattern's rule and
+  shares a triggering event with the pattern. Every other alert is a false positive, including alerts that match their
+  rule's definition on accounts that met two patterns.

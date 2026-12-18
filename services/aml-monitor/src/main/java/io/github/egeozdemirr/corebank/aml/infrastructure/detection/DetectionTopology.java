@@ -24,17 +24,20 @@ final class DetectionTopology {
     private final EventEnvelopeReader reader;
     private final DetectionProperties properties;
     private final Counter deadLettered;
+    private final DetectionStores stores;
 
-    DetectionTopology(EventEnvelopeReader reader, DetectionProperties properties, Counter deadLettered) {
+    DetectionTopology(EventEnvelopeReader reader, DetectionProperties properties, Counter deadLettered,
+                      DetectionStores stores) {
         this.reader = reader;
         this.properties = properties;
         this.deadLettered = deadLettered;
+        this.stores = stores;
     }
 
     KStream<String, MonitoredEvent> monitoredEvents(StreamsBuilder builder) {
         Duration window = properties.deduplicationWindow();
-        builder.addStateStore(Stores.windowStoreBuilder(
-                Stores.persistentWindowStore(SEEN_EVENT_IDS, window, window, false), Serdes.String(), Serdes.Long()));
+        builder.addStateStore(Stores.windowStoreBuilder(stores.windowStore(SEEN_EVENT_IDS, window), Serdes.String(),
+                Serdes.Long()));
         KStream<String, CheckedEvent> checked = builder.stream(MonitoredTopics.names(),
                         Consumed.with(Serdes.String(), Serdes.ByteArray())
                                 .withTimestampExtractor(new OccurredAtTimestampExtractor(reader))
