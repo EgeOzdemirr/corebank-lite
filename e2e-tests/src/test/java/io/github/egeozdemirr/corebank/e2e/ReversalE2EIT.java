@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.e2e;
 
+import static io.github.egeozdemirr.corebank.e2e.support.AuditRecords.occurredAt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -11,6 +12,8 @@ import io.github.egeozdemirr.corebank.e2e.support.PersonalData;
 import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterAll;
@@ -73,12 +76,20 @@ class ReversalE2EIT {
         assertThat(seenByReviewer.text("reasonCode")).isEqualTo(REASON);
         assertThat(seenByReviewer.text("requesterUserId")).isEqualTo(client.reverserId());
         assertThat(seenByReviewer.text("checkerUserId")).isEqualTo(client.reversalCheckerId());
-        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsOfCorrelations(
-                requested.correlationId(), approved.correlationId()))
-                .extracting(record -> record.get("event_type"), record -> record.get("actor_user_id"))
-                .containsExactly(Tuple.tuple("TransferReversalRequested", client.reverserId()),
-                        Tuple.tuple("TransferReversalApproved", client.reversalCheckerId()),
-                        Tuple.tuple("TransferReversed", client.reversalCheckerId())));
+        // Three topics, so the chain's order is the order of arrival; the business order is when each occurred.
+        await().atMost(EVENTUAL).untilAsserted(() -> {
+            List<Map<String, Object>> records = databases.auditRecordsOfCorrelations(requested.correlationId(),
+                    approved.correlationId());
+            assertThat(records).extracting(record -> record.get("event_type"), record -> record.get("actor_user_id"))
+                    .containsExactlyInAnyOrder(Tuple.tuple("TransferReversalRequested", client.reverserId()),
+                            Tuple.tuple("TransferReversalApproved", client.reversalCheckerId()),
+                            Tuple.tuple("TransferReversed", client.reversalCheckerId()));
+            assertThat(occurredAt(records, "TransferReversalRequested"))
+                    .isBefore(occurredAt(records, "TransferReversalApproved"));
+            // One request approves and reverses, so the two may share an instant.
+            assertThat(occurredAt(records, "TransferReversalApproved"))
+                    .isBeforeOrEqualTo(occurredAt(records, "TransferReversed"));
+        });
         assertChainValid();
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.notificationsOfTransfer(posted.transferId()))
                 .extracting(row -> row.get("template") + "/" + row.get("channel") + "/"
@@ -132,11 +143,15 @@ class ReversalE2EIT {
         assertThat(client.transferSeenByMaker(posted.transferId()).text("status")).isEqualTo("POSTED");
         assertThat(balanceOf(posted.sourceAccountId())).isEqualTo("750.00");
         assertThat(balanceOf(posted.targetAccountId())).isEqualTo(AMOUNT);
-        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsOfCorrelations(
-                requested.correlationId(), rejected.correlationId()))
-                .extracting(record -> record.get("event_type"), record -> record.get("actor_user_id"))
-                .containsExactly(Tuple.tuple("TransferReversalRequested", client.reverserId()),
-                        Tuple.tuple("TransferReversalRejected", client.reversalCheckerId())));
+        await().atMost(EVENTUAL).untilAsserted(() -> {
+            List<Map<String, Object>> records = databases.auditRecordsOfCorrelations(requested.correlationId(),
+                    rejected.correlationId());
+            assertThat(records).extracting(record -> record.get("event_type"), record -> record.get("actor_user_id"))
+                    .containsExactlyInAnyOrder(Tuple.tuple("TransferReversalRequested", client.reverserId()),
+                            Tuple.tuple("TransferReversalRejected", client.reversalCheckerId()));
+            assertThat(occurredAt(records, "TransferReversalRequested"))
+                    .isBefore(occurredAt(records, "TransferReversalRejected"));
+        });
 
         Response requestedAgain = client.requestReversal(posted.transferId(), REASON);
 

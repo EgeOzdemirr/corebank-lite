@@ -3,6 +3,8 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
+import io.github.egeozdemirr.corebank.aml.infrastructure.detection.LabelledTraffic.Delivery;
+import io.github.egeozdemirr.corebank.aml.infrastructure.detection.LabelledTraffic.Detected;
 import io.github.egeozdemirr.corebank.aml.infrastructure.detection.LabelledTraffic.RaisedAlert;
 import io.github.egeozdemirr.corebank.generator.domain.Expectation;
 import io.github.egeozdemirr.corebank.generator.domain.GeneratedTraffic;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -35,7 +38,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * own, never the generator's default one, which the rules were developed against; besides the patterns it holds
  * their near misses and normal traffic. On every seed each rule finds at least {@link #MINIMUM_RECALL} of its
  * patterns, and at least {@link #MINIMUM_PRECISION} of its alerts are right. The traffic also holds known blind
- * spots, suspicious behaviour a rule does not cover by design; they are reported, not held to a bound.
+ * spots, suspicious behaviour a rule does not cover by design; they are reported, not held to a bound. The same
+ * traffic delivered with every account's opening after the account's first transfer must raise the same alerts.
  */
 class LabelledEvaluationTest {
 
@@ -85,6 +89,21 @@ class LabelledEvaluationTest {
         });
     }
 
+    /**
+     * account-service's openings and transfer-service's transfers reach detection through two relays, so an opening
+     * can arrive after the account's transfers (ADR-0028). Delivered that way, in the worst case for every account,
+     * the traffic must raise exactly the alerts it raises as published, and the late openings must have raised some
+     * of them: otherwise the run did not test the race.
+     */
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource("seeds")
+    void lateOpenings_raiseTheSameAlerts(long seed) {
+        Evaluation evaluation = evaluationsBySeed.get(seed);
+
+        assertThat(evaluation.alertsWithLateOpenings()).isEqualTo(evaluation.alerts());
+        assertThat(evaluation.lateOpeningAlerts()).isPositive();
+    }
+
     /** A change to a rule, its parameters or the traffic changes these tables, and the document with them. */
     @Test
     void theDocumentShowsTheseResults() throws IOException {
@@ -106,20 +125,28 @@ class LabelledEvaluationTest {
                 .contains(table(totals))
                 .contains(blindSpotTable(blindSpotTotals))
                 .contains("Alerts raised during the warm-up, on all five seeds together: **%d**.".formatted(
-                        warmUpAlerts));
+                        warmUpAlerts))
+                .contains(("With every opening delivered after its account's first transfer, all five seeds raise the "
+                        + "same alerts: **%d** openings arrived late, and **%d** alerts came only from evaluating "
+                        + "transfers again after them.").formatted(
+                        evaluationsBySeed.values().stream().mapToLong(Evaluation::lateOpenings).sum(),
+                        evaluationsBySeed.values().stream().mapToLong(Evaluation::lateOpeningAlerts).sum()));
     }
 
     private static Evaluation evaluate(RuleSet rules, long seed) {
         GenerationSettings settings = LabelledTraffic.settings(seed);
         GeneratedTraffic traffic = LabelledTraffic.generate(settings);
         List<RaisedAlert> alerts = LabelledTraffic.detect(traffic, rules, stateDirectory.resolve(Long.toString(seed)));
+        Detected late = LabelledTraffic.detect(traffic, rules, stateDirectory.resolve(seed + "-late-openings"),
+                Delivery.OPENINGS_AFTER_FIRST_TRANSFER);
         return new Evaluation(rules.references().stream()
                 .map(rule -> RuleScore.of(rule.ruleId().value(), traffic.labels(), alerts))
                 .toList(),
                 traffic.labels().stream().filter(label -> label.expectation() == Expectation.EXPECTED_MISS)
                         .map(Label::pattern).distinct()
                         .map(blindSpot -> BlindSpotScore.of(blindSpot, traffic.labels(), alerts)).toList(),
-                alerts.stream().filter(alert -> alert.detectedAt().isBefore(settings.start())).count());
+                alerts.stream().filter(alert -> alert.detectedAt().isBefore(settings.start())).count(),
+                Set.copyOf(alerts), Set.copyOf(late.alerts()), late.lateOpenings(), late.lateOpeningAlerts());
     }
 
     private static String blindSpotTable(List<BlindSpotScore> scores) {
@@ -139,9 +166,12 @@ class LabelledEvaluationTest {
     /**
      * One seed's results: every rule's, every blind spot's, and how many alerts the warm-up before the period raised.
      * Those alerts are in the rules' counts like any other; the warm-up holds no labelled pattern, so each would be a
-     * false positive on normal traffic.
+     * false positive on normal traffic. Then the alerts of the same traffic with every opening late, how many
+     * openings were late and how many alerts only evaluating again after them raised.
      */
-    private record Evaluation(List<RuleScore> rules, List<BlindSpotScore> blindSpots, long warmUpAlerts) {
+    private record Evaluation(List<RuleScore> rules, List<BlindSpotScore> blindSpots, long warmUpAlerts,
+                              Set<RaisedAlert> alerts, Set<RaisedAlert> alertsWithLateOpenings, long lateOpenings,
+                              long lateOpeningAlerts) {
     }
 
     private static String table(List<RuleScore> scores) {

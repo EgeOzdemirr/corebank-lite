@@ -333,7 +333,8 @@ the amendment on rule versions).
   it is model risk.)
 - **Open limits.**
   - Events of different partitions can be processed out of event-time order. R02 still matches when the incoming
-    transfer is seen after the outgoing ones. R04 does not compare a transfer seen before its account's opening.
+    transfer is seen after the outgoing ones. R04 did not compare a transfer seen before its account's opening; it
+    does since the amendment on late openings.
   - R03 knows an account's quiet period only if aml-monitor saw its earlier activity. The history keeps the time of
     the latest transfer after the transfer itself is forgotten, and that time is kept for as long as the state store
     is. A fresh state store, for example after its changelog is deleted, knows nothing older than the topics keep
@@ -389,3 +390,43 @@ than discovered.
   from R03's 90. The warm-up only creates history: alerts raised during it count like any other, and their number is
   reported (none so far).
 
+## Amendment: late account openings (2026-12-18)
+
+An account's `AccountOpened` comes from account-service's outbox and its transfers from transfer-service's. The two
+relays publish on their own, to different topics, so a transfer of a new account can reach detection before the
+opening (handover, "The event envelope"). R04 then saw a transfer of an account with no opening and raised nothing,
+and nothing looked at that transfer again when the opening arrived. The end-to-end test of R04 failed now and then for
+that reason, and in production it would have been a missed alert.
+
+- **Decision.** When an opening arrives for an account whose history holds transfers at or after the opening's time,
+  the rules that need the opening (`TransactionRule.needsOpening()`, R04 only) evaluate those transfers again, in
+  event time, each against the history as it stood before it, with the opening now known. The rule's mark of its
+  latest alert still applies, so a transfer that already counted towards an alert does not raise a second one, and
+  the alert id comes from the same rule version, account and window: a late alert is the alert an opening in time
+  would have raised. The alerts go out in the same exactly-once transaction as the history. Other rules are not
+  touched and nothing waits.
+- **Options considered.** Holding a transfer of an unknown account until its opening arrives, or until a grace period
+  ends, delays every rule for every account whose opening is older than the topics keep, and needs a timer per
+  account. Kafka Streams' `max.task.idle.ms` orders records only between partitions of one task and only while both
+  have data; it narrows the race but does not close it. Both were rejected.
+- **Metrics.** `aml_late_opening_reevaluations_total` counts openings that arrived after transfers of their account,
+  and `aml_late_opening_alerts_total{rule}` the alerts only the evaluation that followed raised. Every series exists
+  from the start, at zero, so a rate is defined. A log line per late opening names the account and the counts, ids
+  only. Together they show how often the race happens in production and how many alerts it would have cost.
+- **Tests.** A topology test delivers the transfer before the opening and expects exactly one R04 alert, identical to
+  the in-time alert, with the opening among its triggering events. The labelled evaluation runs every seed a second
+  time with each opening delivered right after the account's first transfer, the worst case for every account, and
+  requires exactly the same alerts (`docs/aml-evaluation.md`, "Late openings").
+- **Known limits.**
+  - Only transfers still in the history are evaluated again: the history remembers transfers for as long as the
+    longest rule window (24 hours) before the account's latest one. An opening later than that, in event time, finds
+    the older transfers forgotten, and their R04 alert is missed. The relays publish within seconds; a lag of a day
+    means an outage, which the outbox backlog alarms report.
+  - R03 is not evaluated again. Its question is whether the account was quiet for 90 days before a transfer, and an
+    opening cannot arrive 90 days late in a system whose topics keep 7. Evaluating R03 against a history whose older
+    transfers are forgotten could also call an active account dormant.
+  - Other events that arrive out of event-time order are still evaluated in the order they arrive: a transfer seen
+    after a later transfer of the same account is compared against a history that already holds the later one. R02
+    tolerates this (see the open limits of the amendment on rules R01-R04); for R01 the window is measured from the
+    transfer that completes the count as it arrives. The synthetic traffic keeps each account's events in order apart
+    from the late openings.

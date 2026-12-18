@@ -90,6 +90,23 @@ public final class AccountHistory {
                 .max(Instant::compareTo);
     }
 
+    /**
+     * The history as it stood just before a remembered transfer: the opening, the transfers before it in event time and
+     * the alerts so far. Used to evaluate the transfer again after a late opening.
+     */
+    public AccountHistory before(Movement movement) {
+        List<Movement> earlier = movements.stream()
+                .filter(known -> AccountActivity.CHRONOLOGICAL.compare(known, movement) < 0)
+                .toList();
+        Instant latestEarlier = earlier.isEmpty() ? null : earlier.getLast().at();
+        return new AccountHistory(account, opening, earlier, latestEarlier, alertedUntil);
+    }
+
+    /** Whether this opening is news to a history that already holds transfers at or after it. */
+    public boolean learnsOpeningLate(AccountOpening opened) {
+        return opening == null && movements.stream().anyMatch(movement -> !movement.at().isBefore(opened.at()));
+    }
+
     /** The rule has raised an alert on this account up to this time. */
     public AccountHistory alerted(RuleId rule, Instant until) {
         Map<RuleId, Instant> alerted = Stream.concat(alertedUntil.entrySet().stream(),

@@ -89,6 +89,58 @@ class DetectorTest {
         assertThat(detection.history().latestMovementAt()).contains(TestActivities.START.plus(days(2)));
     }
 
+    /** The opening arrives after the transfers: the same alerts as in time, the late ones reported with it. */
+    @Test
+    void lateOpening_raisesTheAlertsOfAnOpeningInTime() {
+        AccountOpening opening = account.opened(hours(0));
+        List<Movement> transfers = List.of(account.out("46000", hours(1)), account.out("46000", hours(2)),
+                account.out("46000", hours(3)));
+        List<AccountActivity> inTime = new ArrayList<>(List.of(opening));
+        inTime.addAll(transfers);
+        List<AccountActivity> late = new ArrayList<>(transfers);
+        late.add(opening);
+
+        assertThat(run(late)).extracting(Alert::alertId)
+                .containsExactlyInAnyOrderElementsOf(run(inTime).stream().map(Alert::alertId).toList());
+        Detection atOpening = detector.detect(account.history(transfers.toArray(AccountActivity[]::new)), opening);
+        assertThat(atOpening.lateOpening()).hasValueSatisfying(lateOpening -> {
+            assertThat(lateOpening.transfersEvaluatedAgain()).isEqualTo(3);
+            assertThat(lateOpening.alerts()).extracting(alert -> alert.rule().ruleId().value())
+                    .containsExactly("R04", "R04", "R04");
+        });
+        assertThat(atOpening.alerts()).containsExactlyElementsOf(atOpening.lateOpening().orElseThrow().alerts());
+    }
+
+    @Test
+    void openingInTime_isNotLate() {
+        Detection detection = detector.detect(account.empty(), account.opened(hours(0)));
+
+        assertThat(detection.lateOpening()).isEmpty();
+        assertThat(detection.alerts()).isEmpty();
+    }
+
+    /** A transfer in does not make a new account suspicious, late opening or not. */
+    @Test
+    void lateOpening_evaluatesIncomingTransfersWithoutAlert() {
+        Detection detection = detector.detect(account.history(account.in("60000", hours(1))),
+                account.opened(hours(0)));
+
+        assertThat(detection.lateOpening()).hasValueSatisfying(lateOpening -> {
+            assertThat(lateOpening.transfersEvaluatedAgain()).isOne();
+            assertThat(lateOpening.alerts()).isEmpty();
+        });
+    }
+
+    /** A second opening of a known account is not news: nothing is evaluated again, so nothing is alerted twice. */
+    @Test
+    void anotherOpeningOfAKnownAccount_isNotLate() {
+        List<Alert> alerts = run(List.of(account.out("60000", hours(1)), account.opened(hours(0)),
+                account.opened(hours(0))));
+
+        assertThat(alerts).hasSize(1);
+        assertThat(detector.rulesNeedingOpening()).extracting(rule -> rule.value()).containsExactly("R04");
+    }
+
     private List<Alert> run(List<? extends AccountActivity> activities) {
         AccountHistory history = account.empty();
         List<Alert> alerts = new ArrayList<>();

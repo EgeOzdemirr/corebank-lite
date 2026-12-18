@@ -145,6 +145,21 @@ rule's precision or recall, and no bound applies to them. All five seeds togethe
   not how often they would. Blind spots whose rule has no neighbour, money that arrives and stays, are caught by no
   rule.
 
+## Late openings
+
+An account's opening comes from account-service and its transfers from transfer-service, through two outbox relays
+that nothing orders against each other. So a transfer can reach detection before the opening of its account, and the
+end-to-end test of R04 met that race. When the opening arrives, the rules that need it (R04 today) evaluate the
+account's remembered transfers again, in event time (ADR-0028). The evaluation runs every seed a second time with the
+worst case for every account: each opening delivered right after the account's first transfer. The alerts must be
+exactly those of the published order.
+
+With every opening delivered after its account's first transfer, all five seeds raise the same alerts: **2078** openings arrived late, and **60** alerts came only from evaluating transfers again after them.
+
+The 60 are the 60 R04 patterns. Without the evaluation after a late opening, this delivery loses all of them, and
+R04's recall is 0; that was measured once by switching it off, and is not kept as a test. aml-monitor counts the same
+in production: `aml_late_opening_reevaluations_total` and `aml_late_opening_alerts_total{rule}`.
+
 ## Limits
 
 - **Self-validation.** The rules and the generator were written in the same project by the same people, and the
@@ -165,8 +180,9 @@ rule's precision or recall, and no bound applies to them. All five seeds togethe
   would.
 - **Small numbers.** There are twelve patterns per rule and run, so one false positive moves a run's precision by about
   0.07. The five-seed totals are steadier, but every count is small.
-- **Order.** Events reach detection in event time per account, as P1's relays publish them. Late or reordered events
-  beyond that are not part of the generated traffic.
+- **Order.** Apart from the late openings below, events reach detection in event time per account. Other reordering
+  across P1's relays, such as a transfer arriving after a later transfer of the same account, is not part of the
+  generated traffic.
 
 ## Running it
 

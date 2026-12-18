@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.e2e;
 
+import static io.github.egeozdemirr.corebank.e2e.support.AuditRecords.occurredAt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -10,6 +11,8 @@ import io.github.egeozdemirr.corebank.e2e.support.Databases;
 import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -71,11 +74,16 @@ class AuthenticationE2EIT {
         assertThat(approved.status()).as(approved.body().toString()).isEqualTo(200);
         assertThat(approved.text("makerUserId")).isEqualTo(CUSTOMER_ID);
         assertThat(approved.text("checkerUserId")).isEqualTo(CHECKER_ID);
-        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsOfCorrelations(
-                requested.correlationId(), approved.correlationId()))
-                .extracting(record -> record.get("event_type"), record -> record.get("actor_user_id"))
-                .containsExactly(Tuple.tuple("TransferRequested", CUSTOMER_ID),
-                        Tuple.tuple("TransferApproved", CHECKER_ID), Tuple.tuple("TransferPosted", CHECKER_ID)));
+        await().atMost(EVENTUAL).untilAsserted(() -> {
+            List<Map<String, Object>> records = databases.auditRecordsOfCorrelations(requested.correlationId(),
+                    approved.correlationId());
+            assertThat(records).extracting(record -> record.get("event_type"), record -> record.get("actor_user_id"))
+                    .containsExactlyInAnyOrder(Tuple.tuple("TransferRequested", CUSTOMER_ID),
+                            Tuple.tuple("TransferApproved", CHECKER_ID), Tuple.tuple("TransferPosted", CHECKER_ID));
+            assertThat(occurredAt(records, "TransferRequested")).isBefore(occurredAt(records, "TransferApproved"));
+            assertThat(occurredAt(records, "TransferApproved"))
+                    .isBeforeOrEqualTo(occurredAt(records, "TransferPosted"));
+        });
     }
 
     @Test

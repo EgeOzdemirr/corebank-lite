@@ -7,18 +7,26 @@ import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import io.github.egeozdemirr.corebank.aml.infrastructure.rule.RulesProperties;
 import io.github.egeozdemirr.corebank.aml.support.YamlSettings;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.github.egeozdemirr.corebank.generator.domain.AccountId;
 import io.github.egeozdemirr.corebank.generator.domain.GeneratedTraffic;
 import io.github.egeozdemirr.corebank.generator.domain.GenerationSettings;
+import io.github.egeozdemirr.corebank.generator.domain.SyntheticEvent;
+import io.github.egeozdemirr.corebank.generator.domain.SyntheticEvent.AccountOpening;
+import io.github.egeozdemirr.corebank.generator.domain.SyntheticEvent.TransferPosting;
 import io.github.egeozdemirr.corebank.generator.domain.TrafficGenerator;
 import io.github.egeozdemirr.corebank.generator.infrastructure.contract.ContractEvents;
 import io.github.egeozdemirr.corebank.generator.infrastructure.contract.ContractMessage;
 import io.github.egeozdemirr.corebank.generator.infrastructure.names.DatafakerHolderNames;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -37,7 +45,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * One labelled run through detection, without a broker (ADR-0028): the synthetic generator's traffic, made with its
  * own settings (synthetic-traffic.yml) and the given seed, is published in the generator's order into the topology with
- * the rule versions in force (aml-rules.yml), and the alerts it raises are read back from the alerts topic.
+ * the rule versions in force (aml-rules.yml), and the alerts it raises are read back from the alerts topic. It can also
+ * deliver each account's opening late, after the account's first transfer, as two services' relays may (ADR-0028).
  */
 final class LabelledTraffic {
 
@@ -66,21 +75,28 @@ final class LabelledTraffic {
         return new TrafficGenerator().generate(settings, new DatafakerHolderNames().forSeed(settings.seed()));
     }
 
-    /** Runs the traffic through detection and returns the alerts it raised, in the order they were raised. */
+    /** Runs the traffic through detection as published and returns the alerts it raised, in the order raised. */
     static List<RaisedAlert> detect(GeneratedTraffic traffic, RuleSet rules, Path stateDirectory) {
+        return detect(traffic, rules, stateDirectory, Delivery.AS_PUBLISHED).alerts();
+    }
+
+    /** Runs the traffic through detection in the given order: the alerts and what the late openings did. */
+    static Detected detect(GeneratedTraffic traffic, RuleSet rules, Path stateDirectory, Delivery delivery) {
         StreamsBuilder builder = new StreamsBuilder();
         DetectionTopology front = new DetectionTopology(new EventEnvelopeReader(JSON),
                 new DetectionProperties(DEAD_LETTERS, DEDUPLICATION_WINDOW),
                 DeadLetters.counter(new SimpleMeterRegistry()), DetectionStores.IN_MEMORY);
-        new RuleTopology(new Detector(TransactionRules.inForce(rules)), new AlertMessages(JSON), new StateJson(JSON),
-                DetectionStores.IN_MEMORY).raiseAlerts(builder, front.monitoredEvents(builder));
+        Detector detector = new Detector(TransactionRules.inForce(rules));
+        MeterRegistry meters = new SimpleMeterRegistry();
+        new RuleTopology(detector, new AlertMessages(JSON), new StateJson(JSON), DetectionStores.IN_MEMORY,
+                LateOpeningMetrics.register(meters, detector)).raiseAlerts(builder, front.monitoredEvents(builder));
         Properties settings = new Properties();
         settings.put(StreamsConfig.APPLICATION_ID_CONFIG, "corebank.aml-monitor.detection-evaluation");
         settings.put(StreamsConfig.STATE_DIR_CONFIG, stateDirectory.toString());
         try (TopologyTestDriver driver = new TopologyTestDriver(builder.build(), settings)) {
             Map<String, TestInputTopic<String, String>> topics = new HashMap<>();
             ContractEvents contractEvents = new ContractEvents(JSON);
-            traffic.events().forEach(event -> {
+            delivery.order(traffic.events()).forEach(event -> {
                 ContractMessage message = contractEvents.toMessage(event);
                 RecordHeaders headers = new RecordHeaders();
                 headers.add(DeadLetters.EVENT_ID_HEADER, message.eventId().getBytes(StandardCharsets.UTF_8));
@@ -92,9 +108,12 @@ final class LabelledTraffic {
                     .isEmpty()) {
                 throw new IllegalStateException("the generator's traffic was dead-lettered");
             }
-            return driver.createOutputTopic(EventCatalog.AML_ALERT_RAISED_V1.topic(), new StringDeserializer(),
-                            new StringDeserializer())
+            List<RaisedAlert> alerts = driver.createOutputTopic(EventCatalog.AML_ALERT_RAISED_V1.topic(),
+                            new StringDeserializer(), new StringDeserializer())
                     .readValuesToList().stream().map(LabelledTraffic::read).toList();
+            return new Detected(alerts, (long) meters.get(LateOpeningMetrics.REEVALUATIONS).counter().count(),
+                    (long) meters.find(LateOpeningMetrics.ALERTS).counters().stream().mapToDouble(Counter::count)
+                            .sum());
         }
     }
 
@@ -108,5 +127,63 @@ final class LabelledTraffic {
 
     /** What the evaluation needs of an alert: its rule, its account and the events that triggered it. */
     record RaisedAlert(String ruleId, UUID accountId, List<UUID> triggeringEventIds, Instant detectedAt) {
+    }
+
+    /** One run's alerts, the late openings it met and the alerts only those raised (ADR-0028's metrics). */
+    record Detected(List<RaisedAlert> alerts, long lateOpenings, long lateOpeningAlerts) {
+
+        Detected {
+            alerts = List.copyOf(alerts);
+        }
+    }
+
+    /** The order the traffic reaches detection in. */
+    enum Delivery {
+
+        /** The generator's publication order: each account's events in the order they occurred. */
+        AS_PUBLISHED {
+            @Override
+            List<SyntheticEvent> order(List<SyntheticEvent> events) {
+                return events;
+            }
+        },
+
+        /**
+         * Each account's opening right after the account's first transfer, either way: account-service and
+         * transfer-service relay their events on their own, so nothing keeps an opening ahead of the transfers. The
+         * worst case for the rules that need the opening; an account without transfers gets its opening at the end.
+         */
+        OPENINGS_AFTER_FIRST_TRANSFER {
+            /** Local to one call and never shared, so it needs no concurrent map. */
+            @Override
+            @SuppressWarnings("PMD.UseConcurrentHashMap")
+            List<SyntheticEvent> order(List<SyntheticEvent> events) {
+                Map<AccountId, SyntheticEvent> waiting = new LinkedHashMap<>();
+                List<SyntheticEvent> delivered = new ArrayList<>(events.size());
+                for (SyntheticEvent event : events) {
+                    if (event instanceof AccountOpening opening) {
+                        waiting.put(opening.account().accountId(), opening);
+                    } else {
+                        delivered.add(event);
+                        if (event instanceof TransferPosting transfer) {
+                            deliverWaiting(waiting, delivered, transfer.source().accountId());
+                            deliverWaiting(waiting, delivered, transfer.target().accountId());
+                        }
+                    }
+                }
+                delivered.addAll(waiting.values());
+                return delivered;
+            }
+        };
+
+        abstract List<SyntheticEvent> order(List<SyntheticEvent> events);
+
+        private static void deliverWaiting(Map<AccountId, SyntheticEvent> waiting, List<SyntheticEvent> delivered,
+                                           AccountId account) {
+            SyntheticEvent opening = waiting.remove(account);
+            if (opening != null) {
+                delivered.add(opening);
+            }
+        }
     }
 }

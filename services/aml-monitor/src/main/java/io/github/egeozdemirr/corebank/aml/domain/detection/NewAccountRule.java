@@ -10,7 +10,8 @@ import java.util.Optional;
 /**
  * R04, new account: a transfer of at least {@code minimum-amount} out of an account within
  * {@code period-after-opening} of its opening. The opening and the transfer trigger the alert; the window runs from
- * the opening to the transfer. A transfer seen before its account's opening is not compared.
+ * the opening to the transfer. A transfer seen before its account's opening is compared again when the opening
+ * arrives ({@link #needsOpening()}, ADR-0028).
  */
 public final class NewAccountRule extends LargeTransferRule {
 
@@ -19,6 +20,11 @@ public final class NewAccountRule extends LargeTransferRule {
     NewAccountRule(RuleDefinition definition, NewAccountParameters parameters) {
         super(definition, parameters, parameters.minimumAmount());
         this.periodAfterOpening = parameters.periodAfterOpening();
+    }
+
+    @Override
+    public boolean needsOpening() {
+        return true;
     }
 
     @Override

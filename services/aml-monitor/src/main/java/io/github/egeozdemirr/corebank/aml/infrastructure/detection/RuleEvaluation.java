@@ -15,7 +15,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Runs the rules on each activity of an account, keyed by the account (ADR-0028): loads the account's history from its
  * state store, lets the {@link Detector} decide, stores the new history and passes on each alert. Under exactly once
- * the history and the alerts are written in one transaction.
+ * the history and the alerts are written in one transaction. An opening that arrived after the account's transfers is
+ * counted and logged with ids only (ADR-0028).
  */
 final class RuleEvaluation implements FixedKeyProcessor<String, AccountActivity, Alert> {
 
@@ -23,12 +24,14 @@ final class RuleEvaluation implements FixedKeyProcessor<String, AccountActivity,
 
     private final Detector detector;
     private final String storeName;
+    private final LateOpeningMetrics lateOpenings;
     private FixedKeyProcessorContext<String, Alert> context;
     private KeyValueStore<String, AccountHistory> histories;
 
-    RuleEvaluation(Detector detector, String storeName) {
+    RuleEvaluation(Detector detector, String storeName, LateOpeningMetrics lateOpenings) {
         this.detector = detector;
         this.storeName = storeName;
+        this.lateOpenings = lateOpenings;
     }
 
     @Override
@@ -45,6 +48,11 @@ final class RuleEvaluation implements FixedKeyProcessor<String, AccountActivity,
         Detection detection = detector.detect(before == null ? AccountHistory.empty(activity.account()) : before,
                 activity);
         histories.put(account, detection.history());
+        detection.lateOpening().ifPresent(late -> {
+            lateOpenings.record(late);
+            LOG.info("Late account opening: accountId={} transfersEvaluatedAgain={} alerts={}", account,
+                    late.transfersEvaluatedAgain(), late.alerts().size());
+        });
         for (Alert alert : detection.alerts()) {
             LOG.info("Alert raised: alertId={} rule={} accountId={} transfers={}", alert.alertId(), alert.rule(),
                     alert.accountId(), alert.transferCount());

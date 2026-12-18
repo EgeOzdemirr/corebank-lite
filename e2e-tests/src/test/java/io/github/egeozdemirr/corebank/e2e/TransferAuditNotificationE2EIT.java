@@ -12,6 +12,7 @@ import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -141,8 +142,11 @@ class TransferAuditNotificationE2EIT {
 
         assertThat(records.status()).as(records.body().toString()).isEqualTo(200);
         // Record-level fields only: each message repeats eventType inside it.
+        // Newest first in the chain, which keeps the order of arrival: the three topics may arrive in any order.
         assertThat(records.body().get("records").valueStream().map(record -> record.get("eventType").asString()))
-                .containsExactly("TransferPosted", "TransferApproved", "TransferRequested");
+                .containsExactlyInAnyOrder("TransferPosted", "TransferApproved", "TransferRequested");
+        assertThat(records.body().get("records").valueStream().map(record -> record.get("sequenceNumber").asLong())
+                .toList()).isSortedAccordingTo(Comparator.reverseOrder());
         assertThat(records.body().get("records").valueStream().map(record -> record.get("messageReadable")))
                 .allSatisfy(readable -> assertThat(readable.asBoolean()).isTrue());
         String sourceIban = source.text("iban");

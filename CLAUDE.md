@@ -153,7 +153,8 @@ infrastructure (implements application ports)
   `rule_version` table keeps.
 - A rule is a `TransactionRule` in aml-monitor's domain with its own parameter value object, listed in
   `TransactionRules`; it sees one account at a time (`AccountHistory`, the latest activity), in event time, and each
-  transfer counts towards one alert of a rule. `LabelledEvaluationTest` holds every rule to recall >= 0.90 and
+  transfer counts towards one alert of a rule. A rule that needs the account's opening says so (`needsOpening`): an
+  opening that arrives after the account's transfers makes it evaluate them again (ADR-0028). `LabelledEvaluationTest` holds every rule to recall >= 0.90 and
   precision >= 0.80 on the generator's labelled traffic (five seeds of its own) and keeps `docs/aml-evaluation.md`'s
   tables equal to the run; a new rule brings its pattern, near misses and known blind spots to the generator (blind
   spots are reported in their own table, never held to a bound).
