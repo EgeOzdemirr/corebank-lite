@@ -27,14 +27,15 @@ public final class Databases {
     }
 
     /**
-     * The audit trail's records of the events the given requests caused, in chain order. Records are found by
+     * The audit trail's records of the events the given requests caused, in chain order, which is their order of
+     * arrival: across topics, compare {@code occurred_at} instead ({@link AuditRecords}). Records are found by
      * correlation id: their messages are encrypted (ADR-0014), so the ids inside them cannot be searched. Jobs that
      * finish a transfer later use the correlation id of the request that created it (ADR-0008).
      */
     public List<Map<String, Object>> auditRecordsOfCorrelations(String... correlationIds) {
         String placeholders = String.join(", ", Collections.nCopies(correlationIds.length, "?"));
         return query(CorebankEnvironment.AUDIT_DATABASE, """
-                SELECT sequence_number, event_type, actor_user_id, hash_format, payload, payload_ciphertext
+                SELECT sequence_number, event_type, actor_user_id, occurred_at, hash_format, payload, payload_ciphertext
                 FROM audit_record WHERE correlation_id IN (%s) ORDER BY sequence_number"""
                 .formatted(placeholders), correlationIds);
     }
@@ -75,7 +76,7 @@ public final class Databases {
         }
         String placeholders = String.join(", ", Collections.nCopies(eventIds.length, "?::uuid"));
         return query(CorebankEnvironment.AUDIT_DATABASE, """
-                SELECT sequence_number, event_type, actor_user_id, correlation_id
+                SELECT sequence_number, event_type, actor_user_id, occurred_at, correlation_id
                 FROM audit_record WHERE event_id IN (%s) ORDER BY sequence_number""".formatted(placeholders),
                 eventIds);
     }

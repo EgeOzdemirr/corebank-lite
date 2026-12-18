@@ -27,4 +27,12 @@ public interface TransactionRule {
      * of {@code before} ({@link AccountHistory#unalerted}), so each transfer counts towards one alert of a rule.
      */
     Optional<Match> evaluate(AccountHistory before, AccountActivity latest);
+
+    /**
+     * Whether a match depends on the account's opening. When the opening arrives after transfers of the account, such
+     * a rule evaluates those transfers again (ADR-0028); the others are not affected by an opening.
+     */
+    default boolean needsOpening() {
+        return false;
+    }
 }

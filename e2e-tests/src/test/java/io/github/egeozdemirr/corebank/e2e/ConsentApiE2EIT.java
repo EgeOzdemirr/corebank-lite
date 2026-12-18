@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.e2e;
 
+import static io.github.egeozdemirr.corebank.e2e.support.AuditRecords.occurredAt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -14,6 +15,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
@@ -53,10 +55,14 @@ class ConsentApiE2EIT {
         assertThat(revoked.text("status")).isEqualTo("REVOKED");
 
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(auditOf(consentId))
-                .containsExactly(Map.of("event_type", "ConsentGranted", "actor_user_id", client.customerId()),
+                .containsExactlyInAnyOrder(Map.of("event_type", "ConsentGranted", "actor_user_id", client.customerId()),
                         Map.of("event_type", "ConsentClosed", "actor_user_id", client.customerId())));
-        assertThat(databases.auditRecordsOfConsent(consentId)).extracting(row -> row.get("correlation_id"))
-                .containsExactly(authorised.correlationId(), revoked.correlationId());
+        // Two topics, so the chain's order is the order of arrival; the business order is when each occurred.
+        List<Map<String, Object>> records = databases.auditRecordsOfConsent(consentId);
+        assertThat(records).extracting(row -> row.get("event_type"), row -> row.get("correlation_id"))
+                .containsExactlyInAnyOrder(Tuple.tuple("ConsentGranted", authorised.correlationId()),
+                        Tuple.tuple("ConsentClosed", revoked.correlationId()));
+        assertThat(occurredAt(records, "ConsentGranted")).isBefore(occurredAt(records, "ConsentClosed"));
     }
 
     @Test

@@ -92,4 +92,34 @@ class AccountHistoryTest {
         assertThat(restored).isEqualTo(history).hasSameHashCodeAs(history).isNotEqualTo(account.empty());
         assertThat(history).hasToString("AccountHistory[account=" + account.account() + ", movements=1]");
     }
+
+    @Test
+    void before_isTheHistoryAsItStoodBeforeTheTransfer() {
+        AccountOpening opening = account.opened(hours(0));
+        Movement first = account.out("10", hours(1));
+        Movement second = account.out("20", hours(2));
+        AccountHistory history = account.history(opening, first, second)
+                .alerted(R01, TestActivities.START.plus(hours(1)));
+
+        AccountHistory before = history.before(second);
+
+        assertThat(before.opening()).contains(opening);
+        assertThat(before.movements()).containsExactly(first);
+        assertThat(before.latestMovementAt()).contains(first.at());
+        assertThat(before.alertedUntil()).isEqualTo(history.alertedUntil());
+        assertThat(history.before(first).latestMovementAt()).isEmpty();
+    }
+
+    @Test
+    void learnsOpeningLate_onlyWithoutAnOpeningAndWithTransfersAtOrAfterIt() {
+        AccountOpening opening = account.opened(hours(5));
+
+        assertThat(account.history(account.out("10", hours(5))).learnsOpeningLate(opening))
+                .isTrue();
+        assertThat(account.history(account.out("10", hours(4))).learnsOpeningLate(opening))
+                .isFalse();
+        assertThat(account.empty().learnsOpeningLate(opening)).isFalse();
+        assertThat(account.history(account.opened(hours(0)),
+                account.out("10", hours(6))).learnsOpeningLate(opening)).isFalse();
+    }
 }

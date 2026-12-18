@@ -30,9 +30,12 @@ final class RuleTopology {
     private final AlertMessages messages;
     private final StateJson stateJson;
     private final DetectionStores stores;
+    private final LateOpeningMetrics lateOpenings;
 
-    RuleTopology(Detector detector, AlertMessages messages, StateJson stateJson, DetectionStores stores) {
+    RuleTopology(Detector detector, AlertMessages messages, StateJson stateJson, DetectionStores stores,
+                 LateOpeningMetrics lateOpenings) {
         this.detector = detector;
+        this.lateOpenings = lateOpenings;
         this.messages = messages;
         this.stateJson = stateJson;
         this.stores = stores;
@@ -44,8 +47,8 @@ final class RuleTopology {
         KStream<String, Alert> alerts = monitored
                 .flatMap((key, event) -> byAccount(event.activities()), Named.as("account-activities"))
                 .repartition(Repartitioned.with(Serdes.String(), stateJson.activitySerde()).withName(ACCOUNT_ACTIVITY))
-                .processValues(() -> new RuleEvaluation(detector, ACCOUNT_HISTORIES), Named.as("rule-evaluation"),
-                        ACCOUNT_HISTORIES);
+                .processValues(() -> new RuleEvaluation(detector, ACCOUNT_HISTORIES, lateOpenings),
+                        Named.as("rule-evaluation"), ACCOUNT_HISTORIES);
         alerts.processValues(() -> new AlertPublication(messages), Named.as("alert-publication"))
                 .to(EventCatalog.AML_ALERT_RAISED_V1.topic(), Produced.with(Serdes.String(), Serdes.ByteArray())
                         .withName("alerts"));

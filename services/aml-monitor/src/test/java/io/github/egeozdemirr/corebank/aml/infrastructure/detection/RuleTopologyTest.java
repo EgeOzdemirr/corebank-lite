@@ -44,6 +44,7 @@ class RuleTopologyTest {
     private Path stateDirectory;
 
     private final ContractSchemaValidator contracts = new ContractSchemaValidator();
+    private SimpleMeterRegistry meters;
     private TopologyTestDriver driver;
     private TestInputTopic<String, String> posted;
     private TestInputTopic<String, String> opened;
@@ -51,12 +52,14 @@ class RuleTopologyTest {
 
     @BeforeEach
     void startTopology() {
+        meters = new SimpleMeterRegistry();
         StreamsBuilder builder = new StreamsBuilder();
         DetectionTopology front = new DetectionTopology(new EventEnvelopeReader(JSON),
                 new DetectionProperties("banking.dlt.aml-monitor", Duration.ofDays(8)),
                 DeadLetters.counter(new SimpleMeterRegistry()), DetectionStores.PERSISTENT);
-        new RuleTopology(new Detector(TransactionRules.inForce(TestRules.firstVersions())), new AlertMessages(JSON),
-                new StateJson(JSON), DetectionStores.PERSISTENT).raiseAlerts(builder, front.monitoredEvents(builder));
+        Detector detector = new Detector(TransactionRules.inForce(TestRules.firstVersions()));
+        new RuleTopology(detector, new AlertMessages(JSON), new StateJson(JSON), DetectionStores.PERSISTENT,
+                LateOpeningMetrics.register(meters, detector)).raiseAlerts(builder, front.monitoredEvents(builder));
         Properties settings = new Properties();
         settings.put(StreamsConfig.APPLICATION_ID_CONFIG, "corebank.aml-monitor.detection-test");
         settings.put(StreamsConfig.STATE_DIR_CONFIG, stateDirectory.toString());
@@ -144,6 +147,72 @@ class RuleTopologyTest {
         assertThat(ids(payload, "triggeringEventIds")).containsExactly(opening, large);
         assertThat(payload.get("transferIds")).hasSize(1);
         assertThat(payload.get("transferCount").intValue()).isOne();
+    }
+
+    /**
+     * The race of the end-to-end test, made certain: transfer-service's event reaches detection before
+     * account-service's opening of the account. The opening still raises the alert an opening in time raises, and
+     * the metrics count the late opening and its alert.
+     */
+    @Test
+    void newAccount_raisesItsAlert_whenTheOpeningArrivesAfterTheTransfer() {
+        UUID account = UUID.randomUUID();
+        UUID large = transfer(account, UUID.randomUUID(), "60000.00", Duration.ofDays(2));
+        assertThat(alerts.isEmpty()).isTrue();
+        UUID opening = UUID.randomUUID();
+
+        opened.pipeInput(new TestRecord<>(account.toString(), TestMessages.accountOpened(opening, account, START),
+                new RecordHeaders(), START));
+
+        TestRecord<String, String> alert = alerts.readRecord();
+        JsonNode payload = JSON.readTree(alert.value()).get("payload");
+        assertThat(alert.key()).isEqualTo(account.toString());
+        assertThat(contracts.validate(EventCatalog.AML_ALERT_RAISED_V1, alert.value())).isEmpty();
+        assertThat(payload.get("ruleId").stringValue()).isEqualTo("R04");
+        assertThat(ids(payload, "triggeringEventIds")).containsExactly(opening, large);
+        assertThat(payload.get("windowFrom").stringValue()).isEqualTo(START.toString());
+        assertThat(alerts.isEmpty()).isTrue();
+        assertThat(meters.get(LateOpeningMetrics.REEVALUATIONS).counter().count()).isOne();
+        assertThat(meters.get(LateOpeningMetrics.ALERTS).tag(LateOpeningMetrics.RULE_TAG, "R04").counter().count())
+                .isOne();
+    }
+
+    /** Late or in time, the same events make the same alert: same alert id, same event id. */
+    @Test
+    void lateOpening_givesTheAlertOfAnOpeningInTime() {
+        UUID account = UUID.randomUUID();
+        UUID transferEvent = UUID.randomUUID();
+        UUID transferId = UUID.randomUUID();
+        UUID openingEvent = UUID.randomUUID();
+        String transfer = TestMessages.transfer(transferEvent, transferId, account, UUID.randomUUID(), "60000.00",
+                START.plus(hours(1)));
+        String opening = TestMessages.accountOpened(openingEvent, account, START);
+        opened.pipeInput(new TestRecord<>(account.toString(), opening, new RecordHeaders(), START));
+        posted.pipeInput(new TestRecord<>(account.toString(), transfer, new RecordHeaders(), START.plus(hours(1))));
+        JsonNode inTime = JSON.readTree(alerts.readValue());
+        stopTopology();
+        startTopology();
+
+        posted.pipeInput(new TestRecord<>(account.toString(), transfer, new RecordHeaders(), START.plus(hours(1))));
+        opened.pipeInput(new TestRecord<>(account.toString(), opening, new RecordHeaders(), START));
+        JsonNode late = JSON.readTree(alerts.readValue());
+
+        assertThat(late.get("eventId")).isEqualTo(inTime.get("eventId"));
+        assertThat(late.get("payload")).isEqualTo(inTime.get("payload"));
+    }
+
+    @Test
+    void lateOpening_raisesNothing_forATransferAfterTheNewAccountPeriod() {
+        UUID account = UUID.randomUUID();
+        transfer(account, UUID.randomUUID(), "60000.00", Duration.ofDays(8));
+
+        opened.pipeInput(new TestRecord<>(account.toString(),
+                TestMessages.accountOpened(UUID.randomUUID(), account, START), new RecordHeaders(), START));
+
+        assertThat(alerts.isEmpty()).isTrue();
+        assertThat(meters.get(LateOpeningMetrics.REEVALUATIONS).counter().count()).isOne();
+        assertThat(meters.get(LateOpeningMetrics.ALERTS).tag(LateOpeningMetrics.RULE_TAG, "R04").counter().count())
+                .isZero();
     }
 
     @Test

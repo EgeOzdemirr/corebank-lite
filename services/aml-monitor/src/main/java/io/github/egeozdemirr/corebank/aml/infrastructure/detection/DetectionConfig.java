@@ -32,8 +32,10 @@ class DetectionConfig {
                                   MeterRegistry meters, RuleSet rulesInForce) {
         KStream<String, MonitoredEvent> monitored = new DetectionTopology(new EventEnvelopeReader(jsonMapper),
                 properties, DeadLetters.counter(meters), DetectionStores.PERSISTENT).monitoredEvents(builder);
-        return new RuleTopology(new Detector(TransactionRules.inForce(rulesInForce)), new AlertMessages(jsonMapper),
-                new StateJson(jsonMapper), DetectionStores.PERSISTENT).raiseAlerts(builder, monitored);
+        Detector detector = new Detector(TransactionRules.inForce(rulesInForce));
+        return new RuleTopology(detector, new AlertMessages(jsonMapper), new StateJson(jsonMapper),
+                DetectionStores.PERSISTENT, LateOpeningMetrics.register(meters, detector))
+                .raiseAlerts(builder, monitored);
     }
 
 }

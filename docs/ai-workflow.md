@@ -1601,3 +1601,33 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   Kafka (exit 137), the second time after 2026-12-13. Nothing was lost: Kafka kept its storage, and the services'
   outboxes and consumers waited. The owner restarted Kafka. **Change:** CLAUDE.md now says which flag skips what, and
   any Maven command naming the e2e module counts as a heavy Docker run, checked with `docker ps` first.
+- **Two unstable end-to-end tests (fix between PR 8c and PR 9, ADR-0028 amendment).** **Given:** the owner's refusal
+  to accept "it passed when run again" for the R04 alert test and `ReversalE2EIT`, both of which had failed on CI and
+  passed on a re-run. The owner asked for a cause and a fix of each, and for a test that reproduces the R04 race every
+  time.
+
+  **Found:**
+  - The R04 test failed whenever the transfer reached detection before the account's opening. The two events come
+    through two services' relays, on different topics, so nothing orders them. R04 then saw a transfer of an account
+    with no opening, and nothing looked at the transfer again. In production that is a missed alert, not a flaky
+    test.
+  - `ReversalE2EIT` compared the audit chain's order with the business order. The chain keeps events in the order
+    they arrive; the three reversal events are on three topics. Five more audit assertions in the end-to-end tests
+    did the same across topics. None compared events of one topic and key, whose order is kept.
+
+  **Decided with the owner:** of three options, the late opening makes the rules that need it evaluate the account's
+  remembered transfers again (option B); holding transfers until their opening arrives and Kafka Streams'
+  `max.task.idle.ms` alone were rejected. The owner added metrics for how often the race happens and the alerts it
+  would have cost, `aml_late_opening_reevaluations_total` and `aml_late_opening_alerts_total{rule}`.
+
+  **Checked rather than assumed:**
+  - The labelled evaluation, with every opening delivered after its account's first transfer, loses all 60 R04
+    patterns without the fix (measured once with the evaluation switched off) and none with it. The other rules'
+    alerts are the same in both orders.
+  - The late alert is the same alert as one raised in time: same alert id and same event id. A test pins that,
+    because the alert store and the audit trail deduplicate by those ids.
+  - The audit API lists records newest first in chain order, which stays true across topics. Its test now checks the
+    order of sequence numbers instead of event types.
+
+  **Wrong:** a test helper read the late-opening alert counter with `get`, which fails when no rule needs the
+  opening. The control run without re-evaluation found it. The helper now uses `find`.
