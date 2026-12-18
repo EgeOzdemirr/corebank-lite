@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
-import io.github.egeozdemirr.corebank.aml.domain.event.MonitoredEvent;
+import io.github.egeozdemirr.corebank.aml.domain.detection.MonitoredEvent;
 import java.time.Duration;
 import java.time.Instant;
 import org.apache.kafka.streams.processor.api.FixedKeyProcessor;

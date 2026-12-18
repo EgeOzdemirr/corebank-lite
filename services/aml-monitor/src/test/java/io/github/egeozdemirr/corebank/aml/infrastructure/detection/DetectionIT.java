@@ -1,9 +1,9 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
-import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.TestMessages;
@@ -22,19 +22,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.testcontainers.kafka.KafkaContainer;
 
 /**
  * Detection against a real broker, exactly once (ADR-0028): the application runs and reports it, invalid events reach
- * the dead-letter topic in a committed transaction, and each event id is remembered once in the state store's
- * changelog.
+ * the dead-letter topic in a committed transaction, each event id is remembered once in the state store's changelog,
+ * and a rule's match becomes an alert event and an alert row.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
 class DetectionIT {
 
     private static final String POSTED = EventCatalog.TRANSFER_POSTED_V1.topic();
+    private static final String OPENED = EventCatalog.ACCOUNT_OPENED_V1.topic();
+    private static final String ALERTS = EventCatalog.AML_ALERT_RAISED_V1.topic();
     private static final String APPLICATION_ID = "corebank.aml-monitor.detection";
     private static final String CHANGELOG = APPLICATION_ID + "-" + DetectionTopology.SEEN_EVENT_IDS + "-changelog";
     private static final Duration STARTUP = Duration.ofSeconds(60);
@@ -44,6 +47,9 @@ class DetectionIT {
 
     @Autowired
     private MeterRegistry meters;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     private TopicClient topics;
 
@@ -88,6 +94,32 @@ class DetectionIT {
         List<ConsumerRecord<byte[], byte[]>> remembered = topics.readUntil(CHANGELOG,
                 received -> rememberedTimes(received, next) == 1);
         assertThat(rememberedTimes(remembered, repeated)).isOne();
+    }
+
+    /** From the monitored topics to the alert table: detection raises the alert, the alert store keeps it. */
+    @Test
+    void largeTransferFromANewAccount_isRaisedAndStored() {
+        UUID accountId = UUID.randomUUID();
+        UUID opening = UUID.randomUUID();
+        UUID transfer = UUID.randomUUID();
+        topics.publish(OPENED, accountId.toString(),
+                TestMessages.accountOpened(opening, accountId, TestMessages.OCCURRED_AT), opening);
+        topics.publish(POSTED, accountId.toString(), TestMessages.transfer(transfer, UUID.randomUUID(), accountId,
+                UUID.randomUUID(), "60000.00", TestMessages.OCCURRED_AT.plusSeconds(60)), transfer);
+
+        ConsumerRecord<byte[], byte[]> alert = topics.readUntil(ALERTS,
+                        received -> received.stream().anyMatch(message -> isAbout(message, accountId))).stream()
+                .filter(message -> isAbout(message, accountId))
+                .findFirst().orElseThrow();
+        assertThat(TopicClient.text(alert.value())).contains("\"ruleId\":\"R04\"", opening.toString(),
+                transfer.toString());
+        await().atMost(STARTUP).untilAsserted(() -> assertThat(jdbc.sql(
+                        "SELECT rule_id FROM aml_alert WHERE account_id = ?").param(accountId)
+                .query(String.class).list()).containsExactly("R04"));
+    }
+
+    private static boolean isAbout(ConsumerRecord<byte[], byte[]> message, UUID accountId) {
+        return accountId.toString().equals(TopicClient.text(message.key()));
     }
 
     /** A window store's changelog key is the stored key followed by the window's time and a sequence number. */

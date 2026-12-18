@@ -43,6 +43,22 @@ public final class TestMessages {
                 "postedAt", occurredAt.toString()));
     }
 
+    /** A posted transfer between two accounts, of an amount in lira. */
+    public static String transfer(UUID eventId, UUID transferId, UUID sourceAccountId, UUID targetAccountId,
+                                  String amount, Instant occurredAt) {
+        return envelope(EventCatalog.TRANSFER_POSTED_V1, eventId, occurredAt, Map.of(
+                "transferId", transferId.toString(),
+                "sourceAccountId", sourceAccountId.toString(),
+                "sourceIban", SOURCE_IBAN,
+                "targetAccountId", targetAccountId.toString(),
+                "targetIban", TARGET_IBAN,
+                "beneficiaryName", BENEFICIARY_NAME,
+                "amount", Map.of("amount", amount, "currency", "TRY"),
+                "channel", "INTERNET",
+                "postingId", UUID.randomUUID().toString(),
+                "postedAt", occurredAt.toString()));
+    }
+
     public static String accountOpened(UUID eventId, UUID accountId, Instant occurredAt) {
         return envelope(EventCatalog.ACCOUNT_OPENED_V1, eventId, occurredAt, Map.of(
                 "accountId", accountId.toString(),
@@ -61,6 +77,20 @@ public final class TestMessages {
         } else {
             event.put(field, value);
         }
+        return JSON.writeValueAsString(event);
+    }
+
+    /** A message with one payload field replaced, or removed when the value is null. */
+    @SuppressWarnings("unchecked")
+    public static String withPayloadField(String message, String field, Object value) {
+        Map<String, Object> event = new LinkedHashMap<>(JSON.readValue(message, MESSAGE_TYPE));
+        Map<String, Object> payload = new LinkedHashMap<>((Map<String, Object>) event.get("payload"));
+        if (value == null) {
+            payload.remove(field);
+        } else {
+            payload.put(field, value);
+        }
+        event.put("payload", payload);
         return JSON.writeValueAsString(event);
     }
 

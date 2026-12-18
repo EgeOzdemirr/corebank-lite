@@ -145,12 +145,7 @@ class KafkaAccessControlE2EIT {
         assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), AML_MONITOR_DEAD_LETTERS));
     }
 
-    /** Its alert store reads the alerts; writing them comes with the detection that raises them (ADR-0028). */
-    @Test
-    void amlMonitorCannotPublishAnAlertYet() {
-        assertRefused(client.produce(as(CorebankEnvironment.AML_MONITOR), ALERTS));
-    }
-
+    /** Only aml-monitor's detection publishes alerts; TransactionMonitoringE2EIT shows it can (ADR-0028). */
     @Test
     void aP1ServiceCannotPublishAnAlert() {
         assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), ALERTS));

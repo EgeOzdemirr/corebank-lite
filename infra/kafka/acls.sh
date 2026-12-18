@@ -72,15 +72,14 @@ allow notification-service --operation Read "${notified_topics[@]}"
 
 # aml-monitor (P4, ADR-0028) detects with Kafka Streams. Its application id starts with its group prefix
 # (corebank.aml-monitor.detection), so the prefixed grants below cover its consumer group, its internal topics
-# (<application id>-...-changelog, which only it creates) and its transactional ids (exactly once). It reads only the
-# topics its topology consumes; a rule that needs another topic adds it here in the same change.
+# (<application id>-...-changelog and -repartition, which only it creates) and its transactional ids (exactly once).
+# It reads only the topics its topology consumes; a rule that needs another topic adds it here in the same change.
 consumer aml-monitor
 monitored_topics=()
 for topic in "${MONITORED_TOPICS[@]}"; do monitored_topics+=(--topic "$topic"); done
 allow aml-monitor --operation Read "${monitored_topics[@]}"
-# Its alert store reads the alerts (group corebank.aml-monitor.alert-store). Writing them comes with the detection
-# that raises them.
-allow aml-monitor --operation Read --topic "$ALERT_TOPIC"
+# Its detection raises the alerts and its alert store reads them (group corebank.aml-monitor.alert-store).
+allow aml-monitor --operation Read --operation Write --topic "$ALERT_TOPIC"
 allow aml-monitor --operation Create --operation Read --operation Write --operation Describe \
   --operation DescribeConfigs --topic corebank.aml-monitor. --resource-pattern-type prefixed
 allow aml-monitor --operation Write --operation Describe --transactional-id corebank.aml-monitor. \

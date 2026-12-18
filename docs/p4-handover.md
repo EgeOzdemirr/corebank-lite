@@ -133,10 +133,11 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
   application id), its internal topics (Create, Read, Write, Describe, DescribeConfigs) and its transactional ids
   (exactly once);
 - Write on its dead-letter topic `banking.dlt.aml-monitor`, which compose and the kind overlay create;
-- Read on `banking.aml.alerts.v1`, for its alert store (group `corebank.aml-monitor.alert-store`).
+- Write on `banking.aml.alerts.v1`, where its detection raises alerts, and Read on it, for its alert store (group
+  `corebank.aml-monitor.alert-store`).
 
-audit-service reads the prefix `banking.aml.`, so P4's events enter the hash chain. A rule that needs another topic,
-and Write on the alerts (with the detection that raises them), add their grants in the change that uses them.
+audit-service reads the prefix `banking.aml.`, so P4's events enter the hash chain. A rule that needs another topic
+adds its grant in the change that uses it.
 `itgc-controls` gets its user and rights with its skeleton.
 
 `allow.everyone.if.no.acl.found` is false: without these, Kafka refuses the consumer, and the alarm above fires.

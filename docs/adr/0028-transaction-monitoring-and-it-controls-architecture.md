@@ -286,3 +286,49 @@ The second half of the plan's step 6.
 - **Access.** aml-monitor reads the alert topic; it gets Write with the detection that raises alerts (step 7).
   audit-service reads `banking.aml.`, so alerts enter the hash chain. `KafkaAccessControlE2EIT` pins the refusals.
 
+## Amendment: rules R01-R04 (2026-12-18)
+
+The plan's step 7: the first four rules, and with them the `TransactionRule` interface (moved here from step 6, see
+the amendment on rule versions).
+
+- **Shape.** A rule is a `TransactionRule` in the domain, with its `RuleDefinition` (version, weight, parameters,
+  digest). `TransactionRules` turns each rule version in force into its rule, through a switch over the sealed
+  parameter types, so a parameter type without a rule does not compile. A rule sees one account at a time: what is
+  known about it (`AccountHistory`) and the latest activity. A match carries the triggering activities, the window,
+  the transfers it counted and the threshold. The `Detector` runs every rule and turns each match into an `Alert`,
+  whose score is the rule version's weight and which is detected when its window ends.
+- **Topology.** After the envelope check and deduplication, an `AccountOpened` becomes the account's opening, and a
+  `TransferPosted` becomes two movements, out of its source and into its target. These are repartitioned by account
+  (`<application id>-account-activity-repartition`), so one task sees everything about an account, then evaluated
+  against the account's history in the store `account-histories`. Both hold ids, amounts, directions and times only.
+  Alerts go to `banking.aml.alerts.v1`, keyed by the account, in the same exactly-once transaction as the history.
+  aml-monitor gets Write on that topic with this change.
+- **Each transfer counts once per rule.** After an alert, a rule looks only at activities later than the alert's
+  window. A fourth structuring transfer therefore does not raise a second alert with the first three; three new ones
+  do. The alert id is derived from the rule version, the account and the window (a version-8 UUID from SHA-256), and
+  the event id from the alert id. A replayed match is therefore the same event and the same alert row. An alert starts
+  its own correlation, named by its alert id. Its actor is `system:aml-detection`.
+- **The rules, as configured in `aml-rules.yml` v1:**
+  - **R01, structuring:** at least 3 transfers out within 24 hours, each from 90% (inclusive) to 100% (exclusive) of
+    50,000.00. The window is the 24 hours that end with the transfer completing the count.
+  - **R02, pass-through:** an incoming transfer of at least 25,000.00, followed within 24 hours by transfers out of
+    at least 90% of it. The threshold is that share; the total is what left.
+  - **R03, dormant account:** a transfer out of at least 35,000.00 when the account's latest known activity is at
+    least 90 days earlier. That activity can be its opening or a transfer either way. An account with no known
+    earlier activity is not called dormant.
+  - **R04, new account:** a transfer out of at least 35,000.00 within 7 days of the account's opening. The opening is
+    among the triggering events.
+
+  R01, R03 and R04 look at money leaving the account: the pattern is the account holder's action. A large transfer
+  into a new or quiet account is the sender's, and normal traffic sends such transfers to new accounts. Every rule
+  compares amounts only in its threshold's currency.
+- **Open limits.**
+  - Events of different partitions can be processed out of event-time order. R02 still matches when the incoming
+    transfer is seen after the outgoing ones. R04 does not compare a transfer seen before its account's opening.
+  - R03 knows an account's quiet period only if aml-monitor saw its earlier activity. The history keeps the time of
+    the latest transfer after the transfer itself is forgotten, and that time is kept for as long as the state store
+    is. A fresh state store, for example after its changelog is deleted, knows nothing older than the topics keep
+    (7 days).
+  - The history store keeps one small record per account and is never cleaned up. That is enough for this system's
+    volumes.
+

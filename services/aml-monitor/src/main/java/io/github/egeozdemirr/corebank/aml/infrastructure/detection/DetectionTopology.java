@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
-import io.github.egeozdemirr.corebank.aml.domain.event.MonitoredEvent;
+import io.github.egeozdemirr.corebank.aml.domain.detection.MonitoredEvent;
 import io.micrometer.core.instrument.Counter;
 import java.time.Duration;
 import org.apache.kafka.common.serialization.Serdes;

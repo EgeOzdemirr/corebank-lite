@@ -1524,4 +1524,17 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - I copied notification-service's message log helpers into the alert store, though aml-monitor's detection already
     had the same event-id parsing and dead-letter counter. SonarCloud's duplication gate (3.5% of new lines) caught
     it. Both now use one `DeadLetters` class in `infrastructure.messaging`.
+- **Rules R01-R04 (PR 7, ADR-0028 amendment).** **Given:** the plan's step 7, with the owner asleep and told to stop
+  on any deviation.
+
+  **Decided and recorded in the ADR rather than asked:** R01, R03 and R04 look at money leaving the account. Each
+  transfer counts towards one alert of a rule. An account with no known earlier activity is not called dormant.
+
+  **Caught by the gates, not by me:**
+  - PMD's UseConcurrentHashMap, on two plain maps; they became collectors.
+  - CPD, on R03 and R04's identical guard. It moved into `LargeTransferRule`.
+  - SpotBugs EI_EXPOSE_REP, on `Stream.toList()` results it cannot see are unmodifiable. They became `List.copyOf`.
+
+  **Caught by review before compiling:** adding activities to `MonitoredEvent` in `domain.event` would have made
+  `domain.event` and `domain.detection` depend on each other. `MonitoredEvent` moved to `domain.detection`.
 

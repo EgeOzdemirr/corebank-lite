@@ -149,6 +149,9 @@ infrastructure (implements application ports)
   thresholds come from versioned configuration, never from code (ADR-0028): aml-monitor's `aml-rules.yml`, whose
   versions `rules.lock` pins (`RulesLockTest` fails the build on a changed parameter) and the append-only
   `rule_version` table keeps.
+- A rule is a `TransactionRule` in aml-monitor's domain with its own parameter value object, listed in
+  `TransactionRules`; it sees one account at a time (`AccountHistory`, the latest activity), in event time, and each
+  transfer counts towards one alert of a rule.
 - Kafka rights come with the change that uses them: aml-monitor reads only the topics its topology consumes
   (`MonitoredTopics` and `infra/kafka/acls.sh` change together), and `KafkaAccessControlE2EIT` pins the refusals.
 - Kafka Streams (aml-monitor only): `application.id` starts with the service's group prefix, so its internal topics

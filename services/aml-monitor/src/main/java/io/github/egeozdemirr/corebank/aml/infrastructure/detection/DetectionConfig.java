@@ -1,7 +1,11 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
 import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
-import io.github.egeozdemirr.corebank.aml.domain.event.MonitoredEvent;
+import io.github.egeozdemirr.corebank.aml.domain.alert.Alert;
+import io.github.egeozdemirr.corebank.aml.domain.detection.Detector;
+import io.github.egeozdemirr.corebank.aml.domain.detection.MonitoredEvent;
+import io.github.egeozdemirr.corebank.aml.domain.detection.TransactionRules;
+import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.kstream.KStream;
@@ -12,7 +16,8 @@ import org.springframework.kafka.annotation.EnableKafkaStreams;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The detection application: Spring Kafka builds the topology on its {@link StreamsBuilder} and starts it with the
+ * The detection application: the checked, deduplicated events, then the rules in force ({@code aml-rules.yml}).
+ * Spring Kafka builds the topology on its {@link StreamsBuilder} and starts it with the
  * settings under {@code spring.kafka.streams} (application id under the group prefix, exactly once). libs/consumers
  * replaces failed stream threads and reports whether it consumes (ADR-0010, ADR-0028).
  */
@@ -23,10 +28,12 @@ class DetectionConfig {
 
 
     @Bean
-    KStream<String, MonitoredEvent> monitoredEvents(StreamsBuilder builder, JsonMapper jsonMapper,
-                                                    DetectionProperties properties, MeterRegistry meters) {
-        return new DetectionTopology(new EventEnvelopeReader(jsonMapper), properties, DeadLetters.counter(meters))
-                .monitoredEvents(builder);
+    KStream<String, Alert> alerts(StreamsBuilder builder, JsonMapper jsonMapper, DetectionProperties properties,
+                                  MeterRegistry meters, RuleSet rulesInForce) {
+        KStream<String, MonitoredEvent> monitored = new DetectionTopology(new EventEnvelopeReader(jsonMapper),
+                properties, DeadLetters.counter(meters)).monitoredEvents(builder);
+        return new RuleTopology(new Detector(TransactionRules.inForce(rulesInForce)), new AlertMessages(jsonMapper),
+                new StateJson(jsonMapper)).raiseAlerts(builder, monitored);
     }
 
 }

@@ -5,9 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.util.Currency;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.api.Test;
 
 class RuleValuesTest {
 
@@ -57,5 +58,19 @@ class RuleValuesTest {
     @ValueSource(strings = {"BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", "abc"})
     void aDigestIsSixtyFourLowercaseHexDigits(String hex) {
         assertThatThrownBy(() -> new ParameterDigest(hex)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void money_addsMultipliesAndComparesInOneCurrency() {
+        Money lira = new Money(new BigDecimal("40000.00"), Currency.getInstance("TRY"));
+        Money euro = new Money(BigDecimal.ONE, Currency.getInstance("EUR"));
+
+        assertThat(lira.plus(Money.zero(lira.currency()))).isEqualTo(lira);
+        assertThat(lira.times(new Ratio(new BigDecimal("0.9"))).amount()).isEqualByComparingTo("36000.00");
+        assertThat(lira.isAtLeast(lira)).isTrue();
+        assertThat(lira.isBelow(lira.plus(new Money(new BigDecimal("0.01"), lira.currency())))).isTrue();
+        assertThat(lira.sameCurrencyAs(euro)).isFalse();
+        assertThatThrownBy(() -> lira.plus(euro)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> lira.isAtLeast(euro)).isInstanceOf(IllegalArgumentException.class);
     }
 }

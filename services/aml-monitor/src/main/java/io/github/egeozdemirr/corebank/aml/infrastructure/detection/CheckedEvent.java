@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
-import io.github.egeozdemirr.corebank.aml.domain.event.MonitoredEvent;
+import io.github.egeozdemirr.corebank.aml.domain.detection.MonitoredEvent;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
