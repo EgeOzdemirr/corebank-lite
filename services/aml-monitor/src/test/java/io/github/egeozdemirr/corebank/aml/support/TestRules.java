@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.support;
 import io.github.egeozdemirr.corebank.aml.domain.rule.DormantAccountParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.Money;
 import io.github.egeozdemirr.corebank.aml.domain.rule.NewAccountParameters;
+import io.github.egeozdemirr.corebank.aml.domain.rule.PassThroughParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.Ratio;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
@@ -35,6 +36,16 @@ public final class TestRules {
     public static RuleDefinition structuring(int version, String weight) {
         return new RuleDefinition(new RuleVersion(version), new RuleWeight(new BigDecimal(weight)),
                 new StructuringParameters(lira("50000"), ratio("0.9"), ratio("1"), Duration.ofHours(24), 3));
+    }
+
+    public static RuleDefinition passThrough(int version) {
+        return new RuleDefinition(new RuleVersion(version), new RuleWeight(new BigDecimal("1.50")),
+                new PassThroughParameters(Duration.ofHours(24), ratio("0.9"), lira("25000")));
+    }
+
+    /** The four rules as aml-rules.yml's first versions hold them. */
+    public static RuleSet firstVersions() {
+        return ruleSet(structuring(1, "1.00"), passThrough(1), dormantAccount(1), newAccount(1));
     }
 
     public static RuleDefinition newAccount(int version) {

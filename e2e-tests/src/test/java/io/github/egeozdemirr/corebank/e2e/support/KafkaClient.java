@@ -75,6 +75,13 @@ public final class KafkaClient implements AutoCloseable {
                 "--from-beginning", "--max-messages", "1", "--timeout-ms", CONSUME_TIMEOUT_MS);
     }
 
+    /** Reads the topic from its start as a member of the group until no message comes for a few seconds. */
+    public ExecResult consumeAll(String settings, String topic, String group) {
+        return exec(TOOLS + "kafka-console-consumer.sh", "--bootstrap-server", INTERNAL_LISTENER,
+                "--command-config", settingsFile(settings), "--topic", topic, "--group", group,
+                "--from-beginning", "--timeout-ms", CONSUME_TIMEOUT_MS);
+    }
+
     /** Removes the user's SCRAM credential, as a recreated broker has none until kafka-init has run (ADR-0025). */
     public ExecResult removeScramUser(String adminSettings, String user) {
         return exec(TOOLS + "kafka-configs.sh", "--bootstrap-server", INTERNAL_LISTENER, "--command-config",

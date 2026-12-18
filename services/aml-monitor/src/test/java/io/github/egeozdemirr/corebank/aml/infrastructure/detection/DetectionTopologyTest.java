@@ -1,8 +1,8 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
-import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import io.github.egeozdemirr.corebank.aml.support.TestMessages;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import io.micrometer.core.instrument.Counter;

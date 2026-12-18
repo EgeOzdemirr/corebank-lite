@@ -1,9 +1,11 @@
-package io.github.egeozdemirr.corebank.aml.domain.event;
+package io.github.egeozdemirr.corebank.aml.domain.detection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -15,9 +17,13 @@ class MonitoredEventTest {
     @Test
     void everyPartIsRequired() {
         assertThatNullPointerException().isThrownBy(() -> new EventId(null));
-        assertThatNullPointerException().isThrownBy(() -> new MonitoredEvent(null, "TransferPosted", OCCURRED_AT));
-        assertThatNullPointerException().isThrownBy(() -> new MonitoredEvent(EVENT_ID, null, OCCURRED_AT));
-        assertThatNullPointerException().isThrownBy(() -> new MonitoredEvent(EVENT_ID, "TransferPosted", null));
+        assertThatNullPointerException().isThrownBy(() -> new MonitoredEvent(null, "TransferPosted", OCCURRED_AT,
+                List.of()));
+        assertThatNullPointerException().isThrownBy(() -> new MonitoredEvent(EVENT_ID, null, OCCURRED_AT, List.of()));
+        assertThatNullPointerException().isThrownBy(() -> new MonitoredEvent(EVENT_ID, "TransferPosted", null,
+                List.of()));
+        assertThatNullPointerException().isThrownBy(() -> new MonitoredEvent(EVENT_ID, "TransferPosted", OCCURRED_AT,
+                null));
     }
 
     @Test

@@ -15,6 +15,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
@@ -22,7 +23,8 @@ import org.testcontainers.containers.Container.ExecResult;
 /**
  * aml-monitor's detection runs against the real broker with nothing but its own rights (ADR-0025, ADR-0028): SASL_SSL
  * as its SCRAM user, exactly once, its internal topics created under its own prefix. Each event it reads is
- * remembered by its id in its state store, and none of the event's personal data reaches its log.
+ * remembered by its id in its state store, a rule's match is published as an alert, and none of the events' personal
+ * data reaches its log or the alert.
  */
 class TransactionMonitoringE2EIT {
 
@@ -38,8 +40,10 @@ class TransactionMonitoringE2EIT {
     /** The deduplication store's changelog (ADR-0010), named after the application id. */
     private static final String SEEN_EVENT_IDS = "corebank.aml-monitor.detection-seen-event-ids-changelog";
     private static final String KAFKA_ADMIN = "admin";
+    private static final String ALERTS = "banking.aml.alerts.v1";
     private static final String CONSUMED_ONE = "Processed a total of 1 messages";
     private static final int CREATED = 201;
+    private static final int ACCEPTED = 202;
 
     private final CorebankEnvironment environment = CorebankEnvironment.get();
     private final CorebankClient client = new CorebankClient(environment);
@@ -67,6 +71,32 @@ class TransactionMonitoringE2EIT {
             String admin = KafkaClient.scram(KAFKA_ADMIN, environment.kafkaAdminPassword());
             await().atMost(EVENTUAL).untilAsserted(() -> assertThat(output(kafka.consumeOne(admin, SEEN_EVENT_IDS,
                     "e2e-seen-event-ids-check"))).contains(CONSUMED_ONE));
+        }
+        personalData.assertNotLogged(environment);
+    }
+
+    /** R04 v1: 35 000 TRY or more out of an account within 7 days of its opening (aml-rules.yml). */
+    @Test
+    void largeTransferFromANewAccount_raisesAnAlert_withoutPersonalData() {
+        Response source = client.openAccount(personalData.remember("Ece Sentetik Yeni Hesap"),
+                personalData.remember(SyntheticTckn.next()), "60000.00");
+        Response target = client.openAccount(personalData.remember("Ilgaz Sentetik Alıcı"),
+                personalData.remember(SyntheticTckn.next()), "100.00");
+        assertThat(source.status()).as(source.body().toString()).isEqualTo(CREATED);
+        assertThat(target.status()).as(target.body().toString()).isEqualTo(CREATED);
+        String sourceAccount = source.text("accountId");
+        personalData.remember(source.text("iban"));
+        Response transfer = client.createTransfer(sourceAccount, personalData.remember(target.text("iban")),
+                "Ilgaz Sentetik Alıcı", "40000.00");
+        assertThat(transfer.status()).as(transfer.body().toString()).isIn(CREATED, ACCEPTED);
+
+        try (KafkaClient kafka = KafkaClient.start(environment)) {
+            String admin = KafkaClient.scram(KAFKA_ADMIN, environment.kafkaAdminPassword());
+            await().atMost(EVENTUAL).untilAsserted(() -> {
+                String alerts = output(kafka.consumeAll(admin, ALERTS, "e2e-alerts-check-" + UUID.randomUUID()));
+                assertThat(alerts).contains("\"accountId\":\"" + sourceAccount + "\"", "\"ruleId\":\"R04\"");
+                assertThat(alerts).doesNotContain(personalData.values().toArray(String[]::new));
+            });
         }
         personalData.assertNotLogged(environment);
     }
