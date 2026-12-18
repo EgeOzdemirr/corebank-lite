@@ -38,10 +38,14 @@ debug account-service; transfer-service on the host reaches account-service in c
 `compose.debug.yml`. For the gateway itself, run the panel with `npm start` in `frontend/panel`, which forwards to
 `localhost:8083`. Prometheus does not scrape a service on the host. `docker compose up -d` brings the containers back.
 
-The one-shot service `postgres-databases` creates the other services' databases (`TRANSFER_DB_NAME`, `AUDIT_DB_NAME`,
-`NOTIFICATION_DB_NAME`, `OPEN_BANKING_DB_NAME`, `AML_DB_NAME`) on every `docker compose up`, before any service starts: a database that
-is missing is created for the shared database user, one that exists is left as it is (ADR-0026). A data volume created
-before a service existed therefore gets that service's database without losing anything.
+The one-shot service `postgres-databases` gives every service its database and role
+(`infra/postgres/create-databases.sh`, ADR-0029) on every `docker compose up`, before any service starts: it creates the role (`<SERVICE>_DB_USERNAME`) and the
+database (`<SERVICE>_DB_NAME`) that are missing, sets each role's password from `.env`, hands the database and every
+object in it to its role, and takes `CONNECT` from every other role. A data volume created before a service existed
+therefore gets that service's database without losing anything, and one from before ADR-0029 has its databases moved
+from the shared user to the roles. PostgreSQL's administrator (`POSTGRES_ADMIN_USERNAME`) runs the script; no service
+uses it. To look into a database by hand, use the administrator:
+`docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d corebank_account'`.
 
 The internal gRPC APIs, Redis and Kafka use TLS (ADR-0013, ADR-0006, ADR-0025). The one-shot service `certs-init`
 creates a development CA and the account-service, transfer-service, Redis and Kafka certificates (90 days) in

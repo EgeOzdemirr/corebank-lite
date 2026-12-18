@@ -1,6 +1,6 @@
 # ADR-0026: Open banking consents in their own service
 
-- **Status:** Accepted
+- **Status:** Accepted; the section "The database user" is superseded by ADR-0029 (2026-12-18)
 - **Date:** 2026-12-10
 
 ## Context
@@ -53,23 +53,25 @@ revocation would never overtake its grant; it cannot, since closings go to a top
 make a consumer reassemble it. audit-service keeps the topic in its trail like every catalog topic; the service's
 Kafka user may write only `banking.consents.` topics (ADR-0025).
 
-**The database user: the one the services already share.** Every service connects to PostgreSQL as the same user
-(`corebank`, `POSTGRES_USER`), whose password is `ACCOUNT_DB_PASSWORD`; the other services' `*_DB_PASSWORD` must hold
-the same value. open-banking-service follows that arrangement: `OPEN_BANKING_DB_USERNAME=corebank` and
-`OPEN_BANKING_DB_PASSWORD` set to `ACCOUNT_DB_PASSWORD`'s value. A new random password would not match the user and the
-service could not connect. A user per service, each owning only its database, would be stronger isolation, but it is a
-change for all six services at once and for the existing data volumes (owners of existing databases and their tables),
-not something one new service should start alone; it is left for a later decision.
+**The database user: the one the services already share.** (Superseded by ADR-0029: every service now has a role of its
+own.) Every service connects to PostgreSQL as the same user (`corebank`, `POSTGRES_USER`), whose password is
+`ACCOUNT_DB_PASSWORD`; the other services' `*_DB_PASSWORD` must hold the same value. open-banking-service follows that
+arrangement: `OPEN_BANKING_DB_USERNAME=corebank` and `OPEN_BANKING_DB_PASSWORD` set to `ACCOUNT_DB_PASSWORD`'s value. A
+new random password would not match the user and the service could not connect. A user per service, each owning only its
+database, would be stronger isolation, but it is a change for all six services at once and for the existing data volumes
+(owners of existing databases and their tables), not something one new service should start alone; it is left for a
+later decision.
 
 **Databases are created on every start, not only on the first.** PostgreSQL's image runs the scripts of its init
 directory only when the data volume is empty, so a service with a new database could not start on an existing volume
 (the owner's local stack, and CI's Compose upgrade test, which starts the previous revision first). Until now the fix
 was `docker compose down -v`, which deletes all local data. Instead a one-shot service, `postgres-databases`, runs
 `infra/postgres/create-databases.sh` on every `docker compose up`, before any service starts: it creates each database
-of `SERVICE_DATABASES` that is missing, owned by the shared user, and leaves an existing one as it is without an error.
-Running it again changes nothing, so it needs no state. Its image contains the script (`pull_policy: build`), as for
-Kafka and Redis, so a changed script is never missed. Should the services get users of their own, this service would
-create them too. The end-to-end tests run the same script from PostgreSQL's init directory of their fresh container.
+of `SERVICE_DATABASES` that is missing, owned by the shared user (by its own role since ADR-0029), and leaves an
+existing one as it is without an error. Running it again changes nothing, so it needs no state. Its image contains the
+script (`pull_policy: build`), as for Kafka and Redis, so a changed script is never missed. Should the services get
+users of their own, this service would create them too. The end-to-end tests run the same script from PostgreSQL's init
+directory of their fresh container.
 
 ## Consequences
 
@@ -81,7 +83,7 @@ create them too. The end-to-end tests run the same script from PostgreSQL's init
 - Until the next step nothing creates or changes a consent outside the tests; the service runs, migrates its database,
   relays an empty outbox and reports its health and metrics.
 - The shared database user remains a known limit: a fault in one service's credentials exposes every service's
-  database.
+  database. (Closed by ADR-0029.)
 
 ## Amendments
 

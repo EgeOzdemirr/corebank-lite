@@ -161,12 +161,14 @@ Create `.env` from the example and generate every key and password it leaves emp
 
 ```bash
 [ -f .env ] || cp .env.example .env
+scripts/update-env.sh
+grep -q "^POSTGRES_ADMIN_PASSWORD=." .env || echo "POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^ACCOUNT_DB_PASSWORD=." .env || echo "ACCOUNT_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^TRANSFER_DB_PASSWORD=." .env || echo "TRANSFER_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
-grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
-grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
-grep -q "^OPEN_BANKING_DB_PASSWORD=." .env || echo "OPEN_BANKING_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
-grep -q "^AML_DB_PASSWORD=." .env || echo "AML_DB_PASSWORD=$(grep '^ACCOUNT_DB_PASSWORD=.' .env | tail -n 1 | cut -d= -f2-)" >> .env
+grep -q "^TRANSFER_DB_PASSWORD=." .env || echo "TRANSFER_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^OPEN_BANKING_DB_PASSWORD=." .env || echo "OPEN_BANKING_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^AML_DB_PASSWORD=." .env || echo "AML_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
@@ -191,8 +193,10 @@ grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD
 grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
-The appended lines override the empty ones copied from `.env.example`. The five database passwords are equal because
-every service uses the one PostgreSQL user (ADR-0026). Keep the keys: data encrypted with a lost key cannot be read again
+The appended lines override the empty ones copied from `.env.example`. Every service has a database role and password
+of its own, and PostgreSQL's administrator, which no service uses, another one (ADR-0029); `scripts/update-env.sh`
+does nothing on a new `.env` and moves one from before ADR-0029 (see [Update after `git pull`](#update-after-git-pull)).
+Keep the keys: data encrypted with a lost key cannot be read again
 (ADR-0014). Then start everything with one command:
 
 ```bash
@@ -221,8 +225,15 @@ users' one.
 ### Update after `git pull`
 
 ```bash
+scripts/update-env.sh
 docker compose up -d --build --force-recreate --wait
 ```
+
+`scripts/update-env.sh` moves a `.env` from before ADR-0029, when every service used PostgreSQL's one user, to a role
+per service: the administrator keys get that user's name and password, and every `*_DB_USERNAME` and `*_DB_PASSWORD`
+gets the service's role and a new random password. It changes `.env` in place (keep a copy outside the repository),
+prints no password, and does nothing when the `.env` needs no change. `postgres-databases` then creates the roles and
+hands each its database, with every row kept.
 
 This updates a running system and keeps its data volumes: compose rebuilds what changed and recreates every container
 from this revision's images and settings. `--force-recreate` is needed: Docker Compose 2.38 rebuilt the services'
@@ -318,6 +329,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0026: Open banking consents in their own service](docs/adr/0026-open-banking-consents.md)
 - [ADR-0027: Kubernetes manifests with Kustomize, run locally on kind](docs/adr/0027-kubernetes-manifests-for-kind.md)
 - [ADR-0028: Transaction monitoring and IT general controls are two services fed by Kafka, and run without P1](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)
+- [ADR-0029: A database role per service](docs/adr/0029-a-database-role-per-service.md)
 
 Further decisions in code, each enforced by a test:
 

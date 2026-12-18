@@ -7,8 +7,13 @@
 # after the ACLs came (a changed bind-mounted script). Both revisions run in this working tree: compose recreates a
 # container whose bind mount comes from another directory, so a second checkout would hide exactly such a fault.
 #
+# Between the two it runs this revision's scripts/update-env.sh, as README's update says, so a .env of the earlier
+# revision's kind is moved first (ADR-0029); afterwards the accounts the earlier revision stored must still be there and
+# readable with account-service's own role.
+#
 # Usage: compose-upgrade-smoke.sh <earlier revision>. Needs a clean working tree (it checks out the earlier revision
-# and back), a complete .env, and what compose-smoke.sh needs. Leaves the containers running, like compose-smoke.sh.
+# and back), a complete .env for the earlier revision, and what compose-smoke.sh needs. Leaves the containers running,
+# like compose-smoke.sh.
 set -euo pipefail
 
 readonly WAIT_SECONDS=600
@@ -35,12 +40,42 @@ main() {
     echo "ok: the earlier revision's demo data is loaded"
   fi
   show_images
+  local accounts_before
+  accounts_before=$(account_count_as_administrator)
+  echo "ok: the earlier revision stored $accounts_before accounts"
 
   # The commit, not the branch: a branch may have moved meanwhile, and CI starts on a detached merge commit.
   git checkout --quiet --detach "$start_commit"
   [[ "$(git rev-parse HEAD)" == "$start_commit" ]] || fail "could not check out $start_commit again"
+  scripts/update-env.sh
   echo "upgrading to $start_commit with compose-smoke.sh"
   scripts/compose-smoke.sh
+  check_accounts_kept "$accounts_before"
+}
+
+account_count_as_administrator() {
+  docker compose exec -T postgres sh -c \
+    'psql --no-psqlrc --tuples-only --no-align -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -c "$2"' sh \
+    "$(env_value ACCOUNT_DB_NAME)" "SELECT count(*) FROM account"
+}
+
+# compose-smoke.sh opens accounts of its own, so there are at least as many as before; read with account-service's role
+# over TCP, its password through the environment only.
+check_accounts_kept() { # check_accounts_kept <accounts before the update>
+  local accounts_after
+  accounts_after=$(PGPASSWORD=$(env_value ACCOUNT_DB_PASSWORD) docker compose exec -T -e PGPASSWORD postgres \
+    psql --no-psqlrc --tuples-only --no-align -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$(env_value ACCOUNT_DB_USERNAME)" \
+    -d "$(env_value ACCOUNT_DB_NAME)" -c "SELECT count(*) FROM account") \
+    || fail "account-service's role cannot read its database after the update"
+  ((accounts_after >= $1)) || fail "$1 accounts before the update, $accounts_after after"
+  echo "ok: the earlier revision's $1 accounts are still there, read with account-service's own role"
+}
+
+# The last value .env gives a name, as docker compose reads it.
+env_value() {
+  local line
+  line=$(grep "^$1=" .env | tail -n 1 || true)
+  printf '%s' "${line#*=}"
 }
 
 # What each container built from source runs, to compare with the images the update builds.
