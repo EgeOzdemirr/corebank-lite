@@ -16,9 +16,9 @@ Three things make that decision due now:
 
 - **Least privilege.** A service needs its own database and nothing else. Kafka already works this way: one SCRAM
   user per service, with only the rights it uses (ADR-0025). The database was the one shared credential left.
-- **P4 holds personal data.** aml-monitor will store counterparties' names and IBANs, encrypted (ADR-0030, to
-  follow), and alerts and cases that point at customers. A credential of notification-service must not open them, and
-  the superuser that could read every database must not be in any service's configuration.
+- **P4 holds personal data.** aml-monitor will store counterparties' names and IBANs, encrypted (ADR-0030), and alerts
+  and cases that point at customers. A credential of notification-service must not open them, and the superuser that
+  could read every database must not be in any service's configuration.
 - **ITGC-AR-02 reports a shared privileged account as a finding.** The control that lists privileged accounts (P4,
   PR 21) would find a superuser used by six services, with no single owner and no single purpose. The system should
   pass its own control, not explain it away.

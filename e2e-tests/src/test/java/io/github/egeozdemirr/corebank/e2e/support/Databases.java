@@ -81,6 +81,13 @@ public final class Databases {
                 eventIds);
     }
 
+    /** aml-monitor's kept parties of one alerted transfer (ADR-0030): the state and the stored, encrypted values. */
+    public List<Map<String, Object>> alertPartiesOfTransfer(String transferId) {
+        return query(CorebankEnvironment.AML_DATABASE, """
+                SELECT state, source_iban_hash, target_iban_hash, source_iban, target_iban, beneficiary_name
+                FROM aml_alert_party WHERE transfer_id = ?::uuid""", transferId);
+    }
+
     public List<Map<String, Object>> notificationsOfTransfer(String transferId) {
         return query(CorebankEnvironment.NOTIFICATION_DATABASE, """
                 SELECT template, channel, recipient_role, recipient_account_id::text AS recipient_account_id

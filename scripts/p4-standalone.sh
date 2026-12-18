@@ -4,7 +4,8 @@
 # user, and waits until aml-monitor's detection has read every event: its consumer group has no lag left on the topics
 # it reads, and nothing went to its dead-letter topic. Leaves the project running for a look around;
 # "docker compose -f docker-compose.p4.yml down -v" removes it. Needs a .env with KAFKA_ADMIN_PASSWORD,
-# KAFKA_AML_MONITOR_PASSWORD and KAFKA_SYNTHETIC_GENERATOR_PASSWORD. CI adds compose.p4.ci.yml through COMPOSE_FILE.
+# KAFKA_AML_MONITOR_PASSWORD, KAFKA_SYNTHETIC_GENERATOR_PASSWORD, AML_PII_KEYS and AML_IBAN_INDEX_KEY. CI adds
+# compose.p4.ci.yml through COMPOSE_FILE.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

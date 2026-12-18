@@ -136,6 +136,10 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
 - Write on `banking.aml.alerts.v1`, where its detection raises alerts, and Read on it, for its alert store (group
   `corebank.aml-monitor.alert-store`).
 
+Its party hold (ADR-0030) reads `banking.transfers.posted.v1` as well, in the group `corebank.aml-monitor.party-hold`;
+the topic and the prefix are granted above, so it needs no grant of its own. It holds every transfer's IBANs and
+beneficiary name for 48 hours, encrypted under `AML_PII_KEYS`, and keeps those of alerted transfers.
+
 audit-service reads the prefix `banking.aml.`, so P4's events enter the hash chain. A rule that needs another topic
 adds its grant in the change that uses it.
 `itgc-controls` gets its user and rights with its skeleton.

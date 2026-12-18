@@ -1,0 +1,63 @@
+# promtool test rules infra/prometheus/tests/*.yml (CI job "Monitoring rules"). Times in the series are Unix seconds of
+# the test's own clock, which starts at 0.
+rule_files:
+  - ../rules/corebank-personal-data.yml
+
+evaluation_interval: 30s
+
+tests:
+  - name: held parties released within a minute never alert
+    interval: 1m
+    input_series:
+      - series: 'aml_parties_overdue{service="aml-monitor", instance="a"}'
+        values: "0 3 0 0 12 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: CorebankPersonalDataOverdue
+        exp_alerts: []
+
+  - name: held parties overdue for fifteen minutes alert, and releasing them ends it
+    interval: 1m
+    input_series:
+      # The hold job stops at 1 minute and runs again at 20 minutes.
+      - series: 'aml_parties_overdue{service="aml-monitor", instance="a"}'
+        values: "0 5 9 14 20 25 30 34 40 45 50 55 60 66 70 75 80 85 90 95 0 0 0"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: CorebankPersonalDataOverdue
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: CorebankPersonalDataOverdue
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aml-monitor
+            exp_annotations:
+              summary: "aml-monitor keeps transfers' parties longer than their hold"
+              description: "85 held rows of transfer parties are older than the hold (corebank.aml.parties.hold) and have not been released for 15 minutes. Check the aml-party-hold job's log and CorebankJobFailing; personal data is kept longer than ADR-0030 allows until it runs."
+      - eval_time: 21m
+        alertname: CorebankPersonalDataOverdue
+        exp_alerts: []
+
+  - name: parties lost for an alerted transfer alert for a day, across a restart
+    interval: 1h
+    input_series:
+      # One transfer marked at 2 h; the service restarts at 4 h and its counter starts again at zero.
+      - series: 'aml_parties_unavailable_total{service="aml-monitor", instance="a"}'
+        values: "0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: CorebankAlertPartiesUnavailable
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: CorebankAlertPartiesUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aml-monitor
+            exp_annotations:
+              summary: "aml-monitor lost the parties of alerted transfers"
+              description: "In the last 24 hours the parties of at least one alerted transfer were gone before they could be kept; the transfer is marked UNAVAILABLE in aml_alert_party. Its WARN log line names each transfer id. Look them up in the source system (transfer-service) and find why the hold ran out: a consumer or Kafka Streams down for hours."
+      - eval_time: 27h
+        alertname: CorebankAlertPartiesUnavailable
+        exp_alerts: []

@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
+import io.github.egeozdemirr.corebank.e2e.support.Databases;
 import io.github.egeozdemirr.corebank.e2e.support.KafkaClient;
 import io.github.egeozdemirr.corebank.e2e.support.PersonalData;
 import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
@@ -14,6 +15,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -24,7 +26,7 @@ import org.testcontainers.containers.Container.ExecResult;
  * aml-monitor's detection runs against the real broker with nothing but its own rights (ADR-0025, ADR-0028): SASL_SSL
  * as its SCRAM user, exactly once, its internal topics created under its own prefix. Each event it reads is
  * remembered by its id in its state store, a rule's match is published as an alert, and none of the events' personal
- * data reaches its log or the alert.
+ * data reaches its log or the alert. The parties of an alerted transfer are kept, encrypted (ADR-0030).
  */
 class TransactionMonitoringE2EIT {
 
@@ -37,6 +39,9 @@ class TransactionMonitoringE2EIT {
     /** The alert store's listener (ADR-0028); Kafka refusing its user or its topic would set it to 0. */
     private static final Pattern ALERT_STORE_CONSUMING = Pattern.compile(
             "^corebank_consumer_consuming\\{[^}]*listener=\"alert-store\"[^}]*} 1\\.0$", Pattern.MULTILINE);
+    /** The consumer that holds the transfers' parties (ADR-0030), reading P1's transfer topic as aml-monitor's user. */
+    private static final Pattern PARTY_HOLD_CONSUMING = Pattern.compile(
+            "^corebank_consumer_consuming\\{[^}]*listener=\"party-hold\"[^}]*} 1\\.0$", Pattern.MULTILINE);
     /** The deduplication store's changelog (ADR-0010), named after the application id. */
     private static final String SEEN_EVENT_IDS = "corebank.aml-monitor.detection-seen-event-ids-changelog";
     private static final String KAFKA_ADMIN = "admin";
@@ -48,6 +53,7 @@ class TransactionMonitoringE2EIT {
     private final CorebankEnvironment environment = CorebankEnvironment.get();
     private final CorebankClient client = new CorebankClient(environment);
     private final PersonalData personalData = new PersonalData();
+    private final Databases databases = environment.databases();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build();
 
     @Test
@@ -58,6 +64,11 @@ class TransactionMonitoringE2EIT {
     @Test
     void alertStore_consumesTheAlertsAsItsOwnUser() {
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(prometheus()).containsPattern(ALERT_STORE_CONSUMING));
+    }
+
+    @Test
+    void partyHold_consumesTheTransfersAsItsOwnUser() {
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(prometheus()).containsPattern(PARTY_HOLD_CONSUMING));
     }
 
     @Test
@@ -98,7 +109,19 @@ class TransactionMonitoringE2EIT {
                 assertThat(alerts).doesNotContain(personalData.values().toArray(String[]::new));
             });
         }
+        String transferId = transfer.text("transferId");
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.alertPartiesOfTransfer(transferId))
+                .singleElement().satisfies(party -> {
+                    assertThat(party.get("state")).isEqualTo("KEPT");
+                    assertThat(party.values()).allSatisfy(value -> assertThat(stored(value))
+                            .doesNotContain(personalData.values().toArray(String[]::new)));
+                }));
         personalData.assertNotLogged(environment);
+    }
+
+    /** A stored value as text, so a plain name or IBAN in it would be found. */
+    private static String stored(Object value) {
+        return value instanceof byte[] bytes ? new String(bytes, StandardCharsets.UTF_8) : String.valueOf(value);
     }
 
     private String prometheus() throws IOException, InterruptedException {

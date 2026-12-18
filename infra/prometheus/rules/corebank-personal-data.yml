@@ -1,0 +1,29 @@
+# Alerts about personal data in transaction monitoring (ADR-0030). Tests in ../tests. A hold job that does not run at
+# all is CorebankJobStale's (aml-party-hold, 10 minutes); these alerts watch what it leaves behind.
+groups:
+  - name: corebank-personal-data
+    rules:
+      # Held parties older than the hold are still in held_transfer_party (aml_parties_overdue, counted by the service on
+      # every scrape). The hold job releases them every minute, so a row is overdue for about a minute at most; fifteen
+      # minutes means the job fails, does not keep up or cannot delete, and the service keeps transfers' parties longer
+      # than ADR-0030 allows. The gauge counts what the database holds, so a restart neither hides nor resets it.
+      - alert: CorebankPersonalDataOverdue
+        expr: max by (service) (aml_parties_overdue) > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} keeps transfers' parties longer than their hold"
+          description: "{{ $value }} held rows of transfer parties are older than the hold (corebank.aml.parties.hold) and have not been released for 15 minutes. Check the aml-party-hold job's log and CorebankJobFailing; personal data is kept longer than ADR-0030 allows until it runs."
+
+      # Alerted transfers whose parties were gone before the hold job could keep them: their alerts can never show who
+      # sent and received the money. This happens when detection or the hold's consumer was down for longer than the
+      # hold leaves room for (ADR-0030), never in normal operation. The service registers the counter at zero on
+      # startup and increase() counts across restarts. The alert stays for a day, as the dead-letter alert does.
+      - alert: CorebankAlertPartiesUnavailable
+        expr: sum by (service) (increase(aml_parties_unavailable_total[1d])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} lost the parties of alerted transfers"
+          description: "In the last 24 hours the parties of at least one alerted transfer were gone before they could be kept; the transfer is marked UNAVAILABLE in aml_alert_party. Its WARN log line names each transfer id. Look them up in the source system (transfer-service) and find why the hold ran out: a consumer or Kafka Streams down for hours."

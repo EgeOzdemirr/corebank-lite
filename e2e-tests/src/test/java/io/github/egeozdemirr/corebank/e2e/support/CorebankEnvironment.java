@@ -122,6 +122,9 @@ public final class CorebankEnvironment {
             NOTIFICATION_SERVICE, "KAFKA_NOTIFICATION_SERVICE_PASSWORD",
             OPEN_BANKING_SERVICE, "KAFKA_OPEN_BANKING_SERVICE_PASSWORD",
             AML_MONITOR, "KAFKA_AML_MONITOR_PASSWORD");
+    /** The hold job every few seconds instead of every minute, so an alert's parties are kept within the test. */
+    private static final String FAST_PARTY_HOLD =
+            "{\"corebank\":{\"aml\":{\"parties\":{\"interval\":\"5s\",\"initial-delay\":\"5s\"}}}}";
     private static final int ACCOUNT_HTTP_PORT = 8080;
     private static final String RECONCILIATION_EVERY_TEN_SECONDS = "*/10 * * * * *";
     private static final String RECONCILIATION_LOCK_AT_LEAST_FOR = "5s";
@@ -215,6 +218,9 @@ public final class CorebankEnvironment {
     private final String transferPiiKeys = "1:" + newKey();
     private final String auditPiiKeys = "1:" + newKey();
     private final String openBankingPiiKeys = "1:" + newKey();
+    /** aml-monitor's field encryption and IBAN index keys (ADR-0030), new every run. */
+    private final String amlPiiKeys = "1:" + newKey();
+    private final String amlIbanIndexKey = newKey();
     private final String transferIdempotencyHmacKey = newKey();
     private final String redisPassword = newKey();
     private final String redisGatewayPassword = newKey();
@@ -348,7 +354,10 @@ public final class CorebankEnvironment {
         amlMonitor = service(AML_MONITOR, 0, Map.of(
                 "AML_DB_URL", jdbcUrlInNetwork(AML_DATABASE),
                 "AML_DB_USERNAME", login(AML_DATABASE).role(),
-                "AML_DB_PASSWORD", login(AML_DATABASE).password()));
+                "AML_DB_PASSWORD", login(AML_DATABASE).password(),
+                "AML_PII_KEYS", amlPiiKeys,
+                "AML_IBAN_INDEX_KEY", amlIbanIndexKey,
+                "SPRING_APPLICATION_JSON", FAST_PARTY_HOLD));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).
         gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL));

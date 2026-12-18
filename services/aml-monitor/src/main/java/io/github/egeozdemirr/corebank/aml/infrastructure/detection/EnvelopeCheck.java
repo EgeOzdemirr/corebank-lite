@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.InvalidEventException;
 import org.apache.kafka.streams.processor.api.FixedKeyProcessor;
 import org.apache.kafka.streams.processor.api.FixedKeyProcessorContext;
 import org.apache.kafka.streams.processor.api.FixedKeyRecord;

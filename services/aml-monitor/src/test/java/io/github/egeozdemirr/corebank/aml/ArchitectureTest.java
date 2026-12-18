@@ -34,6 +34,7 @@ class ArchitectureTest {
     private static final String INFRASTRUCTURE = "..aml.infrastructure..";
     private static final String DETECTION = "..aml.infrastructure.detection..";
     private static final String ALERT_STORE = "..aml.infrastructure.alertstore..";
+    private static final String PARTY_HOLD = "..aml.infrastructure.party..";
     private static final String MESSAGING = "..aml.infrastructure.messaging..";
 
     @ArchTest
@@ -61,16 +62,19 @@ class ArchitectureTest {
                     "org.springframework.stereotype..", "org.springframework.transaction.annotation..")
             .allowEmptyShould(true);
 
-    /** The topology and the alert store translate published events into the service's own model (ADR-0001). */
+    /**
+     * The topology, the alert store and the parties' hold translate published events into the service's own model
+     * (ADR-0001).
+     */
     @ArchTest
-    static final ArchRule ONLY_DETECTION_AND_THE_ALERT_STORE_KNOW_THE_EVENT_CONTRACTS = noClasses()
-            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE)
+    static final ArchRule ONLY_THE_CONSUMERS_KNOW_THE_EVENT_CONTRACTS = noClasses()
+            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE, PARTY_HOLD)
             .should().dependOnClassesThat().resideInAnyPackage(
                     "io.github.egeozdemirr.corebank.contracts", "io.github.egeozdemirr.corebank.contracts.events..");
 
     @ArchTest
-    static final ArchRule ONLY_DETECTION_AND_THE_ALERT_STORE_KNOW_KAFKA = noClasses()
-            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE, MESSAGING)
+    static final ArchRule ONLY_THE_CONSUMERS_KNOW_KAFKA = noClasses()
+            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE, PARTY_HOLD, MESSAGING)
             .should().dependOnClassesThat().resideInAnyPackage("org.apache.kafka..", "org.springframework.kafka..");
 
     /** Rows will be written with SQL only; an ORM would hide when and how rows are touched. */

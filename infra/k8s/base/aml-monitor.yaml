@@ -1,6 +1,7 @@
 # aml-monitor: transaction monitoring (P4, ADR-0028), a Kafka Streams application; no API yet, only its management port.
-# It needs only the shared settings; its secret is in the Secret aml-monitor-env and its certificates in the Secret
-# service-ca; neither Secret is in the repository (scripts/kind-up.sh creates them).
+# It needs only the shared settings; its secrets (database, Kafka, personal data keys) are in the Secret
+# aml-monitor-env and its certificates in the Secret service-ca; neither Secret is in the repository (scripts/kind-up.sh
+# creates them).
 apiVersion: apps/v1
 kind: Deployment
 metadata:

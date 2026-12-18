@@ -107,7 +107,7 @@ P1's events carry names and IBANs (ADR-0014's known limit). P4 does not add copi
 - State stores and their changelog topics, which Kafka keeps compacted and therefore without end, hold identifiers,
   amounts and keyed hashes of IBANs only, never a name.
 - A name is kept only for an alerting transfer, encrypted with `libs/crypto`, and erased on a schedule separate from
-  the case record, which is kept longer (ADR-0030, to follow).
+  the case record, which is kept longer (ADR-0030).
 - Events P4 publishes (`banking.aml.*`, `banking.itgc.*`) carry identifiers, rule ids and versions, scores and reason
   codes; no name, IBAN or free text.
 - itgc-controls keeps identifiers, actors and states only and needs no encryption key.

@@ -524,6 +524,8 @@ services:
       AML_DB_URL: jdbc:postgresql://postgres:5432/${AML_DB_NAME}
       AML_DB_USERNAME: ${AML_DB_USERNAME}
       AML_DB_PASSWORD: ${AML_DB_PASSWORD}
+      AML_PII_KEYS: ${AML_PII_KEYS:?set AML_PII_KEYS in .env}
+      AML_IBAN_INDEX_KEY: ${AML_IBAN_INDEX_KEY:?set AML_IBAN_INDEX_KEY in .env}
       KAFKA_AML_MONITOR_PASSWORD: ${KAFKA_AML_MONITOR_PASSWORD:?set KAFKA_AML_MONITOR_PASSWORD in .env}
     volumes:
       - service-ca:/etc/corebank/tls:ro
