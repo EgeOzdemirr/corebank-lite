@@ -53,6 +53,9 @@
         <shedlock.version>7.11.0</shedlock.version>
         <!-- Field encryption and blind indexes (ADR-0014); Apache-2.0. -->
         <tink.version>1.24.0</tink.version>
+        <!-- Jaro-Winkler similarity for sanctions name screening (ADR-0031); Apache-2.0. Needs commons-lang3, whose
+             version Spring Boot's BOM manages (3.20.0, the version 1.15.0 is built against). -->
+        <commons-text.version>1.15.0</commons-text.version>
 
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>14.3.0</checkstyle.version>
@@ -128,6 +131,11 @@
                 <groupId>net.javacrumbs.shedlock</groupId>
                 <artifactId>shedlock-provider-jdbc-template</artifactId>
                 <version>${shedlock.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-text</artifactId>
+                <version>${commons-text.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.google.crypto.tink</groupId>

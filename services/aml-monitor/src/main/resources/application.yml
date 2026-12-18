@@ -62,6 +62,40 @@ corebank:
         ofac-sdn: classpath:sanctions/ofac-sdn.xml
         un-consolidated: classpath:sanctions/un-consolidated.xml
         eu-fsf: classpath:sanctions/eu-fsf.xml
+      # Titles and company suffixes left out of a name before it is compared, wherever they stand as whole words; each
+      # is normalised as the names are, so "A.Ş." is the two tokens "a s" and "Hacı" is "haci" (ADR-0031). A change
+      # changes which names match: it is a change of screening, reviewed as one.
+      ignored-words:
+        # Titles of persons
+        - Hacı
+        - Hadji
+        - Hajji
+        - Haji
+        - Sheikh
+        - Şeyh
+        - Dr.
+        - Prof.
+        - Mr.
+        - Mrs.
+        - Ms.
+        # Company forms and their abbreviations
+        - A.Ş.
+        - AŞ
+        - Anonim Şirketi
+        - Ltd. Şti.
+        - Limited Şirketi
+        - Ltd.
+        - Şti.
+        - Limited
+        - LLC
+        - Inc.
+        - Corp.
+        - Co.
+        - GmbH
+        - PLC
+        - San. ve Tic.
+        - Sanayi ve Ticaret
+        - ve
     alert-store:
       dead-letter-topic: banking.dlt.aml-monitor
       # Waits of 1, 2, 4, 8, 16 seconds, then every 30 seconds, without a limit (an alert is never lost).

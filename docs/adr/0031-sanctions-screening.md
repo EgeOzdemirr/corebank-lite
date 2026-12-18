@@ -1,7 +1,7 @@
 # ADR-0031: Sanctions screening against synthetic lists in the publishers' formats
 
-- **Status:** Accepted (the lists; name normalisation and the match threshold follow in P4's PR 11, screening and the
-  whitelist in PR 12)
+- **Status:** Accepted (the lists, name normalisation and the match threshold; screening and the whitelist follow in
+  P4's PR 12)
 - **Date:** 2026-12-19
 - **Builds on:** ADR-0028 (aml-monitor), ADR-0030 (personal data in transaction monitoring)
 
@@ -73,12 +73,121 @@ loaded would silently miss every match.
 A new publication is put in force by pointing the location at the new file and restarting. Screening everything again
 against a new version is PR 12 (K7).
 
+### Normalising a name
+
+Screening compares names after `NameNormaliser` (domain, JDK only) has made them comparable, the same way on every JVM
+whatever its default locale:
+
+1. **NFKC**, so compatibility forms (full-width letters, ligatures) become their plain letters.
+2. **Turkish letters by an explicit table**: `İ`, `I`, `ı` and `i` all become `i`; `ş`, `ğ`, `ü`, `ö`, `ç` become `s`,
+   `g`, `u`, `o`, `c`; circumflexes are dropped. Every other letter is lowered by `Character.toLowerCase(int)`, which
+   ignores the locale. `String.toLowerCase()` is not used: under a Turkish default locale it turns `I` into `ı`, and
+   under the root locale `İ` into `i` and a combining dot, so the same name would normalise differently on two
+   machines.
+3. **Other diacritics removed** (NFD, combining marks dropped), apostrophes dropped, and every other character that is
+   neither a letter nor a digit a space.
+4. **Transliterations folded**: `sh` to `s`, `ch` to `c`, `gh` to `g`, `dj` to `c`, as Turkish names are often
+   written in English or French (`AYSHEGUL` is `Ayşegül`, `Djemile` is `Cemile`).
+5. **Titles and company forms left out** wherever they stand as whole words, from configuration
+   (`corebank.aml.sanctions.ignored-words`: `Hacı`, `Dr.`, `A.Ş.`, `Ltd. Şti.`, `LLC`, `Sanayi ve Ticaret` and others).
+   They are normalised as the names are, so `A.Ş.` is the two words `a s`; longer phrases are left out first.
+6. **Words sorted**, so the order of given names and surname does not matter.
+
+A name that is nothing but titles normalises to no word and matches nothing.
+
+### Comparing two names
+
+`NameMatcher` (domain) pairs each word of the name with fewer words with one word of the other, the most alike pairs
+first, and averages the pairs. The average is taken over the shorter name's words, but over no fewer than the longer
+name's words less one: one word the shorter name lacks, such as a middle name, costs nothing, and a second one does. A
+name of one word is forgiven nothing, or a given name alone would match every listed name of two words.
+
+The similarity of two words is Jaro-Winkler from Apache Commons Text 1.15.0 (Apache-2.0), behind the domain port
+`TokenSimilarity` (K8). It suits short strings that differ by a typo or a transliteration and weights a shared
+beginning, which is where a name is least often misspelt. A similarity is kept to four decimal places.
+
+### The match threshold, from a precision and recall curve
+
+The threshold from which a name is taken to be a listed name is chosen on labelled variants of the shipped lists'
+primary names (`NameVariants`, seeded, so the set is the same on every build):
+
+- **Variants that name the listed party:** as listed, in ASCII, transliterated (`ş` as `sh`), one swapped, dropped or
+  doubled letter in a word, two typos, a missing middle name, reordered words, a title added, a company form changed
+  or dropped.
+- **Variants that do not:** another given name with the same surname, the same given name with another surname, a
+  surname that begins alike and ends otherwise, the given name alone, another company with the same trade words, and
+  unrelated names.
+
+The set has **231** variants: **150** that name a listed party and **81** that do not.
+Every variant is screened against every listed name; an entry whose best name reaches the threshold is an alert. An
+alert on an entry the variant names is a true positive, any other alert a false positive, and a variant that names a
+party but raises no alert on it a miss. One party listed by two publishers is two entries, and a variant of its name
+names both.
+
+| Threshold | Alerts | True positives | False positives | Precision | Recall | F1 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.80 | 181 | 150 | 31 | 0.829 | 1.000 | 0.907 |
+| 0.81 | 170 | 150 | 20 | 0.882 | 1.000 | 0.937 |
+| 0.82 | 169 | 150 | 19 | 0.888 | 1.000 | 0.941 |
+| 0.83 | 165 | 150 | 15 | 0.909 | 1.000 | 0.952 |
+| 0.84 | 165 | 150 | 15 | 0.909 | 1.000 | 0.952 |
+| 0.85 | 164 | 150 | 14 | 0.915 | 1.000 | 0.956 |
+| 0.86 | 164 | 150 | 14 | 0.915 | 1.000 | 0.956 |
+| 0.87 | 164 | 150 | 14 | 0.915 | 1.000 | 0.956 |
+| 0.88 | 164 | 150 | 14 | 0.915 | 1.000 | 0.956 |
+| 0.89 | 164 | 150 | 14 | 0.915 | 1.000 | 0.956 |
+| 0.90 | 164 | 150 | 14 | 0.915 | 1.000 | 0.956 |
+| 0.91 | 163 | 149 | 14 | 0.914 | 0.993 | 0.952 |
+| 0.92 | 162 | 149 | 13 | 0.920 | 0.993 | 0.955 |
+| 0.93 | 162 | 149 | 13 | 0.920 | 0.993 | 0.955 |
+| 0.94 | 159 | 149 | 10 | 0.937 | 0.993 | 0.964 |
+| 0.95 | 155 | 147 | 8 | 0.948 | 0.980 | 0.964 |
+| 0.96 | 152 | 145 | 7 | 0.954 | 0.967 | 0.960 |
+| 0.97 | 144 | 141 | 3 | 0.979 | 0.940 | 0.959 |
+| 0.98 | 137 | 136 | 1 | 0.993 | 0.907 | 0.948 |
+| 0.99 | 100 | 99 | 1 | 0.990 | 0.660 | 0.792 |
+The threshold is the one with the highest recall among those that meet the rules' lower bounds (recall at least 0.90,
+precision at least 0.80, K9), then the highest precision, then the lowest: a missed sanctioned party is the costlier
+error, and of thresholds the set cannot tell apart the lowest leaves the most room for spellings it lacks.
+The threshold this gives is **0.85**. At it, by kind of variant:
+
+| Variant | Names the party | Variants | Alert on the party named | Alert on another party |
+| --- | --- | ---: | ---: | ---: |
+| AS_LISTED | yes | 18 | 18 | 0 |
+| ASCII | yes | 11 | 11 | 0 |
+| TRANSLITERATED | yes | 8 | 8 | 0 |
+| TYPO_SWAPPED_LETTERS | yes | 18 | 18 | 0 |
+| TYPO_DROPPED_LETTER | yes | 18 | 18 | 0 |
+| TYPO_DOUBLED_LETTER | yes | 18 | 18 | 0 |
+| TWO_TYPOS | yes | 18 | 18 | 0 |
+| MISSING_MIDDLE_NAME | yes | 5 | 5 | 0 |
+| REORDERED | yes | 18 | 18 | 0 |
+| WITH_TITLE | yes | 11 | 11 | 0 |
+| COMPANY_FORM_CHANGED | yes | 7 | 7 | 0 |
+| SAME_SURNAME | no | 11 | 0 | 0 |
+| SAME_GIVEN_NAME | no | 11 | 0 | 0 |
+| SIMILAR_SURNAME | no | 11 | 0 | 11 |
+| GIVEN_NAME_ONLY | no | 11 | 0 | 0 |
+| SIMILAR_COMPANY | no | 7 | 0 | 1 |
+| UNRELATED | no | 30 | 0 | 0 |
+
+Every spelling of a listed party is found. The false positives are names that begin like a listed name and end
+otherwise (`Sahinkaylı` beside `Sahinkayalı`) and one company that shares two of a listed company's three trade words:
+string similarity cannot tell a different family from a typo. They are what the whitelist (PR 12) is for: an analyst
+proposes, a supervisor approves, and the suppression is counted.
+
+`NameMatchingCalibrationTest` draws the curve on every build and fails if this section's tables or threshold differ
+from it. The threshold becomes rule R05's versioned parameter in PR 12, and the test then checks that `aml-rules.yml`
+holds the threshold the curve gives.
+
 ## Consequences
 
 - The formats are real and tested against their structure; the data is not. The README's known limitations say so.
 - Listed names are stored in clear text: a sanctions list is published to be matched against, and these are
   invented. The names of a bank's own parties are encrypted (ADR-0030).
 - Every load is traceable: which file (SHA-256), when, by whom, and how many entries were kept.
+- A change to normalisation, the ignored words or the matcher changes the curve; the build fails until this ADR shows
+  the new one, so a change of screening is reviewed as one.
 
 ## Known limits
 
@@ -88,6 +197,11 @@ against a new version is PR 12 (K7).
 - **Only names are screened.** Dates of birth, nationalities and addresses are not stored, so two people with the same
   name cannot be told apart. P4 runs after the transfer (a detective control), so a match is an alert for an analyst,
   not a blocked payment.
+- **The variants are generated, not observed.** The curve shows how matching treats the kinds of spelling listed above;
+  it says nothing of a kind the set lacks, such as a name in another script or a nickname. A real deployment would
+  draw the curve again on its own reviewed matches.
+- **Similar surnames are alerts.** Names that differ only in a surname's ending score as high as a typo; the whitelist
+  keeps an analyst from reviewing the same pair twice.
 
 ## Tests
 
@@ -97,5 +211,11 @@ against a new version is PR 12 (K7).
   a wrong record count, a `DOCTYPE` (XXE), another publisher's file, a broken date and an unnamed entry refused.
 - `LoadSanctionsListServiceTest`, `SanctionsListsConfigTest`: a file loaded twice is one version; a missing or wrong
   file, or a source without a location, stops the start; the recorded digest is the file's SHA-256.
+- `NameNormaliserTest`: the dotted and dotless `I` fold alike under the `tr`, `ROOT` and `en` default locales, and a
+  decomposed `İ` too; Turkish letters, other diacritics, transliterations, full-width letters, punctuation, titles and
+  company forms.
+- `NameMatcherTest`: reordered, transliterated and one-middle-name-short names are the same name; a typo is very alike;
+  another person with the same surname and a given name alone are not.
+- `NameMatchingCalibrationTest`: the curve, the threshold and the table by kind above.
 - `SanctionsListsIT` (PostgreSQL): the shipped lists recorded once, names in order, and the database refuses every
   change.

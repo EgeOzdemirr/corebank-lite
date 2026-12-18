@@ -1672,3 +1672,21 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 
   **Not run locally:** the owner's stack was running, with 4.7 of Docker's 7.7 GiB in use, so the Testcontainers
   ITs and the end-to-end tests ran only in CI (memory "Heavy Docker runs"). Locally: unit tests and every quality gate.
+- **Name normalisation and the match threshold (PR 11, ADR-0031).** **Given:** the plan's normalisation steps, K8
+  (word-by-word Jaro-Winkler from Apache Commons Text behind a port) and a threshold chosen from a precision and recall
+  curve over a labelled variant set.
+
+  **Decided here, and written in ADR-0031:** one missing word (a middle name) is forgiven, a second is not; among
+  thresholds of equal recall and precision the lowest is taken; the variant set's kinds and its seed.
+
+  **Wrong, and caught by the curve:**
+  - The first matcher forgave one missing word whatever the name's length, so a given name alone matched every listed
+    alias of two words with 1.0. The curve showed nine such false positives; a name of one word is now forgiven
+    nothing, and `NameMatcherTest` pins it.
+  - The first variant set put every typo in the longest word, where Jaro-Winkler barely notices it: recall was 1.000 up
+    to a threshold of 0.98, and the rule would have picked 0.98, which a second typo in a short word defeats. Typos
+    now fall in any word, two-typo variants and similar surnames were added, and the curve has a shape.
+  - The generator misspelt a company form (`A.Ş.` as `A.SS.`), a variant no clerk produces; typos now fall only in
+    words of letters.
+
+  **Not run locally:** as for PR 10, the owner's stack was running; the ITs and the end-to-end tests ran only in CI.
