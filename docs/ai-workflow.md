@@ -1655,3 +1655,20 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 
   **Wrong:** Checkstyle caught an unused import left by moving the event readers to `messaging`, and `double` in a
   test helper reading Micrometer values (now `long`). PMD caught a nested record declared before the class's fields.
+- **Synthetic sanctions lists (PR 10, ADR-0031).** **Given:** the plan's section on sanctions lists and the owner's
+  decision K5: only synthetic lists, in each publisher's real XML format, and no download command.
+
+  **Decided here, and written in ADR-0031:** vessels and aircraft are left out of OFAC's list, and weak or
+  low-quality aliases out of all three, as their publishers advise. A list that cannot be used stops the start, as an
+  invalid rule parameter does. A version is named by its source and file digest, so a file loaded by several
+  instances is one version.
+
+  **Checked rather than assumed:**
+  - The readers refuse a `DOCTYPE`. A test feeds each one a file that declares an external entity.
+  - OFAC's `Record_Count` is compared with every entry in the file, before vessels and aircraft are left out.
+
+  **Wrong:** PMD refused an `EnumMap` filled in a loop and an unused row-number parameter; the loader now builds its
+  maps with streams.
+
+  **Not run locally:** the owner's stack was running, with 4.7 of Docker's 7.7 GiB in use, so the Testcontainers
+  ITs and the end-to-end tests ran only in CI (memory "Heavy Docker runs"). Locally: unit tests and every quality gate.

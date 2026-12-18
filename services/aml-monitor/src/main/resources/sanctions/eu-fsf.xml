@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SYNTHETIC. Not EU data. Every name and id is invented for corebank-lite's tests and demo (ADR-0031); any likeness
+  to a real person or organisation is chance. Only the structure follows the EU's consolidated list (FSF) XML export.
+-->
+<export xmlns="http://eu.europa.ec/fpi/fsd/export" generationDate="2026-12-15T09:30:00.000+01:00" globalFileId="900000">
+  <sanctionEntity designationDetails="" unitedNationId="" euReferenceNumber="EU.9001.01" logicalId="900001">
+    <regulation regulationType="regulation" organisationType="council" publicationDate="2026-02-01" numberTitle="9001/2026 (SYNTHETIC)" programme="SYN" logicalId="900901"/>
+    <subjectType code="person" classificationCode="P"/>
+    <nameAlias firstName="Cemile" middleName="" lastName="Yıldırımkayalı" wholeName="Cemile Yıldırımkayalı" function="" gender="F" title="" nameLanguage="TR" strong="true" regulationLanguage="en" logicalId="9000011"/>
+    <nameAlias firstName="Djemile" middleName="" lastName="Yildirimkayali" wholeName="" function="" gender="F" title="" nameLanguage="" strong="true" regulationLanguage="en" logicalId="9000012"/>
+    <nameAlias firstName="" middleName="" lastName="" wholeName="C. Yıldırımkayalı" function="" gender="F" title="" nameLanguage="" strong="false" regulationLanguage="en" logicalId="9000013"/>
+  </sanctionEntity>
+  <sanctionEntity designationDetails="" unitedNationId="" euReferenceNumber="EU.9002.01" logicalId="900002">
+    <regulation regulationType="regulation" organisationType="council" publicationDate="2026-02-01" numberTitle="9001/2026 (SYNTHETIC)" programme="SYN" logicalId="900902"/>
+    <subjectType code="person" classificationCode="P"/>
+    <nameAlias firstName="Oğuzhan" middleName="" lastName="Erdemtepe" wholeName="Oğuzhan Erdemtepe" function="" gender="M" title="" nameLanguage="TR" strong="true" regulationLanguage="en" logicalId="9000021"/>
+    <nameAlias firstName="Oguzhan" middleName="" lastName="Erdemtepe" wholeName="Oguzhan Erdemtepe" function="" gender="M" title="" nameLanguage="" strong="true" regulationLanguage="en" logicalId="9000022"/>
+  </sanctionEntity>
+  <sanctionEntity designationDetails="" unitedNationId="" euReferenceNumber="EU.9003.01" logicalId="900003">
+    <regulation regulationType="regulation" organisationType="council" publicationDate="2026-06-10" numberTitle="9002/2026 (SYNTHETIC)" programme="SYN" logicalId="900903"/>
+    <subjectType code="enterprise" classificationCode="E"/>
+    <nameAlias firstName="" middleName="" lastName="" wholeName="Örnekova Enerji Sanayi A.Ş." function="" gender="" title="" nameLanguage="TR" strong="true" regulationLanguage="en" logicalId="9000031"/>
+  </sanctionEntity>
+  <sanctionEntity designationDetails="" unitedNationId="" euReferenceNumber="EU.9004.01" logicalId="900004">
+    <regulation regulationType="regulation" organisationType="council" publicationDate="2026-06-10" numberTitle="9002/2026 (SYNTHETIC)" programme="SYN" logicalId="900904"/>
+    <subjectType code="person" classificationCode="P"/>
+    <nameAlias firstName="Mehmet" middleName="Hacı" lastName="Dörtyolkapı" wholeName="Mehmet Hacı Dörtyolkapı" function="" gender="M" title="" nameLanguage="TR" strong="true" regulationLanguage="en" logicalId="9000041"/>
+  </sanctionEntity>
+  <sanctionEntity designationDetails="" unitedNationId="" euReferenceNumber="EU.9005.01" logicalId="900005">
+    <regulation regulationType="regulation" organisationType="council" publicationDate="2026-09-01" numberTitle="9003/2026 (SYNTHETIC)" programme="SYN" logicalId="900905"/>
+    <subjectType code="enterprise" classificationCode="E"/>
+    <nameAlias firstName="" middleName="" lastName="" wholeName="Sample Shipping Ltd" function="" gender="" title="" nameLanguage="EN" strong="true" regulationLanguage="en" logicalId="9000051"/>
+  </sanctionEntity>
+</export>
