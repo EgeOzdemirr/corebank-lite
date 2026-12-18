@@ -54,6 +54,14 @@ spring:
 
 corebank:
   aml:
+    # Sanctions lists (ADR-0031), each in its publisher's XML format, loaded at start-up. The files in the image are
+    # synthetic: no real list enters the repository, CI or the demo. A location is a Spring resource (classpath: or
+    # file:), so a deployment can point at another file.
+    sanctions:
+      lists:
+        ofac-sdn: classpath:sanctions/ofac-sdn.xml
+        un-consolidated: classpath:sanctions/un-consolidated.xml
+        eu-fsf: classpath:sanctions/eu-fsf.xml
     alert-store:
       dead-letter-topic: banking.dlt.aml-monitor
       # Waits of 1, 2, 4, 8, 16 seconds, then every 30 seconds, without a limit (an alert is never lost).

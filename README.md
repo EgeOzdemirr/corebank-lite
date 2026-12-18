@@ -334,6 +334,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0028: Transaction monitoring and IT general controls are two services fed by Kafka, and run without P1](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)
 - [ADR-0029: A database role per service](docs/adr/0029-a-database-role-per-service.md)
 - [ADR-0030: Personal data in transaction monitoring](docs/adr/0030-personal-data-in-transaction-monitoring.md)
+- [ADR-0031: Sanctions screening against synthetic lists in the publishers' formats](docs/adr/0031-sanctions-screening.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -604,3 +605,6 @@ removes it.
   `CorebankConsumerNotConsuming` fires once it has consumed nothing for 5 minutes (ADR-0018).
 - Only PostgreSQL; the Oracle reporting profile is left out of P1 (the Oracle image needs extra care on Apple
   Silicon).
+- Sanctions screening (P4) uses synthetic lists only, each in its publisher's XML format (OFAC SDN, UN consolidated,
+  EU FSF): the format is real, the names are invented. No real list enters the repository, CI or the demo, because
+  real lists name real people (ADR-0031). aml-monitor loads each list from its configured file when it starts.

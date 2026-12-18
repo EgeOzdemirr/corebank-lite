@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SYNTHETIC. Not OFAC data. Every name and id is invented for corebank-lite's tests and demo (ADR-0031); any likeness
+  to a real person or organisation is chance. Only the structure follows OFAC's SDN.XML.
+-->
+<sdnList xmlns="http://tempuri.org/sdnList.xsd">
+  <publshInformation>
+    <Publish_Date>12/15/2026</Publish_Date>
+    <Record_Count>10</Record_Count>
+  </publshInformation>
+  <sdnEntry>
+    <uid>90001</uid>
+    <firstName>Kerem Ali</firstName>
+    <lastName>YAPTIRIMOĞLU</lastName>
+    <sdnType>Individual</sdnType>
+    <programList><program>SYNTHETIC-1</program></programList>
+    <akaList>
+      <aka><uid>90101</uid><type>a.k.a.</type><category>strong</category><firstName>Kerem</firstName><lastName>YAPTIRIMOGLU</lastName></aka>
+      <aka><uid>90102</uid><type>a.k.a.</type><category>weak</category><lastName>KEREM BEY</lastName></aka>
+    </akaList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>90002</uid>
+    <firstName>Şehriban</firstName>
+    <lastName>KARAÇALIKUŞ</lastName>
+    <sdnType>Individual</sdnType>
+    <programList><program>SYNTHETIC-1</program></programList>
+    <akaList>
+      <aka><uid>90103</uid><type>a.k.a.</type><category>strong</category><firstName>Sehriban</firstName><lastName>KARACALIKUS</lastName></aka>
+    </akaList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>90003</uid>
+    <lastName>ÖRNEK DENİZ TAŞIMACILIK A.Ş.</lastName>
+    <sdnType>Entity</sdnType>
+    <programList><program>SYNTHETIC-2</program></programList>
+    <akaList>
+      <aka><uid>90104</uid><type>a.k.a.</type><category>strong</category><lastName>ORNEK DENIZ TASIMACILIK</lastName></aka>
+    </akaList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>90004</uid>
+    <lastName>ÖRNEKYURT LOJİSTİK LTD. ŞTİ.</lastName>
+    <sdnType>Entity</sdnType>
+    <programList><program>SYNTHETIC-2</program></programList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>90005</uid>
+    <firstName>Mehmet Hacı</firstName>
+    <lastName>DÖRTYOLKAPI</lastName>
+    <sdnType>Individual</sdnType>
+    <programList><program>SYNTHETIC-1</program></programList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>90006</uid>
+    <lastName>ÖRNEK YILDIZI</lastName>
+    <sdnType>Vessel</sdnType>
+    <programList><program>SYNTHETIC-2</program></programList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>90007</uid>
+    <firstName>Gülsüm</firstName>
+    <lastName>ÇİFTEKAVAKLI</lastName>
+    <sdnType>Individual</sdnType>
+    <programList><program>SYNTHETIC-1</program></programList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>90008</uid>
+    <lastName>SAMPLE TRADE HOLDING LLC</lastName>
+    <sdnType>Entity</sdnType>
+    <programList><program>SYNTHETIC-2</program></programList>
+    <akaList>
+      <aka><uid>90105</uid><type>a.k.a.</type><category>strong</category><lastName>SAMPLE TRADING</lastName></aka>
+    </akaList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>90009</uid>
+    <firstName>İhsan Cengizhan</firstName>
+    <lastName>BURÇAKTEPE</lastName>
+    <sdnType>Individual</sdnType>
+    <programList><program>SYNTHETIC-1</program></programList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>90010</uid>
+    <lastName>ORNEK-AIR 1</lastName>
+    <sdnType>Aircraft</sdnType>
+    <programList><program>SYNTHETIC-2</program></programList>
+  </sdnEntry>
+</sdnList>

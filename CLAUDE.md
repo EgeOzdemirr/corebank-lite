@@ -89,7 +89,10 @@ Context for AI assistants (and humans) working in this repository.
   (ADR-0030, group `corebank.aml-monitor.party-hold`) keeps every posted transfer's IBANs and name for 48 hours,
   encrypted under `AML_PII_KEYS`, IBANs searched only by HMAC (`AML_IBAN_INDEX_KEY`); a job keeps those of alerted
   transfers in `aml_alert_party`, which is erased in place, never deleted. The service refuses to start with a hold
-  shorter than the longest rule window plus the late-arrival allowance.
+  shorter than the longest rule window plus the late-arrival allowance. Sanctions lists (ADR-0031): synthetic files
+  only, each in its publisher's XML format (OFAC SDN, UN consolidated, EU FSF), read by `SanctionsListSource`s that
+  refuse a DOCTYPE, loaded at start-up into the append-only `sanctions_list_version` (a version per file SHA-256); an
+  invalid list stops the start. Never add a real list or a command that downloads one.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and

@@ -341,6 +341,7 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 - [ADR-0028: İşlem izleme ve BT genel kontrolleri Kafka'dan beslenen iki servistir ve P1 olmadan da çalışır](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)
 - [ADR-0029: Servis başına veritabanı rolü](docs/adr/0029-a-database-role-per-service.md)
 - [ADR-0030: İşlem izlemede kişisel veri](docs/adr/0030-personal-data-in-transaction-monitoring.md)
+- [ADR-0031: Yayıncıların biçimlerinde sentetik listelerle yaptırım taraması](docs/adr/0031-sanctions-screening.md)
 
 Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
 
@@ -617,3 +618,7 @@ kullanıcı P1'in yığınında hiç yoktur) ve aml-monitor her olayı okuyana k
   (ADR-0010). Sağlık durumu UP kalır; 5 dakika boyunca hiçbir şey tüketmezse `CorebankConsumerNotConsuming` çalar
   (ADR-0018).
 - Yalnız PostgreSQL; Oracle raporlama profili P1 dışında bırakıldı (Oracle imajı Apple Silicon'da ek özen ister).
+- Yaptırım taraması (P4) yalnız sentetik listeler kullanır; her biri yayıncısının XML biçimindedir (OFAC SDN, BM
+  konsolide, AB FSF): biçim gerçek, isimler uydurmadır. Gerçek listeler gerçek kişilerin adlarını taşıdığı için hiçbir
+  gerçek liste depoya, CI'a ya da demoya girmez (ADR-0031). aml-monitor her listeyi başlarken yapılandırılmış
+  dosyasından yükler.
