@@ -31,9 +31,9 @@ class DetectionConfig {
     KStream<String, Alert> alerts(StreamsBuilder builder, JsonMapper jsonMapper, DetectionProperties properties,
                                   MeterRegistry meters, RuleSet rulesInForce) {
         KStream<String, MonitoredEvent> monitored = new DetectionTopology(new EventEnvelopeReader(jsonMapper),
-                properties, DeadLetters.counter(meters)).monitoredEvents(builder);
+                properties, DeadLetters.counter(meters), DetectionStores.PERSISTENT).monitoredEvents(builder);
         return new RuleTopology(new Detector(TransactionRules.inForce(rulesInForce)), new AlertMessages(jsonMapper),
-                new StateJson(jsonMapper)).raiseAlerts(builder, monitored);
+                new StateJson(jsonMapper), DetectionStores.PERSISTENT).raiseAlerts(builder, monitored);
     }
 
 }

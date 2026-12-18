@@ -151,6 +151,13 @@
             <artifactId>json-schema-validator</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- The labelled evaluation generates its traffic with the generator's own code (docs/aml-evaluation.md). -->
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>synthetic-generator</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

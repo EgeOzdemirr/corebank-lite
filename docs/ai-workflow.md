@@ -1538,3 +1538,19 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **Caught by review before compiling:** adding activities to `MonitoredEvent` in `domain.event` would have made
   `domain.event` and `domain.detection` depend on each other. `MonitoredEvent` moved to `domain.detection`.
 
+- **Labelled evaluation (PR 8, ADR-0028 amendment, `docs/aml-evaluation.md`).** **Given:** the plan's step 8 and
+  decision K9: recall of at least 0.90 and precision of at least 0.80 per rule, on a seed of its own, in CI.
+
+  **Decided and recorded rather than asked:** five evaluation seeds instead of one, each held to the bounds. Alerts
+  that match their rule's definition on accounts that met two patterns count as false positives, and the tables
+  show them apart. The README's table waits for P4's close-out, as the plan says; until then its criterion points to
+  the document.
+
+  **Wrong:** the first run of the evaluation, with the service's RocksDB stores, had not finished after eight
+  minutes. A thread dump showed the test driver flushing a store checkpoint to disk after every record, about 5,000
+  of them. The evaluation now keeps its stores in memory (`DetectionStores`) and runs five seeds in about three
+  seconds.
+
+  **Checked rather than assumed:** every false positive, before the document explained them. All came from labelled
+  patterns meeting, for example the payer of a pass-through looking dormant because the generator plays no history
+  before its period. None came from normal traffic alone. The limits section says what that means for the numbers.

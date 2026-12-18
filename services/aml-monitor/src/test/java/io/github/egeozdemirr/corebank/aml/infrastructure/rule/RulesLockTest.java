@@ -7,17 +7,15 @@ import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RulesLock;
+import io.github.egeozdemirr.corebank.aml.support.YamlSettings;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Binder;
-import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.boot.convert.ApplicationConversionService;
-import org.springframework.boot.env.YamlPropertySourceLoader;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.DefaultResourceLoader;
 
 /**
@@ -39,7 +37,7 @@ class RulesLockTest {
     }
 
     @Test
-    void everyRuleHasAVersionInForce() throws IOException {
+    void everyRuleHasAVersionInForce() {
         assertThat(rulesInForce().definitions()).map(RuleDefinition::ruleId).containsExactly(
                 new RuleId("R01"), new RuleId("R02"), new RuleId("R03"), new RuleId("R04"));
     }
@@ -56,10 +54,7 @@ class RulesLockTest {
         assertThatThrownBy(() -> binder.bind(PREFIX, RulesProperties.class)).isInstanceOf(BindException.class);
     }
 
-    private static RuleSet rulesInForce() throws IOException {
-        var sources = new YamlPropertySourceLoader().load("aml-rules", new ClassPathResource("aml-rules.yml"));
-        Binder binder = new Binder(ConfigurationPropertySources.from(sources), null,
-                ApplicationConversionService.getSharedInstance());
-        return binder.bind(PREFIX, RulesProperties.class).get().toRuleSet();
+    private static RuleSet rulesInForce() {
+        return YamlSettings.bind("aml-rules.yml", PREFIX, RulesProperties.class).toRuleSet();
     }
 }

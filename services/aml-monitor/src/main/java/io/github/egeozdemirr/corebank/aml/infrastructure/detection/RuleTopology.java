@@ -29,15 +29,17 @@ final class RuleTopology {
     private final Detector detector;
     private final AlertMessages messages;
     private final StateJson stateJson;
+    private final DetectionStores stores;
 
-    RuleTopology(Detector detector, AlertMessages messages, StateJson stateJson) {
+    RuleTopology(Detector detector, AlertMessages messages, StateJson stateJson, DetectionStores stores) {
         this.detector = detector;
         this.messages = messages;
         this.stateJson = stateJson;
+        this.stores = stores;
     }
 
     KStream<String, Alert> raiseAlerts(StreamsBuilder builder, KStream<String, MonitoredEvent> monitored) {
-        builder.addStateStore(Stores.keyValueStoreBuilder(Stores.persistentKeyValueStore(ACCOUNT_HISTORIES),
+        builder.addStateStore(Stores.keyValueStoreBuilder(stores.keyValueStore(ACCOUNT_HISTORIES),
                 Serdes.String(), stateJson.historySerde()));
         KStream<String, Alert> alerts = monitored
                 .flatMap((key, event) -> byAccount(event.activities()), Named.as("account-activities"))

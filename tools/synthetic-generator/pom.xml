@@ -73,9 +73,14 @@
 
     <build>
         <plugins>
+            <!-- The runnable jar gets a classifier, so the plain jar stays the module's artifact: aml-monitor's
+                 labelled evaluation runs the generator's code in its tests (docs/aml-evaluation.md). -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <classifier>exec</classifier>
+                </configuration>
             </plugin>
         </plugins>
     </build>

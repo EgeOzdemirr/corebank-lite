@@ -54,9 +54,9 @@ class RuleTopologyTest {
         StreamsBuilder builder = new StreamsBuilder();
         DetectionTopology front = new DetectionTopology(new EventEnvelopeReader(JSON),
                 new DetectionProperties("banking.dlt.aml-monitor", Duration.ofDays(8)),
-                DeadLetters.counter(new SimpleMeterRegistry()));
+                DeadLetters.counter(new SimpleMeterRegistry()), DetectionStores.PERSISTENT);
         new RuleTopology(new Detector(TransactionRules.inForce(TestRules.firstVersions())), new AlertMessages(JSON),
-                new StateJson(JSON)).raiseAlerts(builder, front.monitoredEvents(builder));
+                new StateJson(JSON), DetectionStores.PERSISTENT).raiseAlerts(builder, front.monitoredEvents(builder));
         Properties settings = new Properties();
         settings.put(StreamsConfig.APPLICATION_ID_CONFIG, "corebank.aml-monitor.detection-test");
         settings.put(StreamsConfig.STATE_DIR_CONFIG, stateDirectory.toString());

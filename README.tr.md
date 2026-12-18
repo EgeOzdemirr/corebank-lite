@@ -539,7 +539,7 @@ Kabul ölçütleri:
 
 | Ölçüt | Durum |
 | --- | --- |
-| Her kuralın etiketli sentetik veriyle ölçülen isabet (precision) ve yakalama (recall) oranı burada bir tabloda | açık |
+| Her kuralın etiketli sentetik veriyle ölçülen isabet (precision) ve yakalama (recall) oranı burada bir tabloda | sürüyor: R01-R04 her derlemede ölçülüyor ([docs/aml-evaluation.md](docs/aml-evaluation.md), İngilizce); tablo P4 kapanırken buraya gelir |
 | Bir alarmın detayı onu tetikleyen işlemleri ve kuralının sürümünü gösterir | açık |
 | Bilerek eklenen her görevler ayrılığı çakışmasını ve onaysız değişikliği kontroller bulur | açık |
 | Bir kanıt paketinin özeti yeniden hesaplandığında eşleşir | açık |

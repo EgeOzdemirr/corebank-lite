@@ -67,4 +67,4 @@ FROM runtime AS synthetic-generator
 USER 0
 RUN install --directory --owner 10001 --group 0 --mode 0770 /labels
 USER 10001
-COPY --from=build /workspace/tools/synthetic-generator/target/*.jar /app/app.jar
+COPY --from=build /workspace/tools/synthetic-generator/target/*-exec.jar /app/app.jar
