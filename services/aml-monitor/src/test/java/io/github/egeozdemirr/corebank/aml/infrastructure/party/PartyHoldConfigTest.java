@@ -17,10 +17,10 @@ class PartyHoldConfigTest {
                 .hold()).isEqualTo(Duration.ofHours(48));
     }
 
-    /** The first versions' longest window is 24 hours; with 12 hours' allowance and a minute, 36h is too short. */
+    /** The first versions' longest window is R06's 32 hours; with 12 hours' allowance and a minute, 44h is too short. */
     @Test
     void aHoldTheLongestRuleWindowOutgrows_stopsTheStart() {
-        assertThatThrownBy(() -> new PartyHoldConfig().partyHold(properties(Duration.ofHours(36)),
+        assertThatThrownBy(() -> new PartyHoldConfig().partyHold(properties(Duration.ofHours(44)),
                 TestRules.firstVersions())).isInstanceOf(PartyHoldTooShortException.class);
     }
 

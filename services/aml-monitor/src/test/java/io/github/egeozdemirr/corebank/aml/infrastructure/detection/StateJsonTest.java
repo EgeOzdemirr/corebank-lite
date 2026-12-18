@@ -48,6 +48,24 @@ class StateJsonTest {
                 .contains("\"alertedUntil\":{\"R01\":", "\"direction\":\"OUTGOING\"", "\"amount\":\"46000.00\"");
     }
 
+    /** State written before R06 holds movements without a counterparty; they read back as with no account. */
+    @Test
+    void aMovementWrittenWithoutACounterparty_readsBackWithNone() {
+        Movement movement = account.in("1500.50", hours(1));
+        String written = new String(json.activitySerde().serializer().serialize(TOPIC, movement),
+                StandardCharsets.UTF_8);
+        String earlier = written.replaceAll(",?\"counterparty\":\"[^\"]+\"", "");
+
+        AccountActivity read = json.activitySerde().deserializer().deserialize(TOPIC,
+                earlier.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(earlier).doesNotContain("counterparty");
+        assertThat(read).isInstanceOfSatisfying(Movement.class, restored -> {
+            assertThat(restored.counterparty()).isNull();
+            assertThat(restored.isWith(movement.counterparty())).isFalse();
+        });
+    }
+
     @Test
     void anEmptyHistory_readsBackEmpty() {
         Serde<AccountHistory> serde = json.historySerde();

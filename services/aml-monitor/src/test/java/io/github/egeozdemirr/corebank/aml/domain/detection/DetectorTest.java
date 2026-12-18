@@ -79,7 +79,7 @@ class DetectorTest {
 
     @Test
     void transfersAreRememberedForTheLongestWindow() {
-        assertThat(detector.memory()).isEqualTo(hours(24));
+        assertThat(detector.memory()).as("R06's window").isEqualTo(hours(32));
         assertThat(new Detector(List.of()).memory()).isZero();
 
         Detection detection = detector.detect(account.history(account.out("10", hours(0))),

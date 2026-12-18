@@ -48,7 +48,7 @@ class LabelledEvaluationTest {
             141_421_356L);
     private static final BigDecimal MINIMUM_RECALL = new BigDecimal("0.90");
     private static final BigDecimal MINIMUM_PRECISION = new BigDecimal("0.80");
-    private static final int RULES_IN_FORCE = 4;
+    private static final int RULES_IN_FORCE = 5;
     private static final Path DOCUMENT = Path.of("../../docs/aml-evaluation.md");
     private static final String TABLE_HEAD = """
             | Rule | Patterns | Found | Alerts | True positives | False positives | On near misses \

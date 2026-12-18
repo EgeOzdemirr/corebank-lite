@@ -419,8 +419,8 @@ that reason, and in production it would have been a missed alert.
   requires exactly the same alerts (`docs/aml-evaluation.md`, "Late openings").
 - **Known limits.**
   - Only transfers still in the history are evaluated again: the history remembers transfers for as long as the
-    longest rule window (32 hours, R06's) before the account's latest one. An opening later than that, in event time, finds
-    the older transfers forgotten, and their R04 alert is missed. The relays publish within seconds; a lag of a day
+    longest rule window (32 hours, R06's) before the account's latest one. An opening later than that, in event
+    time, finds the older transfers forgotten, and their R04 alert is missed. The relays publish within seconds; a lag of a day
     means an outage, which the outbox backlog alarms report.
   - R03 is not evaluated again. Its question is whether the account was quiet for 90 days before a transfer, and an
     opening cannot arrive 90 days late in a system whose topics keep 7. Evaluating R03 against a history whose older
