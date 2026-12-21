@@ -92,7 +92,11 @@ Context for AI assistants (and humans) working in this repository.
   shorter than the longest rule window plus the late-arrival allowance. Sanctions lists (ADR-0031): synthetic files
   only, each in its publisher's XML format (OFAC SDN, UN consolidated, EU FSF), read by `SanctionsListSource`s that
   refuse a DOCTYPE, loaded at start-up into the append-only `sanctions_list_version` (a version per file SHA-256); an
-  invalid list stops the start. Never add a real list or a command that downloads one. Names are compared after
+  invalid list stops the start. Never add a real list or a command that downloads one. The customer risk score
+  (K20) adds every alert's rule weight, halved every half-life (`corebank.aml.risk-score.model`, versioned in
+  `aml-rules.yml`, registered in the append-only `risk_score_model`); the customer comes from `AccountOpened`, read
+  by its own consumer (`corebank.aml-monitor.account-customers`, ids only), and an hourly job (`aml-risk-score`)
+  stores each customer's score with its breakdown per alert. Names are compared after
   `NameNormaliser` (domain, never `String.toLowerCase()`: the result must not depend on the default locale) with
   word-by-word Jaro-Winkler behind `TokenSimilarity`; the match threshold is chosen on `NameVariants`' precision and
   recall curve, which `NameMatchingCalibrationTest` keeps equal to ADR-0031.

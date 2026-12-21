@@ -117,6 +117,11 @@ corebank:
       initial-delay: 30s
       lock-at-most-for: 10m
       batch-size: 500
+    # The job that calculates every customer's risk score again (ADR-0028, K20); the model is in aml-rules.yml.
+    risk-score:
+      interval: 1h
+      initial-delay: 2m
+      lock-at-most-for: 30m
     # Erasing kept parties whose retention period has ended; the period starts when a case closes (a later step).
     retention:
       interval: 1h
@@ -134,6 +139,7 @@ corebank:
       stale-after:
         aml-party-hold: 10m     # every minute
         aml-retention: 3h       # hourly
+        aml-risk-score: 3h      # hourly
 
 # No HTTP API yet: the service only monitors events. Its web server carries only the management endpoints, on the
 # management port (ADR-0018); local runs bind it to the loopback interface only, the container image to every interface.

@@ -138,7 +138,9 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
 
 Its party hold (ADR-0030) reads `banking.transfers.posted.v1` as well, in the group `corebank.aml-monitor.party-hold`;
 the topic and the prefix are granted above, so it needs no grant of its own. It holds every transfer's IBANs and
-beneficiary name for 96 hours, encrypted under `AML_PII_KEYS`, and keeps those of alerted transfers.
+beneficiary name for 96 hours, encrypted under `AML_PII_KEYS`, and keeps those of alerted transfers. Its risk score
+reads `banking.accounts.opened.v1` in the group `corebank.aml-monitor.account-customers` and keeps only each account's
+customer id, never the holder's name or the IBAN; it needs no grant of its own either.
 
 audit-service reads the prefix `banking.aml.`, so P4's events enter the hash chain. A rule that needs another topic
 adds its grant in the change that uses it.

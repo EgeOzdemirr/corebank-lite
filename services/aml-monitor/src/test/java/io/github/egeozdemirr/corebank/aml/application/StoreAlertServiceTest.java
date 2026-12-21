@@ -15,13 +15,13 @@ import io.github.egeozdemirr.corebank.aml.domain.rule.ParameterDigest;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RegisteredRuleVersion;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleReference;
+import io.github.egeozdemirr.corebank.aml.support.InMemoryProcessedEvents;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
@@ -45,7 +45,7 @@ class StoreAlertServiceTest {
         assertThat(service.store(eventId, alert(UUID.randomUUID(), RULE.digest()))).isTrue();
 
         assertThat(alerts.stored).hasSize(1);
-        assertThat(processed.ids).containsExactly(eventId);
+        assertThat(processed.ids()).containsExactly(eventId);
     }
 
     @Test
@@ -68,7 +68,7 @@ class StoreAlertServiceTest {
         assertThat(service.store(second, alert(alertId, RULE.digest()))).isFalse();
 
         assertThat(alerts.stored).hasSize(1);
-        assertThat(processed.ids).contains(second);
+        assertThat(processed.ids()).contains(second);
     }
 
     @Test
@@ -77,7 +77,7 @@ class StoreAlertServiceTest {
 
         assertThatThrownBy(() -> service.store(eventId, alert(UUID.randomUUID(), RULE.digest())))
                 .isInstanceOf(RuleVersionNotRegisteredException.class);
-        assertThat(processed.ids).isEmpty();
+        assertThat(processed.ids()).isEmpty();
     }
 
     @Test
@@ -103,21 +103,6 @@ class StoreAlertServiceTest {
         @Override
         public boolean addIfAbsent(Alert alert, EventId raisedBy, Instant recordedAt) {
             return stored.putIfAbsent(alert.alertId(), alert) == null;
-        }
-    }
-
-    private static final class InMemoryProcessedEvents implements ProcessedEvents {
-
-        private final Set<EventId> ids = ConcurrentHashMap.newKeySet();
-
-        @Override
-        public boolean isProcessed(EventId eventId) {
-            return ids.contains(eventId);
-        }
-
-        @Override
-        public void markProcessed(EventId eventId, Instant processedAt) {
-            ids.add(eventId);
         }
     }
 
