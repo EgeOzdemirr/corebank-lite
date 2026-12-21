@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.audit.infrastructure.security;
 
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
+import io.github.egeozdemirr.corebank.security.UserTokenConverter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,8 +23,7 @@ public class SecurityConfig {
     private static final String[] API_DOCUMENTATION = {"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"};
 
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http, AccessTokenConverter tokenConverter,
-                                    ProblemDetailSecurityHandler problemHandler,
+    SecurityFilterChain apiSecurity(HttpSecurity http, ProblemDetailSecurityHandler problemHandler,
                                     @Value("${corebank.security.public-api-documentation:false}")
                                     boolean publicApiDocumentation) {
         return http
@@ -38,7 +38,7 @@ public class SecurityConfig {
                             .anyRequest().denyAll();
                 })
                 .oauth2ResourceServer(resourceServer -> resourceServer
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(tokenConverter))
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new UserTokenConverter()))
                         .authenticationEntryPoint(problemHandler)
                         .accessDeniedHandler(problemHandler))
                 .exceptionHandling(exceptions -> exceptions

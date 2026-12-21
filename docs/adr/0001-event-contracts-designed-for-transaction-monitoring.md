@@ -168,3 +168,13 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   auto-configuration it applies to every listener container of a service that depends on it, with nothing to list;
   it knows no service and no domain (ArchUnit). The error handlers and dead-letter recoverers stay copies (ADR-0010):
   their behaviour did not change.
+- **2026-12-21: the token's user moves into `libs/security`.** P4's aml-monitor needed audit-service's token converter
+  (subject and realm roles) unchanged, and SonarCloud counted the second copy as duplicated new code. The owner
+  decided that a copied technical class moves into its library, which every service then uses, before the copy is
+  made. `libs/security` gains `TokenSubjects`, the rule every servlet service's converter repeated (the subject is a
+  usable user id, never a `system:` principal, ADR-0008; otherwise 401), and `UserTokenConverter`, the whole
+  converter for a service that needs only the user and the realm roles (audit-service, then aml-monitor).
+  account-service and open-banking-service keep converters of their own, because they read a customer id or a third
+  party's client, and take the user from `TokenSubjects`; open-banking-service so refuses a subject that is not a
+  usable actor id too, which the others already did. transfer-service applies the rule through its domain `UserId`,
+  which stays in its domain; the gateway is reactive, does not use the library and keeps its own.
