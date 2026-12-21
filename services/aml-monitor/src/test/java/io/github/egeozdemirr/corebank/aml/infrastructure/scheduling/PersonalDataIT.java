@@ -51,7 +51,7 @@ import org.testcontainers.kafka.KafkaContainer;
 class PersonalDataIT {
 
     private static final Duration HELD = Duration.ofSeconds(60);
-    private static final Duration LONGER_THAN_THE_HOLD = Duration.ofDays(3);
+    private static final Duration LONGER_THAN_THE_HOLD = Duration.ofDays(5);
     private static final String TRANSFERS = EventCatalog.TRANSFER_POSTED_V1.topic();
 
     @Autowired

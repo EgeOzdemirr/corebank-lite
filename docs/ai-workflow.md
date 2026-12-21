@@ -1708,6 +1708,10 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   to three days, so 72 hours), and the hold is derived from the longest window (now 96 hours, ADR-0030). Slower round
   trips are a blind spot, measured rather than hidden by a short window.
 
+  **Missed, and caught by an integration test:** `PersonalDataIT` moved time three days ahead to pass the hold; with
+  a 96-hour hold that is no longer past it. The unit tests passed, and the change was pushed before the ITs ran
+  locally; `PersonalDataIT` caught it, and it now moves five days ahead.
+
   **Checked rather than assumed:** each of R02's three false positives and eleven overlaps was traced to its
   triggering transfers before the document described them; one false positive is the unlabelled middle hop of a
   round trip through a third account, which the strict definition keeps a false positive.
