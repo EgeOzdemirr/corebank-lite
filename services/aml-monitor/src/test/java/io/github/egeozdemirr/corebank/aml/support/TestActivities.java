@@ -47,8 +47,23 @@ public final class TestActivities {
     }
 
     public Movement movement(Direction direction, Money amount, Duration after) {
+        return movement(direction, amount, after, new AccountId(UUID.randomUUID()));
+    }
+
+    /** Money sent to this other account. */
+    public Movement outTo(AccountId counterparty, String amount, Duration after) {
+        return movement(Direction.OUTGOING, TestRules.lira(amount), after, counterparty);
+    }
+
+    /** Money that came from this other account. */
+    public Movement inFrom(AccountId counterparty, String amount, Duration after) {
+        return movement(Direction.INCOMING, TestRules.lira(amount), after, counterparty);
+    }
+
+    /** Each movement is with an account of its own unless one is given. */
+    public Movement movement(Direction direction, Money amount, Duration after, AccountId counterparty) {
         return new Movement(new EventId(UUID.randomUUID()), new TransferId(UUID.randomUUID()), account, direction,
-                amount, START.plus(after));
+                amount, START.plus(after), counterparty);
     }
 
     /** The account's history after these activities, in the order given. */

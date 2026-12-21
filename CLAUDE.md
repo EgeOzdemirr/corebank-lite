@@ -86,7 +86,7 @@ Context for AI assistants (and humans) working in this repository.
   without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
   same for the same seed, and nothing in it reads the clock (ArchUnit)). aml-monitor
   holds no Keycloak admin right and no GitHub token; Streams state and P4's own events hold no name. Its party hold
-  (ADR-0030, group `corebank.aml-monitor.party-hold`) keeps every posted transfer's IBANs and name for 48 hours,
+  (ADR-0030, group `corebank.aml-monitor.party-hold`) keeps every posted transfer's IBANs and name for 96 hours,
   encrypted under `AML_PII_KEYS`, IBANs searched only by HMAC (`AML_IBAN_INDEX_KEY`); a job keeps those of alerted
   transfers in `aml_alert_party`, which is erased in place, never deleted. The service refuses to start with a hold
   shorter than the longest rule window plus the late-arrival allowance. Sanctions lists (ADR-0031): synthetic files
@@ -167,7 +167,10 @@ infrastructure (implements application ports)
   opening that arrives after the account's transfers makes it evaluate them again (ADR-0028). `LabelledEvaluationTest` holds every rule to recall >= 0.90 and
   precision >= 0.80 on the generator's labelled traffic (five seeds of its own) and keeps `docs/aml-evaluation.md`'s
   tables equal to the run; a new rule brings its pattern, near misses and known blind spots to the generator (blind
-  spots are reported in their own table, never held to a bound).
+  spots are reported in their own table, never held to a bound). An alert triggered only by labelled patterns'
+  events, none its rule's own, is a pattern overlap, neither right nor wrong; one normal event keeps it a false
+  positive (ADR-0028). A rule's window comes from its typology, and the party hold is derived from the longest one,
+  never the other way round (ADR-0030).
 - Kafka rights come with the change that uses them: aml-monitor reads only the topics its topology consumes
   (`MonitoredTopics` and `infra/kafka/acls.sh` change together), and `KafkaAccessControlE2EIT` pins the refusals.
 - Kafka Streams (aml-monitor only): `application.id` starts with the service's group prefix, so its internal topics

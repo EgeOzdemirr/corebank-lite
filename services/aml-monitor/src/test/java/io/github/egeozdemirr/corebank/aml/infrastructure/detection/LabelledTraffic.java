@@ -68,7 +68,7 @@ final class LabelledTraffic {
                 GenerationSettings.class);
         return new GenerationSettings(seed, defaults.start(), defaults.days(), defaults.maximumPublicationLag(),
                 defaults.bank(), defaults.normal(), defaults.structuring(), defaults.passThrough(),
-                defaults.dormantAccount(), defaults.newAccount());
+                defaults.dormantAccount(), defaults.newAccount(), defaults.roundTrip());
     }
 
     static GeneratedTraffic generate(GenerationSettings settings) {

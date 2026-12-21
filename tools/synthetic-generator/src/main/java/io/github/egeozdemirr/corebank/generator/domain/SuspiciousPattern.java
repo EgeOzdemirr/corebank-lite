@@ -2,7 +2,7 @@ package io.github.egeozdemirr.corebank.generator.domain;
 
 /**
  * The patterns the generator hides among normal traffic, each with the monitoring rule it concerns (ADR-0028). The
- * first four are the rules' own patterns, which the rule is meant to find. The others are known blind spots: suspicious
+ * first five are the rules' own patterns, which the rule is meant to find. The others are known blind spots: suspicious
  * behaviour that gets past the rule by design, labelled {@link Expectation#EXPECTED_MISS} and reported apart from the
  * rules' precision and recall (docs/aml-evaluation.md). The rule ids are labels for the evaluation; the generator knows
  * no rule's parameters.
@@ -16,6 +16,8 @@ public enum SuspiciousPattern {
     DORMANT_ACCOUNT(RuleIds.DORMANT_ACCOUNT),
     /** A large transfer in the first days of a new account. */
     NEW_ACCOUNT(RuleIds.NEW_ACCOUNT),
+    /** A large amount sent to another account, most of which comes back from it within one to three days. */
+    ROUND_TRIP(RuleIds.ROUND_TRIP),
     /** Structuring's transfers, spread so far apart that no day holds more than one. */
     STRUCTURING_OVER_A_LONGER_WINDOW(RuleIds.STRUCTURING),
     /** Structuring's transfers within a day, split among one customer's accounts. */
@@ -27,7 +29,11 @@ public enum SuspiciousPattern {
     /** A large transfer into an account that was quiet for months, which stays there. */
     LARGE_INTO_A_DORMANT_ACCOUNT(RuleIds.DORMANT_ACCOUNT),
     /** A large transfer into an account in its first days, which stays there. */
-    LARGE_INTO_A_NEW_ACCOUNT(RuleIds.NEW_ACCOUNT);
+    LARGE_INTO_A_NEW_ACCOUNT(RuleIds.NEW_ACCOUNT),
+    /** A round trip through a third account: the money comes back, but from another account than it went to. */
+    ROUND_TRIP_THROUGH_A_THIRD_ACCOUNT(RuleIds.ROUND_TRIP),
+    /** A round trip whose money comes back from the account it went to, but only after more than three days. */
+    SLOW_ROUND_TRIP(RuleIds.ROUND_TRIP);
 
     private final String ruleId;
 
@@ -45,5 +51,6 @@ public enum SuspiciousPattern {
         static final String PASS_THROUGH = "R02";
         static final String DORMANT_ACCOUNT = "R03";
         static final String NEW_ACCOUNT = "R04";
+        static final String ROUND_TRIP = "R06";
     }
 }

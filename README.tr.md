@@ -146,7 +146,7 @@ flowchart LR
 | `services/notification-service` | bitti | Sonuçlanan, başarısız olan ve ters kayda alınan havaleleri iki hesap sahibine simüle edilmiş e-posta ve SMS ile bildirir; HTTP API'si yok |
 | `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için müşteri rızaları: üçüncü taraflar ve müşteriler için rıza API'si, onayda account-service ile sahiplik denetimi, süre dolum işi, verilen ve kapanan rızaların yayınlanması, her okumada rızaya ve account-service'e yeniden bakılan hesap bilgisi (hesaplar, bakiyeler, hareketler) ve ödeme başlatma: müşterinin onayladığı ödemeler transfer-service'in ödeme başlatma API'si üzerinden havaleye dönüşür, canlı izlenir; alıcı bilgisi şifrelenir ve ödeme kesinleşince silinir (ADR-0026) |
 | `frontend/panel` | bitti | Personel için yönetim paneli: ayrıcalıksız (root olmayan) kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
-| `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur, geçersiz olayları dead-letter topic'ine gönderir ve R01-R04 kurallarının (parçalı işlem, hızlı geçiş, uyuyan ve yeni hesap) alarmlarını kural sürümleriyle üretip saklar |
+| `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur, geçersiz olayları dead-letter topic'ine gönderir ve R01-R04 ile R06 kurallarının (parçalı işlem, hızlı geçiş, uyuyan ve yeni hesap, gidiş-dönüş) alarmlarını kural sürümleriyle üretip saklar |
 | `services/itgc-controls` | planlandı (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsız, kanıt paketleriyle (ADR-0028) |
 | `tools/synthetic-generator` | yapılıyor (P4) | Etiketli şüpheli örüntüler içeren sentetik olaylar; P4 P1 olmadan çalışır ve ölçülür (ADR-0028). Şemalara göre denetlenen ve aynı seed için hep aynı olan hesap açılışları ve gerçekleşen transferler üretir; parçalı işlem, hızlı geçiş, uyuyan hesap ve yeni hesap örüntülerini ve bunların "neredeyse" örneklerini dosyaya ya da Kafka'ya yazar |
 | `infra/k8s` | bitti | Servislerin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
@@ -557,7 +557,7 @@ Kabul ölçütleri:
 
 | Ölçüt | Durum |
 | --- | --- |
-| Her kuralın etiketli sentetik veriyle ölçülen isabet (precision) ve yakalama (recall) oranı burada bir tabloda | sürüyor: R01-R04 her derlemede ölçülüyor ([docs/aml-evaluation.md](docs/aml-evaluation.md), İngilizce); tablo P4 kapanırken buraya gelir |
+| Her kuralın etiketli sentetik veriyle ölçülen isabet (precision) ve yakalama (recall) oranı burada bir tabloda | sürüyor: R01-R04 ve R06 her derlemede ölçülüyor ([docs/aml-evaluation.md](docs/aml-evaluation.md), İngilizce); tablo P4 kapanırken buraya gelir |
 | Bir alarmın detayı onu tetikleyen işlemleri ve kuralının sürümünü gösterir | açık |
 | Bilerek eklenen her görevler ayrılığı çakışmasını ve onaysız değişikliği kontroller bulur | açık |
 | Bir kanıt paketinin özeti yeniden hesaplandığında eşleşir | açık |

@@ -138,7 +138,7 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
 
 Its party hold (ADR-0030) reads `banking.transfers.posted.v1` as well, in the group `corebank.aml-monitor.party-hold`;
 the topic and the prefix are granted above, so it needs no grant of its own. It holds every transfer's IBANs and
-beneficiary name for 48 hours, encrypted under `AML_PII_KEYS`, and keeps those of alerted transfers.
+beneficiary name for 96 hours, encrypted under `AML_PII_KEYS`, and keeps those of alerted transfers.
 
 audit-service reads the prefix `banking.aml.`, so P4's events enter the hash chain. A rule that needs another topic
 adds its grant in the change that uses it.
@@ -197,8 +197,8 @@ Keycloak, not in Kafka or the audit trail (ADR-0012).
 - keyed as the table says, with the relay's headers (`eventId`, `eventType`, `schemaVersion`) and the full envelope:
   a new `eventId` per event, one `correlationId` per simulated request, `occurredAt` in event time (each account's
   events in order, the topics a few minutes out of order, as P1's relays publish them), user actors only;
-- `AccountOpened` and `TransferPosted` so far, with the patterns of rules R01 to R04 (structuring, pass-through,
-  dormant and new accounts), a near miss for each and six known blind spots (`EXPECTED_MISS`, behaviour a rule
+- `AccountOpened` and `TransferPosted` so far, with the patterns of rules R01 to R04 and R06 (structuring,
+  pass-through, dormant and new accounts, round trips), a near miss for each and eight known blind spots (`EXPECTED_MISS`, behaviour a rule
   misses by design; `docs/aml-evaluation.md`), labelled in `labels.jsonl` by event ids only; the patterns of later
   rules come with those rules;
 - normal traffic from a 30-day warm-up before the period, so that accounts in use have a history when it starts;

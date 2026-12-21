@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.aml.domain.rule.DormantAccountParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.Money;
 import io.github.egeozdemirr.corebank.aml.domain.rule.NewAccountParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.PassThroughParameters;
+import io.github.egeozdemirr.corebank.aml.domain.rule.RoundTripParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.Ratio;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
@@ -43,9 +44,14 @@ public final class TestRules {
                 new PassThroughParameters(Duration.ofHours(24), ratio("0.9"), lira("25000")));
     }
 
-    /** The four rules as aml-rules.yml's first versions hold them. */
+    /** The rules as aml-rules.yml's first versions hold them. */
     public static RuleSet firstVersions() {
-        return ruleSet(structuring(1, "1.00"), passThrough(1), dormantAccount(1), newAccount(1));
+        return ruleSet(structuring(1, "1.00"), passThrough(1), dormantAccount(1), newAccount(1), roundTrip(1));
+    }
+
+    public static RuleDefinition roundTrip(int version) {
+        return new RuleDefinition(new RuleVersion(version), new RuleWeight(new BigDecimal("1.50")),
+                new RoundTripParameters(Duration.ofHours(72), ratio("0.8"), lira("25000")));
     }
 
     public static RuleDefinition newAccount(int version) {

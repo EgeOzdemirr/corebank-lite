@@ -16,20 +16,26 @@ import java.util.stream.Collectors;
  * One rule's result on labelled traffic (docs/aml-evaluation.md). An alert hits a label when it is on the label's
  * account and shares a triggering event with it. Alerts that hit a known blind spot are left out: the activity is
  * suspicious, so such an alert is not a false positive, and it is not the rule's own pattern either (see
- * {@link BlindSpotScore}). A true positive hits a suspicious pattern of its rule; every other
- * alert is a false positive, whether it hit one of the rule's near misses, was triggered by an event of another
- * labelled pattern (an account on the other side of one), or neither. A suspicious pattern no alert of its rule hit is
- * missed.
+ * {@link BlindSpotScore}). A true positive hits a suspicious pattern of its rule. An alert that hit one of the rule's
+ * own near misses is a false positive: that is what near misses test. Of the other alerts, one whose triggering events
+ * all belong to labelled patterns (any rule's pattern, near miss or blind spot) is a pattern overlap, counted neither
+ * as a true nor as a false positive: an account on the other side of two schemes really did what the rule looks for,
+ * as mule accounts serving more than one scheme do (ADR-0028, amendment of 2026-12-21). One triggering event of normal
+ * traffic keeps an alert a false positive, beside other patterns when another of its events is labelled. A suspicious
+ * pattern no alert of its rule hit is missed.
  *
  * @param patterns suspicious patterns labelled for the rule
  * @param found those an alert of the rule hit
  * @param alerts alerts the rule raised, apart from those on blind spots
  * @param truePositives alerts that hit a suspicious pattern of the rule
  * @param onNearMisses false positives that hit one of the rule's near misses
- * @param besideOtherPatterns other false positives triggered by an event of another labelled pattern
+ * @param besideOtherPatterns other false positives triggered by an event of a labelled pattern and one of normal
+ *     traffic
+ * @param patternOverlaps alerts triggered only by events of labelled patterns, none the rule's own: neither true nor
+ *     false positives
  */
 record RuleScore(String ruleId, int patterns, int found, int alerts, int truePositives, int onNearMisses,
-                 int besideOtherPatterns) {
+                 int besideOtherPatterns, int patternOverlaps) {
 
     private static final int SCALE = 3;
 
@@ -38,14 +44,20 @@ record RuleScore(String ruleId, int patterns, int found, int alerts, int truePos
         List<Label> nearMisses = labelsOf(ruleId, Expectation.NEAR_MISS, labels);
         List<Label> blindSpots = labels.stream().filter(label -> label.expectation() == Expectation.EXPECTED_MISS)
                 .toList();
+        Set<UUID> labelledEvents = labels.stream().flatMap(label -> label.eventIds().stream()).map(EventId::value)
+                .collect(Collectors.toSet());
         List<RaisedAlert> raised = alerts.stream()
                 .filter(alert -> alert.ruleId().equals(ruleId) && !hitsAny(alert, blindSpots)).toList();
         List<RaisedAlert> wrong = raised.stream().filter(alert -> !hitsAny(alert, patterns)).toList();
         List<RaisedAlert> notOnNearMisses = wrong.stream().filter(alert -> !hitsAny(alert, nearMisses)).toList();
+        List<RaisedAlert> overlaps = notOnNearMisses.stream()
+                .filter(alert -> labelledEvents.containsAll(alert.triggeringEventIds())).toList();
         return new RuleScore(ruleId, patterns.size(),
                 count(patterns, label -> raised.stream().anyMatch(alert -> hits(alert, label))),
                 raised.size(), raised.size() - wrong.size(), wrong.size() - notOnNearMisses.size(),
-                count(notOnNearMisses, alert -> labels.stream().anyMatch(label -> sharesAnEvent(alert, label))));
+                count(notOnNearMisses, alert -> !overlaps.contains(alert)
+                        && alert.triggeringEventIds().stream().anyMatch(labelledEvents::contains)),
+                overlaps.size());
     }
 
     /** Both results together, as if one run had held the traffic of both: precision and recall over all of it. */
@@ -55,19 +67,31 @@ record RuleScore(String ruleId, int patterns, int found, int alerts, int truePos
         }
         return new RuleScore(ruleId, patterns + other.patterns, found + other.found, alerts + other.alerts,
                 truePositives + other.truePositives, onNearMisses + other.onNearMisses,
-                besideOtherPatterns + other.besideOtherPatterns);
+                besideOtherPatterns + other.besideOtherPatterns, patternOverlaps + other.patternOverlaps);
     }
 
     int falsePositives() {
-        return alerts - truePositives;
+        return alerts - truePositives - patternOverlaps;
     }
 
     int missed() {
         return patterns - found;
     }
 
-    /** The share of the rule's alerts that were right; one when it raised none, as nothing it said was wrong. */
+    /**
+     * The share of the rule's true and false positives that were right; one when it raised none, as nothing it said
+     * was wrong. Pattern overlaps are neither.
+     */
     BigDecimal precision() {
+        int judged = truePositives + falsePositives();
+        return judged == 0 ? BigDecimal.ONE.setScale(SCALE) : ratio(truePositives, judged);
+    }
+
+    /**
+     * Precision as defined before 2026-12-21, every pattern overlap a false positive: reported beside
+     * {@link #precision()}, never held to a bound.
+     */
+    BigDecimal precisionCountingOverlapsAsFalse() {
         return alerts == 0 ? BigDecimal.ONE.setScale(SCALE) : ratio(truePositives, alerts);
     }
 
