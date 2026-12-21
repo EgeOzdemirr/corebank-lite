@@ -34,26 +34,33 @@ needed) and art. 7 with the regulation on erasure (periodic destruction once the
 - **The hold job (`aml-party-hold`, `system:aml-party-hold`, ShedLock, every minute)** does three things in this order,
   each in a transaction of its own: it copies the held parties of alerted transfers into `aml_alert_party`, marks
   alerted transfers whose parties can no longer arrive as `UNAVAILABLE`, and deletes every held row older than the hold
-  (`corebank.aml.parties.hold`, 48 hours), alerted or not.
+  (`corebank.aml.parties.hold`, 96 hours), alerted or not.
 
 The copy is made by the job, not by the alert store's consumer as first proposed. Detection (Kafka Streams) and the
 holding consumer run apart, so an alert may be stored before or after the parties of its transfers are held. A job
 that runs after both have committed needs no order between them; the alert store would have to wait for, or miss,
 parties that arrive after the alert. ADR-0028's late-opening fix came from the same kind of race.
 
-### Minimisation: why every transfer is held, and why 48 hours
+### Minimisation: why every transfer is held, and why 96 hours
 
 Holding the parties of transfers that will never be part of an alert is processing personal data without an alert.
-It is proportionate for three reasons:
+It is proportionate for four reasons:
 
 - **The obligation covers every transaction.** Monitoring under Law No. 5549 is not limited to suspicious transfers;
   every transfer is examined, and its parties must be at hand until it is clear whether it is part of an alert.
-- **48 hours is the shortest period that serves the purpose.** The hold must outlast the longest rule window
-  (24 hours for the rules in force), the allowance for late events (`corebank.aml.parties.late-arrival-allowance`,
-  12 hours: a late account opening, a consumer catching up) and the job's interval. 48 hours leaves room for a
-  detection outage of about half a day; anything longer gains little and keeps more.
+- **The hold follows the rules, never the other way round.** A rule's window comes from its typology: how long the
+  behaviour it looks for takes. The hold is then derived from the longest window: it must outlast that window, the
+  allowance for late events (`corebank.aml.parties.late-arrival-allowance`, 12 hours: a late account opening, a
+  consumer catching up) and the job's interval. The longest window is R06's (round trips, P4's PR 13): 72 hours,
+  because money sent out and brought back within one to three days is the pattern. 72 hours, 12 hours and a minute
+  make just over 84 hours; 96 hours (4 days) leaves about 12 hours beyond the allowance for an outage of the hold job
+  itself. When the hold was decided the longest window was 24 hours and the hold 48; it became 96 with R06. A rule
+  that needs a longer window brings a longer hold, decided here, in the same change.
+- **96 hours is short, and the data is encrypted for all of it.** Names and IBANs are held only under
+  `AML_PII_KEYS`, IBANs searched only by their keyed hash, and every row is deleted when the hold ends, whether or
+  not it was ever read. Nothing is kept longer unless a transfer is part of an alert.
 - **It adds no exposure P1 does not already have.** P1's topics keep the same names and IBANs in plain text for 7 days
-  (`KAFKA_TOPIC_RETENTION_MS`, ADR-0014's known limit). The hold keeps them for 2 days, encrypted.
+  (`KAFKA_TOPIC_RETENTION_MS`, ADR-0014's known limit). The hold keeps them for 4 days, encrypted.
 
 **The hold is checked against the rules when the service starts.** The service refuses to start
 (`PartyHoldTooShortException`) unless the hold is longer than the longest rule window plus the late-arrival allowance
@@ -66,7 +73,7 @@ parties of its alerts without anyone noticing.
   run without P1 (ADR-0028, project `corebank-p4`), where there is no transfer-service to ask. It would also need a new
   trust between services: a client and role for aml-monitor and a gRPC API of transfer-service that reads any transfer's
   parties, a right no service has today (ADR-0013). A reader of every transfer's parties is a larger exposure than a
-  48-hour encrypted hold.
+  96-hour encrypted hold.
 - **Read the event again from Kafka by offset when the alert is stored.** Rejected: the alert would depend on the
   topic's retention and on the offset being known, the read would need a consumer outside any group's ordering, and the
   synthetic generator's record timestamps are send times, not event times, so a search by time is unreliable.
@@ -120,7 +127,7 @@ parties of its alerts without anyone noticing.
 
 ## Consequences
 
-- Every posted transfer's parties are processed by aml-monitor for up to 48 hours, encrypted, and only those of
+- Every posted transfer's parties are processed by aml-monitor for up to 96 hours, encrypted, and only those of
   alerted transfers are kept longer. Names and IBANs never reach P4's events, Streams state or logs.
 - aml-monitor needs two new secrets, `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY`, and does not start without them.
   `scripts/update-env.sh` adds them to an existing `.env` if they have no value, and never replaces one: data encrypted
@@ -132,7 +139,7 @@ parties of its alerts without anyone noticing.
 
 ## Known limits
 
-- **The periods need legal confirmation.** The 48-hour hold, 90 days and 8 years are proposals; the bank's legal and
+- **The periods need legal confirmation.** The 96-hour hold, 90 days and 8 years are proposals; the bank's legal and
   compliance function confirms them, and they come from configuration, never from code.
 - **Kafka still holds the parties in plain text for 7 days** (ADR-0014's known limit). The hold does not widen that
   exposure, and it cannot reduce it.

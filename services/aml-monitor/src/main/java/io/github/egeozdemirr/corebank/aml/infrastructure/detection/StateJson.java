@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.Currency;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -46,6 +47,7 @@ final class StateJson {
     private static final String AMOUNT = "amount";
     private static final String CURRENCY = "currency";
     private static final String MOVEMENTS = "movements";
+    private static final String COUNTERPARTY = "counterparty";
     private static final String LATEST_MOVEMENT_AT = "latestMovementAt";
     private static final String ALERTED_UNTIL = "alertedUntil";
 
@@ -76,7 +78,8 @@ final class StateJson {
                     .put(TRANSFER_ID, movement.transferId().toString())
                     .put(DIRECTION, movement.direction().name())
                     .put(AMOUNT, movement.amount().amount().toPlainString())
-                    .put(CURRENCY, movement.amount().currency().getCurrencyCode());
+                    .put(CURRENCY, movement.amount().currency().getCurrencyCode())
+                    .put(COUNTERPARTY, Objects.toString(movement.counterparty(), null));
         };
     }
 
@@ -89,7 +92,8 @@ final class StateJson {
         }
         return new Movement(eventId, new TransferId(uuid(node, TRANSFER_ID)), account,
                 Direction.valueOf(text(node, DIRECTION)),
-                new Money(new BigDecimal(text(node, AMOUNT)), Currency.getInstance(text(node, CURRENCY))), at);
+                new Money(new BigDecimal(text(node, AMOUNT)), Currency.getInstance(text(node, CURRENCY))), at,
+                counterparty(node));
     }
 
     private ObjectNode write(AccountHistory history) {
@@ -117,6 +121,12 @@ final class StateJson {
                         entry -> Instant.parse(entry.getValue().stringValue())));
         return AccountHistory.restored(new AccountId(uuid(node, ACCOUNT)), opening, movements, latestMovementAt,
                 alertedUntil);
+    }
+
+    /** State written before counterparties were kept has none (R06); such a movement is with no account. */
+    private static AccountId counterparty(JsonNode node) {
+        JsonNode counterparty = node.get(COUNTERPARTY);
+        return counterparty == null || counterparty.isNull() ? null : new AccountId(uuid(node, COUNTERPARTY));
     }
 
     private static UUID uuid(JsonNode node, String field) {

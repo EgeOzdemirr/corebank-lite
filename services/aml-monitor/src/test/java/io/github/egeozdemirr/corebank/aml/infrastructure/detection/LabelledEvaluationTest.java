@@ -37,7 +37,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * limits in docs/aml-evaluation.md). The traffic follows the generator's own settings with seeds of the evaluation's
  * own, never the generator's default one, which the rules were developed against; besides the patterns it holds
  * their near misses and normal traffic. On every seed each rule finds at least {@link #MINIMUM_RECALL} of its
- * patterns, and at least {@link #MINIMUM_PRECISION} of its alerts are right. The traffic also holds known blind
+ * patterns, and at least {@link #MINIMUM_PRECISION} of its true and false positives are right; alerts triggered only by
+ * other labelled patterns' events are neither ({@link RuleScore}). The traffic also holds known blind
  * spots, suspicious behaviour a rule does not cover by design; they are reported, not held to a bound. The same
  * traffic delivered with every account's opening after the account's first transfer must raise the same alerts.
  */
@@ -48,12 +49,12 @@ class LabelledEvaluationTest {
             141_421_356L);
     private static final BigDecimal MINIMUM_RECALL = new BigDecimal("0.90");
     private static final BigDecimal MINIMUM_PRECISION = new BigDecimal("0.80");
-    private static final int RULES_IN_FORCE = 4;
+    private static final int RULES_IN_FORCE = 5;
     private static final Path DOCUMENT = Path.of("../../docs/aml-evaluation.md");
     private static final String TABLE_HEAD = """
             | Rule | Patterns | Found | Alerts | True positives | False positives | On near misses \
-            | Beside other patterns | Precision | Recall | F1 |
-            | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+            | Beside other patterns | Pattern overlaps | Precision | Precision, earlier definition | Recall | F1 |
+            | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
             """;
 
     @TempDir
@@ -175,10 +176,11 @@ class LabelledEvaluationTest {
     }
 
     private static String table(List<RuleScore> scores) {
-        return scores.stream().map(score -> "| %s | %d | %d | %d | %d | %d | %d | %d | %s | %s | %s |%n".formatted(
-                        score.ruleId(), score.patterns(), score.found(), score.alerts(), score.truePositives(),
-                        score.falsePositives(), score.onNearMisses(), score.besideOtherPatterns(), score.precision(),
-                        score.recall(), score.f1()))
+        return scores.stream().map(score -> "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %s | %s | %s | %s |%n"
+                        .formatted(score.ruleId(), score.patterns(), score.found(), score.alerts(),
+                                score.truePositives(), score.falsePositives(), score.onNearMisses(),
+                                score.besideOtherPatterns(), score.patternOverlaps(), score.precision(),
+                                score.precisionCountingOverlapsAsFalse(), score.recall(), score.f1()))
                 .collect(Collectors.joining("", TABLE_HEAD, ""));
     }
 }

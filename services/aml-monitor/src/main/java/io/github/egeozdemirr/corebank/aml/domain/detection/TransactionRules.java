@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.domain.detection;
 import io.github.egeozdemirr.corebank.aml.domain.rule.DormantAccountParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.NewAccountParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.PassThroughParameters;
+import io.github.egeozdemirr.corebank.aml.domain.rule.RoundTripParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.StructuringParameters;
@@ -27,6 +28,7 @@ public final class TransactionRules {
             case PassThroughParameters passThrough -> new PassThroughRule(definition, passThrough);
             case DormantAccountParameters dormantAccount -> new DormantAccountRule(definition, dormantAccount);
             case NewAccountParameters newAccount -> new NewAccountRule(definition, newAccount);
+            case RoundTripParameters roundTrip -> new RoundTripRule(definition, roundTrip);
         };
     }
 }

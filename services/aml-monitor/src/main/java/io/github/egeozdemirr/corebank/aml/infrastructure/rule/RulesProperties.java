@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.aml.domain.rule.Money;
 import io.github.egeozdemirr.corebank.aml.domain.rule.NewAccountParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.PassThroughParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.Ratio;
+import io.github.egeozdemirr.corebank.aml.domain.rule.RoundTripParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
@@ -25,7 +26,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("corebank.aml.rules")
 public record RulesProperties(
         Currency currency, Structuring structuring, PassThrough passThrough, DormantAccount dormantAccount,
-        NewAccount newAccount) {
+        NewAccount newAccount, RoundTrip roundTrip) {
 
     public RulesProperties {
         Objects.requireNonNull(currency, "corebank.aml.rules.currency");
@@ -33,11 +34,12 @@ public record RulesProperties(
         Objects.requireNonNull(passThrough, "corebank.aml.rules.pass-through");
         Objects.requireNonNull(dormantAccount, "corebank.aml.rules.dormant-account");
         Objects.requireNonNull(newAccount, "corebank.aml.rules.new-account");
+        Objects.requireNonNull(roundTrip, "corebank.aml.rules.round-trip");
     }
 
     public RuleSet toRuleSet() {
         return new RuleSet(List.of(structuringDefinition(), passThroughDefinition(), dormantAccountDefinition(),
-                newAccountDefinition()));
+                newAccountDefinition(), roundTripDefinition()));
     }
 
     private RuleDefinition structuringDefinition() {
@@ -59,6 +61,11 @@ public record RulesProperties(
     private RuleDefinition newAccountDefinition() {
         return definition(newAccount.version(), newAccount.weight(), new NewAccountParameters(
                 newAccount.periodAfterOpening(), money(newAccount.minimumAmount())));
+    }
+
+    private RuleDefinition roundTripDefinition() {
+        return definition(roundTrip.version(), roundTrip.weight(), new RoundTripParameters(
+                roundTrip.window(), ratio(roundTrip.minimumReturnedShare()), money(roundTrip.minimumAmount())));
     }
 
     private static RuleDefinition definition(int version, BigDecimal weight, RuleParameters parameters) {
@@ -89,5 +96,10 @@ public record RulesProperties(
 
     /** R04. */
     public record NewAccount(int version, BigDecimal weight, Duration periodAfterOpening, BigDecimal minimumAmount) {
+    }
+
+    /** R06. */
+    public record RoundTrip(int version, BigDecimal weight, Duration window, BigDecimal minimumReturnedShare,
+            BigDecimal minimumAmount) {
     }
 }

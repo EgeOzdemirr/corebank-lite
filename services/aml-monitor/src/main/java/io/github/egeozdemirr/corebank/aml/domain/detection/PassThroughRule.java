@@ -40,10 +40,7 @@ public final class PassThroughRule implements TransactionRule {
         if (!(latest instanceof Movement transfer)) {
             return Optional.empty();
         }
-        List<Movement> known = Stream.concat(before.unalerted(ruleId()).stream()
-                        .filter(earlier -> !earlier.equals(transfer)), Stream.of(transfer))
-                .sorted(AccountActivity.CHRONOLOGICAL)
-                .toList();
+        List<Movement> known = UnalertedMovements.withLatest(before, ruleId(), transfer);
         return known.stream()
                 .filter(incoming -> incoming.isIncoming() && incoming.isAtLeast(parameters.minimumIncoming()))
                 .flatMap(incoming -> passedThrough(incoming, known, transfer).stream())

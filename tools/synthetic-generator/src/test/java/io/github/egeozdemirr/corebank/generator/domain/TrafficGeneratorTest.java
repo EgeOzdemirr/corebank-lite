@@ -40,7 +40,7 @@ class TrafficGeneratorTest {
     }
 
     @ParameterizedTest
-    @EnumSource(names = {"STRUCTURING", "PASS_THROUGH", "DORMANT_ACCOUNT", "NEW_ACCOUNT"})
+    @EnumSource(names = {"STRUCTURING", "PASS_THROUGH", "DORMANT_ACCOUNT", "NEW_ACCOUNT", "ROUND_TRIP"})
     void eachPattern_isLabelledAsOftenAsConfigured(SuspiciousPattern pattern) {
         assertThat(labels(pattern, Expectation.SUSPICIOUS)).hasSize(TestSettings.INSTANCES);
         assertThat(labels(pattern, Expectation.NEAR_MISS)).hasSize(TestSettings.NEAR_MISSES);
@@ -48,7 +48,7 @@ class TrafficGeneratorTest {
     }
 
     @ParameterizedTest
-    @EnumSource(names = {"STRUCTURING", "PASS_THROUGH", "DORMANT_ACCOUNT", "NEW_ACCOUNT"},
+    @EnumSource(names = {"STRUCTURING", "PASS_THROUGH", "DORMANT_ACCOUNT", "NEW_ACCOUNT", "ROUND_TRIP"},
             mode = EnumSource.Mode.EXCLUDE)
     void eachBlindSpot_isLabelledAsAnExpectedMissAsOftenAsConfigured(SuspiciousPattern blindSpot) {
         assertThat(TRAFFIC.labels()).filteredOn(label -> label.pattern() == blindSpot)
@@ -137,6 +137,49 @@ class TrafficGeneratorTest {
         for (Label label : labels(SuspiciousPattern.SLOW_PASS_THROUGH, Expectation.EXPECTED_MISS)) {
             assertThat(Duration.between(label.from(), label.until()))
                     .isBetween(TestSettings.SLOW_DELAY_FROM, TestSettings.SLOW_DELAY_TO);
+        }
+    }
+
+    @Test
+    void roundTrip_bringsMostOfItBackFromWhereItWent_aNearMissLittle_andBlindSpotsThroughAThirdAccountOrLate() {
+        for (Label label : labels(SuspiciousPattern.ROUND_TRIP, Expectation.SUSPICIOUS)) {
+            TransferPosting sent = postings(label).getFirst();
+            TransferPosting back = postings(label).getLast();
+            assertThat(sent.source().accountId()).isEqualTo(label.subject());
+            assertThat(back.source().accountId()).isEqualTo(sent.target().accountId());
+            assertThat(back.target().accountId()).isEqualTo(label.subject());
+            assertThat(Duration.between(sent.occurredAt(), back.occurredAt()))
+                    .isBetween(TestSettings.RETURN_DELAY_FROM, TestSettings.RETURN_DELAY_TO);
+            assertThat(back.amount().amount())
+                    .isGreaterThanOrEqualTo(sent.amount().amount().multiply(TestSettings.RETURNED_RATIO_FROM)
+                            .setScale(2, RoundingMode.HALF_EVEN))
+                    .isLessThanOrEqualTo(sent.amount().amount());
+        }
+        for (Label label : labels(SuspiciousPattern.ROUND_TRIP, Expectation.NEAR_MISS)) {
+            BigDecimal sent = postings(label).getFirst().amount().amount();
+            assertThat(postings(label).getLast().amount().amount())
+                    .isLessThanOrEqualTo(sent.multiply(TestSettings.NEAR_MISS_RATIO_TO));
+        }
+        for (Label label : labels(SuspiciousPattern.ROUND_TRIP_THROUGH_A_THIRD_ACCOUNT, Expectation.EXPECTED_MISS)) {
+            TransferPosting sent = postings(label).getFirst();
+            TransferPosting back = postings(label).getLast();
+            assertThat(postings(label)).hasSize(2);
+            assertThat(sent.source().accountId()).isEqualTo(label.subject());
+            assertThat(back.target().accountId()).isEqualTo(label.subject());
+            assertThat(back.source().accountId()).isNotEqualTo(sent.target().accountId())
+                    .isNotEqualTo(label.subject());
+            assertThat(TRAFFIC.events()).anySatisfy(event -> assertThat(event).isInstanceOfSatisfying(
+                    TransferPosting.class, hop -> {
+                        assertThat(hop.source().accountId()).isEqualTo(sent.target().accountId());
+                        assertThat(hop.target().accountId()).isEqualTo(back.source().accountId());
+                    }));
+        }
+        for (Label label : labels(SuspiciousPattern.SLOW_ROUND_TRIP, Expectation.EXPECTED_MISS)) {
+            TransferPosting sent = postings(label).getFirst();
+            TransferPosting back = postings(label).getLast();
+            assertThat(back.source().accountId()).isEqualTo(sent.target().accountId());
+            assertThat(Duration.between(sent.occurredAt(), back.occurredAt()))
+                    .isBetween(TestSettings.SLOW_RETURN_DELAY_FROM, TestSettings.SLOW_RETURN_DELAY_TO);
         }
     }
 

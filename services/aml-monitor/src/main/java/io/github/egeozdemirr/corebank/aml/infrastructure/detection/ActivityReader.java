@@ -21,7 +21,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * Reads what the rules need from a monitored event's payload (ADR-0028): account and transfer ids, amounts and times.
  * Names and IBANs are never read, so they never reach Kafka Streams state. A transfer becomes two activities: money
- * leaving its source account and arriving at its target, each at the time the event happened.
+ * leaving its source account and arriving at its target, each at the time the event happened and each naming the
+ * other account.
  */
 final class ActivityReader {
 
@@ -41,11 +42,11 @@ final class ActivityReader {
     private static List<AccountActivity> movements(JsonNode payload, EventId eventId, Instant occurredAt) {
         TransferId transferId = new TransferId(JsonFields.uuid(payload, "transferId"));
         Money amount = money(JsonFields.object(payload, AMOUNT));
+        AccountId source = account(payload, "sourceAccountId");
+        AccountId target = account(payload, "targetAccountId");
         return List.of(
-                new Movement(eventId, transferId, account(payload, "sourceAccountId"), Direction.OUTGOING, amount,
-                        occurredAt),
-                new Movement(eventId, transferId, account(payload, "targetAccountId"), Direction.INCOMING, amount,
-                        occurredAt));
+                new Movement(eventId, transferId, source, Direction.OUTGOING, amount, occurredAt, target),
+                new Movement(eventId, transferId, target, Direction.INCOMING, amount, occurredAt, source));
     }
 
     private static AccountId account(JsonNode payload, String field) {

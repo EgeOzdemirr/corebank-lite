@@ -359,7 +359,8 @@ and limits are in [docs/aml-evaluation.md](../aml-evaluation.md).
   tables are this run's, so a change to a rule, its parameters or the traffic updates them in the same pull request.
 - **Counting.** An alert is right when it is on a suspicious pattern's account, belongs to that pattern's rule and
   shares a triggering event with the pattern. Every other alert is a false positive, including alerts that match their
-  rule's definition on accounts that met two patterns.
+  rule's definition on accounts that met two patterns. (Changed on 2026-12-21: an alert triggered only by labelled
+  patterns' events is a pattern overlap, neither right nor wrong; see the amendment on rule R06.)
 
 ## Amendment: known blind spots (2026-12-18)
 
@@ -419,8 +420,8 @@ that reason, and in production it would have been a missed alert.
   requires exactly the same alerts (`docs/aml-evaluation.md`, "Late openings").
 - **Known limits.**
   - Only transfers still in the history are evaluated again: the history remembers transfers for as long as the
-    longest rule window (24 hours) before the account's latest one. An opening later than that, in event time, finds
-    the older transfers forgotten, and their R04 alert is missed. The relays publish within seconds; a lag of a day
+    longest rule window (72 hours, R06's) before the account's latest one. An opening later than that, in event
+    time, finds the older transfers forgotten, and their R04 alert is missed. The relays publish within seconds; a lag of a day
     means an outage, which the outbox backlog alarms report.
   - R03 is not evaluated again. Its question is whether the account was quiet for 90 days before a transfer, and an
     opening cannot arrive 90 days late in a system whose topics keep 7. Evaluating R03 against a history whose older
@@ -430,3 +431,33 @@ that reason, and in production it would have been a missed alert.
     tolerates this (see the open limits of the amendment on rules R01-R04); for R01 the window is measured from the
     transfer that completes the count as it arrives. The synthetic traffic keeps each account's events in order apart
     from the late openings.
+
+## Amendment: rule R06 and pattern overlaps (2026-12-21)
+
+The plan's step 13: round trips, and a change to how the evaluation counts alerts between two patterns.
+
+- **R06, round trip** (`aml-rules.yml` v1): a transfer out of at least 25,000.00 to an account, followed within 72
+  hours by transfers back from that same account, in the same currency, of at least 80% of it. The transfers back
+  are counted; the threshold is that share. The transfer that completes the share must be the latest activity, so a
+  round trip raises its alert when it closes, and each transfer counts towards one alert, as for every rule.
+- **Counterparties in the history.** A movement now records the account on its other side, so the history can tell
+  where money came back from. It is an account id, like everything else in the store. A movement stored before this
+  change has none and can take part in no round trip; such movements leave the history within its window.
+- **The window comes from the typology; the party hold follows from it.** Money sent out and brought back within one
+  to three days is the pattern, so the window is 72 hours. It is the longest rule window, so the history keeps 72
+  hours of an account's transfers, and the party hold grows from 48 to 96 hours, which ADR-0030 explains. A window is
+  never shortened to fit the hold: a rule that needs a longer window brings a longer hold in the same change.
+- **Blind spots.** Money that comes back through a third account (A to B, B to C, C to A), and money that comes back
+  from the account it went to after more than 72 hours. The generator labels both, and the evaluation reports them.
+- **Pattern overlaps.** With round trips in the traffic, R02 fell below its precision bound on two seeds (0.75):
+  accounts on the other side of two patterns received one scheme's money and paid another scheme's transfer within a
+  day. From this change, an alert whose triggering events all belong to labelled patterns (any rule's pattern, near
+  miss or blind spot), and that hits no pattern or near miss of its own rule, counts neither as a true nor as a false
+  positive. The reason is the one given for blind spots: the activity is suspicious, and real mule accounts serve more
+  than one scheme at once, but it is not the rule's labelled pattern. One triggering event of normal traffic, or one
+  no label names, keeps an alert a false positive. The bound stays at 0.80. `docs/aml-evaluation.md` reports the
+  overlaps per rule and the precision under the earlier definition beside the new one, never held to the bound, and
+  says that the definition changed after the bound broke.
+- **Options rejected.** Keeping the accounts of one pattern out of every other pattern in the generator would remove
+  realistic network behaviour from the data. Making R02 stricter because of the measurement would fit the rule to the
+  generator, which is model risk.

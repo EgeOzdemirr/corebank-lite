@@ -79,14 +79,14 @@ class DetectorTest {
 
     @Test
     void transfersAreRememberedForTheLongestWindow() {
-        assertThat(detector.memory()).isEqualTo(hours(24));
+        assertThat(detector.memory()).as("R06's window").isEqualTo(hours(72));
         assertThat(new Detector(List.of()).memory()).isZero();
 
         Detection detection = detector.detect(account.history(account.out("10", hours(0))),
-                account.out("10", days(2)));
+                account.out("10", days(4)));
 
         assertThat(detection.history().movements()).hasSize(1);
-        assertThat(detection.history().latestMovementAt()).contains(TestActivities.START.plus(days(2)));
+        assertThat(detection.history().latestMovementAt()).contains(TestActivities.START.plus(days(4)));
     }
 
     /** The opening arrives after the transfers: the same alerts as in time, the late ones reported with it. */

@@ -7,6 +7,7 @@ import io.github.egeozdemirr.corebank.generator.domain.scenario.DormantAccountSe
 import io.github.egeozdemirr.corebank.generator.domain.scenario.NewAccountSettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.NormalTrafficSettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.PassThroughSettings;
+import io.github.egeozdemirr.corebank.generator.domain.scenario.RoundTripSettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.StructuringSettings;
 import io.github.egeozdemirr.corebank.generator.support.TestSettings;
 import java.math.BigDecimal;
@@ -27,6 +28,7 @@ class SettingsTest {
     private static final BigDecimal EIGHTY_PER_CENT = new BigDecimal("0.8");
     private static final Duration HOUR = Duration.ofHours(1);
     private static final Duration DAY = Duration.ofDays(1);
+    private static final Duration TWO_DAYS = Duration.ofDays(2);
     private static final Currency TRY = Currency.getInstance("TRY");
 
     @ParameterizedTest(name = "{0}")
@@ -73,7 +75,12 @@ class SettingsTest {
                 invalid("new account near miss not later", () -> new NewAccountSettings(1, 1, DAY, DAY, TEN,
                         ONE_HUNDRED, 1)),
                 invalid("new account amounts", () -> new NewAccountSettings(1, 1, HOUR, DAY, BigDecimal.ZERO,
-                        ONE_HUNDRED, 1)));
+                        ONE_HUNDRED, 1)),
+                invalid("round trip near miss share not smaller",
+                        () -> roundTrip(NINETY_PER_CENT, HOUR, DAY, TWO_DAYS)),
+                invalid("round trip back before it can be", () -> roundTrip(EIGHTY_PER_CENT, DAY, HOUR, TWO_DAYS)),
+                invalid("round trip without a delay", () -> roundTrip(EIGHTY_PER_CENT, Duration.ZERO, DAY, TWO_DAYS)),
+                invalid("slow round trip not slower", () -> roundTrip(EIGHTY_PER_CENT, HOUR, DAY, DAY)));
     }
 
     static Stream<Arguments> validSettings() {
@@ -83,7 +90,8 @@ class SettingsTest {
                 Arguments.of("dormant", new DormantAccountSettings(0, 0, DAY.multipliedBy(2), DAY, 1, TEN, TEN,
                         ONE_HUNDRED, 0)),
                 Arguments.of("structuring", structuring(1, 1, NINETY_PER_CENT, BigDecimal.ONE, EIGHTY_PER_CENT)),
-                Arguments.of("pass-through", passThrough(EIGHTY_PER_CENT, DAY)));
+                Arguments.of("pass-through", passThrough(EIGHTY_PER_CENT, DAY)),
+                Arguments.of("round trip", roundTrip(EIGHTY_PER_CENT, HOUR, DAY, TWO_DAYS)));
     }
 
     private static StructuringSettings structuring(int instances, int nearMissTransfers, BigDecimal bandFrom,
@@ -96,6 +104,17 @@ class SettingsTest {
     private static PassThroughSettings passThrough(BigDecimal nearMissRatioTo, Duration slowDelayFrom) {
         return new PassThroughSettings(1, 1, TEN, ONE_HUNDRED, NINETY_PER_CENT, BigDecimal.ONE, HOUR,
                 new BigDecimal("0.1"), nearMissRatioTo, 1, slowDelayFrom, DAY.multipliedBy(2));
+    }
+
+    /**
+     * A round trip with a near miss's share up to the given one, back between the given delays, and slowly from the
+     * given one.
+     */
+    private static RoundTripSettings roundTrip(BigDecimal nearMissRatioTo, Duration returnDelayFrom,
+                                               Duration returnDelayTo, Duration slowDelayFrom) {
+        return new RoundTripSettings(1, 1, TEN, ONE_HUNDRED, NINETY_PER_CENT, BigDecimal.ONE, returnDelayFrom,
+                returnDelayTo, new BigDecimal("0.1"), nearMissRatioTo, 1, HOUR, DAY, 1, slowDelayFrom,
+                DAY.multipliedBy(3));
     }
 
     private static NormalTrafficSettings normal(int customers, BigDecimal amountFrom, BigDecimal amountTo) {

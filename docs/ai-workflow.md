@@ -1690,3 +1690,28 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     words of letters.
 
   **Not run locally:** as for PR 10, the owner's stack was running; the ITs and the end-to-end tests ran only in CI.
+- **Rule R06, round trips (PR 13, ADR-0028 and ADR-0030 amendments).** **Given:** the plan's step 13 (A to B to A,
+  window and returned share in YAML) and the owner's night rules.
+
+  **Stopped for the owner, and why:** with round trips in the traffic, R02 fell to a precision of 0.75 on two seeds,
+  below its bound, through accounts on the other side of two patterns. The evaluation document said the bound would
+  not move for R02, so the run stopped with the work pushed as WIP. An attempt to keep the round trip's other account
+  out of other patterns helped but did not lift R02 enough, and a bank twice the size did not either.
+
+  **Decided by the owner:** an alert triggered only by labelled patterns' events is a pattern overlap, neither a true
+  nor a false positive, while one normal event keeps it a false positive; the earlier precision stays beside the new
+  one, not held to the bound, with the reason and the earlier figures in `docs/aml-evaluation.md`. Separating the
+  patterns in the generator and a stricter R02 were both rejected. The keep-apart attempt above was undone with them.
+
+  **Wrong, and corrected by the owner:** the first R06 window was 32 hours, chosen so that the 48-hour party hold
+  still covered it. That ran the dependency backwards: a rule's window comes from its typology (money back within one
+  to three days, so 72 hours), and the hold is derived from the longest window (now 96 hours, ADR-0030). Slower round
+  trips are a blind spot, measured rather than hidden by a short window.
+
+  **Missed, and caught by an integration test:** `PersonalDataIT` moved time three days ahead to pass the hold; with
+  a 96-hour hold that is no longer past it. The unit tests passed, and the change was pushed before the ITs ran
+  locally; `PersonalDataIT` caught it, and it now moves five days ahead.
+
+  **Checked rather than assumed:** each of R02's three false positives and eleven overlaps was traced to its
+  triggering transfers before the document described them; one false positive is the unlabelled middle hop of a
+  round trip through a third account, which the strict definition keeps a false positive.

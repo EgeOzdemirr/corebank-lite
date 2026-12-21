@@ -107,10 +107,10 @@ corebank:
       # Longer than the topics keep events (7 days), so a duplicate within a topic's retention is always recognised.
       deduplication-window: 8d
     # The parties of every posted transfer, held encrypted so that those of the transfers an alert names can be kept
-    # (ADR-0030). The hold must outlast the longest rule window (24h), the late-arrival allowance and the interval
-    # together, or the service does not start: 48h is a day more than that.
+    # (ADR-0030). The hold is derived from the longest rule window (72h, R06) and must outlast it, the late-arrival
+    # allowance and the interval together, or the service does not start: 96h is about 12 hours more than that.
     parties:
-      hold: 48h
+      hold: 96h
       # How far detection may run behind the holding consumer, such as an account opening that arrives late (ADR-0028).
       late-arrival-allowance: 12h
       interval: 1m

@@ -36,3 +36,12 @@ corebank:
         weight: 1.00
         period-after-opening: 7d
         minimum-amount: 35000.00
+      # R06: money sent to another account comes back from it, most of it and soon (A to B to A). The window comes
+      # from the typology, money brought back within one to three days; it is the longest rule window, and the party
+      # hold is derived from it (application.yml, ADR-0030): a longer window brings a longer hold in the same change.
+      round-trip:
+        version: 1
+        weight: 1.50
+        window: 72h
+        minimum-returned-share: 0.800
+        minimum-amount: 25000.00

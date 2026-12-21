@@ -75,3 +75,23 @@ corebank:
         amount-from: 40000.00
         amount-to: 90000.00
         blind-spots: 12
+      # Back after one to three days: within R06's window, and the other account keeps the money longer than a
+      # pass-through would. A cycle through a third account takes one hop delay per account; a slow round trip
+      # comes back after more than three days.
+      round-trip:
+        instances: 12
+        near-misses: 12
+        amount-from: 30000.00
+        amount-to: 90000.00
+        returned-ratio-from: 0.850
+        returned-ratio-to: 1.000
+        return-delay-from: 24h
+        return-delay-to: 72h
+        near-miss-ratio-from: 0.200
+        near-miss-ratio-to: 0.450
+        blind-spots: 12
+        hop-delay-from: 25h
+        hop-delay-to: 31h
+        slow-blind-spots: 12
+        slow-delay-from: 80h
+        slow-delay-to: 120h

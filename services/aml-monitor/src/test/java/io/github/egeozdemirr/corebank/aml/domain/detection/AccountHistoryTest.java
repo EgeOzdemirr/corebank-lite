@@ -74,6 +74,21 @@ class AccountHistoryTest {
     }
 
     @Test
+    void unalertedMovementsWithTheLatest_addTheLatestOnce_inEventTimeOrder() {
+        Movement alerted = account.out("10", hours(1));
+        Movement remembered = account.out("10", hours(4));
+        Movement seenAgain = account.out("10", hours(3));
+        Movement arrivedLate = account.in("10", hours(2));
+
+        AccountHistory history = account.history(alerted, remembered, seenAgain)
+                .alerted(R01, TestActivities.START.plus(hours(1)));
+
+        assertThat(UnalertedMovements.withLatest(history, R01, seenAgain)).containsExactly(seenAgain, remembered);
+        assertThat(UnalertedMovements.withLatest(history, R01, arrivedLate))
+                .containsExactly(arrivedLate, seenAgain, remembered);
+    }
+
+    @Test
     void anotherAccountsActivity_isRefused() {
         Movement foreign = new TestActivities().out("10", hours(0));
 

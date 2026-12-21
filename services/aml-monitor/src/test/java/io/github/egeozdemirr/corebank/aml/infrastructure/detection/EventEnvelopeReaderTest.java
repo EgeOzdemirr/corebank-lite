@@ -53,7 +53,8 @@ class EventEnvelopeReaderTest {
                 target, "1500.50", TestMessages.OCCURRED_AT)));
 
         assertThat(event.activities()).containsExactly(
-                movement(transferId, ACCOUNT_ID, Direction.OUTGOING), movement(transferId, target, Direction.INCOMING));
+                movement(transferId, ACCOUNT_ID, Direction.OUTGOING, target),
+                movement(transferId, target, Direction.INCOMING, ACCOUNT_ID));
     }
 
     @Test
@@ -93,9 +94,9 @@ class EventEnvelopeReaderTest {
                 });
     }
 
-    private static Movement movement(UUID transferId, UUID account, Direction direction) {
+    private static Movement movement(UUID transferId, UUID account, Direction direction, UUID counterparty) {
         return new Movement(new EventId(EVENT_ID), new TransferId(transferId), new AccountId(account), direction,
-                TestRules.lira("1500.50"), TestMessages.OCCURRED_AT);
+                TestRules.lira("1500.50"), TestMessages.OCCURRED_AT, new AccountId(counterparty));
     }
 
     static Stream<Arguments> invalidEvents() {

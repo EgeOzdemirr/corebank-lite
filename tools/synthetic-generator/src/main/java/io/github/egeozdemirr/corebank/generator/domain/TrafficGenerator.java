@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.generator.domain.scenario.DormantAccount;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.NewAccount;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.NormalTraffic;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.PassThrough;
+import io.github.egeozdemirr.corebank.generator.domain.scenario.RoundTrip;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.Scenario;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.Structuring;
 import java.util.List;
@@ -22,7 +23,7 @@ public final class TrafficGenerator {
         ActiveAccounts activeAccounts = new NormalTraffic(settings.normal()).play(bank, period, seed.split());
         List<Scenario> patterns = List.of(new Structuring(settings.structuring()),
                 new PassThrough(settings.passThrough()), new DormantAccount(settings.dormantAccount()),
-                new NewAccount(settings.newAccount()));
+                new NewAccount(settings.newAccount()), new RoundTrip(settings.roundTrip()));
         for (Scenario pattern : patterns) {
             pattern.play(bank, period, activeAccounts, seed.split());
         }
