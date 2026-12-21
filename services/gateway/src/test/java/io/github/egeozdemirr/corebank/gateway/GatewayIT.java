@@ -97,6 +97,15 @@ class GatewayIT {
                 "/api/v1/open-banking/consents/7");
     }
 
+    /** The AML API of transaction monitoring (ADR-0028), under the standard limit; aml-monitor checks the roles. */
+    @Test
+    void routesTheAmlApiToAmlMonitor() {
+        String token = TestTokens.validFor(newUser());
+        String riskScore = "/api/v1/aml/customers/c1000000-0000-4000-8000-000000000001/risk-score";
+
+        assertServedBy(get(riskScore, token), FakeServices.AML_MONITOR, riskScore);
+    }
+
     @Test
     void routesCollectionPathsAndTransferWrites() {
         String user = newUser();

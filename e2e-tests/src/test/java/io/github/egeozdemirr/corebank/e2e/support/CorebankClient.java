@@ -46,6 +46,7 @@ public final class CorebankClient {
     /** Decides reversals: a checker who neither requested them nor approved the transfers (ADR-0016). */
     private static final String REVERSAL_CHECKER = "checker2";
     private static final String REVERSER = "reverser1";
+    private static final String AML_CUSTOMERS = "/api/v1/aml/customers/";
     private static final String TRANSFERS = "/api/v1/transfers/";
     private static final String REVERSALS = "/reversals";
     private static final String TRANSFER_LIST = "/api/v1/transfers?size=100";
@@ -454,6 +455,16 @@ public final class CorebankClient {
 
     private static String reversalPath(String transferId, String reversalId) {
         return TRANSFERS + transferId + REVERSALS + "/" + reversalId;
+    }
+
+    /** A customer's risk score and its breakdown (ADR-0028), as the named realm user asks for it. */
+    public Response riskScoreAs(String username, String customerId) {
+        return get(CorebankEnvironment.AML_MONITOR, AML_CUSTOMERS + customerId + "/risk-score", bearer(username));
+    }
+
+    /** As {@link #riskScoreAs}, with demo-tpp's token, which names the gateway but not aml-monitor (ADR-0026). */
+    public Response riskScoreAsThirdParty(String customerId) {
+        return get(CorebankEnvironment.AML_MONITOR, AML_CUSTOMERS + customerId + "/risk-score", thirdParty());
     }
 
     public Response verifyAuditTrail() {

@@ -155,6 +155,7 @@ services:
       KC_HEALTH_ENABLED: "true"
       # Placeholders in realm-export.json; the import would keep a missing one as literal text, so they are required.
       COREBANK_DEMO_USER_PASSWORD: ${COREBANK_DEMO_USER_PASSWORD:?set COREBANK_DEMO_USER_PASSWORD in .env}
+      COREBANK_AML_USER_PASSWORD: ${COREBANK_AML_USER_PASSWORD:?set COREBANK_AML_USER_PASSWORD in .env}
       TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET:?set TRANSFER_SERVICE_CLIENT_SECRET in .env}
       OPEN_BANKING_SERVICE_CLIENT_SECRET: ${OPEN_BANKING_SERVICE_CLIENT_SECRET:?set OPEN_BANKING_SERVICE_CLIENT_SECRET in .env}
       DEMO_TPP_CLIENT_SECRET: ${DEMO_TPP_CLIENT_SECRET:?set DEMO_TPP_CLIENT_SECRET in .env}
@@ -503,8 +504,8 @@ services:
       <<: *readiness
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8095/actuator/health/readiness"]
 
-  # Transaction monitoring (P4, ADR-0028): a Kafka Streams application that reads the account and transfer topics. Until
-  # its rules and API arrive step by step it serves only its management port; its Streams state lives in /tmp and is
+  # Transaction monitoring (P4, ADR-0028): a Kafka Streams application that reads the account and transfer topics, with
+  # the AML API for AML staff behind the gateway's /api/v1/aml/** route. Its Streams state lives in /tmp and is
   # restored from Kafka when the container is recreated.
   aml-monitor:
     build:
@@ -512,15 +513,9 @@ services:
       target: aml-monitor
     image: corebank-lite/aml-monitor:local
     networks: [backend]
-    depends_on:
-      postgres-databases:
-        condition: service_completed_successfully
-      kafka-init:
-        condition: service_completed_successfully
-      jaeger:
-        condition: service_started
+    depends_on: *backing-services
     environment:
-      <<: *service-environment
+      <<: [*service-environment, *token-check]
       AML_DB_URL: jdbc:postgresql://postgres:5432/${AML_DB_NAME}
       AML_DB_USERNAME: ${AML_DB_USERNAME}
       AML_DB_PASSWORD: ${AML_DB_PASSWORD}
@@ -554,6 +549,8 @@ services:
         condition: service_healthy
       open-banking-service:
         condition: service_healthy
+      aml-monitor:
+        condition: service_healthy
     environment:
       <<: [*service-environment, *token-check]
       REDIS_HOST: redis
@@ -564,6 +561,7 @@ services:
       TRANSFER_SERVICE_URI: ${TRANSFER_SERVICE_URI:-http://transfer-service:8081}
       AUDIT_SERVICE_URI: ${AUDIT_SERVICE_URI:-http://audit-service:8082}
       OPEN_BANKING_SERVICE_URI: ${OPEN_BANKING_SERVICE_URI:-http://open-banking-service:8084}
+      AML_MONITOR_URI: ${AML_MONITOR_URI:-http://aml-monitor:8085}
       # The panel's nginx names the browser in X-Forwarded-For; the gateway believes only it (ADR-0015).
       GATEWAY_TRUSTED_PROXIES: panel
     extra_hosts:

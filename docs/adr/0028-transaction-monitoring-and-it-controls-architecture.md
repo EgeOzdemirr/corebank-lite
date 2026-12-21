@@ -493,3 +493,28 @@ The plan's step 14 and decision K20: a customer's risk score from the rules' wei
   customers; enough for this system, and a run could skip customers whose score has decayed below a floor if it is
   not. The weights are the rules' own (ADR-0028, rule versions) and were not calibrated against outcomes, which P4
   does not have.
+
+## Amendment: AML roles and the AML API's route (2026-12-21)
+
+The plan's step 15: who may use transaction monitoring, and how a request reaches it.
+
+- **Roles.** Two realm roles, held by people only: `AML_ANALYST` reads alerts and risk scores, triages alerts and works
+  cases; `AML_SUPERVISOR` approves what an analyst proposes, such as a case's closure or a whitelist entry. The
+  realm gets the synthetic staff `amlanalyst1`, `amlanalyst2` and `amlsupervisor1`, one role each; two analysts so
+  that the steps that need a second person can be shown. `RealmExportE2EIT` keeps the two roles apart from each
+  other and each from `TRANSFER_CREATE`, `TRANSFER_APPROVE` and `TRANSFER_REVERSE` (who moves money never monitors
+  it). Users that break these pairs on purpose stay out of the realm file (K13).
+- **Their own password.** The AML staff log in with `COREBANK_AML_USER_PASSWORD`, not P1's demo password, so that
+  whoever has the demo password for P1's walkthrough does not also open monitoring data. `scripts/update-env.sh`
+  adds a random one to an older `.env`.
+- **The route.** The gateway routes `/api/v1/aml/**` to aml-monitor under the standard limit (ADR-0015); aml-monitor's
+  API listens on 8085, its management endpoints move to their own port, 8096 as before (ADR-0018). Compose, the kind
+  overlay and the network policies let only the gateway reach 8085.
+- **The token check.** aml-monitor checks every token with libs/security (issuer, signature, audience `aml-monitor`,
+  a user subject through `UserTokenConverter`) and its own rules: the AML roles for the AML API, everything else
+  denied. The roles are checked in aml-monitor itself; the gateway checks only that a token is valid. The command-line client's tokens name
+  aml-monitor; the panel's will when the panel gets its AML screens (step 17), which also add the AML roles to its
+  login. aml-monitor has no service account and calls no service with a token.
+- **The first endpoint.** `GET /api/v1/aml/customers/{customerId}/risk-score` answers the customer's latest risk
+  score with its breakdown (K20), ids, rule versions and numbers only, or 404 `RISK_SCORE_NOT_FOUND`. Each read is
+  logged with the reader's and the customer's ids. Alerts and cases come with their own API in step 16.

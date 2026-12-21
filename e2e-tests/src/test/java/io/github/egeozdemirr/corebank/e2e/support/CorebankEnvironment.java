@@ -132,6 +132,9 @@ public final class CorebankEnvironment {
     private static final int AUDIT_HTTP_PORT = 8082;
     private static final int GATEWAY_HTTP_PORT = 8083;
     private static final int OPEN_BANKING_HTTP_PORT = 8084;
+    private static final int AML_MONITOR_HTTP_PORT = 8085;
+    /** The realm's AML staff (amlanalyst1, amlsupervisor1, ...) have a password of their own. */
+    private static final String AML_STAFF_PREFIX = "aml";
     /**
      * Consents unanswered for 15 seconds expire, and the expiry job looks every second, so a test sees an expiry
      * (ADR-0026). Still far longer than a test takes to authorise a consent it just requested.
@@ -207,6 +210,8 @@ public final class CorebankEnvironment {
             DatabaseLogin.generated("AML", AML_DATABASE, "aml_monitor"));
     /** Generated per run like the database password: the realm's placeholders, never a committed value. */
     private final String demoUserPassword = "e2e-" + UUID.randomUUID();
+    /** The AML staff's own password (ADR-0028), so that the demo password does not open transaction monitoring. */
+    private final String amlUserPassword = "e2e-aml-" + UUID.randomUUID();
     private final String keycloakAdminPassword = UUID.randomUUID().toString();
     private final String transferServiceClientSecret = UUID.randomUUID().toString();
     private final String openBankingServiceClientSecret = UUID.randomUUID().toString();
@@ -275,6 +280,7 @@ public final class CorebankEnvironment {
                         "KC_HOSTNAME", KEYCLOAK_IN_NETWORK,
                         "KC_HEALTH_ENABLED", "true",
                         "COREBANK_DEMO_USER_PASSWORD", demoUserPassword,
+                        "COREBANK_AML_USER_PASSWORD", amlUserPassword,
                         "TRANSFER_SERVICE_CLIENT_SECRET", transferServiceClientSecret,
                         "OPEN_BANKING_SERVICE_CLIENT_SECRET", openBankingServiceClientSecret,
                         "DEMO_TPP_CLIENT_SECRET", demoTppClientSecret,
@@ -351,7 +357,8 @@ public final class CorebankEnvironment {
                 "OPEN_BANKING_SERVICE_CLIENT_SECRET", openBankingServiceClientSecret,
                 "OPEN_BANKING_PII_KEYS", openBankingPiiKeys,
                 "SPRING_APPLICATION_JSON", FAST_CONSENT_EXPIRY));
-        amlMonitor = service(AML_MONITOR, 0, Map.of(
+        amlMonitor = service(AML_MONITOR, AML_MONITOR_HTTP_PORT, Map.of(
+                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
                 "AML_DB_URL", jdbcUrlInNetwork(AML_DATABASE),
                 "AML_DB_USERNAME", login(AML_DATABASE).role(),
                 "AML_DB_PASSWORD", login(AML_DATABASE).password(),
@@ -471,9 +478,14 @@ public final class CorebankEnvironment {
         return demoTppClientSecret;
     }
 
-    /** The password every synthetic realm user got in this run. */
+    /** The password every synthetic realm user but the AML staff got in this run. */
     public String demoUserPassword() {
         return demoUserPassword;
+    }
+
+    /** The password of the named synthetic realm user in this run: the AML staff's own, or the demo password. */
+    public String passwordOf(String username) {
+        return username.startsWith(AML_STAFF_PREFIX) ? amlUserPassword : demoUserPassword;
     }
 
     /** The services' databases as PostgreSQL's administrator, the way an operator would look into them. */
@@ -636,7 +648,8 @@ public final class CorebankEnvironment {
                 "ACCOUNT_SERVICE_URI", "http://" + ACCOUNT_SERVICE + ":" + ACCOUNT_HTTP_PORT,
                 "TRANSFER_SERVICE_URI", "http://" + TRANSFER_SERVICE + ":" + TRANSFER_HTTP_PORT,
                 "AUDIT_SERVICE_URI", "http://" + AUDIT_SERVICE + ":" + AUDIT_HTTP_PORT,
-                "OPEN_BANKING_SERVICE_URI", "http://" + OPEN_BANKING_SERVICE + ":" + OPEN_BANKING_HTTP_PORT));
+                "OPEN_BANKING_SERVICE_URI", "http://" + OPEN_BANKING_SERVICE + ":" + OPEN_BANKING_HTTP_PORT,
+                "AML_MONITOR_URI", "http://" + AML_MONITOR + ":" + AML_MONITOR_HTTP_PORT));
         environment.putAll(settings);
         return service(alias, image, GATEWAY_HTTP_PORT, environment);
     }

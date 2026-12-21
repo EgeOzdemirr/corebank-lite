@@ -102,6 +102,7 @@ flowchart LR
     gateway --> transfer[transfer-service]
     gateway --> audit
     gateway --> openBanking
+    gateway -->|/api/v1/aml| aml
     transfer -. gRPC .-> account
     openBanking -. gRPC sorguları .-> account
     openBanking -. gRPC ödeme başlatma .-> transfer
@@ -146,7 +147,7 @@ flowchart LR
 | `services/notification-service` | bitti | Sonuçlanan, başarısız olan ve ters kayda alınan havaleleri iki hesap sahibine simüle edilmiş e-posta ve SMS ile bildirir; HTTP API'si yok |
 | `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için müşteri rızaları: üçüncü taraflar ve müşteriler için rıza API'si, onayda account-service ile sahiplik denetimi, süre dolum işi, verilen ve kapanan rızaların yayınlanması, her okumada rızaya ve account-service'e yeniden bakılan hesap bilgisi (hesaplar, bakiyeler, hareketler) ve ödeme başlatma: müşterinin onayladığı ödemeler transfer-service'in ödeme başlatma API'si üzerinden havaleye dönüşür, canlı izlenir; alıcı bilgisi şifrelenir ve ödeme kesinleşince silinir (ADR-0026) |
 | `frontend/panel` | bitti | Personel için yönetim paneli: ayrıcalıksız (root olmayan) kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
-| `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur, geçersiz olayları dead-letter topic'ine gönderir ve R01-R04 ile R06 kurallarının (parçalı işlem, hızlı geçiş, uyuyan ve yeni hesap, gidiş-dönüş) alarmlarını kural sürümleriyle üretip saklar, her müşterinin risk skorunu dökümüyle tutar |
+| `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur, geçersiz olayları dead-letter topic'ine gönderir ve R01-R04 ile R06 kurallarının (parçalı işlem, hızlı geçiş, uyuyan ve yeni hesap, gidiş-dönüş) alarmlarını kural sürümleriyle üretip saklar, her müşterinin risk skorunu dökümüyle tutar; AML personeli (`AML_ANALYST`, `AML_SUPERVISOR`) bunları gateway üzerinden okur |
 | `services/itgc-controls` | planlandı (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsız, kanıt paketleriyle (ADR-0028) |
 | `tools/synthetic-generator` | yapılıyor (P4) | Etiketli şüpheli örüntüler içeren sentetik olaylar; P4 P1 olmadan çalışır ve ölçülür (ADR-0028). Şemalara göre denetlenen ve aynı seed için hep aynı olan hesap açılışları ve gerçekleşen transferler üretir; parçalı işlem, hızlı geçiş, uyuyan hesap ve yeni hesap örüntülerini ve bunların "neredeyse" örneklerini dosyaya ya da Kafka'ya yazar |
 | `infra/k8s` | bitti | Servislerin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
@@ -185,6 +186,7 @@ grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVIC
 grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^COREBANK_DEMO_USER_PASSWORD=." .env || echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^COREBANK_AML_USER_PASSWORD=." .env || echo "COREBANK_AML_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^TRANSFER_SERVICE_CLIENT_SECRET=." .env || echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^OPEN_BANKING_SERVICE_CLIENT_SECRET=." .env || echo "OPEN_BANKING_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^DEMO_TPP_CLIENT_SECRET=." .env || echo "DEMO_TPP_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
@@ -220,6 +222,7 @@ olmasını bekler. [Demo](#demo) buradan itibaren sistemi adım adım gezdirir.
 | --- | --- | --- |
 | Yönetim paneli (personel) | <http://localhost:4200> | `checker1`, `reverser1`, `accountadmin1`, `auditor1` ve `COREBANK_DEMO_USER_PASSWORD` |
 | Gateway (istemcilerin API'si) | <http://localhost:8083> | bir demo kullanıcısının token'ı ([docs/inside-the-setup.md](docs/inside-the-setup.md) içinde Identity, İngilizce) |
+| AML API'si (`/api/v1/aml`, gateway üzerinden) | <http://localhost:8083> | `amlanalyst1`, `amlanalyst2` ya da `amlsupervisor1`'in `COREBANK_AML_USER_PASSWORD` ile alınan token'ı |
 | Keycloak yönetim konsolu | <http://localhost:8180> | `admin` ve `KEYCLOAK_ADMIN_PASSWORD` (master realm) |
 | Grafana | <http://localhost:3000> | `admin` ve `GRAFANA_ADMIN_PASSWORD` |
 | Prometheus (alarm kuralları Alerts altında) | <http://localhost:9095> | - |
@@ -238,7 +241,8 @@ docker compose up -d --build --force-recreate --wait
 `scripts/update-env.sh`, bütün servislerin PostgreSQL'in tek kullanıcısını kullandığı ADR-0029 öncesi bir `.env`'i
 servis başına role taşır: yönetici anahtarları o kullanıcının adını ve parolasını, her `*_DB_USERNAME` ve
 `*_DB_PASSWORD` de servisin rolünü ve yeni bir rastgele parolayı alır. Değeri olmayan `AML_PII_KEYS` ve
-`AML_IBAN_INDEX_KEY` anahtarlarına (ADR-0030) rastgele anahtar verir, değeri olan bir anahtarı asla değiştirmez.
+`AML_IBAN_INDEX_KEY` anahtarlarına (ADR-0030) rastgele anahtar, `COREBANK_AML_USER_PASSWORD`'e (ADR-0028) rastgele
+parola verir, değeri olan bir anahtarı asla değiştirmez.
 `.env`'i yerinde değiştirir (deponun dışında bir kopyasını saklayın), hiçbir parolayı ya da anahtarı yazmaz ve `.env`
 değişiklik gerektirmiyorsa hiçbir şey yapmaz. Ardından `postgres-databases` rolleri oluşturur ve her birine kendi
 veritabanını, bütün satırlarıyla devreder.

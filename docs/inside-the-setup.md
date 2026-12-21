@@ -68,11 +68,12 @@ Redis accepts only TLS and named users; the `default` user is disabled (ADR-0006
 
 | Service | HTTP | gRPC |
 | --- | --- | --- |
-| gateway | `8083`: the public entry point for the four APIs below (ADR-0015) | - |
+| gateway | `8083`: the public entry point for the five APIs below (ADR-0015) | - |
 | account-service | `8080`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8080/swagger-ui.html>) | `9090` (internal, TLS + service token, ADR-0004, ADR-0013; same) |
 | transfer-service | `8081`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8081/swagger-ui.html>) | `9091` payment initiation (internal, TLS + `PAYMENT_INITIATION` token, ADR-0026; same); client of account-service |
 | audit-service | `8082`, published only with `compose.debug.yml` (Swagger UI: <http://localhost:8082/swagger-ui.html>) | - |
 | open-banking-service | `8084`, published only with `compose.debug.yml` | - (client of account-service's lookups and account information, and of transfer-service's payment initiation) |
+| aml-monitor | `8085`, the AML API (`/api/v1/aml`, ADR-0028), published only with `compose.debug.yml` | - |
 | Keycloak | `8180` (admin console: <http://localhost:8180>, master realm, `KEYCLOAK_ADMIN_*` from `.env`) | - |
 | Prometheus | `9095` (<http://localhost:9095>, alert rules under Alerts) | - |
 | Grafana | `3000` (<http://localhost:3000>, user `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env`) | - |
@@ -104,7 +105,9 @@ log one JSON object per line (Elastic Common Schema) with `traceId` and `spanId`
 it. A service started without Jaeger running keeps working and drops its spans.
 
 **Identity (ADR-0012).** Keycloak imports the realm `corebank` from `infra/keycloak/realm-export.json` on every start.
-It has one synthetic login per role, all with the password `COREBANK_DEMO_USER_PASSWORD` from `.env`:
+It has one synthetic login per role (two AML analysts), all with the password `COREBANK_DEMO_USER_PASSWORD` from
+`.env` except the AML staff, whose password is `COREBANK_AML_USER_PASSWORD`, so that P1's demo password does not open
+transaction monitoring:
 
 | Login | Role | Notes |
 | --- | --- | --- |
@@ -114,10 +117,12 @@ It has one synthetic login per role, all with the password `COREBANK_DEMO_USER_P
 | `accountadmin1` | `ACCOUNT_ADMIN` | |
 | `useradmin1` | `USER_ADMIN` | manages members of `customers` only; cannot grant roles |
 | `auditor1` | `AUDIT_READ` | |
+| `amlanalyst1`, `amlanalyst2` | `AML_ANALYST` | P4 (ADR-0028); no panel login until the panel has AML screens |
+| `amlsupervisor1` | `AML_SUPERVISOR` | P4 (ADR-0028); never also an analyst or a transfer role |
 
 The synthetic third party provider `demo-tpp` is a confidential client with the role `OB_TPP` and the secret
-`DEMO_TPP_CLIENT_SECRET` (ADR-0026). account-service, transfer-service, audit-service and open-banking-service accept
-only these tokens; the acting user is always the token's
+`DEMO_TPP_CLIENT_SECRET` (ADR-0026). account-service, transfer-service, audit-service, open-banking-service and
+aml-monitor accept only these tokens; the acting user is always the token's
 subject, and an `X-Actor-User-Id` header is ignored. A token for scripts (development only; the password grant
 is disabled in production; tokens live 5 minutes; needs `jq`):
 

@@ -72,6 +72,20 @@
         <sonar.exclusions>**/generated-sources/**</sonar.exclusions>
         <!-- The same classes the JaCoCo gate leaves out: the main classes only start Spring. -->
         <sonar.coverage.exclusions>**/*Application.java</sonar.coverage.exclusions>
+        <!-- Copies the architecture requires, each by its full path, never a pattern (ADR-0001, amendment of
+             2026-12-21): every service's DomainException is domain code, which is never shared, and its
+             GlobalExceptionHandler depends on that DomainException. Any other copy is still counted. -->
+        <sonar.cpd.exclusions>
+            services/account-service/src/main/java/io/github/egeozdemirr/corebank/account/api/GlobalExceptionHandler.java,
+            services/account-service/src/main/java/io/github/egeozdemirr/corebank/account/domain/exception/DomainException.java,
+            services/aml-monitor/src/main/java/io/github/egeozdemirr/corebank/aml/api/GlobalExceptionHandler.java,
+            services/aml-monitor/src/main/java/io/github/egeozdemirr/corebank/aml/domain/exception/DomainException.java,
+            services/audit-service/src/main/java/io/github/egeozdemirr/corebank/audit/api/GlobalExceptionHandler.java,
+            services/open-banking-service/src/main/java/io/github/egeozdemirr/corebank/openbanking/api/GlobalExceptionHandler.java,
+            services/open-banking-service/src/main/java/io/github/egeozdemirr/corebank/openbanking/domain/exception/DomainException.java,
+            services/transfer-service/src/main/java/io/github/egeozdemirr/corebank/transfer/api/GlobalExceptionHandler.java,
+            services/transfer-service/src/main/java/io/github/egeozdemirr/corebank/transfer/domain/exception/DomainException.java
+        </sonar.cpd.exclusions>
 
         <quality.config.dir>${maven.multiModuleProjectDirectory}/infra/quality</quality.config.dir>
         <jacoco.minimum.line.coverage>0.80</jacoco.minimum.line.coverage>

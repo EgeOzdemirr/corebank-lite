@@ -6,6 +6,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import io.github.egeozdemirr.corebank.aml.application.RiskScoreReader;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
+import io.github.egeozdemirr.corebank.aml.domain.risk.RiskContribution;
+import io.github.egeozdemirr.corebank.aml.domain.risk.RiskScore;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
@@ -58,6 +62,9 @@ class RiskScoreIT {
     @Autowired
     private RuleSet rulesInForce;
 
+    @Autowired
+    private RiskScoreReader riskScores;
+
     private TopicClient topics;
 
     @BeforeEach
@@ -90,6 +97,26 @@ class RiskScoreIT {
         assertThat(score(customer)).isEqualByComparingTo(sum.setScale(2, RoundingMode.HALF_EVEN));
         assertThat(jdbc.sql("SELECT model_version FROM customer_risk_score WHERE customer_id = ?").param(customer)
                 .query(Integer.class).single()).isEqualTo(1);
+    }
+
+    /** What the AML API answers: the stored score and its breakdown, in the order they were stored. */
+    @Test
+    void aStoredScore_isReadBackWithItsBreakdownInOrder() {
+        UUID customer = UUID.randomUUID();
+        UUID account = open(customer);
+        UUID firstAlert = raise(rulesInForce.definitions().getFirst(), account);
+        UUID secondAlert = raise(rulesInForce.definitions().getLast(), account);
+        riskScoreJob.run();
+
+        RiskScore read = riskScores.find(new CustomerId(customer)).orElseThrow();
+
+        assertThat(read.score()).isEqualByComparingTo(score(customer));
+        assertThat(read.modelVersion()).isEqualTo(1);
+        assertThat(read.contributions()).extracting(contribution -> contribution.alert().alertId().value())
+                .containsExactlyInAnyOrder(firstAlert, secondAlert);
+        assertThat(read.contributions()).extracting(RiskContribution::contribution)
+                .isSortedAccordingTo((left, right) -> right.compareTo(left));
+        assertThat(riskScores.find(new CustomerId(UUID.randomUUID()))).isEmpty();
     }
 
     /** An opening that arrives after its account's alerts: the alerts count from the next run on. */

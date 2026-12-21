@@ -166,6 +166,12 @@ owner and justification, and every service role with its one database.
 service account that holds only `AUDIT_READ` would follow the pattern of `transfer-service` and
 `open-banking-service` (ADR-0013); it is P4's decision.
 
+P4's own API, the AML API of `aml-monitor` (ADR-0028), is routed by the gateway under `/api/v1/aml/**` and checks
+tokens that name `aml-monitor` in their audience (the command-line client's do; the panel's will with its AML screens).
+So far it serves `GET /api/v1/aml/customers/{customerId}/risk-score`, a customer's score and breakdown, for
+`AML_ANALYST` and `AML_SUPERVISOR`; every other role gets 403. aml-monitor has no service account: it calls no other
+service with a token.
+
 **Realm roles** (ADR-0012), fixed names, conflicting roles never on one person:
 
 | Role | Who |
@@ -178,6 +184,11 @@ service account that holds only `AUDIT_READ` would follow the pattern of `transf
 | `AUDIT_READ` | Staff or auditor: audit trail, chain verification, reconciliation runs |
 | `LEDGER_POSTING`, `ACCOUNT_LOOKUP`, `PAYMENT_INITIATION` | Service accounts only, never a person |
 | `OB_TPP` | Third party providers' clients |
+| `AML_ANALYST` | P4 staff: reads alerts and risk scores, triages alerts, works cases (`amlanalyst1`, `amlanalyst2`) |
+| `AML_SUPERVISOR` | P4 staff: approves what an analyst proposes (`amlsupervisor1`); never also an analyst or a transfer role |
+
+The AML staff log in with `COREBANK_AML_USER_PASSWORD`, not the demo password, so that P1's demo password does not
+open transaction monitoring. `RealmExportE2EIT` keeps the AML roles apart from each other and from every transfer role.
 
 Keycloak records logins and admin events (who changed which user or role) for P4's access reviews; they are in
 Keycloak, not in Kafka or the audit trail (ADR-0012).

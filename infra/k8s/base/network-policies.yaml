@@ -57,7 +57,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
-        values: [account-service, transfer-service, audit-service, open-banking-service]
+        values: [account-service, transfer-service, audit-service, open-banking-service, aml-monitor]
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -69,6 +69,7 @@ spec:
         - port: 8081
         - port: 8082
         - port: 8084
+        - port: 8085
 ---
 # account-service's gRPC API only from its two clients (ADR-0013, ADR-0026); the token still decides what each may call.
 apiVersion: networking.k8s.io/v1

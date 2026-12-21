@@ -24,7 +24,7 @@ readonly UNPUBLISHED_PORTS=(
   audit-service:8082 audit-service:8092
   notification-service:8094
   open-banking-service:8084 open-banking-service:8095
-  aml-monitor:8096
+  aml-monitor:8085 aml-monitor:8096
   gateway:8093
 )
 
@@ -125,6 +125,21 @@ passed "the gateway serves a request with a token"
 status=$(http_status "$gateway_url/api/v1/accounts")
 [[ "$status" == 401 ]] || fail "GET /api/v1/accounts through the gateway without a token answered $status, not 401"
 passed "the gateway refuses a request without a token"
+
+# The AML staff log in with their own password, and the gateway routes the AML API to aml-monitor (ADR-0028), which
+# accepts their token: a customer without alerts has no risk score.
+aml_token=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
+  --data client_id=corebank-cli --data grant_type=password --data username=amlanalyst1 \
+  --data-urlencode "password=$(env_value COREBANK_AML_USER_PASSWORD '')" \
+  "$keycloak_url$REALM_PATH" | jq --raw-output .access_token)
+[[ -n "$aml_token" && "$aml_token" != null ]] || fail "no token for amlanalyst1 from Keycloak at $keycloak_url"
+status=$(http_status --header "Authorization: Bearer $aml_token" \
+  "$gateway_url/api/v1/aml/customers/c1000000-0000-4000-8000-000000000001/risk-score")
+[[ "$status" == 404 ]] || fail "GET a risk score through the gateway as amlanalyst1 answered $status, not 404"
+status=$(http_status --header "Authorization: Bearer $token" \
+  "$gateway_url/api/v1/aml/customers/c1000000-0000-4000-8000-000000000001/risk-score")
+[[ "$status" == 403 ]] || fail "GET a risk score through the gateway as accountadmin1 answered $status, not 403"
+passed "the gateway routes the AML API to aml-monitor, which serves AML staff only"
 
 # docker compose port fails for a port that is not published; some versions print ":0" instead.
 for service_port in "${UNPUBLISHED_PORTS[@]}"; do

@@ -24,6 +24,8 @@ public class FakeServicesConfiguration {
                     () -> fakeServices.uri(FakeServices.AUDIT_SERVICE));
             registry.add("corebank.gateway.routes.open-banking-service",
                     () -> fakeServices.uri(FakeServices.OPEN_BANKING_SERVICE));
+            registry.add("corebank.gateway.routes.aml-monitor",
+                    () -> fakeServices.uri(FakeServices.AML_MONITOR));
         };
     }
 }
