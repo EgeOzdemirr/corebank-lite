@@ -98,6 +98,7 @@ flowchart LR
     gateway --> transfer[transfer-service]
     gateway --> audit
     gateway --> openBanking
+    gateway -->|/api/v1/aml| aml
     transfer -. gRPC .-> account
     openBanking -. gRPC lookups .-> account
     openBanking -. gRPC payment initiation .-> transfer
@@ -142,7 +143,7 @@ flowchart LR
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
 | `services/open-banking-service` | done | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, account information (accounts, balances, transactions) checked again against the consent and account-service on every read, and payment initiation: payments the customer authorises become transfers through transfer-service's payment initiation API, followed live, with the payee encrypted and erased once final (ADR-0026) |
 | `frontend/panel` | done | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
-| `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, dead-letters invalid events, and raises and stores the alerts of rules R01-R04 and R06 (structuring, pass-through, dormant and new accounts, round trips) with their rule versions, and keeps each customer's risk score with its breakdown |
+| `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, dead-letters invalid events, and raises and stores the alerts of rules R01-R04 and R06 (structuring, pass-through, dormant and new accounts, round trips) with their rule versions, and keeps each customer's risk score with its breakdown, which AML staff (`AML_ANALYST`, `AML_SUPERVISOR`) read through the gateway |
 | `services/itgc-controls` | planned (P4) | IT general controls of P1 and of the monitoring, independent of what they test, with evidence packs (ADR-0028) |
 | `tools/synthetic-generator` | in progress (P4) | Synthetic events with labelled suspicious patterns, so P4 runs and is measured without P1 (ADR-0028). It writes accounts and posted transfers, checked against the schemas and the same for a seed, with structuring, pass-through, dormant and new account patterns and their near misses, to files or to Kafka |
 | `infra/k8s` | done | Kustomize manifests of the services, run locally on kind (ADR-0027) |
@@ -181,6 +182,7 @@ grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVIC
 grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^COREBANK_DEMO_USER_PASSWORD=." .env || echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^COREBANK_AML_USER_PASSWORD=." .env || echo "COREBANK_AML_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^TRANSFER_SERVICE_CLIENT_SECRET=." .env || echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^OPEN_BANKING_SERVICE_CLIENT_SECRET=." .env || echo "OPEN_BANKING_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^DEMO_TPP_CLIENT_SECRET=." .env || echo "DEMO_TPP_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
@@ -216,6 +218,7 @@ call it. [Demo](#demo) walks through the system from here.
 | --- | --- | --- |
 | Management panel (staff) | <http://localhost:4200> | `checker1`, `reverser1`, `accountadmin1`, `auditor1` and `COREBANK_DEMO_USER_PASSWORD` |
 | Gateway (the API for clients) | <http://localhost:8083> | a token of a demo user (Identity in [docs/inside-the-setup.md](docs/inside-the-setup.md)) |
+| AML API (`/api/v1/aml`, through the gateway) | <http://localhost:8083> | a token of `amlanalyst1`, `amlanalyst2` or `amlsupervisor1` with `COREBANK_AML_USER_PASSWORD` |
 | Keycloak admin console | <http://localhost:8180> | `admin` and `KEYCLOAK_ADMIN_PASSWORD` (master realm) |
 | Grafana | <http://localhost:3000> | `admin` and `GRAFANA_ADMIN_PASSWORD` |
 | Prometheus (alert rules under Alerts) | <http://localhost:9095> | - |
@@ -234,7 +237,8 @@ docker compose up -d --build --force-recreate --wait
 `scripts/update-env.sh` moves a `.env` from before ADR-0029, when every service used PostgreSQL's one user, to a role
 per service: the administrator keys get that user's name and password, and every `*_DB_USERNAME` and `*_DB_PASSWORD`
 gets the service's role and a new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030)
-random keys if they have no value, and never replaces a key that has one. It changes `.env` in place (keep a copy
+random keys, and `COREBANK_AML_USER_PASSWORD` (ADR-0028) a random password, if they have no value, and never replaces
+a key that has one. It changes `.env` in place (keep a copy
 outside the repository), prints no password or key, and does nothing when the `.env` needs no change.
 `postgres-databases` then creates the roles and hands each its database, with every row kept.
 

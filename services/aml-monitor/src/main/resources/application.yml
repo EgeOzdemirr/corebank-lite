@@ -53,6 +53,13 @@ spring:
         processing.guarantee: exactly_once_v2
 
 corebank:
+  security:
+    # Access tokens from the corebank realm (ADR-0012) that name this service in their audience; keys are fetched from
+    # jwk-set-uri, which may name another host than the issuer inside a container network.
+    token:
+      issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/corebank}
+      jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/certs}
+      audience: aml-monitor
   aml:
     # Sanctions lists (ADR-0031), each in its publisher's XML format, loaded at start-up. The files in the image are
     # synthetic: no real list enters the repository, CI or the demo. A location is a Spring resource (classpath: or
@@ -141,13 +148,9 @@ corebank:
         aml-retention: 3h       # hourly
         aml-risk-score: 3h      # hourly
 
-# No HTTP API yet: the service only monitors events. Its web server carries only the management endpoints, on the
-# management port (ADR-0018); local runs bind it to the loopback interface only, the container image to every interface.
-# Not named MANAGEMENT_SERVER_ADDRESS: Spring would bind that variable to management.server.address, which a service
-# without a separate management port refuses to start with.
+# The AML API (ADR-0028), reached only through the gateway's /api/v1/aml/** route (ADR-0015).
 server:
-  port: ${AML_MONITOR_MANAGEMENT_PORT:8096}
-  address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
+  port: ${AML_MONITOR_PORT:8085}
 
 management:
   # Traces (ADR-0019): spans go to an OTLP collector over HTTP, Jaeger in compose. Kafka Streams starts no span of its
@@ -161,6 +164,11 @@ management:
       export:
         otlp:
           endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  # Health and Prometheus only, without a token (ADR-0018); local runs bind it to the loopback interface only, the
+  # container image to every interface.
+  server:
+    port: ${AML_MONITOR_MANAGEMENT_PORT:8096}
+    address: ${MANAGEMENT_BIND_ADDRESS:127.0.0.1}
   endpoints:
     web:
       exposure:

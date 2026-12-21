@@ -87,7 +87,10 @@ Context for AI assistants (and humans) working in this repository.
   management 8097) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
   without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
   same for the same seed, and nothing in it reads the clock (ArchUnit)). aml-monitor
-  holds no Keycloak admin right and no GitHub token; Streams state and P4's own events hold no name. Its party hold
+  holds no Keycloak admin right, no service account and no GitHub token. Its AML API (gateway `/api/v1/aml/**`)
+  accepts tokens for the audience `aml-monitor` and the roles `AML_ANALYST` and `AML_SUPERVISOR` (the synthetic AML
+  staff log in with `COREBANK_AML_USER_PASSWORD`), which no person holds with each other or with a transfer role.
+  Streams state and P4's own events hold no name. Its party hold
   (ADR-0030, group `corebank.aml-monitor.party-hold`) keeps every posted transfer's IBANs and name for 96 hours,
   encrypted under `AML_PII_KEYS`, IBANs searched only by HMAC (`AML_IBAN_INDEX_KEY`); a job keeps those of alerted
   transfers in `aml_alert_party`, which is erased in place, never deleted. The service refuses to start with a hold
@@ -124,8 +127,8 @@ Context for AI assistants (and humans) working in this repository.
   gateway 8083, open-banking-service HTTP 8084, panel 4200;
   management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8096; Prometheus 9095,
   Grafana 3000 and Jaeger 16686 (UI) and 4318 (OTLP) in compose (all configurable through `.env`). P4 takes
-  aml-monitor HTTP 8085 (with its API) and management 8096 (in use), itgc-controls HTTP 8086 and management 8097 as
-  they arrive.
+  aml-monitor HTTP 8085 (the AML API) and management 8096 (both in use), itgc-controls HTTP 8086 and management 8097
+  as they arrive.
 - Tracing (ADR-0019): the outbox stores each event's `traceparent` and the relay sends it as a Kafka header; logs are
   ECS JSON with `traceId`. Never put personal data in span attributes.
 

@@ -34,6 +34,8 @@ class RealmExportE2EIT {
     private static final String ACCOUNT_LOOKUP = "ACCOUNT_LOOKUP";
     private static final String PAYMENT_INITIATION = "PAYMENT_INITIATION";
     private static final String OB_TPP = "OB_TPP";
+    private static final String AML_ANALYST = "AML_ANALYST";
+    private static final String AML_SUPERVISOR = "AML_SUPERVISOR";
     /** Roles of clients, never of a person: services and the synthetic third party (ADR-0013, ADR-0026). */
     private static final Map<String, Set<String>> CLIENT_ROLES = Map.of(
             "transfer-service", Set.of(LEDGER_POSTING),
@@ -42,12 +44,25 @@ class RealmExportE2EIT {
 
     /** Every role of the realm except Keycloak's own defaults (default-roles-corebank, offline_access, ...). */
     private static final Set<String> BUSINESS_ROLES = Set.of(TRANSFER_CREATE, TRANSFER_APPROVE, TRANSFER_REVERSE,
-            ACCOUNT_ADMIN, USER_ADMIN, AUDIT_READ, LEDGER_POSTING, ACCOUNT_LOOKUP, PAYMENT_INITIATION, OB_TPP);
+            ACCOUNT_ADMIN, USER_ADMIN, AUDIT_READ, LEDGER_POSTING, ACCOUNT_LOOKUP, PAYMENT_INITIATION, OB_TPP,
+            AML_ANALYST, AML_SUPERVISOR);
 
-    /** Pairs one person must never hold together (segregation of duties); P4 adds users that break them on purpose. */
+    /**
+     * Pairs one person must never hold together (segregation of duties): who proposes never approves, and whoever
+     * moves money never monitors it (ADR-0028). P4's access review adds users that break them on purpose, outside
+     * this file (K13).
+     */
     private static final List<Set<String>> CONFLICTING_ROLES = List.of(
             Set.of(TRANSFER_CREATE, TRANSFER_APPROVE),
-            Set.of(TRANSFER_REVERSE, TRANSFER_APPROVE));
+            Set.of(TRANSFER_REVERSE, TRANSFER_APPROVE),
+            Set.of(AML_ANALYST, AML_SUPERVISOR),
+            Set.of(AML_ANALYST, TRANSFER_CREATE), Set.of(AML_ANALYST, TRANSFER_APPROVE),
+            Set.of(AML_ANALYST, TRANSFER_REVERSE),
+            Set.of(AML_SUPERVISOR, TRANSFER_CREATE), Set.of(AML_SUPERVISOR, TRANSFER_APPROVE),
+            Set.of(AML_SUPERVISOR, TRANSFER_REVERSE));
+    /** The AML staff's logins have a password of their own, so P1's demo password does not open monitoring. */
+    private static final Set<String> AML_ROLES = Set.of(AML_ANALYST, AML_SUPERVISOR);
+    private static final String AML_PASSWORD = "${COREBANK_AML_USER_PASSWORD}";
 
     /** The roles that have work in the management panel (ADR-0020); USER_ADMIN works in Keycloak's console. */
     private static final Set<String> PANEL_ROLES =
@@ -93,6 +108,22 @@ class RealmExportE2EIT {
         Map<String, Set<String>> rolesByClient = serviceAccounts().stream().collect(Collectors.toMap(
                 account -> account.path("serviceAccountClientId").asString(), this::businessRolesOf));
         assertThat(rolesByClient).isEqualTo(CLIENT_ROLES);
+    }
+
+    @Test
+    void amlStaffExistAsOneAnalystPairAndASupervisor_withTheirOwnPassword() {
+        Map<String, Set<String>> amlStaff = persons().stream()
+                .filter(user -> businessRolesOf(user).stream().anyMatch(AML_ROLES::contains))
+                .collect(Collectors.toMap(user -> user.path("username").asString(), this::businessRolesOf));
+        assertThat(amlStaff).containsOnly(Map.entry("amlanalyst1", Set.of(AML_ANALYST)),
+                Map.entry("amlanalyst2", Set.of(AML_ANALYST)), Map.entry("amlsupervisor1", Set.of(AML_SUPERVISOR)));
+
+        assertThat(persons()).allSatisfy(user -> {
+            boolean amlStaffMember = amlStaff.containsKey(user.path("username").asString());
+            assertThat(list(user.path("credentials"))).as(user.path("username").asString())
+                    .allSatisfy(credential -> assertThat(AML_PASSWORD.equals(credential.path("value").asString()))
+                            .isEqualTo(amlStaffMember));
+        });
     }
 
     @Test
@@ -162,12 +193,12 @@ class RealmExportE2EIT {
      * People's tokens name the gateway and the services (ADR-0015, ADR-0012); the services' own tokens name only the
      * services they call (account-service, and transfer-service for open-banking-service's payments), never the
      * gateway. The third party's token names the gateway and the open banking API only (ADR-0026). Staff do not answer
-     * consents, so the panel's tokens leave open-banking-service out.
+     * consents, so the panel's tokens leave open-banking-service out, and aml-monitor until the panel has AML screens.
      */
     @Test
     void audiencesNameTheGatewayForPeopleAndOnlyTheCalledServicesForTheServices() {
         assertThat(audiencesOf("corebank-cli")).containsExactlyInAnyOrder("gateway", "account-service",
-                "transfer-service", "audit-service", "open-banking-service");
+                "transfer-service", "audit-service", "open-banking-service", "aml-monitor");
         assertThat(audiencesOf(PANEL_CLIENT))
                 .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service");
         assertThat(audiencesOf("transfer-service")).containsExactly("account-service");

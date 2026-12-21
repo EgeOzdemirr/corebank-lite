@@ -1739,3 +1739,14 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   take the user from `TokenSubjects`; open-banking-service so also refuses a subject that is not a usable actor id,
   as the others already did. transfer-service applies the same rule through its domain `UserId`, the gateway is
   reactive and keeps its own (CLAUDE.md).
+- **AML roles and aml-monitor's gateway route (PR 15, ADR-0028 amendment).** **Given:** the plan's step 15 (roles,
+  synthetic staff, `RealmExportE2EIT`, the gateway route, aml-monitor's audience check, persona passwords in `.env`,
+  no service account), with the owner asleep; open with green CI, not merged.
+
+  **Decided here, and written in ADR-0028:** one password for the AML staff apart from the demo password; two
+  analysts and one supervisor; the AML roles kept apart from every transfer role in the realm check; the risk score
+  read as the route's first endpoint, since a route with nothing behind it could not be tested; the panel's client
+  left without the aml-monitor audience until the panel has AML screens.
+
+  **Wrong, and caught by the gates:** SpotBugs refused the response record that kept the caller's list (now copied);
+  PMD found the customer id parameter name repeated five times in the score repository; two lines were too long.

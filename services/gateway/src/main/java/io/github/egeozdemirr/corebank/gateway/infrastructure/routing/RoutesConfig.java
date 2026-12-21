@@ -16,8 +16,8 @@ import org.springframework.http.HttpMethod;
  * stricter limit than everything else; their route is matched first. The reversal queue (/api/v1/reversals, a list
  * for staff) is served by the transfer service under the standard limit, the nightly reconciliation's runs
  * (/ops/reconciliation-runs, ADR-0023) by the account service. The consent API of open banking
- * (/api/v1/open-banking, ADR-0026), for third parties and customers, has the standard limit. No other /ops path is
- * routed.
+ * (/api/v1/open-banking, ADR-0026), for third parties and customers, has the standard limit, and so has the AML API
+ * of transaction monitoring (/api/v1/aml, ADR-0028), for AML staff. No other /ops path is routed.
  */
 @Configuration
 @EnableConfigurationProperties(RouteProperties.class)
@@ -32,10 +32,11 @@ public class RoutesConfig {
     private static final String RECONCILIATION_RUN_ROOT = "/ops/reconciliation-runs";
     private static final String RECONCILIATION_RUNS = RECONCILIATION_RUN_ROOT + "/**";
     private static final String OPEN_BANKING = "/api/v1/open-banking/**";
+    private static final String AML = "/api/v1/aml/**";
 
     /** Every path the gateway routes; the security configuration denies all others. */
     public static final List<String> ROUTED_PATHS = List.of(ACCOUNT_ROOT, ACCOUNTS, TRANSFER_ROOT, TRANSFERS,
-            REVERSAL_QUEUE, AUDIT, RECONCILIATION_RUN_ROOT, RECONCILIATION_RUNS, OPEN_BANKING);
+            REVERSAL_QUEUE, AUDIT, RECONCILIATION_RUN_ROOT, RECONCILIATION_RUNS, OPEN_BANKING, AML);
 
     private static final int TRANSFER_WRITES_FIRST = -1;
 
@@ -66,6 +67,9 @@ public class RoutesConfig {
                 .route("open-banking", route -> route.path(OPEN_BANKING)
                         .filters(filters -> filters.filter(standard))
                         .uri(destinations.openBankingService()))
+                .route("aml", route -> route.path(AML)
+                        .filters(filters -> filters.filter(standard))
+                        .uri(destinations.amlMonitor()))
                 .build();
     }
 }

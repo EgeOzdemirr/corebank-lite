@@ -178,3 +178,13 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   party's client, and take the user from `TokenSubjects`; open-banking-service so refuses a subject that is not a
   usable actor id too, which the others already did. transfer-service applies the rule through its domain `UserId`,
   which stays in its domain; the gateway is reactive, does not use the library and keeps its own.
+- **2026-12-21: duplication the architecture requires is left out of SonarCloud's count, file by file.** aml-monitor's
+  API (ADR-0028) brought the fifth copy of `GlobalExceptionHandler` and the fourth of `DomainException`, and the
+  gate's 3% of new code turned red. These copies are not drift waiting to happen: `DomainException` is domain code,
+  which is never shared (above), and each service's `GlobalExceptionHandler` maps that service's own
+  `DomainException` and `ErrorCategory`, so it cannot move into a library without them. The owner decided to leave
+  exactly these files out of the duplication check (`sonar.cpd.exclusions` in the root `pom.xml`), each by its full
+  path and never by a pattern, so that any other copy, and any new file of the same name, is still counted. This
+  narrows the statement of 2026-12-08 that nothing is excluded; it does not change the rule that a copied technical
+  class moves into a library before it changes (the token converter did, the same day). A new service with an API
+  adds its two paths in the change that creates them. The files are still analysed for everything else.

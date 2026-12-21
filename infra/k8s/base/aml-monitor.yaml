@@ -1,5 +1,5 @@
-# aml-monitor: transaction monitoring (P4, ADR-0028), a Kafka Streams application; no API yet, only its management port.
-# It needs only the shared settings; its secrets (database, Kafka, personal data keys) are in the Secret
+# aml-monitor: transaction monitoring (P4, ADR-0028), a Kafka Streams application with the AML API for AML staff, which
+# only the gateway reaches. It needs only the shared settings; its secrets (database, Kafka, personal data keys) are in the Secret
 # aml-monitor-env and its certificates in the Secret service-ca; neither Secret is in the repository (scripts/kind-up.sh
 # creates them).
 apiVersion: apps/v1
@@ -31,6 +31,8 @@ spec:
         - name: aml-monitor
           image: corebank-lite/aml-monitor
           ports:
+            - name: http
+              containerPort: 8085
             - name: management
               containerPort: 8096
           envFrom:
@@ -98,6 +100,9 @@ spec:
   selector:
     app.kubernetes.io/name: aml-monitor
   ports:
+    - name: http
+      port: 8085
+      targetPort: http
     - name: management
       port: 8096
       targetPort: management

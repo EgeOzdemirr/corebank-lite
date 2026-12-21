@@ -53,7 +53,7 @@ EXPOSE 8084 8095
 COPY --from=build /workspace/services/open-banking-service/target/*.jar /app/app.jar
 
 FROM runtime AS aml-monitor
-EXPOSE 8096
+EXPOSE 8085 8096
 COPY --from=build /workspace/services/aml-monitor/target/*.jar /app/app.jar
 
 FROM runtime AS gateway

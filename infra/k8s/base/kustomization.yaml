@@ -74,3 +74,4 @@ configMapGenerator:
       - TRANSFER_SERVICE_URI=http://transfer-service:8081
       - AUDIT_SERVICE_URI=http://audit-service:8082
       - OPEN_BANKING_SERVICE_URI=http://open-banking-service:8084
+      - AML_MONITOR_URI=http://aml-monitor:8085

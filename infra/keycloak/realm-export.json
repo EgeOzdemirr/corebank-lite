@@ -82,6 +82,18 @@
         "clientRole": false
       },
       {
+        "name": "AML_ANALYST",
+        "description": "AML analyst: reads alerts and risk scores, triages alerts and works cases (ADR-0028).",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "AML_SUPERVISOR",
+        "description": "AML supervisor: approves what an analyst proposes, such as a case's closure or a whitelist entry (ADR-0028).",
+        "composite": false,
+        "clientRole": false
+      },
+      {
         "name": "LEDGER_POSTING",
         "description": "Service only: the internal gRPC ledger API of account-service. Never a person.",
         "composite": false,
@@ -201,6 +213,19 @@
           "consentRequired": false,
           "config": {
             "included.custom.audience": "open-banking-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience aml-monitor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "aml-monitor",
             "access.token.claim": "true",
             "id.token.claim": "false",
             "introspection.token.claim": "true",
@@ -866,6 +891,63 @@
       "realmRoles": [
         "default-roles-corebank",
         "AUDIT_READ"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "username": "amlanalyst1",
+      "email": "amlanalyst1@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_AML_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "AML_ANALYST"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000010",
+      "username": "amlanalyst2",
+      "email": "amlanalyst2@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_AML_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "AML_ANALYST"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000011",
+      "username": "amlsupervisor1",
+      "email": "amlsupervisor1@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_AML_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "AML_SUPERVISOR"
       ],
       "groups": []
     },

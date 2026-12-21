@@ -44,7 +44,7 @@ final class RealmTokens {
     String accessToken(String username) {
         return issued.compute(username, (user, token) -> token == null || token.expiresSoon()
                 ? requestToken(user, Map.of("grant_type", "password", "client_id", CLIENT_ID, "username", user,
-                        "password", environment.demoUserPassword()))
+                        "password", environment.passwordOf(user)))
                 : token).value();
     }
 

@@ -10,7 +10,8 @@
 #
 # It also adds keys that came after a .env was made, only where they have no value, so a key in use is never replaced:
 # data encrypted with it could not be read again. AML_PII_KEYS and AML_IBAN_INDEX_KEY (ADR-0030) get random keys of
-# .env.example's form (openssl rand -base64 32).
+# .env.example's form (openssl rand -base64 32), COREBANK_AML_USER_PASSWORD (the AML staff's logins, ADR-0028) a random
+# password (openssl rand -hex 24).
 #
 # Changes .env in place (back it up first, outside the repository) and prints names only, never a value of a password
 # or a key.
@@ -51,7 +52,7 @@ set_value() { # NEW_VALUE=<value> set_value <name>
 add_key_if_missing() { # add_key_if_missing <name> <value>
   [[ -z "$(value_in "$ENV_FILE" "$1")" ]] || return 0
   NEW_VALUE="$2" set_value "$1"
-  echo "update-env.sh: $1 added with a new random key"
+  echo "update-env.sh: $1 added with a new random value"
 }
 
 [[ -f "$ENV_FILE" ]] || fail "$ENV_FILE is missing; copy $EXAMPLE_FILE (README, Run it)"
@@ -86,4 +87,5 @@ for service in "${SERVICES[@]}"; do
 done
 add_key_if_missing AML_PII_KEYS "1:$(openssl rand -base64 32)"
 add_key_if_missing AML_IBAN_INDEX_KEY "$(openssl rand -base64 32)"
+add_key_if_missing COREBANK_AML_USER_PASSWORD "$(openssl rand -hex 24)"
 echo "update-env.sh: done; start the stack with docker compose up -d --build --force-recreate --wait"

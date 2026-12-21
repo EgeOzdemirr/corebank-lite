@@ -59,7 +59,8 @@ class JdbcScoredAlerts implements ScoredAlerts {
                 .query(Long.class).single();
     }
 
-    private static ScoredAlert scoredAlert(ResultSet row) throws SQLException {
+    /** The columns alert_id, rule_id, rule_version, weight and detected_at of a row, as one scored alert. */
+    static ScoredAlert scoredAlert(ResultSet row) throws SQLException {
         return new ScoredAlert(new AlertId(row.getObject("alert_id", UUID.class)),
                 new RuleReference(new RuleId(row.getString("rule_id")), new RuleVersion(row.getInt("rule_version"))),
                 new RuleWeight(row.getBigDecimal("weight")), row.getTimestamp("detected_at").toInstant());
