@@ -60,10 +60,14 @@ public final class TestMessages {
     }
 
     public static String accountOpened(UUID eventId, UUID accountId, Instant occurredAt) {
+        return accountOpened(eventId, accountId, UUID.randomUUID(), occurredAt);
+    }
+
+    public static String accountOpened(UUID eventId, UUID accountId, UUID customerId, Instant occurredAt) {
         return envelope(EventCatalog.ACCOUNT_OPENED_V1, eventId, occurredAt, Map.of(
                 "accountId", accountId.toString(),
                 "iban", SOURCE_IBAN,
-                "customerId", UUID.randomUUID().toString(),
+                "customerId", customerId.toString(),
                 "holderName", HOLDER_NAME,
                 "currency", "TRY",
                 "openedAt", occurredAt.toString()));

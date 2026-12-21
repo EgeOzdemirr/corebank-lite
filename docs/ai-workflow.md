@@ -1715,3 +1715,19 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **Checked rather than assumed:** each of R02's three false positives and eleven overlaps was traced to its
   triggering transfers before the document described them; one false positive is the unlabelled middle hop of a
   round trip through a third account, which the strict definition keeps a false positive.
+- **Customer risk score (PR 14, ADR-0028 amendment).** **Given:** the plan's step 14 and decision K20 (rule weight
+  times decay, breakdown stored), with the owner asleep.
+
+  **Decided here, and written in ADR-0028:** an exponential decay with a versioned half-life of 90 days (a proposal
+  for compliance); the customer from a consumer of its own that reads only ids from `AccountOpened`; the latest score
+  per customer, replaced with its breakdown by an hourly job, because a decaying score has no lasting value of its
+  own; an alert of a future window counts in full; no event and no API yet.
+
+  **Wrong, and caught by the gates:**
+  - The first calculation service called its own `@Transactional` method for each customer, so Spring's proxy would
+    have opened no transaction; the job now calls the service once per customer. No test caught this: it was seen
+    in review before the integration test was written.
+  - The first breakdown test had two contributions of the same size, whose order depends on random alert ids;
+    it failed on the first run and now has distinct weights.
+  - ArchUnit refused the new consumer outside the packages allowed to know Kafka and the contracts; the list now
+    names it, and the JSON envelope check shared with the parties' reader moved to `messaging` instead of a copy.

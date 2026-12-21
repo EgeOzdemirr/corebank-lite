@@ -461,3 +461,35 @@ The plan's step 13: round trips, and a change to how the evaluation counts alert
 - **Options rejected.** Keeping the accounts of one pattern out of every other pattern in the generator would remove
   realistic network behaviour from the data. Making R02 stricter because of the measurement would fit the rule to the
   generator, which is model risk.
+
+## Amendment: customer risk score (2026-12-21)
+
+The plan's step 14 and decision K20: a customer's risk score from the rules' weights, with a stored breakdown.
+
+- **Model.** Every alert on any of a customer's accounts adds its rule version's weight, halved every half-life since
+  the alert's window ended: weight × 2^(−age ÷ half-life), six decimal places for the decay, computed with
+  `StrictMath` so that a score can be recomputed to the same digits. An alert whose window ends after the time asked
+  about counts in full. The model has a version and a half-life in `aml-rules.yml` (`corebank.aml.risk-score.model`,
+  v1: 90 days, a proposal for the compliance function to confirm), registered at start-up in the append-only
+  `risk_score_model`; a version configured with another half-life stops the start, as a changed rule version does.
+  `RiskScoreModelSettingsTest` pins v1, so a changed half-life changes the test with it.
+- **The customer.** Alerts name accounts. A plain consumer of its own group (`corebank.aml-monitor.account-customers`,
+  ADR-0010) reads `AccountOpened` and records each account's customer in the append-only `aml_account`: account id,
+  customer id and opening time only. The event also carries the holder's name and the IBAN, which the reader never
+  touches. Detection's state stays without customers. The topic and the group prefix were already granted.
+- **Calculation and breakdown.** A score decays, so it is calculated again by a job (`aml-risk-score`, ShedLock,
+  hourly, stale after 3 hours) for every customer with alerts, all as of the run's start, each customer in a
+  transaction of its own. `customer_risk_score` keeps each customer's latest score, its model version and time, and
+  `customer_risk_contribution` its breakdown: per alert, the rule version, weight, detection time, decay and
+  contribution, largest first. The breakdown is replaced with the score; the alerts it is computed from are kept for
+  good, so any earlier score can be recomputed.
+- **Late openings.** An alert on an account whose opening aml-monitor has not seen counts towards no score until the
+  opening arrives, and from the next run on. `aml_alerts_without_customer`, read from the database at every scrape,
+  shows such alerts: briefly above zero in the race between the two relays, lasting when openings are missing.
+- **Not in this step.** The score is not published as an event and has no API yet: the API comes with the AML roles
+  and the gateway route, the panel shows score and breakdown later (plan steps 15 and 17). Cases do not change a
+  score; a closed false positive still counts, decaying, until a later decision says otherwise.
+- **Known limits.** Every customer with an alert is scored on every run, which grows with the number of alerted
+  customers; enough for this system, and a run could skip customers whose score has decayed below a floor if it is
+  not. The weights are the rules' own (ADR-0028, rule versions) and were not calibrated against outcomes, which P4
+  does not have.

@@ -36,6 +36,7 @@ class ArchitectureTest {
     private static final String ALERT_STORE = "..aml.infrastructure.alertstore..";
     private static final String PARTY_HOLD = "..aml.infrastructure.party..";
     private static final String MESSAGING = "..aml.infrastructure.messaging..";
+    private static final String ACCOUNT_CUSTOMERS = "..aml.infrastructure.risk..";
 
     @ArchTest
     static final ArchRule LAYERS_RESPECT_DEPENDENCY_DIRECTION = layeredArchitecture()
@@ -68,13 +69,13 @@ class ArchitectureTest {
      */
     @ArchTest
     static final ArchRule ONLY_THE_CONSUMERS_KNOW_THE_EVENT_CONTRACTS = noClasses()
-            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE, PARTY_HOLD)
+            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE, PARTY_HOLD, ACCOUNT_CUSTOMERS, MESSAGING)
             .should().dependOnClassesThat().resideInAnyPackage(
                     "io.github.egeozdemirr.corebank.contracts", "io.github.egeozdemirr.corebank.contracts.events..");
 
     @ArchTest
     static final ArchRule ONLY_THE_CONSUMERS_KNOW_KAFKA = noClasses()
-            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE, PARTY_HOLD, MESSAGING)
+            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE, PARTY_HOLD, ACCOUNT_CUSTOMERS, MESSAGING)
             .should().dependOnClassesThat().resideInAnyPackage("org.apache.kafka..", "org.springframework.kafka..");
 
     /** Rows will be written with SQL only; an ORM would hide when and how rows are touched. */

@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.aml.domain.party.Iban;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyHold;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.party.TransferParties;
+import io.github.egeozdemirr.corebank.aml.support.InMemoryProcessedEvents;
 import io.github.egeozdemirr.corebank.aml.support.MutableClock;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,9 +17,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 
 class PartyServicesTest {
@@ -196,20 +195,5 @@ class PartyServicesTest {
     }
 
     private record Kept(AlertPartyState state, Instant eraseAfter) {
-    }
-
-    private static final class InMemoryProcessedEvents implements ProcessedEvents {
-
-        private final Set<EventId> ids = ConcurrentHashMap.newKeySet();
-
-        @Override
-        public boolean isProcessed(EventId eventId) {
-            return ids.contains(eventId);
-        }
-
-        @Override
-        public void markProcessed(EventId eventId, Instant processedAt) {
-            ids.add(eventId);
-        }
     }
 }

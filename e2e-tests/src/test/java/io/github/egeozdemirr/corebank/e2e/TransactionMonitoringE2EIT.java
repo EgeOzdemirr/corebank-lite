@@ -42,6 +42,9 @@ class TransactionMonitoringE2EIT {
     /** The consumer that holds the transfers' parties (ADR-0030), reading P1's transfer topic as aml-monitor's user. */
     private static final Pattern PARTY_HOLD_CONSUMING = Pattern.compile(
             "^corebank_consumer_consuming\\{[^}]*listener=\"party-hold\"[^}]*} 1\\.0$", Pattern.MULTILINE);
+    /** The consumer that records each account's customer for the risk score (ADR-0028), on P1's opening topic. */
+    private static final Pattern ACCOUNT_CUSTOMERS_CONSUMING = Pattern.compile(
+            "^corebank_consumer_consuming\\{[^}]*listener=\"account-customers\"[^}]*} 1\\.0$", Pattern.MULTILINE);
     /** The deduplication store's changelog (ADR-0010), named after the application id. */
     private static final String SEEN_EVENT_IDS = "corebank.aml-monitor.detection-seen-event-ids-changelog";
     private static final String KAFKA_ADMIN = "admin";
@@ -69,6 +72,12 @@ class TransactionMonitoringE2EIT {
     @Test
     void partyHold_consumesTheTransfersAsItsOwnUser() {
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(prometheus()).containsPattern(PARTY_HOLD_CONSUMING));
+    }
+
+    @Test
+    void accountCustomers_consumeTheOpeningsAsItsOwnUser() {
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(prometheus())
+                .containsPattern(ACCOUNT_CUSTOMERS_CONSUMING));
     }
 
     @Test

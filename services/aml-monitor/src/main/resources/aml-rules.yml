@@ -45,3 +45,11 @@ corebank:
         window: 72h
         minimum-returned-share: 0.800
         minimum-amount: 25000.00
+    # The customer risk score (ADR-0028, decision K20): every alert on a customer's accounts adds its rule version's
+    # weight, halved every half-life since it was detected; the breakdown is stored with the score. A version is fixed
+    # once registered (risk_score_model): a changed half-life is a new version. 90 days is a proposal, which the
+    # bank's compliance function confirms: an alert counts half after a quarter and an eighth after nine months.
+    risk-score:
+      model:
+        version: 1
+        half-life: 90d
