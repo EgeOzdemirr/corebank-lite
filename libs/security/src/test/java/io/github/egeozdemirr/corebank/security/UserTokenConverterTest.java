@@ -1,9 +1,8 @@
-package io.github.egeozdemirr.corebank.audit.infrastructure.security;
+package io.github.egeozdemirr.corebank.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.egeozdemirr.corebank.security.RealmRoles;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -13,11 +12,11 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-class AccessTokenConverterTest {
+class UserTokenConverterTest {
 
     private static final String AUDITOR = "a1000000-0000-4000-8000-000000000008";
 
-    private final AccessTokenConverter converter = new AccessTokenConverter();
+    private final UserTokenConverter converter = new UserTokenConverter();
 
     @Test
     void subjectNamesTheAuthentication_andRealmRolesBecomeAuthorities() {
@@ -39,7 +38,7 @@ class AccessTokenConverterTest {
 
     @Test
     void systemSubject_isRefused() {
-        assertThatThrownBy(() -> converter.convert(token(AccessTokenConverter.SYSTEM_PREFIX + "audit", Map.of())))
+        assertThatThrownBy(() -> converter.convert(token(TokenSubjects.SYSTEM_PREFIX + "audit", Map.of())))
                 .isInstanceOf(InvalidBearerTokenException.class);
     }
 

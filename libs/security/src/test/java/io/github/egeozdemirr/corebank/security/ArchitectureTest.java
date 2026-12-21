@@ -11,7 +11,7 @@ import com.tngtech.archunit.lang.ArchRule;
 
 /**
  * The security library is technical code shared by the services (ADR-0001): it knows neither a service, nor a
- * domain, nor the event contracts; a service keeps its own endpoint rules and token converter.
+ * domain, nor the event contracts; a service keeps its own endpoint rules.
  */
 @AnalyzeClasses(packages = "io.github.egeozdemirr.corebank.security",
         importOptions = ImportOption.DoNotIncludeTests.class)

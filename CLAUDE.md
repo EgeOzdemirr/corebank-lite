@@ -24,8 +24,10 @@ Context for AI assistants (and humans) working in this repository.
   `OutboxJobs`, its `outbox_event` table and its `corebank.outbox.relay` settings.
 - `libs/security/`: access tokens of the servlet services (ADR-0012, ADR-0013, ADR-0018) as Spring Boot
   auto-configuration: token rules and decoder, realm roles, 401/403 problem details, the management chain, and the
-  service account token for internal gRPC calls. Knows no service or domain (ArchUnit); each service keeps its endpoint
-  rules, token converter and client registration. The gateway is reactive and keeps its own.
+  service account token for internal gRPC calls, the token's user (`TokenSubjects`: never a `system:` subject) and
+  `UserTokenConverter` (user and realm roles). Knows no service or domain (ArchUnit); each service keeps its endpoint
+  rules and client registration, and a converter of its own only if it reads more from the token, taking the user from
+  `TokenSubjects`. The gateway is reactive and keeps its own.
 - `libs/consumers/`: Kafka consumers wait and retry when Kafka refuses their credentials or access, and never stop
   (`corebank.consumers.auth-retry-interval`); the gauge `corebank_consumer_consuming` feeds the alarm
   `CorebankConsumerNotConsuming` (ADR-0010, ADR-0018). Spring Boot auto-configuration for every listener container,

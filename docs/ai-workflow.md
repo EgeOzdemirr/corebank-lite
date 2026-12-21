@@ -1731,3 +1731,11 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     it failed on the first run and now has distinct weights.
   - ArchUnit refused the new consumer outside the packages allowed to know Kafka and the contracts; the list now
     names it, and the JSON envelope check shared with the parties' reader moved to `messaging` instead of a copy.
+- **The token's user in libs/security (refactor before PR 15).** **Given:** the owner's decision after SonarCloud
+  counted aml-monitor's copy of audit-service's token converter as duplication: a copied technical class moves into
+  the library (ADR-0001), and every service uses it. `TokenSubjects` holds the one rule the copies shared (a usable
+  user id, never `system:`), `UserTokenConverter` the converter audit-service and aml-monitor need. account-service
+  and open-banking-service keep converters of their own, since they read a customer id or a third party's client, and
+  take the user from `TokenSubjects`; open-banking-service so also refuses a subject that is not a usable actor id,
+  as the others already did. transfer-service applies the same rule through its domain `UserId`, the gateway is
+  reactive and keeps its own (CLAUDE.md).

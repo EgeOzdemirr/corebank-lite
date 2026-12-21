@@ -7,6 +7,7 @@ import io.github.egeozdemirr.corebank.openbanking.domain.consent.TppClientId;
 import io.github.egeozdemirr.corebank.openbanking.domain.exception.InvalidConsentException;
 import io.github.egeozdemirr.corebank.openbanking.domain.payment.CustomerUserId;
 import io.github.egeozdemirr.corebank.security.RealmRoles;
+import io.github.egeozdemirr.corebank.security.TokenSubjects;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -24,8 +25,8 @@ import org.springframework.stereotype.Component;
  * {@code customer_id} is a customer's login, named by that claim and its subject, and gets
  * {@link Authorities#CUSTOMER}; a token with the realm role
  * {@code OB_TPP} is a third party, named by the client the token was issued to ({@code azp}). Any other valid token is
- * neither and reaches no endpoint. A token naming a {@code system:} subject (ADR-0008) or an unusable customer or
- * client id is refused like an invalid token (401).
+ * neither and reaches no endpoint. A token whose subject is not a user id ({@code TokenSubjects}: a {@code system:}
+ * subject, ADR-0008, is none), or with an unusable customer or client id, is refused like an invalid token (401).
  */
 @Component
 class CallerTokenConverter implements Converter<Jwt, AbstractAuthenticationToken> {
@@ -33,14 +34,10 @@ class CallerTokenConverter implements Converter<Jwt, AbstractAuthenticationToken
     static final String CUSTOMER_ID_CLAIM = "customer_id";
     /** The client the token was issued to: for a third party's client credentials token, the third party itself. */
     static final String AUTHORIZED_PARTY_CLAIM = "azp";
-    private static final String SYSTEM_PREFIX = "system:";
 
     @Override
     public AbstractAuthenticationToken convert(Jwt token) {
-        String subject = token.getSubject();
-        if (subject == null || subject.startsWith(SYSTEM_PREFIX)) {
-            throw new InvalidBearerTokenException("The token's subject is not a user id");
-        }
+        String subject = TokenSubjects.userIdOf(token);
         List<GrantedAuthority> authorities = new ArrayList<>(RealmRoles.of(token));
         Caller caller = callerOf(token, subject, authorities);
         return UsernamePasswordAuthenticationToken.authenticated(caller, token, authorities);
