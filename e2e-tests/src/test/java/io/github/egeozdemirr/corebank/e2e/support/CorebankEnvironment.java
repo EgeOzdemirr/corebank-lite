@@ -244,6 +244,8 @@ public final class CorebankEnvironment {
     private final GenericContainer<?> jaeger;
     /** Built and started by the first browser test only, so the other tests do not wait for the panel's build. */
     private final GenericContainer<?> panel;
+    private final ImageFromDockerfile browserTestsImage = new ImageFromDockerfile("corebank-e2e/browser-tests")
+            .withDockerfile(repository.resolve(BROWSER_TESTS_DOCKERFILE));
     private final GenericContainer<?> accountService;
     private final GenericContainer<?> transferService;
     private final GenericContainer<?> auditService;
@@ -427,18 +429,26 @@ public final class CorebankEnvironment {
     }
 
     /**
+     * Builds the panel's and the browser tests' images and starts the panel, once per run. Called before a test
+     * creates what the browser works on, so that the builds do not count towards the business day it needs.
+     */
+    public synchronized void prepareBrowserTests() {
+        if (!panel.isRunning()) {
+            panel.start();
+        }
+        browserTestsImage.get();
+    }
+
+    /**
      * Runs the panel's browser smoke test (e2e-tests/browser) in the Playwright image, against the panel built from
      * frontend/panel, the gateway and Keycloak. The browser shares the panel container's network (see
      * {@link #PANEL_URL}) and reaches Keycloak under its name there. The settings name the staff user and what to look
      * for; the run's output is returned whether it passed or not.
      */
     public synchronized BrowserTestRun runBrowserTests(Map<String, String> settings) {
-        if (!panel.isRunning()) {
-            panel.start();
-        }
+        prepareBrowserTests();
         ToStringConsumer output = new ToStringConsumer();
-        try (GenericContainer<?> browser = new GenericContainer<>(new ImageFromDockerfile("corebank-e2e/browser-tests")
-                .withDockerfile(repository.resolve(BROWSER_TESTS_DOCKERFILE)))
+        try (GenericContainer<?> browser = new GenericContainer<>(browserTestsImage)
                 .withNetworkMode("container:" + panel.getContainerId())
                 .withEnv(settings)
                 .withEnv("PANEL_URL", PANEL_URL)

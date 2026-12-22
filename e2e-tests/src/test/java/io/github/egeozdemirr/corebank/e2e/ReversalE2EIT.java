@@ -4,6 +4,7 @@ import static io.github.egeozdemirr.corebank.e2e.support.AuditRecords.occurredAt
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.egeozdemirr.corebank.e2e.support.BusinessDay;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
@@ -188,6 +189,7 @@ class ReversalE2EIT {
     void transfersCheckerApprovingItsReversal_isRefusedAndMovesNothing() {
         Response source = openAccount("Derya Sentetik Eşik", "70000.00");
         Response target = openAccount("Kaan Sentetik Eşik", null);
+        BusinessDay.of(environment).awaitRoomForOneTest();
         Response created = client.createTransfer(source.text("accountId"), target.text("iban"),
                 PERSONAL_DATA.remember("Kaan Sentetik Eşik"), "60000.00");
         assertThat(created.status()).as(created.body().toString()).isEqualTo(202);

@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.egeozdemirr.corebank.e2e.support.BusinessDay;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
@@ -75,6 +76,7 @@ class PaymentInitiationE2EIT {
         Response debtor = openAccountOfCustomer("100000.00");
         String consentId = authorisedConsent(debtor, PAYMENTS);
         String paymentId = requestPayment(consentId, debtor, openPayeeAccount(), "60000.00");
+        BusinessDay.of(environment).awaitRoomForOneTest();
 
         Response authorised = client.authorisePayment(paymentId);
 
@@ -172,6 +174,7 @@ class PaymentInitiationE2EIT {
     void paymentOverTheDailyLimit_failsWithTheCode_andIsErased() {
         Response debtor = openAccountOfCustomer("100000.00");
         Response payee = openPayeeAccount();
+        BusinessDay.of(environment).awaitRoomForOneTest();
         for (int transfer = 0; transfer < 2; transfer++) {
             Response pending = client.createTransfer(debtor.text("accountId"), payee.text("iban"), PAYEE,
                     "90000.00");
