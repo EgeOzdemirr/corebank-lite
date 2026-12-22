@@ -4,6 +4,7 @@ import static io.github.egeozdemirr.corebank.e2e.support.AuditRecords.occurredAt
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.egeozdemirr.corebank.e2e.support.BusinessDay;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
@@ -64,6 +65,7 @@ class AuthenticationE2EIT {
         Response target = client.openAccount("Kaan Sentetik Onay", SyntheticTckn.next(), null);
         assertThat(client.makerId()).isEqualTo(CUSTOMER_ID);
         assertThat(client.checkerId()).isEqualTo(CHECKER_ID);
+        BusinessDay.of(environment).awaitRoomForOneTest();
 
         Response requested = client.createTransfer(source.text("accountId"), target.text("iban"),
                 "Kaan Sentetik Onay", "60000.00");

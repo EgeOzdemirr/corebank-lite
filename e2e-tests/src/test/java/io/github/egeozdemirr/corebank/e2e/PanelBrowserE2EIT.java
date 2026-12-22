@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.e2e.support.BrowserTestRun;
+import io.github.egeozdemirr.corebank.e2e.support.BusinessDay;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
@@ -28,6 +29,10 @@ class PanelBrowserE2EIT {
     void aCheckerSignsInWithPkceAndApprovesATransferFromTheQueue() {
         Response source = openAccount("Hande Sentetik Tarayici", "70000.00");
         Response target = openAccount("Ilker Sentetik Tarayici", null);
+        // Building the images takes over a minute, so it comes before the request: only the browser's own run is left
+        // between the request and its approval, which must be on one business day.
+        environment.prepareBrowserTests();
+        BusinessDay.of(environment).awaitRoomForOneTest();
         Response requested = client.createTransfer(source.text("accountId"), target.text("iban"),
                 "Ilker Sentetik Tarayici", "60000.00");
         assertThat(requested.status()).as(requested.body().toString()).isEqualTo(ACCEPTED);

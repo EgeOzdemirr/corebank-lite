@@ -221,6 +221,10 @@ infrastructure (implements application ports)
   `-DskipE2ETests` skips the end-to-end tests) and in the CI job "End-to-end tests". The panel's
   browser test is Playwright in `e2e-tests/browser`, run by `PanelBrowserE2EIT` in the Playwright image; keep that
   image's version equal to `@playwright/test`. If the job nears its 20-minute limit, move it to its own CI job.
+  A test that approves a transfer it requested, or counts on a daily limit, calls
+  `BusinessDay.of(environment).awaitRoomForOneTest()` right before its first request (the approval must fall on the
+  request's business day); never retry a refused approval. The support classes' own unit tests (`*Test`) need no
+  container and run in the same job.
 - `README.tr.md` is the full Turkish translation of `README.md`. Every PR that changes `README.md` updates
   `README.tr.md` in the same PR; `scripts/check-readme-translation.sh` (CI) checks that both have the same headings at
   the same levels. ADRs and the other documents in `docs/` stay in English.

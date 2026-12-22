@@ -4,6 +4,7 @@ import static io.github.egeozdemirr.corebank.e2e.support.AuditRecords.occurredAt
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.egeozdemirr.corebank.e2e.support.BusinessDay;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
@@ -38,6 +39,7 @@ class RecoveryAfterRestartE2EIT {
     void unknownPostingOutcome_isRecoveredAfterTransferServiceRestarts() {
         Response source = client.openAccount("Mert Sentetik Kurtarma", SyntheticTckn.next(), "100000.00");
         Response target = client.openAccount("Selin Sentetik Kurtarma", SyntheticTckn.next(), null);
+        BusinessDay.of(environment).awaitRoomForOneTest();
         // Above the approval threshold (50 000 TRY), so the posting happens on approval, after recording.
         Response requested = client.createTransfer(source.text("accountId"), target.text("iban"),
                 "Selin Sentetik Kurtarma", "60000.00");

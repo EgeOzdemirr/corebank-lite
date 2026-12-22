@@ -1775,3 +1775,18 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **Now pinned:** `KafkaAccessControlE2EIT` checks that aml-monitor may delete records of its own internal topic and
   not of a transfer topic, and `TransactionMonitoringE2EIT` that consumed records do leave the repartition topic and
   that Kafka refused aml-monitor nothing.
+- **End-to-end tests across midnight (test fix).** Not a wrong rule but a wrong assumption in a test, found when
+  `main`'s run after PR 12a failed: `PanelBrowserE2EIT` requested its transfer at about 23:59 in Istanbul, then built
+  the panel's and the browser's images, and the browser approved it at 00:00:00.576. transfer-service answered 409
+  `APPROVAL_EXPIRED`, as it must. The same code had passed on the PR earlier that evening.
+
+  **Fixed:** the images are built before the request, and `BusinessDay` waits for the next business day if less than
+  four minutes of the current one are left; the browser run is stopped after three. The time zone is read from
+  transfer-service's `application.yml`. The other tests that approve a transfer (`AuthenticationE2EIT`,
+  `PaymentInitiationE2EIT`, `RecoveryAfterRestartE2EIT`, `ReversalE2EIT`) and the daily limit test, whose third
+  payment would pass on a new day, had the same gap for a second or two and make the same call. A reversal has no
+  approval day, and transfers below the threshold are approved in the request itself, so those tests stay as they are.
+
+  **Rejected:** retrying the approval after a 409, which would also hide a real one. `BusinessDayTest` checks the
+  decision with a fixed clock; the e2e module had no unit tests, and `-DskipTests` in the CI job would have skipped it
+  silently, so its Surefire now follows `skipE2ETests` as Failsafe does.
