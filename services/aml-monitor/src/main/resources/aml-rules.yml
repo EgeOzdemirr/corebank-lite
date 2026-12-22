@@ -36,6 +36,14 @@ corebank:
         weight: 1.00
         period-after-opening: 7d
         minimum-amount: 35000.00
+      # R05: a holder's name, or a transfer's beneficiary, that matches a sanctions list entry (ADR-0031). The match
+      # threshold is the one the labelled name variants' precision and recall curve gives, which
+      # NameMatchingCalibrationTest keeps equal to it. The weight makes a sanctions match count most in the risk score;
+      # like the half-life below, it is a proposal the bank's compliance function confirms.
+      sanctions-screening:
+        version: 1
+        weight: 2.00
+        match-threshold: 0.85
       # R06: money sent to another account comes back from it, most of it and soon (A to B to A). The window comes
       # from the typology, money brought back within one to three days; it is the longest rule window, and the party
       # hold is derived from it (application.yml, ADR-0030): a longer window brings a longer hold in the same change.

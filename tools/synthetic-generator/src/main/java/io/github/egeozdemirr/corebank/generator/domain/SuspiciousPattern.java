@@ -18,6 +18,7 @@ public enum SuspiciousPattern {
     NEW_ACCOUNT(RuleIds.NEW_ACCOUNT),
     /** A large amount sent to another account, most of which comes back from it within one to three days. */
     ROUND_TRIP(RuleIds.ROUND_TRIP),
+    SANCTIONED_PARTY(RuleIds.SANCTIONS_SCREENING),
     /** Structuring's transfers, spread so far apart that no day holds more than one. */
     STRUCTURING_OVER_A_LONGER_WINDOW(RuleIds.STRUCTURING),
     /** Structuring's transfers within a day, split among one customer's accounts. */
@@ -51,6 +52,7 @@ public enum SuspiciousPattern {
         static final String PASS_THROUGH = "R02";
         static final String DORMANT_ACCOUNT = "R03";
         static final String NEW_ACCOUNT = "R04";
+        static final String SANCTIONS_SCREENING = "R05";
         static final String ROUND_TRIP = "R06";
     }
 }

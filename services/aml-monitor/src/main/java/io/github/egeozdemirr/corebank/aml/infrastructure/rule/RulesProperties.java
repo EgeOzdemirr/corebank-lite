@@ -11,7 +11,9 @@ import io.github.egeozdemirr.corebank.aml.domain.rule.RuleParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleVersion;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleWeight;
+import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.StructuringParameters;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchThreshold;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Currency;
@@ -26,7 +28,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("corebank.aml.rules")
 public record RulesProperties(
         Currency currency, Structuring structuring, PassThrough passThrough, DormantAccount dormantAccount,
-        NewAccount newAccount, RoundTrip roundTrip) {
+        NewAccount newAccount, RoundTrip roundTrip, SanctionsScreening sanctionsScreening) {
 
     public RulesProperties {
         Objects.requireNonNull(currency, "corebank.aml.rules.currency");
@@ -35,11 +37,12 @@ public record RulesProperties(
         Objects.requireNonNull(dormantAccount, "corebank.aml.rules.dormant-account");
         Objects.requireNonNull(newAccount, "corebank.aml.rules.new-account");
         Objects.requireNonNull(roundTrip, "corebank.aml.rules.round-trip");
+        Objects.requireNonNull(sanctionsScreening, "corebank.aml.rules.sanctions-screening");
     }
 
     public RuleSet toRuleSet() {
         return new RuleSet(List.of(structuringDefinition(), passThroughDefinition(), dormantAccountDefinition(),
-                newAccountDefinition(), roundTripDefinition()));
+                newAccountDefinition(), sanctionsScreeningDefinition(), roundTripDefinition()));
     }
 
     private RuleDefinition structuringDefinition() {
@@ -66,6 +69,11 @@ public record RulesProperties(
     private RuleDefinition roundTripDefinition() {
         return definition(roundTrip.version(), roundTrip.weight(), new RoundTripParameters(
                 roundTrip.window(), ratio(roundTrip.minimumReturnedShare()), money(roundTrip.minimumAmount())));
+    }
+
+    private RuleDefinition sanctionsScreeningDefinition() {
+        return definition(sanctionsScreening.version(), sanctionsScreening.weight(),
+                new SanctionsScreeningParameters(new MatchThreshold(sanctionsScreening.matchThreshold())));
     }
 
     private static RuleDefinition definition(int version, BigDecimal weight, RuleParameters parameters) {
@@ -96,6 +104,10 @@ public record RulesProperties(
 
     /** R04. */
     public record NewAccount(int version, BigDecimal weight, Duration periodAfterOpening, BigDecimal minimumAmount) {
+    }
+
+    /** R05. */
+    public record SanctionsScreening(int version, BigDecimal weight, BigDecimal matchThreshold) {
     }
 
     /** R06. */

@@ -5,9 +5,12 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.NameBasedUuid;
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.Money;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsAlert;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsMatch;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlSanctionsMatchV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,7 +34,27 @@ final class AlertMessages {
         return new EventId(NameBasedUuid.of(DEFINITION.eventType() + "\n" + alert.alertId()));
     }
 
+    static EventId eventIdOf(SanctionsAlert sanctionsAlert) {
+        return eventIdOf(sanctionsAlert.alert());
+    }
+
     byte[] write(Alert alert) {
+        return write(alert, payload(alert));
+    }
+
+    /** An R05 alert with the entry it matched: ids and the similarity, never a name (ADR-0031). */
+    byte[] write(SanctionsAlert sanctionsAlert) {
+        SanctionsMatch match = sanctionsAlert.match();
+        AmlSanctionsMatchV1 matched = new AmlSanctionsMatchV1()
+                .withGroupingKey(sanctionsAlert.groupingKey().toString())
+                .withListSource(match.source().name())
+                .withListVersionId(match.listVersion().value())
+                .withListEntryId(match.entry().value())
+                .withSimilarity(match.similarity().toString());
+        return write(sanctionsAlert.alert(), payload(sanctionsAlert.alert()).withSanctionsMatch(matched));
+    }
+
+    private byte[] write(Alert alert, AmlAlertRaisedPayloadV1 payload) {
         return jsonMapper.writeValueAsBytes(new AmlAlertRaisedV1()
                 .withEventId(eventIdOf(alert).value())
                 .withEventType(DEFINITION.eventType())
@@ -39,7 +62,7 @@ final class AlertMessages {
                 .withOccurredAt(alert.detectedAt())
                 .withCorrelationId(alert.alertId().toString())
                 .withActorUserId(ACTOR)
-                .withPayload(payload(alert)));
+                .withPayload(payload));
     }
 
     private static AmlAlertRaisedPayloadV1 payload(Alert alert) {

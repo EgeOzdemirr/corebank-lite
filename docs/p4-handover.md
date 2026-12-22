@@ -64,7 +64,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.consents.closed.v1` | `ConsentClosed` | customer id | Rejected, revoked or expired |
 | `banking.payments.initiated.v1` | `PaymentInitiated` | debtor account id | A payment the customer authorised became a transfer |
 | `banking.payments.closed.v1` | `PaymentClosed` | debtor account id | Rejected, expired or failed before or without a transfer |
-| `banking.aml.alerts.v1` | `AmlAlertRaised` | account id | P4's own: a rule matched (rule version, triggering event ids, facts, score; ids only) |
+| `banking.aml.alerts.v1` | `AmlAlertRaised` | account id | P4's own: a rule matched (rule version, triggering event ids, facts, score; ids only). An R05 alert also has `sanctionsMatch`: list, list version, entry id, similarity, and the `groupingKey` shared by all alerts on one account and entry |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
 (`BRANCH`, `INTERNET_BANKING`, `MOBILE`, `OPEN_BANKING`, `API`), `makerUserId`, `checkerUserId` (null when nobody
@@ -210,10 +210,10 @@ Keycloak, not in Kafka or the audit trail (ADR-0012).
 - keyed as the table says, with the relay's headers (`eventId`, `eventType`, `schemaVersion`) and the full envelope:
   a new `eventId` per event, one `correlationId` per simulated request, `occurredAt` in event time (each account's
   events in order, the topics a few minutes out of order, as P1's relays publish them), user actors only;
-- `AccountOpened` and `TransferPosted` so far, with the patterns of rules R01 to R04 and R06 (structuring,
-  pass-through, dormant and new accounts, round trips), a near miss for each and eight known blind spots (`EXPECTED_MISS`, behaviour a rule
-  misses by design; `docs/aml-evaluation.md`), labelled in `labels.jsonl` by event ids only; the patterns of later
-  rules come with those rules;
+- `AccountOpened` and `TransferPosted` so far, with the patterns of rules R01 to R06 (structuring, pass-through,
+  dormant and new accounts, sanctioned parties, round trips), a near miss for each and eight known blind spots
+  (`EXPECTED_MISS`, behaviour a rule misses by design; `docs/aml-evaluation.md`), labelled in `labels.jsonl` by event
+  ids only; the patterns of later rules come with those rules;
 - normal traffic from a 30-day warm-up before the period, so that accounts in use have a history when it starts;
 - synthetic data only: Datafaker's Turkish names, IBANs of the bank code 99999, no TCKN;
 - the same events and labels, byte for byte, for the same settings and seed (`corebank.generator.traffic.seed`).

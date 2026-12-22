@@ -1,9 +1,12 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.persistence;
 
 import io.github.egeozdemirr.corebank.aml.application.AlertStore;
+import io.github.egeozdemirr.corebank.aml.application.SanctionsMatches;
 import io.github.egeozdemirr.corebank.aml.domain.alert.Alert;
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsAlert;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsMatch;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -13,7 +16,7 @@ import org.springframework.stereotype.Repository;
 
 /** The alert tables (V2__alerts.sql); the database refuses to change or remove a row. */
 @Repository
-class JdbcAlertStore implements AlertStore {
+class JdbcAlertStore implements AlertStore, SanctionsMatches {
 
     private static final String ADD_ALERT = """
             INSERT INTO aml_alert (alert_id, raised_by_event_id, rule_id, rule_version, parameter_digest, account_id,
@@ -26,6 +29,12 @@ class JdbcAlertStore implements AlertStore {
             "INSERT INTO aml_alert_trigger (alert_id, position, event_id) VALUES (:alertId, :position, :id)";
     private static final String ADD_TRANSFER =
             "INSERT INTO aml_alert_transfer (alert_id, position, transfer_id) VALUES (:alertId, :position, :id)";
+
+    private static final String ADD_SANCTIONS_MATCH = """
+            INSERT INTO aml_alert_sanctions_match (alert_id, list_version_id, list_entry_id, similarity,
+                grouping_key)
+            VALUES (:alertId, :listVersionId, :listEntryId, :similarity, :groupingKey)
+            """;
 
     private final JdbcClient jdbc;
 
@@ -67,5 +76,17 @@ class JdbcAlertStore implements AlertStore {
                     .param("id", identifiers.get(position))
                     .update();
         }
+    }
+
+    @Override
+    public void add(SanctionsAlert sanctionsAlert) {
+        SanctionsMatch match = sanctionsAlert.match();
+        jdbc.sql(ADD_SANCTIONS_MATCH)
+                .param("alertId", sanctionsAlert.alert().alertId().value())
+                .param("listVersionId", match.listVersion().value())
+                .param("listEntryId", match.entry().value())
+                .param("similarity", match.similarity().value())
+                .param("groupingKey", sanctionsAlert.groupingKey().toString())
+                .update();
     }
 }

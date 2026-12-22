@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.aml.application.LoadSanctionsListService;
 import io.github.egeozdemirr.corebank.aml.application.LoadSanctionsListService.LoadedSanctionsList;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.InvalidSanctionsListException;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListDigest;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListInForce;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsList;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsListVersion;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsSource;
@@ -50,13 +51,13 @@ class SanctionsListsConfig {
                 .toList());
     }
 
-    private static SanctionsListVersion load(SanctionsListSource reader, Resource location,
+    private static ListInForce load(SanctionsListSource reader, Resource location,
                                              LoadSanctionsListService loadService) {
         byte[] file = read(location, reader.source());
         SanctionsList list = reader.read(new ByteArrayInputStream(file));
         LoadedSanctionsList result = loadService.load(list, ListDigest.of(sha256(file)), ACTOR);
         log(result);
-        return result.version();
+        return new ListInForce(result.version(), list);
     }
 
     private static byte[] read(Resource resource, SanctionsSource source) {

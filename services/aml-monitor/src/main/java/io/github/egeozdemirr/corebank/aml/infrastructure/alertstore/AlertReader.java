@@ -1,5 +1,14 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.alertstore;
 
+import static io.github.egeozdemirr.corebank.aml.infrastructure.alertstore.AlertFields.identifiers;
+import static io.github.egeozdemirr.corebank.aml.infrastructure.alertstore.AlertFields.instant;
+import static io.github.egeozdemirr.corebank.aml.infrastructure.alertstore.AlertFields.integer;
+import static io.github.egeozdemirr.corebank.aml.infrastructure.alertstore.AlertFields.money;
+import static io.github.egeozdemirr.corebank.aml.infrastructure.alertstore.AlertFields.object;
+import static io.github.egeozdemirr.corebank.aml.infrastructure.alertstore.AlertFields.text;
+import static io.github.egeozdemirr.corebank.aml.infrastructure.alertstore.AlertFields.uuid;
+import static io.github.egeozdemirr.corebank.aml.infrastructure.alertstore.AlertFields.value;
+
 import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.Alert;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
@@ -7,7 +16,6 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.DetectionWindow;
 import io.github.egeozdemirr.corebank.aml.domain.alert.InvalidAlertException;
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
-import io.github.egeozdemirr.corebank.aml.domain.rule.Money;
 import io.github.egeozdemirr.corebank.aml.domain.rule.ParameterDigest;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleReference;
@@ -15,13 +23,7 @@ import io.github.egeozdemirr.corebank.aml.domain.rule.RuleVersion;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleWeight;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.math.BigDecimal;
-import java.time.DateTimeException;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Currency;
-import java.util.List;
-import java.util.UUID;
-import java.util.function.Function;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -36,8 +38,6 @@ class AlertReader {
 
     private static final EventCatalog DEFINITION = EventCatalog.AML_ALERT_RAISED_V1;
     private static final String PAYLOAD = "payload";
-    private static final String AMOUNT = "amount";
-    private static final String CURRENCY = "currency";
 
     private final JsonMapper jsonMapper;
 
@@ -57,7 +57,8 @@ class AlertReader {
         EventId eventId = new EventId(uuid(event, "eventId"));
         Instant detectedAt = instant(event, "occurredAt");
         try {
-            return new RaisedAlert(eventId, alert(payload, detectedAt));
+            Alert alert = alert(payload, detectedAt);
+            return new RaisedAlert(eventId, alert, SanctionsMatchReader.read(payload, alert));
         } catch (IllegalArgumentException outOfRange) {
             throw new InvalidAlertException("a value of the alert is out of range", outOfRange);
         }
@@ -88,71 +89,6 @@ class AlertReader {
             return event;
         } catch (JacksonException malformed) {
             throw new InvalidAlertException("the message is not JSON", malformed);
-        }
-    }
-
-    private static JsonNode object(JsonNode parent, String field) {
-        JsonNode value = parent.get(field);
-        if (value == null || !value.isObject()) {
-            throw new InvalidAlertException(field + " is missing or not an object");
-        }
-        return value;
-    }
-
-    private static String text(JsonNode parent, String field) {
-        JsonNode value = parent.get(field);
-        if (value == null || !value.isString() || value.stringValue().isBlank()) {
-            throw new InvalidAlertException(field + " is missing or not a text");
-        }
-        return value.stringValue();
-    }
-
-    private static int integer(JsonNode parent, String field) {
-        JsonNode value = parent.get(field);
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToInt()) {
-            throw new InvalidAlertException(field + " is missing or not an integer");
-        }
-        return value.intValue();
-    }
-
-    private static UUID uuid(JsonNode parent, String field) {
-        return value(parent, field, UUID::fromString);
-    }
-
-    private static Instant instant(JsonNode parent, String field) {
-        return value(parent, field, Instant::parse);
-    }
-
-    private static Money money(JsonNode parent, String field) {
-        JsonNode amount = object(parent, field);
-        return new Money(value(amount, AMOUNT, BigDecimal::new), value(amount, CURRENCY, Currency::getInstance));
-    }
-
-    private static <T> List<T> identifiers(JsonNode parent, String field, Function<UUID, T> type) {
-        JsonNode values = parent.get(field);
-        if (values == null || !values.isArray()) {
-            throw new InvalidAlertException(field + " is missing or not a list");
-        }
-        List<T> identifiers = new ArrayList<>();
-        for (JsonNode value : values) {
-            if (!value.isString()) {
-                throw new InvalidAlertException(field + " holds something other than identifiers");
-            }
-            identifiers.add(type.apply(parse(field, value.stringValue(), UUID::fromString)));
-        }
-        return identifiers;
-    }
-
-    private static <T> T value(JsonNode parent, String field, Function<String, T> parser) {
-        return parse(field, text(parent, field), parser);
-    }
-
-    /** A value the domain or the JDK refuses makes the event invalid; the message names the field only. */
-    private static <T> T parse(String field, String text, Function<String, T> parser) {
-        try {
-            return parser.apply(text);
-        } catch (IllegalArgumentException | DateTimeException malformed) {
-            throw new InvalidAlertException(field + " is malformed", malformed);
         }
     }
 }

@@ -15,7 +15,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Reads a monitored event (ADR-0001 contracts): its type and schema version must be the ones the event catalog names
  * for its topic, and its id and time must be readable. Of the payload, {@link ActivityReader} reads only the ids,
- * amounts and times the rules need, so no name or IBAN is read.
+ * amounts and times the rules need, and {@link PartyReader} the holder's name sanctions screening needs (R05); no
+ * IBAN is read, and the name stays in the event, which is never stored.
  */
 final class EventEnvelopeReader {
 
@@ -28,6 +29,7 @@ final class EventEnvelopeReader {
 
     private final JsonMapper jsonMapper;
     private final ActivityReader activityReader = new ActivityReader();
+    private final PartyReader partyReader = new PartyReader();
 
     EventEnvelopeReader(JsonMapper jsonMapper) {
         this.jsonMapper = jsonMapper;
@@ -46,7 +48,8 @@ final class EventEnvelopeReader {
         EventId eventId = new EventId(JsonFields.uuid(event, EVENT_ID));
         Instant occurredAt = occurredAt(event);
         return new MonitoredEvent(eventId, definition.eventType(), occurredAt,
-                activityReader.read(definition, event, eventId, occurredAt));
+                activityReader.read(definition, event, eventId, occurredAt),
+                partyReader.read(definition, event, eventId, occurredAt));
     }
 
     /** The time the event happened, if it can be read; an event without one is refused later by {@link #read}. */

@@ -8,7 +8,7 @@ import java.util.List;
  */
 public sealed interface RuleParameters
         permits StructuringParameters, PassThroughParameters, DormantAccountParameters, NewAccountParameters,
-        RoundTripParameters {
+        RoundTripParameters, SanctionsScreeningParameters {
 
     /** The rule these parameters belong to. */
     RuleId ruleId();

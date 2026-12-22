@@ -7,11 +7,13 @@ import io.github.egeozdemirr.corebank.generator.domain.scenario.NewAccountSettin
 import io.github.egeozdemirr.corebank.generator.domain.scenario.NormalTrafficSettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.PassThroughSettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.RoundTripSettings;
+import io.github.egeozdemirr.corebank.generator.domain.scenario.SanctionedPartySettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.StructuringSettings;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Currency;
+import java.util.List;
 
 /** A small run, quick enough for every test, with each pattern and near miss a few times. */
 public final class TestSettings {
@@ -78,6 +80,9 @@ public final class TestSettings {
                 new RoundTripSettings(INSTANCES, NEAR_MISSES, new BigDecimal("30000.00"), LARGE_TO,
                         RETURNED_RATIO_FROM, BigDecimal.ONE, RETURN_DELAY_FROM, RETURN_DELAY_TO, NEAR_MISS_RATIO_FROM,
                         NEAR_MISS_RATIO_TO, BLIND_SPOTS, RETURN_DELAY_FROM, RETURN_DELAY_TO, BLIND_SPOTS,
-                        SLOW_RETURN_DELAY_FROM, SLOW_RETURN_DELAY_TO));
+                        SLOW_RETURN_DELAY_FROM, SLOW_RETURN_DELAY_TO),
+                new SanctionedPartySettings(INSTANCES, NEAR_MISSES, List.of("Kerem Ali Yaptırımoğlu"),
+                        List.of("Kerem Kumtepeli"), NEW_ACCOUNT_WITHIN, new BigDecimal("1000.00"),
+                        new BigDecimal("20000.00")));
     }
 }

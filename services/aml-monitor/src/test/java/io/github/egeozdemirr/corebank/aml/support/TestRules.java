@@ -11,7 +11,9 @@ import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleVersion;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleWeight;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RulesLock;
+import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.StructuringParameters;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchThreshold;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Currency;
@@ -46,12 +48,19 @@ public final class TestRules {
 
     /** The rules as aml-rules.yml's first versions hold them. */
     public static RuleSet firstVersions() {
-        return ruleSet(structuring(1, "1.00"), passThrough(1), dormantAccount(1), newAccount(1), roundTrip(1));
+        return ruleSet(structuring(1, "1.00"), passThrough(1), dormantAccount(1), newAccount(1),
+                sanctionsScreening(1), roundTrip(1));
     }
 
     public static RuleDefinition roundTrip(int version) {
         return new RuleDefinition(new RuleVersion(version), new RuleWeight(new BigDecimal("1.50")),
                 new RoundTripParameters(Duration.ofHours(72), ratio("0.8"), lira("25000")));
+    }
+
+    /** R05 with the calibrated threshold (ADR-0031). */
+    public static RuleDefinition sanctionsScreening(int version) {
+        return new RuleDefinition(new RuleVersion(version), new RuleWeight(new BigDecimal("2.00")),
+                new SanctionsScreeningParameters(new MatchThreshold(new BigDecimal("0.85"))));
     }
 
     public static RuleDefinition newAccount(int version) {

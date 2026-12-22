@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.alertstore;
 import static io.github.egeozdemirr.corebank.aml.support.TestAlerts.alertRaised;
 import static io.github.egeozdemirr.corebank.aml.support.TestAlerts.payload;
 import static io.github.egeozdemirr.corebank.aml.support.TestAlerts.with;
+import static io.github.egeozdemirr.corebank.aml.support.TestRules.sanctionsScreening;
 import static io.github.egeozdemirr.corebank.aml.support.TestRules.structuring;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -10,9 +11,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.egeozdemirr.corebank.aml.domain.alert.InvalidAlertException;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryId;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsListVersionId;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsMatch;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsSource;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.Similarity;
 import io.github.egeozdemirr.corebank.aml.support.TestAlerts;
 import io.github.egeozdemirr.corebank.aml.support.TestMessages;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,6 +58,40 @@ class AlertReaderTest {
         assertThat(raised.alert().totalAmount()).hasToString("98000.00 TRY");
         assertThat(raised.alert().score()).isEqualTo(RULE.weight());
         assertThat(raised.alert().detectedAt()).isEqualTo(TestAlerts.DETECTED_AT);
+    }
+
+    @Test
+    void anR05Alert_isReadWithTheEntryItMatched_andANullMatchIsNone() {
+        UUID versionId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+
+        assertThat(readMatch(accountId, match(versionId, accountId + "/OFAC_SDN/SDN-1001", "SDN-1001"))
+                .sanctionsMatch()).contains(new SanctionsMatch(SanctionsSource.OFAC_SDN,
+                        new SanctionsListVersionId(versionId), new ListEntryId("SDN-1001"),
+                        new Similarity(new BigDecimal("0.9312"))));
+        assertThat(readMatch(accountId, null).sanctionsMatch()).isEmpty();
+    }
+
+    @Test
+    void aMalformedMatch_orAnotherPartysGroupingKey_isInvalid() {
+        UUID accountId = UUID.randomUUID();
+        Map<String, String> malformed = match(UUID.randomUUID(), accountId + "/OFAC_SDN/ bad id", " bad id");
+        Map<String, String> anotherParty = match(UUID.randomUUID(), UUID.randomUUID() + "/OFAC_SDN/SDN-1", "SDN-1");
+
+        assertThatThrownBy(() -> readMatch(accountId, malformed))
+                .isInstanceOf(InvalidAlertException.class).hasMessageContaining("listEntryId");
+        assertThatThrownBy(() -> readMatch(accountId, anotherParty))
+                .isInstanceOf(InvalidAlertException.class).hasMessageContaining("groupingKey");
+    }
+
+    private RaisedAlert readMatch(UUID accountId, Map<String, String> match) {
+        return reader.read(alertRaised(UUID.randomUUID(), with(payload(sanctionsScreening(1), UUID.randomUUID(),
+                accountId), "sanctionsMatch", match)));
+    }
+
+    private static Map<String, String> match(UUID versionId, String groupingKey, String entryId) {
+        return Map.of("groupingKey", groupingKey, "listSource", "OFAC_SDN", "listVersionId", versionId.toString(),
+                "listEntryId", entryId, "similarity", "0.9312");
     }
 
     @Test

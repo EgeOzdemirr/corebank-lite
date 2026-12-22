@@ -40,7 +40,8 @@ class TrafficGeneratorTest {
     }
 
     @ParameterizedTest
-    @EnumSource(names = {"STRUCTURING", "PASS_THROUGH", "DORMANT_ACCOUNT", "NEW_ACCOUNT", "ROUND_TRIP"})
+    @EnumSource(names = {"STRUCTURING", "PASS_THROUGH", "DORMANT_ACCOUNT", "NEW_ACCOUNT", "ROUND_TRIP",
+            "SANCTIONED_PARTY"})
     void eachPattern_isLabelledAsOftenAsConfigured(SuspiciousPattern pattern) {
         assertThat(labels(pattern, Expectation.SUSPICIOUS)).hasSize(TestSettings.INSTANCES);
         assertThat(labels(pattern, Expectation.NEAR_MISS)).hasSize(TestSettings.NEAR_MISSES);
@@ -48,8 +49,8 @@ class TrafficGeneratorTest {
     }
 
     @ParameterizedTest
-    @EnumSource(names = {"STRUCTURING", "PASS_THROUGH", "DORMANT_ACCOUNT", "NEW_ACCOUNT", "ROUND_TRIP"},
-            mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(names = {"STRUCTURING", "PASS_THROUGH", "DORMANT_ACCOUNT", "NEW_ACCOUNT", "ROUND_TRIP",
+            "SANCTIONED_PARTY"}, mode = EnumSource.Mode.EXCLUDE)
     void eachBlindSpot_isLabelledAsAnExpectedMissAsOftenAsConfigured(SuspiciousPattern blindSpot) {
         assertThat(TRAFFIC.labels()).filteredOn(label -> label.pattern() == blindSpot)
                 .hasSize(TestSettings.BLIND_SPOTS)
@@ -57,10 +58,13 @@ class TrafficGeneratorTest {
     }
 
     @Test
-    void labels_nameTransfersOfTheirSubjectsCustomer_andEachSubjectOnce() {
+    void labels_nameTransfersOfTheirSubjectsCustomer_orItsOpening_andEachSubjectOnce() {
         for (Label label : TRAFFIC.labels()) {
-            CustomerId customer = opening(label.subject()).account().customerId();
-            assertThat(label.eventIds()).allSatisfy(eventId -> assertThat(involves(posting(eventId), customer))
+            AccountOpening subjectsOpening = opening(label.subject());
+            CustomerId customer = subjectsOpening.account().customerId();
+            assertThat(label.eventIds()).allSatisfy(eventId -> assertThat(
+                    BY_ID.get(eventId) instanceof TransferPosting posting ? involves(posting, customer)
+                            : BY_ID.get(eventId).equals(subjectsOpening))
                     .as(label.pattern().name()).isTrue());
         }
         assertThat(TRAFFIC.labels()).extracting(Label::subject).doesNotHaveDuplicates();
@@ -265,6 +269,24 @@ class TrafficGeneratorTest {
 
     private static GeneratedTraffic generate(long seed) {
         return new TrafficGenerator().generate(TestSettings.withSeed(seed), new FixedNames());
+    }
+
+    @Test
+    void aSanctionedParty_opensAnAccountUnderAListedName_andIsPaidIntoItSoonAfter_aNearMissUnderAnotherName() {
+        assertSanctionedParties(Expectation.SUSPICIOUS, "Kerem Ali Yaptırımoğlu");
+        assertSanctionedParties(Expectation.NEAR_MISS, "Kerem Kumtepeli");
+    }
+
+    private static void assertSanctionedParties(Expectation expectation, String holderName) {
+        for (Label label : labels(SuspiciousPattern.SANCTIONED_PARTY, expectation)) {
+            AccountOpening opening = opening(label.subject());
+            assertThat(opening.account().holderName()).isEqualTo(holderName);
+            assertThat(label.eventIds()).hasSize(2).first().isEqualTo(opening.eventId());
+            TransferPosting payment = posting(label.eventIds().getLast());
+            assertThat(payment.target().accountId()).isEqualTo(label.subject());
+            assertThat(Duration.between(opening.account().openedAt(), payment.occurredAt()))
+                    .isPositive().isLessThanOrEqualTo(TestSettings.NEW_ACCOUNT_WITHIN);
+        }
     }
 
     private static List<Label> labels(SuspiciousPattern pattern, Expectation expectation) {
