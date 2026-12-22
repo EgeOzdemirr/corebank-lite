@@ -82,6 +82,23 @@ public final class KafkaClient implements AutoCloseable {
                 "--from-beginning", "--timeout-ms", CONSUME_TIMEOUT_MS);
     }
 
+    /**
+     * Deletes the records before the offset from the topic's first partition. Offset 0 deletes nothing, yet needs the
+     * same right, so it shows who may delete without touching a record.
+     */
+    public ExecResult deleteRecordsBefore(String settings, String topic, long offset) {
+        String offsets = temporaryFile("offsets", ".json", "{\"version\":1,\"partitions\":[{\"topic\":\"" + topic
+                + "\",\"partition\":0,\"offset\":" + offset + "}]}");
+        return exec(TOOLS + "kafka-delete-records.sh", "--bootstrap-server", INTERNAL_LISTENER,
+                "--command-config", settingsFile(settings), "--offset-json-file", offsets);
+    }
+
+    /** The earliest offset each partition of the topic still holds, one {@code topic:partition:offset} per line. */
+    public ExecResult earliestOffsets(String settings, String topic) {
+        return exec(TOOLS + "kafka-get-offsets.sh", "--bootstrap-server", INTERNAL_LISTENER,
+                "--command-config", settingsFile(settings), "--topic", topic, "--time", "earliest");
+    }
+
     /** Removes the user's SCRAM credential, as a recreated broker has none until kafka-init has run (ADR-0025). */
     public ExecResult removeScramUser(String adminSettings, String user) {
         return exec(TOOLS + "kafka-configs.sh", "--bootstrap-server", INTERNAL_LISTENER, "--command-config",
@@ -107,8 +124,12 @@ public final class KafkaClient implements AutoCloseable {
     }
 
     private String settingsFile(String settings) {
-        String file = "/tmp/client-" + UUID.randomUUID() + ".properties";
-        container.copyFileToContainer(Transferable.of(settings + SHORT_TIMEOUTS), file);
+        return temporaryFile("client", ".properties", settings + SHORT_TIMEOUTS);
+    }
+
+    private String temporaryFile(String name, String extension, String content) {
+        String file = "/tmp/" + name + "-" + UUID.randomUUID() + extension;
+        container.copyFileToContainer(Transferable.of(content), file);
         return file;
     }
 

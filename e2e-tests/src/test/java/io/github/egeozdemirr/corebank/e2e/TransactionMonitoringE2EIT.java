@@ -47,6 +47,11 @@ class TransactionMonitoringE2EIT {
             "^corebank_consumer_consuming\\{[^}]*listener=\"account-customers\"[^}]*} 1\\.0$", Pattern.MULTILINE);
     /** The deduplication store's changelog (ADR-0010), named after the application id. */
     private static final String SEEN_EVENT_IDS = "corebank.aml-monitor.detection-seen-event-ids-changelog";
+    private static final String REPARTITION = "corebank.aml-monitor.detection-account-activity-repartition";
+    /** A partition of it whose earliest records are gone: {@code topic:partition:offset}, the offset above 0. */
+    private static final Pattern PURGED = Pattern.compile("^" + Pattern.quote(REPARTITION) + ":\\d+:[1-9]\\d*$",
+            Pattern.MULTILINE);
+    private static final String REFUSED = "TOPIC_AUTHORIZATION_FAILED";
     private static final String KAFKA_ADMIN = "admin";
     private static final String ALERTS = "banking.aml.alerts.v1";
     private static final String CONSUMED_ONE = "Processed a total of 1 messages";
@@ -93,6 +98,23 @@ class TransactionMonitoringE2EIT {
                     "e2e-seen-event-ids-check"))).contains(CONSUMED_ONE));
         }
         personalData.assertNotLogged(environment);
+    }
+
+    /**
+     * Kafka Streams creates its repartition topic without a retention limit and deletes what it has consumed every 30
+     * seconds; without the right to delete the topic would grow without end, with nothing but an ERROR line to tell.
+     */
+    @Test
+    void consumedActivities_areDeletedFromTheRepartitionTopic() {
+        Response account = client.openAccount("Defne Sentetik Temizlik", SyntheticTckn.next(), "100.00");
+        assertThat(account.status()).as(account.body().toString()).isEqualTo(CREATED);
+
+        try (KafkaClient kafka = KafkaClient.start(environment)) {
+            String admin = KafkaClient.scram(KAFKA_ADMIN, environment.kafkaAdminPassword());
+            await().atMost(EVENTUAL).untilAsserted(() -> assertThat(output(kafka.earliestOffsets(admin, REPARTITION)))
+                    .containsPattern(PURGED));
+        }
+        assertThat(environment.logs(CorebankEnvironment.AML_MONITOR)).doesNotContain(REFUSED);
     }
 
     /** R04 v1: 35 000 TRY or more out of an account within 7 days of its opening (aml-rules.yml). */

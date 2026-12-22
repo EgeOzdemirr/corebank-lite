@@ -307,6 +307,11 @@ the amendment on rule versions).
   against the account's history in the store `account-histories`. Both hold ids, amounts, directions and times only.
   Alerts go to `banking.aml.alerts.v1`, keyed by the account, in the same exactly-once transaction as the history.
   aml-monitor gets Write on that topic with this change.
+  *Corrected on 2026-12-23:* this change should also have granted Delete on `corebank.aml-monitor.`, which the skeleton
+  had left out until there was a repartition topic. Kafka Streams creates that topic with unlimited retention and
+  deletes the records it has consumed every 30 seconds; Kafka refused each deletion, so the topic only grew. `acls.sh`
+  now grants it, on that prefix only, as the table above says. The next `kafka-init` run applies it and Streams then
+  deletes the backlog itself.
 - **Each transfer counts once per rule.** After an alert, a rule looks only at activities later than the alert's
   window. A fourth structuring transfer therefore does not raise a second alert with the first three; three new ones
   do. The alert id is derived from the rule version, the account and the window (a version-8 UUID from SHA-256), and

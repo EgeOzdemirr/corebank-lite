@@ -1,9 +1,11 @@
 package io.github.egeozdemirr.corebank.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.KafkaClient;
+import java.time.Duration;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -34,8 +36,12 @@ class KafkaAccessControlE2EIT {
     private static final String ALERTS = "banking.aml.alerts.v1";
     /** Another service's internal topic name: aml-monitor may create topics only under its own prefix. */
     private static final String FOREIGN_INTERNAL_TOPIC = "corebank.audit-service.e2e-access-check";
+    /** The topic detection repartitions by account; Kafka Streams creates it once aml-monitor's detection starts. */
+    private static final String REPARTITION = "corebank.aml-monitor.detection-account-activity-repartition";
+    private static final Duration DETECTION_STARTED = Duration.ofSeconds(90);
     private static final Pattern REFUSED = Pattern.compile("(?i)authorization(Exception| failed)");
     private static final String CONSUMED = "Processed a total of";
+    private static final String DELETED = "low_watermark";
 
     private static final CorebankEnvironment ENVIRONMENT = CorebankEnvironment.get();
     private static KafkaClient client;
@@ -160,6 +166,24 @@ class KafkaAccessControlE2EIT {
     @Test
     void amlMonitorCannotWriteUnderAnotherServicesPrefix() {
         assertRefused(client.produce(as(CorebankEnvironment.AML_MONITOR), FOREIGN_INTERNAL_TOPIC));
+    }
+
+    /** Kafka Streams deletes the records it has consumed from its repartition topic, which has no retention limit. */
+    @Test
+    void amlMonitorDeletesRecordsOfItsOwnInternalTopic() {
+        await().atMost(DETECTION_STARTED).untilAsserted(() -> {
+            ExecResult result = client.deleteRecordsBefore(as(CorebankEnvironment.AML_MONITOR), REPARTITION, 0);
+            assertAllowed(result);
+            assertThat(output(result)).contains(DELETED);
+        });
+    }
+
+    /** It reads this topic, so only the missing right to delete can refuse it. */
+    @Test
+    void amlMonitorCannotDeleteTransferEvents() {
+        ExecResult result = client.deleteRecordsBefore(as(CorebankEnvironment.AML_MONITOR), POSTED, 0);
+        assertRefused(result);
+        assertThat(output(result)).doesNotContain(DELETED);
     }
 
     private static String as(String service) {

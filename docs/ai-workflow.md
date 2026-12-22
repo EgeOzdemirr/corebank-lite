@@ -1764,3 +1764,14 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     seed by seed corrected it before the decision.
   - The contract test refused an explicit `null` for the new optional field, which the generated DTOs always write;
     the schema now allows it and the reader treats it as absent.
+- **A Kafka right promised and never granted (fix, 2026-12-23).** ADR-0028's table gives aml-monitor Delete on its
+  internal topics. The skeleton (PR 3) left it out on purpose, "since the topology has no repartition topic yet"; the
+  first rules (PR 7) added that topic and forgot the right. Kafka Streams creates it with unlimited retention and
+  deletes what it has consumed, so every deletion was refused and the topic only grew.
+
+  **Not caught by any gate:** detection worked, every test passed, and the 33 ERROR lines of one end-to-end run were
+  read only while an unrelated failure was investigated. A right put off needs a test that fails when it falls due.
+
+  **Now pinned:** `KafkaAccessControlE2EIT` checks that aml-monitor may delete records of its own internal topic and
+  not of a transfer topic, and `TransactionMonitoringE2EIT` that consumed records do leave the repartition topic and
+  that Kafka refused aml-monitor nothing.

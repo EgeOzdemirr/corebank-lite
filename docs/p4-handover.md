@@ -130,8 +130,8 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
 
 - Read on `banking.accounts.opened.v1` and `banking.transfers.posted.v1`, the topics its Kafka Streams topology reads;
 - under the prefix `corebank.aml-monitor.`: its consumer group (`corebank.aml-monitor.detection`, the Streams
-  application id), its internal topics (Create, Read, Write, Describe, DescribeConfigs) and its transactional ids
-  (exactly once);
+  application id), its internal topics (Create, Read, Write, Describe, DescribeConfigs, and Delete, with which Streams
+  removes consumed records from its repartition topic) and its transactional ids (exactly once);
 - Write on its dead-letter topic `banking.dlt.aml-monitor`, which compose and the kind overlay create;
 - Write on `banking.aml.alerts.v1`, where its detection raises alerts, and Read on it, for its alert store (group
   `corebank.aml-monitor.alert-store`).
