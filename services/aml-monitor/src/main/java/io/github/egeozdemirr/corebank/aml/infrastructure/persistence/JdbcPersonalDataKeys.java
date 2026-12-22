@@ -6,10 +6,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Which field keys still protect stored parties (ADR-0030). A ciphertext starts with a version byte and the id of the
- * key that made it (libs/crypto's Tink variant), so the database can count rows per key without decrypting anything.
- * An old key that protects no row any more can be destroyed: what it encrypted, in backups too, can then never be read
- * again (crypto-shredding).
+ * Which field keys still protect stored parties and whitelist notes (ADR-0030, ADR-0031). A ciphertext starts with a
+ * version byte and the id of the key that made it (libs/crypto's Tink variant), so the database can count rows per key
+ * without decrypting anything. An old key that protects no row any more can be destroyed: what it encrypted, in
+ * backups too, can then never be read again (crypto-shredding).
  */
 @Repository
 public class JdbcPersonalDataKeys {
@@ -21,7 +21,10 @@ public class JdbcPersonalDataKeys {
                       FROM held_transfer_party
                     UNION ALL
                     SELECT ('x' || encode(substring(beneficiary_name FROM 2 FOR 4), 'hex'))::bit(32)::int
-                      FROM aml_alert_party WHERE state = 'KEPT') protected
+                      FROM aml_alert_party WHERE state = 'KEPT'
+                    UNION ALL
+                    SELECT ('x' || encode(substring(note FROM 2 FOR 4), 'hex'))::bit(32)::int
+                      FROM sanctions_whitelist WHERE note IS NOT NULL) protected
              GROUP BY key_id""";
 
     private final JdbcClient jdbc;

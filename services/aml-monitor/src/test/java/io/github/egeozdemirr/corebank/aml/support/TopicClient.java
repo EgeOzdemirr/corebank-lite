@@ -49,20 +49,37 @@ public final class TopicClient {
     public List<ConsumerRecord<byte[], byte[]>> readUntil(String topic,
                                                            Predicate<List<ConsumerRecord<byte[], byte[]>>> condition) {
         List<ConsumerRecord<byte[], byte[]>> received = new ArrayList<>();
-        try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers,
-                ConsumerConfig.GROUP_ID_CONFIG, "aml-monitor-test-" + UUID.randomUUID(),
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
-                ConsumerConfig.ISOLATION_LEVEL_CONFIG, "read_committed",
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class))) {
-            consumer.subscribe(List.of(topic));
+        try (KafkaConsumer<byte[], byte[]> consumer = consumer(topic)) {
             await().atMost(READ_TIMEOUT).until(() -> {
                 consumer.poll(POLL).forEach(received::add);
                 return condition.test(received);
             });
         }
         return received;
+    }
+
+    /** What the topic holds, read for at most {@code time}: for a condition the caller checks again and again. */
+    public List<ConsumerRecord<byte[], byte[]>> readFor(String topic, Duration time) {
+        List<ConsumerRecord<byte[], byte[]>> received = new ArrayList<>();
+        long deadline = System.nanoTime() + time.toNanos();
+        try (KafkaConsumer<byte[], byte[]> consumer = consumer(topic)) {
+            while (System.nanoTime() < deadline) {
+                consumer.poll(POLL).forEach(received::add);
+            }
+        }
+        return received;
+    }
+
+    private KafkaConsumer<byte[], byte[]> consumer(String topic) {
+        KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers,
+                ConsumerConfig.GROUP_ID_CONFIG, "aml-monitor-test-" + UUID.randomUUID(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
+                ConsumerConfig.ISOLATION_LEVEL_CONFIG, "read_committed",
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class));
+        consumer.subscribe(List.of(topic));
+        return consumer;
     }
 
     public static String text(byte[] value) {

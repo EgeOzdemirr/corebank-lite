@@ -4,8 +4,9 @@ import io.github.egeozdemirr.corebank.crypto.EncryptedColumn;
 
 /**
  * Every place this service stores ciphertext (ADR-0030): the parties of a transfer, held for a short time and kept
- * when an alert names the transfer. The ciphertext is bound to its table, its column and the transfer's id, so a value
- * cannot be moved to another column or transfer without the key: keeping held parties decrypts and encrypts them again.
+ * when an alert names the transfer, and the note of a sanctions whitelist entry (ADR-0031). The ciphertext is bound to
+ * its table, its column and the row's id, so a value cannot be moved to another column or row without the key: keeping
+ * held parties decrypts and encrypts them again.
  */
 public enum ProtectedColumn implements EncryptedColumn {
     HELD_SOURCE_IBAN(Tables.HELD, "source_iban"),
@@ -13,7 +14,8 @@ public enum ProtectedColumn implements EncryptedColumn {
     HELD_BENEFICIARY_NAME(Tables.HELD, "beneficiary_name"),
     ALERT_SOURCE_IBAN(Tables.ALERT, "source_iban"),
     ALERT_TARGET_IBAN(Tables.ALERT, "target_iban"),
-    ALERT_BENEFICIARY_NAME(Tables.ALERT, "beneficiary_name");
+    ALERT_BENEFICIARY_NAME(Tables.ALERT, "beneficiary_name"),
+    WHITELIST_NOTE(Tables.WHITELIST, "note");
 
     private final String tableName;
     private final String columnName;
@@ -42,5 +44,6 @@ public enum ProtectedColumn implements EncryptedColumn {
     private static final class Tables {
         static final String HELD = "held_transfer_party";
         static final String ALERT = "aml_alert_party";
+        static final String WHITELIST = "sanctions_whitelist";
     }
 }

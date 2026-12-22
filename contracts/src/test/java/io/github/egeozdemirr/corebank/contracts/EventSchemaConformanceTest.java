@@ -7,6 +7,12 @@ import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1;
@@ -352,6 +358,43 @@ class EventSchemaConformanceTest {
     }
 
     @Test
+    void amlWhitelistEvents_generatedDtos_conformToTheirSchemas() {
+        assertThat(validator.validate(EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1,
+                jsonMapper.writeValueAsString(approvedWhitelistEntry()))).isEmpty();
+        assertThat(validator.validate(EventCatalog.AML_WHITELIST_NOTE_REVEALED_V1,
+                jsonMapper.writeValueAsString(whitelistNoteRevealed()))).isEmpty();
+        assertThat(validator.validate(EventCatalog.AML_MATCH_SUPPRESSED_V1,
+                jsonMapper.writeValueAsString(matchSuppressed()))).isEmpty();
+    }
+
+    /** An approval names its approver and its end; a proposal has neither. */
+    @Test
+    void amlWhitelistEntryChanged_factsThatDoNotFitTheStatus_areRejected() {
+        AmlWhitelistEntryChangedV1 approvedByNobody = approvedWhitelistEntry();
+        approvedByNobody.getPayload().setDecidedBy(null);
+        AmlWhitelistEntryChangedV1 decidedProposal = approvedWhitelistEntry();
+        decidedProposal.getPayload().setStatus(AmlWhitelistEntryChangedPayloadV1.Status.PROPOSED);
+        AmlWhitelistEntryChangedV1 revokedByNobody = approvedWhitelistEntry();
+        revokedByNobody.getPayload().setStatus(AmlWhitelistEntryChangedPayloadV1.Status.REVOKED);
+
+        assertThat(List.of(approvedByNobody, decidedProposal, revokedByNobody)).allSatisfy(event ->
+                assertThat(validator.validate(EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1,
+                        jsonMapper.writeValueAsString(event))).isNotEmpty());
+    }
+
+    /** The analyst's note stays in aml-monitor's database: no event has a place for it (ADR-0031). */
+    @Test
+    void amlWhitelistEvents_withTheNote_areRejected() {
+        ObjectNode changed = (ObjectNode) jsonMapper.valueToTree(approvedWhitelistEntry());
+        ((ObjectNode) changed.get("payload")).put("note", "Born in another year than the listed person");
+        ObjectNode revealed = (ObjectNode) jsonMapper.valueToTree(whitelistNoteRevealed());
+        ((ObjectNode) revealed.get("payload")).put("note", "Born in another year than the listed person");
+
+        assertThat(validator.validate(EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1, changed.toString())).isNotEmpty();
+        assertThat(validator.validate(EventCatalog.AML_WHITELIST_NOTE_REVEALED_V1, revealed.toString())).isNotEmpty();
+    }
+
+    @Test
     void paymentClosed_generatedDto_conformsToSchema() {
         assertThat(validator.validate(EventCatalog.PAYMENT_CLOSED_V1,
                 jsonMapper.writeValueAsString(paymentClosed(PaymentClosedPayloadV1.Reason.EXPIRED, null)))).isEmpty();
@@ -535,6 +578,75 @@ class EventSchemaConformanceTest {
                         .withTotalAmount(new MonetaryAmountV1().withAmount("141000.00").withCurrency("TRY"))
                         .withThresholdAmount(new MonetaryAmountV1().withAmount("50000.00").withCurrency("TRY"))
                         .withScore("1.00"));
+    }
+
+    private static AmlWhitelistEntryChangedV1 approvedWhitelistEntry() {
+        UUID accountId = UUID.randomUUID();
+        return new AmlWhitelistEntryChangedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("aml-supervisor-1")
+                .withPayload(new AmlWhitelistEntryChangedPayloadV1()
+                        .withWhitelistEntryId(UUID.randomUUID())
+                        .withGroupingKey(accountId + "/UN_CONSOLIDATED/QDi.901")
+                        .withAccountId(accountId)
+                        .withListSource("UN_CONSOLIDATED")
+                        .withListEntryId("QDi.901")
+                        .withListVersionId(UUID.randomUUID())
+                        .withListEntryDigest("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+                        .withAlertId(UUID.randomUUID())
+                        .withStatus(AmlWhitelistEntryChangedPayloadV1.Status.APPROVED)
+                        .withReasonCode(AmlWhitelistEntryChangedPayloadV1.ReasonCode.DIFFERENT_BIRTH_DATE)
+                        .withValidityDays(180)
+                        .withProposedBy("aml-analyst-1")
+                        .withProposedAt(NOW.minusSeconds(60))
+                        .withDecidedBy("aml-supervisor-1")
+                        .withDecidedAt(NOW)
+                        .withEndsAt(NOW.plusSeconds(86_400)));
+    }
+
+    private static AmlWhitelistNoteRevealedV1 whitelistNoteRevealed() {
+        return new AmlWhitelistNoteRevealedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_WHITELIST_NOTE_REVEALED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_WHITELIST_NOTE_REVEALED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("aml-supervisor-1")
+                .withPayload(new AmlWhitelistNoteRevealedPayloadV1()
+                        .withWhitelistEntryId(UUID.randomUUID())
+                        .withGroupingKey(UUID.randomUUID() + "/OFAC_SDN/90001")
+                        .withReasonCode(AmlWhitelistNoteRevealedPayloadV1.ReasonCode.AUDIT_SAMPLING)
+                        .withRevealedAt(NOW));
+    }
+
+    private static AmlMatchSuppressedV1 matchSuppressed() {
+        UUID accountId = UUID.randomUUID();
+        return new AmlMatchSuppressedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_MATCH_SUPPRESSED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_MATCH_SUPPRESSED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("system:aml-detection")
+                .withPayload(new AmlMatchSuppressedPayloadV1()
+                        .withAlertId(UUID.randomUUID())
+                        .withRuleId("R05")
+                        .withRuleVersion(1)
+                        .withParameterDigest("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+                        .withAccountId(accountId)
+                        .withTriggeringEventIds(List.of(UUID.randomUUID()))
+                        .withTransferIds(List.of(UUID.randomUUID()))
+                        .withGroupingKey(accountId + "/EU_FSF/EU.9001.1")
+                        .withListSource("EU_FSF")
+                        .withListVersionId(UUID.randomUUID())
+                        .withListEntryId("EU.9001.1")
+                        .withSimilarity("0.9312")
+                        .withWhitelistEntryId(UUID.randomUUID())
+                        .withApprovedBy("aml-supervisor-1"));
     }
 
     private static PaymentClosedV1 paymentClosed(PaymentClosedPayloadV1.Reason reason, String failureReason) {

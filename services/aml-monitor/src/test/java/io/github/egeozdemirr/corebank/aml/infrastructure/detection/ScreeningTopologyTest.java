@@ -2,16 +2,25 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.PartyScreening;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsScreening;
+import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
+import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistScreening;
+import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistSubject;
 import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import io.github.egeozdemirr.corebank.aml.infrastructure.sanctions.ShippedLists;
 import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
 import io.github.egeozdemirr.corebank.aml.support.TestMessages;
 import io.github.egeozdemirr.corebank.aml.support.TestRules;
+import io.github.egeozdemirr.corebank.aml.support.TestWhitelist;
 import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,7 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * R05 on the topology, against the shipped synthetic lists (ADR-0031): a listed name is an alert on the account it
- * belongs to, with the matched entry and no name; any other name is none.
+ * belongs to, with the matched entry and no name; any other name is none. A match an approved whitelist entry covers
+ * is an event of its own instead of an alert, and nothing else keeps an alert from being raised.
  */
 class ScreeningTopologyTest {
 
@@ -49,7 +59,10 @@ class ScreeningTopologyTest {
     private TopologyTestDriver driver;
     private TestInputTopic<String, String> posted;
     private TestInputTopic<String, String> opened;
+    private TestInputTopic<String, String> whitelist;
     private TestOutputTopic<String, String> alerts;
+    private TestOutputTopic<String, String> suppressions;
+    private final MeterRegistry meters = new SimpleMeterRegistry();
 
     @BeforeEach
     void startTopology() {
@@ -60,7 +73,9 @@ class ScreeningTopologyTest {
         ConfiguredNameMatching matching = new ConfiguredNameMatching();
         new ScreeningTopology(new PartyScreening(TestRules.sanctionsScreening(1),
                 new SanctionsScreening(matching.normaliser(), matching.matcher(), ShippedLists.inForce())),
-                new AlertMessages(JSON)).screen(front.monitoredEvents(builder));
+                new SanctionsWhitelist(new WhitelistScreening(new ListedEntries(ShippedLists.inForce())), JSON,
+                        DetectionStores.IN_MEMORY, SuppressionMetrics.register(meters)),
+                new AlertMessages(JSON)).screen(builder, front.monitoredEvents(builder));
         Properties settings = new Properties();
         settings.put(StreamsConfig.APPLICATION_ID_CONFIG, "corebank.aml-monitor.screening-test");
         settings.put(StreamsConfig.STATE_DIR_CONFIG, stateDirectory.toString());
@@ -69,6 +84,10 @@ class ScreeningTopologyTest {
                 new StringSerializer());
         opened = driver.createInputTopic(EventCatalog.ACCOUNT_OPENED_V1.topic(), new StringSerializer(),
                 new StringSerializer());
+        whitelist = driver.createInputTopic(EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1.topic(),
+                new StringSerializer(), new StringSerializer());
+        suppressions = driver.createOutputTopic(EventCatalog.AML_MATCH_SUPPRESSED_V1.topic(),
+                new StringDeserializer(), new StringDeserializer());
         alerts = driver.createOutputTopic(EventCatalog.AML_ALERT_RAISED_V1.topic(), new StringDeserializer(),
                 new StringDeserializer());
     }
@@ -129,5 +148,117 @@ class ScreeningTopologyTest {
                 "beneficiaryName", UNLISTED), AT));
 
         assertThat(alerts.isEmpty()).isTrue();
+    }
+
+    @Test
+    void aMatchCoveredByAnApproval_isSuppressed_withTheEntryTheApproverAndTheListVersion() {
+        WhitelistEntry approved = approvedFor(UUID.randomUUID());
+        UUID eventId = UUID.randomUUID();
+        UUID transferId = UUID.randomUUID();
+        publish(approved);
+
+        payTo(approved, eventId, transferId, AT.plusSeconds(60));
+
+        assertThat(alerts.isEmpty()).isTrue();
+        TestRecord<String, String> suppression = suppressions.readRecord();
+        String account = approved.subject().match().account().toString();
+        assertThat(suppression.key()).isEqualTo(account);
+        assertThat(contracts.validate(EventCatalog.AML_MATCH_SUPPRESSED_V1, suppression.value())).isEmpty();
+        assertThat(suppression.value()).doesNotContainIgnoringCase("Kerem").doesNotContainIgnoringCase("Yapt");
+        JsonNode event = JSON.readTree(suppression.value());
+        assertThat(new String(suppression.headers().lastHeader("eventId").value(), StandardCharsets.UTF_8))
+                .isEqualTo(event.get("eventId").stringValue());
+        JsonNode payload = event.get("payload");
+        assertThat(payload.get("whitelistEntryId").stringValue()).isEqualTo(approved.id().toString());
+        assertThat(payload.get("approvedBy").stringValue()).isEqualTo(TestWhitelist.SUPERVISOR.value());
+        assertThat(payload.get("listVersionId").stringValue())
+                .isEqualTo(approved.subject().listVersion().toString());
+        assertThat(payload.get("groupingKey").stringValue()).isEqualTo(approved.subject().match().toString());
+        assertThat(payload.get("triggeringEventIds").get(0).stringValue()).isEqualTo(eventId.toString());
+        assertThat(payload.get("transferIds").get(0).stringValue()).isEqualTo(transferId.toString());
+        assertThat(meters.get(SuppressionMetrics.SUPPRESSED).counter().count()).isOne();
+    }
+
+    /** Judged by when the payment occurred, not by when it is read. */
+    @Test
+    void aPaymentBeforeTheApprovalOrAfterItsEnd_isAnAlert() {
+        WhitelistEntry approved = approvedFor(UUID.randomUUID());
+        publish(approved);
+
+        pay(approved, AT.minusSeconds(1));
+        pay(approved, AT);
+        pay(approved, approved.endsAt().orElseThrow());
+
+        assertThat(alerts.getQueueSize()).isEqualTo(2);
+        assertThat(suppressions.getQueueSize()).isOne();
+    }
+
+    @Test
+    void aRevokedEntry_coversOnlyWhatOccurredBeforeItsRevocation() {
+        WhitelistEntry approved = approvedFor(UUID.randomUUID());
+        publish(approved);
+        publish(approved.revoke(TestWhitelist.bySupervisor(AT.plusSeconds(3600))));
+
+        pay(approved, AT.plusSeconds(60));
+        pay(approved, AT.plusSeconds(3600));
+
+        assertThat(suppressions.getQueueSize()).isOne();
+        assertThat(alerts.getQueueSize()).isOne();
+    }
+
+    /** The decision was about another description of the listed entry than the one the list in force gives. */
+    @Test
+    void anApprovalOfAChangedListedEntry_coversNothing() {
+        WhitelistSubject outdated = TestWhitelist.subject(new AccountId(UUID.randomUUID()),
+                new ListEntryDigest("0".repeat(64)));
+        WhitelistEntry approved = TestWhitelist.proposed(outdated).approve(TestWhitelist.bySupervisor(AT));
+        publish(approved);
+
+        pay(approved, AT.plusSeconds(60));
+
+        assertThat(alerts.getQueueSize()).isOne();
+        assertThat(suppressions.isEmpty()).isTrue();
+    }
+
+    @Test
+    void aProposal_aRejection_anUnreadableStateAndAnotherAccountsApproval_coverNothing() {
+        WhitelistEntry proposed = TestWhitelist.proposed();
+        WhitelistEntry rejected = TestWhitelist.proposed().reject(TestWhitelist.bySupervisor(AT));
+        WhitelistEntry unreadable = approvedFor(UUID.randomUUID());
+        publish(proposed);
+        publish(rejected);
+        whitelist.pipeInput(unreadable.subject().match().toString(), "{\"eventType\":\"AmlWhitelistEntryChanged\"}");
+        publish(approvedFor(UUID.randomUUID()));
+
+        pay(proposed, AT.plusSeconds(60));
+        pay(rejected, AT.plusSeconds(60));
+        pay(unreadable, AT.plusSeconds(60));
+
+        assertThat(alerts.getQueueSize()).isEqualTo(3);
+        assertThat(suppressions.isEmpty()).isTrue();
+        assertThat(meters.get(SuppressionMetrics.SUPPRESSED).counter().count()).isZero();
+    }
+
+    /** Approved at AT, for the shipped entry that is named {@link #LISTED}. */
+    private static WhitelistEntry approvedFor(UUID account) {
+        return TestWhitelist.proposed(TestWhitelist.subject(new AccountId(account),
+                ListEntryDigest.of(TestWhitelist.listedEntry()))).approve(TestWhitelist.bySupervisor(AT));
+    }
+
+    private void publish(WhitelistEntry entry) {
+        String state = TestWhitelist.changedEvent(entry);
+        assertThat(contracts.validate(EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1, state)).isEmpty();
+        whitelist.pipeInput(entry.subject().match().toString(), state);
+    }
+
+    private void pay(WhitelistEntry entry, Instant at) {
+        payTo(entry, UUID.randomUUID(), UUID.randomUUID(), at);
+    }
+
+    private void payTo(WhitelistEntry entry, UUID eventId, UUID transferId, Instant at) {
+        UUID source = UUID.randomUUID();
+        posted.pipeInput(new TestRecord<>(source.toString(), TestMessages.withPayloadField(TestMessages.transfer(
+                eventId, transferId, source, entry.subject().match().account().value(), "12000.00", at),
+                "beneficiaryName", LISTED), at));
     }
 }

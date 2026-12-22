@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-match-suppressed.v1.json",
+  "title": "AmlMatchSuppressed v1",
+  "description": "Published to banking.aml.suppressions.v1 by aml-monitor's detection when a sanctions match raises no alert because an approved whitelist entry covers it (ADR-0031): no suppression is silent. The envelope's occurredAt is the event time of the match and its actorUserId is system:aml-detection. Partition key: payload.accountId. Identifiers and the similarity only: no name, IBAN or note.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlMatchSuppressed"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedPayloadV1",
+      "type": "object",
+      "properties": {
+        "alertId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The id the alert would have had."
+        },
+        "ruleId": {
+          "type": "string",
+          "pattern": "^R[0-9]{2}$",
+          "description": "The rule that matched, such as R01."
+        },
+        "ruleVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The version of the rule's parameters in force (aml-rules.yml, rules.lock)."
+        },
+        "parameterDigest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the rule version's parameters, as rules.lock keeps it."
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The account the matched name belongs to."
+        },
+        "triggeringEventIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minItems": 1,
+          "description": "The event whose name matched."
+        },
+        "transferIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "The event's transfer; empty for an account opening."
+        },
+        "groupingKey": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[0-9a-f-]{36}/[A-Z_]+/[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$",
+          "description": "accountId/listSource/listEntryId, the whitelist entry's key."
+        },
+        "listSource": {
+          "type": "string",
+          "pattern": "^[A-Z_]{1,32}$",
+          "description": "The list, such as OFAC_SDN; an entry's id is unique only within its list."
+        },
+        "listVersionId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The sanctions list version the name matched against."
+        },
+        "listEntryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$",
+          "description": "The entry's own id in its list."
+        },
+        "similarity": {
+          "type": "string",
+          "pattern": "^(0\\.[0-9]{4}|1\\.0000)$",
+          "description": "How alike the names are, from 0 to 1, four decimal places; at least the rule version's match threshold."
+        },
+        "whitelistEntryId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The whitelist entry that suppressed the alert."
+        },
+        "approvedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The supervisor who approved that entry."
+        }
+      },
+      "required": [
+        "alertId",
+        "ruleId",
+        "ruleVersion",
+        "parameterDigest",
+        "accountId",
+        "triggeringEventIds",
+        "transferIds",
+        "groupingKey",
+        "listSource",
+        "listVersionId",
+        "listEntryId",
+        "similarity",
+        "whitelistEntryId",
+        "approvedBy"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

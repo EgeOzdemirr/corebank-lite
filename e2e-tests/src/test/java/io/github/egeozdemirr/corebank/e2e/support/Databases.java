@@ -88,6 +88,13 @@ public final class Databases {
                 FROM aml_alert_party WHERE transfer_id = ?::uuid""", transferId);
     }
 
+    /** The stored alerts on an account whose name matched a sanctions list (R05, ADR-0031); no API lists them yet. */
+    public List<String> sanctionsAlertsOn(String accountId) {
+        return query(CorebankEnvironment.AML_DATABASE, """
+                SELECT alert_id::text AS alert_id FROM aml_alert JOIN aml_alert_sanctions_match USING (alert_id)
+                WHERE account_id = ?::uuid""", accountId).stream().map(row -> (String) row.get("alert_id")).toList();
+    }
+
     public List<Map<String, Object>> notificationsOfTransfer(String transferId) {
         return query(CorebankEnvironment.NOTIFICATION_DATABASE, """
                 SELECT template, channel, recipient_role, recipient_account_id::text AS recipient_account_id

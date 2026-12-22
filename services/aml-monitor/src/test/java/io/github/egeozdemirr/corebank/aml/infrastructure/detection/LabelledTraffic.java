@@ -5,8 +5,10 @@ import io.github.egeozdemirr.corebank.aml.domain.detection.MonitoredEvent;
 import io.github.egeozdemirr.corebank.aml.domain.detection.TransactionRules;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.PartyScreening;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsScreening;
+import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistScreening;
 import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import io.github.egeozdemirr.corebank.aml.infrastructure.rule.RulesProperties;
 import io.github.egeozdemirr.corebank.aml.infrastructure.sanctions.ShippedLists;
@@ -56,8 +58,9 @@ import tools.jackson.databind.json.JsonMapper;
  * One labelled run through detection, without a broker (ADR-0028): the synthetic generator's traffic, made with its
  * own settings (synthetic-traffic.yml) and the given seed, is published in the generator's order into the topology with
  * the rule versions in force (aml-rules.yml) and sanctions screening against the shipped lists (R05), and the alerts
- * it raises are read back from the alerts topic. It can also
- * deliver each account's opening late, after the account's first transfer, as two services' relays may (ADR-0028).
+ * it raises are read back from the alerts topic. The sanctions whitelist is empty, so every match raises its alert. The
+ * traffic can also deliver each account's opening late, after the account's first transfer, as two services' relays may
+ * (ADR-0028).
  */
 final class LabelledTraffic {
 
@@ -106,7 +109,9 @@ final class LabelledTraffic {
                 LateOpeningMetrics.register(meters, detector)).raiseAlerts(builder, monitored);
         new ScreeningTopology(new PartyScreening(rules.definitionOf(SanctionsScreeningParameters.RULE),
                 new SanctionsScreening(MATCHING.normaliser(), MATCHING.matcher(), ShippedLists.inForce())),
-                new AlertMessages(JSON)).screen(monitored);
+                new SanctionsWhitelist(new WhitelistScreening(new ListedEntries(ShippedLists.inForce())), JSON,
+                        DetectionStores.IN_MEMORY, SuppressionMetrics.register(meters)),
+                new AlertMessages(JSON)).screen(builder, monitored);
         Properties settings = new Properties();
         settings.put(StreamsConfig.APPLICATION_ID_CONFIG, "corebank.aml-monitor.detection-evaluation");
         settings.put(StreamsConfig.STATE_DIR_CONFIG, stateDirectory.toString());

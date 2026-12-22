@@ -108,6 +108,11 @@ Context for AI assistants (and humans) working in this repository.
   screens the holder's name at opening and each posted transfer's beneficiary name (an alert on the target account) in
   `ScreeningTopology`, without state; every match is an alert, and alerts on one account and entry share a
   `MatchGroupingKey`.
+  The sanctions whitelist (ADR-0031) suppresses a false match of one account and one list entry: an analyst proposes
+  it from an alert, a supervisor who is somebody else approves. The database is the source of truth; `libs/outbox`
+  feeds the compacted topic `banking.aml.whitelist.v1` (only aml-monitor may write it), which detection joins as a
+  `KTable`, never a `GlobalKTable` (its thread cannot be replaced). A suppression is always published and counted, and
+  whatever is unclear raises the alert. The note is encrypted and enters no event, log or reply but its recorded opening.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and

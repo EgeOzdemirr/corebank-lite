@@ -32,7 +32,14 @@ public enum EventCatalog {
      * P4's own event, keyed by the account the alert is about (ADR-0028): identifiers, the rule's version, facts and
      * score only.
      */
-    AML_ALERT_RAISED_V1("AmlAlertRaised", 1, "banking.aml.alerts.v1", "aml/aml-alert-raised.v1.json");
+    AML_ALERT_RAISED_V1("AmlAlertRaised", 1, "banking.aml.alerts.v1", "aml/aml-alert-raised.v1.json"),
+    /** Its topic is compacted: a sanctions whitelist entry's latest state stays (ADR-0031). */
+    AML_WHITELIST_ENTRY_CHANGED_V1("AmlWhitelistEntryChanged", 1, "banking.aml.whitelist.v1",
+            "aml/aml-whitelist-entry-changed.v1.json"),
+    AML_WHITELIST_NOTE_REVEALED_V1("AmlWhitelistNoteRevealed", 1, "banking.aml.whitelist-note-revealed.v1",
+            "aml/aml-whitelist-note-revealed.v1.json"),
+    AML_MATCH_SUPPRESSED_V1("AmlMatchSuppressed", 1, "banking.aml.suppressions.v1",
+            "aml/aml-match-suppressed.v1.json");
 
     /** Base of every schema {@code $id}; schemas are packaged on the classpath under {@link #SCHEMA_CLASSPATH_ROOT}. */
     public static final String SCHEMA_ID_BASE = "https://egeozdemirr.github.io/corebank-lite/schemas/";

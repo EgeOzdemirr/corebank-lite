@@ -35,7 +35,9 @@ spring:
       group-id: corebank.aml-monitor.alert-store
       auto-offset-reset: earliest
     producer:
-      # Dead-letter messages of the plain consumers (ADR-0010): handled only once every in-sync replica has them.
+      # Dead-letter messages of the plain consumers (ADR-0010) and the outbox relay (ADR-0007): a send counts only once
+      # every in-sync replica has the message, and the idempotent producer keeps one key's events in order inside a
+      # partition even when it retries. Detection has producers of its own (streams, below).
       acks: all
       properties:
         enable.idempotence: true
@@ -129,7 +131,13 @@ corebank:
       interval: 1h
       initial-delay: 2m
       lock-at-most-for: 30m
-    # Erasing kept parties whose retention period has ended; the period starts when a case closes (a later step).
+    # The sanctions whitelist (ADR-0031): the longest validity an analyst may ask for, and how long an entry's note is
+    # kept once the entry has ended (8 years, the retention of a case record; legal confirmation is open, ADR-0030).
+    whitelist:
+      maximum-validity-days: 365
+      note-retention: 2922d
+    # Erasing kept parties and whitelist notes whose retention period has ended; the parties' period starts when a case
+    # closes (a later step).
     retention:
       interval: 1h
       initial-delay: 5m
@@ -147,6 +155,18 @@ corebank:
         aml-party-hold: 10m     # every minute
         aml-retention: 3h       # hourly
         aml-risk-score: 3h      # hourly
+        outbox-relay: 5m        # runs every 500 ms
+        outbox-cleanup: 3h      # hourly
+  # The whitelist's events, from the outbox to Kafka (ADR-0007, ADR-0031).
+  outbox:
+    relay:
+      enabled: true
+      poll-interval: 500ms
+      batch-size: 100
+      send-timeout: 15s
+      retention: 7d
+      cleanup-interval: 1h
+      cleanup-batch-size: 1000
 
 # The AML API (ADR-0028), reached only through the gateway's /api/v1/aml/** route (ADR-0015).
 server:

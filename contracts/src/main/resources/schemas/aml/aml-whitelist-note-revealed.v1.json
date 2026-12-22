@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-whitelist-note-revealed.v1.json",
+  "title": "AmlWhitelistNoteRevealed v1",
+  "description": "Published to banking.aml.whitelist-note-revealed.v1 each time someone opens the note of a sanctions whitelist entry (ADR-0030, ADR-0031), in the transaction that reads it. The envelope's actorUserId is who opened it. Partition key: payload.groupingKey. Never the note itself.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlWhitelistNoteRevealed"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedPayloadV1",
+      "type": "object",
+      "properties": {
+        "whitelistEntryId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "groupingKey": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[0-9a-f-]{36}/[A-Z_]+/[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$",
+          "description": "The pair the whitelist entry is about."
+        },
+        "reasonCode": {
+          "type": "string",
+          "enum": [
+            "DECISION_REVIEW",
+            "AUDIT_SAMPLING",
+            "INVESTIGATION"
+          ],
+          "description": "Why the note was opened."
+        },
+        "revealedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the note was opened."
+        }
+      },
+      "required": [
+        "whitelistEntryId",
+        "groupingKey",
+        "reasonCode",
+        "revealedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

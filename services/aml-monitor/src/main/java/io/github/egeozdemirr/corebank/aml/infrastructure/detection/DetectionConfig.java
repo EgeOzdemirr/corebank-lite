@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
+import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistScreening;
 import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.DeadLetters;
 import io.github.egeozdemirr.corebank.aml.domain.alert.Alert;
 import io.github.egeozdemirr.corebank.aml.domain.detection.Detector;
@@ -28,17 +29,23 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableConfigurationProperties(DetectionProperties.class)
 class DetectionConfig {
 
+    /** R05 against the lists in force, asking the whitelist about every match (ADR-0031). */
+    @Bean
+    ScreeningTopology screeningTopology(PartyScreening partyScreening, WhitelistScreening whitelistScreening,
+                                        JsonMapper jsonMapper, MeterRegistry meters) {
+        return new ScreeningTopology(partyScreening, new SanctionsWhitelist(whitelistScreening, jsonMapper,
+                DetectionStores.PERSISTENT, SuppressionMetrics.register(meters)), new AlertMessages(jsonMapper));
+    }
 
     @Bean
     KStream<String, Alert> alerts(StreamsBuilder builder, JsonMapper jsonMapper, DetectionProperties properties,
-                                  MeterRegistry meters, RuleSet rulesInForce, PartyScreening partyScreening) {
+                                  MeterRegistry meters, RuleSet rulesInForce, ScreeningTopology screening) {
         KStream<String, MonitoredEvent> monitored = new DetectionTopology(new EventEnvelopeReader(jsonMapper),
                 properties, DeadLetters.counter(meters), DetectionStores.PERSISTENT).monitoredEvents(builder);
-        new ScreeningTopology(partyScreening, new AlertMessages(jsonMapper)).screen(monitored);
+        screening.screen(builder, monitored);
         Detector detector = new Detector(TransactionRules.inForce(rulesInForce));
         return new RuleTopology(detector, new AlertMessages(jsonMapper), new StateJson(jsonMapper),
                 DetectionStores.PERSISTENT, LateOpeningMetrics.register(meters, detector))
                 .raiseAlerts(builder, monitored);
     }
-
 }

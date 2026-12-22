@@ -11,8 +11,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.KafkaOperations;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
-import org.springframework.kafka.support.LoggingProducerListener;
-import org.springframework.kafka.support.ProducerListener;
 import org.springframework.util.backoff.ExponentialBackOff;
 
 /**
@@ -25,6 +23,9 @@ import org.springframework.util.backoff.ExponentialBackOff;
  *   <li>Anything else, such as the database being away or a rule version not registered yet, is retried with a
  *       growing wait and without a limit. The partition waits meanwhile: a skipped alert would be lost.</li>
  * </ul>
+ *
+ * <p>A failed send to the dead-letter topic is logged without the message: libs/outbox replaces Spring Boot's producer
+ * listener, which would log the key and the whole message.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(AlertStoreProperties.class)
@@ -44,14 +45,6 @@ class AlertStoreConsumerConfig {
         errorHandler.addNotRetryableExceptions(InvalidAlertException.class, InvalidEventException.class);
         errorHandler.setRetryListeners(new FailedAttemptLogger());
         return errorHandler;
-    }
-
-    /** Replaces Spring Boot's default listener, which logs the key and the whole message of every failed send. */
-    @Bean
-    ProducerListener<Object, Object> kafkaProducerListener() {
-        LoggingProducerListener<Object, Object> listener = new LoggingProducerListener<>();
-        listener.setIncludeContents(false);
-        return listener;
     }
 
     /** No attempt or time limit: an alert is retried until it is stored. */
