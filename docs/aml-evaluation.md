@@ -149,7 +149,8 @@ to a bound.
   that (ADR-0031): a higher one would miss misspelled listed names.
 - **One false match can be most of the workload.** The ordinary customer above raised 20 alerts on seed `141421356`,
   one for the opening and one for each payment received, 6 of them in the warm-up. That is 20 of the seed's 44
-  alerts, and one decision. Until the whitelist exists (P4's PR 12b), an analyst receives all of them.
+  alerts, and one decision. Once an analyst has proposed that match for the whitelist and a supervisor has approved
+  it, later ones are suppressed on the record (ADR-0031). These figures are measured with an empty whitelist.
 - **Apart from that customer, no false positive comes from normal traffic alone,** in the period or in the warm-up:
   each involves a labelled pattern's account or transfer.
 - **The near misses hold, except for R05's:** no other rule alerted on one of its own near misses, so none alerts on

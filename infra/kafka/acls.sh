@@ -18,6 +18,9 @@ readonly PAYMENT_TOPICS=banking.payments.
 # P4's own events (ADR-0028).
 readonly AML_TOPICS=banking.aml.
 readonly ALERT_TOPIC=banking.aml.alerts.v1
+readonly WHITELIST_TOPIC=banking.aml.whitelist.v1
+# What aml-monitor only writes: the whitelist's suppressions and the openings of its notes (ADR-0031).
+readonly AML_RECORD_TOPICS=(banking.aml.suppressions.v1 banking.aml.whitelist-note-revealed.v1)
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
 # What aml-monitor's detection reads; services/aml-monitor's MonitoredTopics names the same topics (ADR-0028). Its party
 # hold reads banking.transfers.posted.v1 too (group corebank.aml-monitor.party-hold, ADR-0030), and the risk score's
@@ -81,8 +84,13 @@ consumer aml-monitor
 monitored_topics=()
 for topic in "${MONITORED_TOPICS[@]}"; do monitored_topics+=(--topic "$topic"); done
 allow aml-monitor --operation Read "${monitored_topics[@]}"
-# Its detection raises the alerts and its alert store reads them (group corebank.aml-monitor.alert-store).
-allow aml-monitor --operation Read --operation Write --topic "$ALERT_TOPIC"
+# Its detection raises the alerts and its alert store reads them (group corebank.aml-monitor.alert-store); its outbox
+# writes the sanctions whitelist and its detection reads it. Nobody else writes the whitelist: a forged entry would
+# keep a sanctions match from raising its alert (ADR-0031).
+allow aml-monitor --operation Read --operation Write --topic "$ALERT_TOPIC" --topic "$WHITELIST_TOPIC"
+aml_record_topics=()
+for topic in "${AML_RECORD_TOPICS[@]}"; do aml_record_topics+=(--topic "$topic"); done
+allow aml-monitor --operation Write "${aml_record_topics[@]}"
 allow aml-monitor --operation Create --operation Read --operation Write --operation Describe \
   --operation DescribeConfigs --operation Delete --topic corebank.aml-monitor. --resource-pattern-type prefixed
 allow aml-monitor --operation Write --operation Describe --transactional-id corebank.aml-monitor. \

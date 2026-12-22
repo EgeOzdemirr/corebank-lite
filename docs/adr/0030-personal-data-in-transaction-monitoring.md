@@ -158,3 +158,11 @@ parties of its alerts without anyone noticing.
 - `PersonalDataIT` (PostgreSQL and Kafka): held rows hold no plain value and only keyed hashes of IBANs; an invalid
   event reaches the dead-letter topic; the jobs keep, release, mark and erase; the database refuses every other change.
 - `infra/prometheus/tests/corebank-personal-data.test.yml`: both alerts fire and clear as described.
+
+## Amendment: the whitelist's notes (2026-12-23)
+
+The note an analyst writes on a whitelist entry (ADR-0031) is free text that can describe a person, so it follows this
+ADR. It is encrypted under `AML_PII_KEYS`, bound to its table, column and entry, and counted by the gauge that says
+which key still protects data. Opening one takes a reason code, is logged and enters the audit chain. The hourly
+retention job erases it in place 8 years after the entry ended, counted in `aml_whitelist_notes_erased_total`; for a
+rejected proposal the period starts with the rejection. A proposal nobody decides keeps its note.

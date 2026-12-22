@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-whitelist-entry-changed.v1.json",
+  "title": "AmlWhitelistEntryChanged v1",
+  "description": "Published to banking.aml.whitelist.v1 whenever a sanctions whitelist entry is proposed, approved, rejected or revoked (ADR-0031), with the entry's whole state. The topic is compacted: each key keeps at least its latest state, and every change stays for the event topics' retention, so the audit trail reads them all. aml-monitor's detection reads it to suppress matches; only aml-monitor writes it. Partition key: payload.groupingKey, as at most one entry per key is open. The envelope's actorUserId is who made the change. Identifiers and codes only: no name, IBAN or note.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlWhitelistEntryChanged"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1",
+      "type": "object",
+      "properties": {
+        "whitelistEntryId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "groupingKey": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[0-9a-f-]{36}/[A-Z_]+/[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$",
+          "description": "accountId/listSource/listEntryId: the pair decided about, as sanctions alerts carry it."
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The account whose holder is not the listed party."
+        },
+        "listSource": {
+          "type": "string",
+          "pattern": "^[A-Z_]{1,32}$",
+          "description": "The list, such as OFAC_SDN."
+        },
+        "listEntryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$",
+          "description": "The entry's own id in its list."
+        },
+        "listVersionId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The list version of the alert the analyst examined."
+        },
+        "listEntryDigest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the listed entry's party type and names as examined; the whitelist entry no longer applies once the list in force describes the entry differently."
+        },
+        "alertId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The alert the proposal is about."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "PROPOSED",
+            "APPROVED",
+            "REJECTED",
+            "REVOKED"
+          ]
+        },
+        "reasonCode": {
+          "type": "string",
+          "enum": [
+            "DIFFERENT_NAME",
+            "DIFFERENT_BIRTH_DATE",
+            "DIFFERENT_NATIONALITY",
+            "DIFFERENT_IDENTITY_DOCUMENT",
+            "DIFFERENT_PARTY_TYPE"
+          ],
+          "description": "Why the party is not the listed one. The analyst's note stays in aml-monitor's database, encrypted."
+        },
+        "validityDays": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How long the whitelist entry applies once approved."
+        },
+        "proposedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The analyst who proposed it."
+        },
+        "proposedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it was proposed."
+        },
+        "decidedBy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The supervisor who approved or rejected it, never the proposer; null while proposed."
+        },
+        "decidedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "When it was approved or rejected; an approval applies from this instant."
+        },
+        "revokedBy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The supervisor who revoked it; null unless revoked."
+        },
+        "revokedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "When it was revoked; null unless revoked."
+        },
+        "endsAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "When it stops applying: the end of its validity, or its revocation or rejection; null while proposed."
+        }
+      },
+      "required": [
+        "whitelistEntryId",
+        "groupingKey",
+        "accountId",
+        "listSource",
+        "listEntryId",
+        "listVersionId",
+        "listEntryDigest",
+        "alertId",
+        "status",
+        "reasonCode",
+        "validityDays",
+        "proposedBy",
+        "proposedAt",
+        "decidedBy",
+        "decidedAt",
+        "revokedBy",
+        "revokedAt",
+        "endsAt"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "PROPOSED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "decidedBy": {
+                "type": "null"
+              },
+              "decidedAt": {
+                "type": "null"
+              },
+              "endsAt": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "decidedBy": {
+                "type": "string"
+              },
+              "decidedAt": {
+                "type": "string"
+              },
+              "endsAt": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "REVOKED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "revokedBy": {
+                "type": "string"
+              },
+              "revokedAt": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "revokedBy": {
+                "type": "null"
+              },
+              "revokedAt": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

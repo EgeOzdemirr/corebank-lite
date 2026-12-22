@@ -105,6 +105,8 @@ public final class CorebankEnvironment {
     private static final String KAFKA_SCRIPTS_DIRECTORY = "/opt/corebank/";
     /** Where infra/kafka's scripts look for the certificates, as docker-compose.yml mounts them. */
     private static final String KAFKA_TLS_DIRECTORY = "/etc/kafka/tls/";
+    /** Keeps each key's latest state for good (ADR-0031). */
+    private static final EventCatalog COMPACTED = EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1;
     /** As docker-compose.yml: a week by default, and 14 days for the dead-letter topics (ADR-0010). */
     private static final String TOPIC_RETENTION_MS = "604800000";
     private static final String DEAD_LETTER_RETENTION_MS = "1209600000";
@@ -733,7 +735,9 @@ public final class CorebankEnvironment {
     private GenericContainer<?> kafkaInit() {
         Map<String, String> environment = new HashMap<>(Map.of(
                 "KAFKA_ADMIN_PASSWORD", kafkaAdminPassword,
-                "TOPICS", Stream.of(EventCatalog.values()).map(EventCatalog::topic).collect(Collectors.joining(" ")),
+                "TOPICS", Stream.of(EventCatalog.values()).filter(event -> event != COMPACTED)
+                        .map(EventCatalog::topic).collect(Collectors.joining(" ")),
+                "COMPACTED_TOPICS", COMPACTED.topic(),
                 "DEAD_LETTER_TOPICS", String.join(" ", DEAD_LETTER_TOPICS),
                 "PARTITIONS", String.valueOf(PARTITIONS),
                 "RETENTION_MS", TOPIC_RETENTION_MS,

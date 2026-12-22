@@ -111,7 +111,17 @@
             <groupId>io.github.egeozdemirr</groupId>
             <artifactId>crypto</artifactId>
         </dependency>
-        <!-- Metrics of the parties' hold and retention jobs (ADR-0018). -->
+        <!-- The transactional outbox of the whitelist's events and its relay to Kafka (ADR-0007, ADR-0031). -->
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>outbox</artifactId>
+        </dependency>
+        <!-- The checks on the AML API's requests. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <!-- Metrics of the parties' hold, retention and outbox jobs (ADR-0018). -->
         <dependency>
             <groupId>io.github.egeozdemirr</groupId>
             <artifactId>jobs</artifactId>

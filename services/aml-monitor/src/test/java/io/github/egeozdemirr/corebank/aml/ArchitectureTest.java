@@ -37,6 +37,7 @@ class ArchitectureTest {
     private static final String PARTY_HOLD = "..aml.infrastructure.party..";
     private static final String MESSAGING = "..aml.infrastructure.messaging..";
     private static final String ACCOUNT_CUSTOMERS = "..aml.infrastructure.risk..";
+    private static final String OUTBOX = "..aml.infrastructure.outbox..";
 
     @ArchTest
     static final ArchRule LAYERS_RESPECT_DEPENDENCY_DIRECTION = layeredArchitecture()
@@ -64,12 +65,13 @@ class ArchitectureTest {
             .allowEmptyShould(true);
 
     /**
-     * The topology, the alert store and the parties' hold translate published events into the service's own model
-     * (ADR-0001).
+     * The topology, the alert store and the parties' hold translate published events into the service's own model, and
+     * the outbox adapter translates the whitelist's changes into published events (ADR-0001). The adapter does not know
+     * Kafka: libs/outbox sends what it writes (ADR-0007).
      */
     @ArchTest
-    static final ArchRule ONLY_THE_CONSUMERS_KNOW_THE_EVENT_CONTRACTS = noClasses()
-            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE, PARTY_HOLD, ACCOUNT_CUSTOMERS, MESSAGING)
+    static final ArchRule ONLY_THE_CONSUMERS_AND_THE_OUTBOX_KNOW_THE_EVENT_CONTRACTS = noClasses()
+            .that().resideOutsideOfPackages(DETECTION, ALERT_STORE, PARTY_HOLD, ACCOUNT_CUSTOMERS, MESSAGING, OUTBOX)
             .should().dependOnClassesThat().resideInAnyPackage(
                     "io.github.egeozdemirr.corebank.contracts", "io.github.egeozdemirr.corebank.contracts.events..");
 

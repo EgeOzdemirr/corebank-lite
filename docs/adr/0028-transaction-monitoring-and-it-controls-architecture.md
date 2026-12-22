@@ -530,3 +530,17 @@ The plan's step 15: who may use transaction monitoring, and how a request reache
 - **The first endpoint.** `GET /api/v1/aml/customers/{customerId}/risk-score` answers the customer's latest risk
   score with its breakdown (K20), ids, rule versions and numbers only, or 404 `RISK_SCORE_NOT_FOUND`. Each read is
   logged with the reader's and the customer's ids. Alerts and cases come with their own API in step 16.
+
+## Amendment: the whitelist's topics (2026-12-23)
+
+ADR-0031 describes the sanctions whitelist. What it changes here:
+
+- **Three more topics.** `banking.aml.whitelist.v1` is compacted and keyed by account and list entry, the first topic
+  that is not keyed by an account or customer alone. `banking.aml.suppressions.v1` is keyed by the account and
+  `banking.aml.whitelist-note-revealed.v1` as the whitelist is.
+- **aml-monitor publishes through `libs/outbox` too.** Detection still publishes its alerts and suppressions itself, in
+  Kafka Streams' own transaction; what staff decide goes through the outbox (ADR-0007).
+- **Rights by topic, not by prefix.** The table above gives aml-monitor Read and Write on `banking.aml.`; `acls.sh`
+  grants Read and Write on the alert and whitelist topics, and only Write on the other two.
+- **A second repartition topic,** `corebank.aml-monitor.detection-sanctions-matches-repartition`, and a table of the
+  whitelist in Streams' state. Both hold ids, codes and times, no name.

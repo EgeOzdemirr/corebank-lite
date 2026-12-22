@@ -2,7 +2,6 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
 import io.github.egeozdemirr.corebank.aml.domain.alert.Alert;
 import io.github.egeozdemirr.corebank.aml.domain.alert.NameBasedUuid;
-import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.Money;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsAlert;
@@ -72,8 +71,8 @@ final class AlertMessages {
                 .withRuleVersion(alert.rule().version().number())
                 .withParameterDigest(alert.parameterDigest().hex())
                 .withAccountId(alert.accountId().value())
-                .withTriggeringEventIds(alert.triggeringEvents().stream().map(EventId::value).toList())
-                .withTransferIds(alert.transfers().stream().map(TransferId::value).toList())
+                .withTriggeringEventIds(AlertFacts.triggeringEventIds(alert))
+                .withTransferIds(AlertFacts.transferIds(alert))
                 .withWindowFrom(alert.window().from())
                 .withWindowUntil(alert.window().until())
                 .withTransferCount(alert.transferCount())

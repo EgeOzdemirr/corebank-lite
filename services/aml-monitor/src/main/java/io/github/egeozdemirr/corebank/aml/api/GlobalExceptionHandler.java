@@ -30,7 +30,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     private static final Map<ErrorCategory, HttpStatus> STATUS_BY_CATEGORY = Map.of(
-            ErrorCategory.NOT_FOUND, HttpStatus.NOT_FOUND);
+            ErrorCategory.NOT_FOUND, HttpStatus.NOT_FOUND,
+            ErrorCategory.RULE_VIOLATION, HttpStatus.UNPROCESSABLE_CONTENT,
+            ErrorCategory.CONFLICT, HttpStatus.CONFLICT,
+            ErrorCategory.FORBIDDEN, HttpStatus.FORBIDDEN);
 
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomainException(DomainException exception) {

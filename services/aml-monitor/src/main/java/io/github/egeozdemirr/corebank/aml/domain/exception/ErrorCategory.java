@@ -5,5 +5,10 @@ package io.github.egeozdemirr.corebank.aml.domain.exception;
  * exception only has to pick a category and never requires a change to the global error handler.
  */
 public enum ErrorCategory {
-    NOT_FOUND
+    NOT_FOUND,
+    RULE_VIOLATION,
+    /** The request contradicts the current state, for example approving what is already decided. */
+    CONFLICT,
+    /** The caller is known but may not do this, for example approve their own proposal. */
+    FORBIDDEN
 }

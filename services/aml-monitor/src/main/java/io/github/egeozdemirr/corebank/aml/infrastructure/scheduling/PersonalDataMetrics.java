@@ -11,8 +11,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * What happens to personal data in aml-monitor (ADR-0030), as Prometheus sees it: parties kept, released, marked
- * unavailable and erased ({@code aml_parties_*_total}); held parties older than the hold, read from the database at
- * every scrape so that a stopped job shows ({@code aml_parties_overdue}); and rows per field key
+ * unavailable and erased ({@code aml_parties_*_total}); whitelist notes erased
+ * ({@code aml_whitelist_notes_erased_total}); held parties older than the hold, read from the database at every scrape
+ * so that a stopped job shows ({@code aml_parties_overdue}); and rows per field key
  * ({@code aml_personal_data_rows{key_id}}), which says when an old key protects nothing and can be destroyed.
  */
 @Component
@@ -22,6 +23,7 @@ class PersonalDataMetrics {
     static final String RELEASED = "aml.parties.released";
     static final String UNAVAILABLE = "aml.parties.unavailable";
     static final String ERASED = "aml.parties.erased";
+    static final String NOTES_ERASED = "aml.whitelist.notes.erased";
     static final String OVERDUE = "aml.parties.overdue";
     static final String ROWS_BY_KEY = "aml.personal.data.rows";
     static final String KEY_TAG = "key_id";
@@ -30,6 +32,7 @@ class PersonalDataMetrics {
     private final Counter released;
     private final Counter unavailable;
     private final Counter erased;
+    private final Counter notesErased;
     private final MultiGauge rowsByKey;
 
     PersonalDataMetrics(MeterRegistry meters, KeepAlertPartiesService hold) {
@@ -40,6 +43,8 @@ class PersonalDataMetrics {
                 .description("Alerted transfers whose parties were gone before they could be kept").register(meters);
         erased = Counter.builder(ERASED).description("Kept parties erased when their retention period ended")
                 .register(meters);
+        notesErased = Counter.builder(NOTES_ERASED)
+                .description("Notes of whitelist entries erased when their retention period ended").register(meters);
         Gauge.builder(OVERDUE, hold, KeepAlertPartiesService::countOverdue)
                 .description("Held parties older than the hold: above zero while the hold job does not keep up")
                 .register(meters);
@@ -62,6 +67,10 @@ class PersonalDataMetrics {
 
     void erased(int count) {
         erased.increment(count);
+    }
+
+    void notesErased(int count) {
+        notesErased.increment(count);
     }
 
     void rowsByKey(Map<Integer, Long> rows) {

@@ -107,7 +107,10 @@ services:
         condition: service_healthy
     entrypoint: ["bash", "/opt/corebank/init-kafka.sh"]
     environment:
-      TOPICS: banking.accounts.opened.v1 banking.transfers.posted.v1 banking.aml.alerts.v1
+      TOPICS: >-
+        banking.accounts.opened.v1 banking.transfers.posted.v1 banking.aml.alerts.v1 banking.aml.suppressions.v1
+        banking.aml.whitelist-note-revealed.v1
+      COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: banking.dlt.aml-monitor
       PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
       RETENTION_MS: ${KAFKA_TOPIC_RETENTION_MS:-604800000}

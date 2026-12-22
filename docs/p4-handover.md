@@ -65,6 +65,9 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.payments.initiated.v1` | `PaymentInitiated` | debtor account id | A payment the customer authorised became a transfer |
 | `banking.payments.closed.v1` | `PaymentClosed` | debtor account id | Rejected, expired or failed before or without a transfer |
 | `banking.aml.alerts.v1` | `AmlAlertRaised` | account id | P4's own: a rule matched (rule version, triggering event ids, facts, score; ids only). An R05 alert also has `sanctionsMatch`: list, list version, entry id, similarity, and the `groupingKey` shared by all alerts on one account and entry |
+| `banking.aml.whitelist.v1` | `AmlWhitelistEntryChanged` | account id, list and list entry id | P4's own: a sanctions whitelist entry was proposed, approved, rejected or revoked; the entry's whole state, never its note (ADR-0031) |
+| `banking.aml.whitelist-note-revealed.v1` | `AmlWhitelistNoteRevealed` | account id, list and list entry id | P4's own: AML staff opened an entry's note, with a reason code; never the note |
+| `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
 (`BRANCH`, `INTERNET_BANKING`, `MOBILE`, `OPEN_BANKING`, `API`), `makerUserId`, `checkerUserId` (null when nobody
@@ -72,7 +75,8 @@ decided) and, for open banking, `initiatingClientId`. Reversal events add the re
 people. No event carries a TCKN.
 
 **Retention.** Event topics keep 7 days (`KAFKA_TOPIC_RETENTION_MS`) on 3 partitions (`KAFKA_TOPIC_PARTITIONS`);
-dead-letter topics keep 14 days (ADR-0010, ADR-0025). A consumer that is down for longer than the retention loses
+dead-letter topics keep 14 days (ADR-0010, ADR-0025). `banking.aml.whitelist.v1` is compacted instead: it keeps the
+latest state of every key for good, and every change for at least those 7 days (`COMPACTED_TOPICS` of kafka-init). A consumer that is down for longer than the retention loses
 events; P4 has to be back within it or keep its own copy.
 
 ## Consents, payments and their transfers
@@ -134,7 +138,10 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
   removes consumed records from its repartition topic) and its transactional ids (exactly once);
 - Write on its dead-letter topic `banking.dlt.aml-monitor`, which compose and the kind overlay create;
 - Write on `banking.aml.alerts.v1`, where its detection raises alerts, and Read on it, for its alert store (group
-  `corebank.aml-monitor.alert-store`).
+  `corebank.aml-monitor.alert-store`);
+- Read and Write on `banking.aml.whitelist.v1`, which its outbox writes and its detection reads, and Write on
+  `banking.aml.suppressions.v1` and `banking.aml.whitelist-note-revealed.v1` (ADR-0031). No other service may write
+  the whitelist: a forged entry would keep a sanctions match from raising its alert.
 
 Its party hold (ADR-0030) reads `banking.transfers.posted.v1` as well, in the group `corebank.aml-monitor.party-hold`;
 the topic and the prefix are granted above, so it needs no grant of its own. It holds every transfer's IBANs and

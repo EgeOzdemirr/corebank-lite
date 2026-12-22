@@ -47,6 +47,7 @@ public final class CorebankClient {
     private static final String REVERSAL_CHECKER = "checker2";
     private static final String REVERSER = "reverser1";
     private static final String AML_CUSTOMERS = "/api/v1/aml/customers/";
+    private static final String AML_WHITELIST = "/api/v1/aml/sanctions-whitelist";
     private static final String TRANSFERS = "/api/v1/transfers/";
     private static final String REVERSALS = "/reversals";
     private static final String TRANSFER_LIST = "/api/v1/transfers?size=100";
@@ -460,6 +461,22 @@ public final class CorebankClient {
     /** A customer's risk score and its breakdown (ADR-0028), as the named realm user asks for it. */
     public Response riskScoreAs(String username, String customerId) {
         return get(CorebankEnvironment.AML_MONITOR, AML_CUSTOMERS + customerId + "/risk-score", bearer(username));
+    }
+
+    /** An analyst's proposal that a sanctions alert is a false match (ADR-0031). */
+    public Response proposeWhitelistEntryAs(String username, String alertId, String note) {
+        return post(CorebankEnvironment.AML_MONITOR, AML_WHITELIST, Map.of("alertId", alertId,
+                "reasonCode", "DIFFERENT_BIRTH_DATE", "note", note, "validityDays", 30), bearer(username));
+    }
+
+    public Response approveWhitelistEntryAs(String username, String entryId) {
+        return post(CorebankEnvironment.AML_MONITOR, AML_WHITELIST + "/" + entryId + "/approval", null,
+                bearer(username));
+    }
+
+    public Response revealWhitelistNoteAs(String username, String entryId) {
+        return post(CorebankEnvironment.AML_MONITOR, AML_WHITELIST + "/" + entryId + "/note-reveals",
+                Map.of("reasonCode", "DECISION_REVIEW"), bearer(username));
     }
 
     /** As {@link #riskScoreAs}, with demo-tpp's token, which names the gateway but not aml-monitor (ADR-0026). */

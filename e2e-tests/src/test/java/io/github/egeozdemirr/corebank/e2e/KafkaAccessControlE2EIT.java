@@ -34,6 +34,8 @@ class KafkaAccessControlE2EIT {
     private static final String AML_MONITOR_GROUP = "corebank.aml-monitor.e2e-access-check";
     private static final String AML_MONITOR_DEAD_LETTERS = "banking.dlt.aml-monitor";
     private static final String ALERTS = "banking.aml.alerts.v1";
+    private static final String WHITELIST = "banking.aml.whitelist.v1";
+    private static final String SUPPRESSIONS = "banking.aml.suppressions.v1";
     /** Another service's internal topic name: aml-monitor may create topics only under its own prefix. */
     private static final String FOREIGN_INTERNAL_TOPIC = "corebank.audit-service.e2e-access-check";
     /** The topic detection repartitions by account; Kafka Streams creates it once aml-monitor's detection starts. */
@@ -161,6 +163,19 @@ class KafkaAccessControlE2EIT {
     @Test
     void notificationServiceCannotReadTheAlerts() {
         assertRefused(client.consumeOne(as(CorebankEnvironment.NOTIFICATION_SERVICE), ALERTS, NOTIFICATION_GROUP));
+    }
+
+    /** A forged whitelist entry would keep a sanctions match from raising its alert (ADR-0031). */
+    @Test
+    void nobodyButAmlMonitorWritesTheWhitelist() {
+        assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), WHITELIST));
+        assertRefused(client.produce(as(CorebankEnvironment.AUDIT_SERVICE), WHITELIST));
+    }
+
+    /** It records its suppressions for the audit trail; nothing of its own reads them back. */
+    @Test
+    void amlMonitorCannotReadItsSuppressions() {
+        assertRefused(client.consumeOne(as(CorebankEnvironment.AML_MONITOR), SUPPRESSIONS, AML_MONITOR_GROUP));
     }
 
     @Test

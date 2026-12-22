@@ -1,7 +1,7 @@
 # ADR-0031: Sanctions screening against synthetic lists in the publishers' formats
 
 - **Status:** Accepted (the lists, name normalisation, the match threshold and screening, amended 2026-12-22; the
-  whitelist and re-screening on a new list version follow in P4's PRs 12b and 12c)
+  whitelist, amended 2026-12-23; re-screening on a new list version follows in P4's PR 12c)
 - **Date:** 2026-12-19
 - **Builds on:** ADR-0028 (aml-monitor), ADR-0030 (personal data in transaction monitoring)
 
@@ -260,3 +260,79 @@ Known limits:
 
 Tests: `PartyScreeningTest`, `ScreeningTopologyTest`, `StoreAlertServiceTest`, `AlertReaderTest`, `AlertStoreIT`,
 `LabelledEvaluationTest`.
+
+## Amendment: the whitelist (2026-12-23)
+
+P4's PR 12b: an analyst says that a match is false, a supervisor who is somebody else agrees, and later matches of the
+same account and listed entry are recorded as suppressed instead of raising alerts (K15).
+
+### What an entry covers
+
+- **Key: the matched account and the list entry** (`accountId/listSource/listEntryId`, R05's grouping key). The P4 plan
+  said the HMAC of the IBAN and the entry. The owner chose the account id (2026-12-21): it names the same account,
+  every event already carries it, and an IBAN's hash is still personal data that would have to be kept, keyed and
+  rotated for the life of an entry.
+- **A proposal starts from a stored R05 alert.** The analyst names the alert, not an account and an entry, so every
+  whitelist entry points at a match somebody examined.
+- **It is about one description of the listed entry.** The entry keeps a SHA-256 digest of what the list said about
+  it: party type, primary name and aliases. When a later list version describes the entry otherwise, the approval no
+  longer counts and the match alerts again. A new version that leaves the entry as it was changes nothing. A proposal
+  is refused (`LISTED_ENTRY_CHANGED`) if the list already says something else than it did for the alert.
+- **It ends.** The proposal asks for a validity of at most 365 days (`corebank.aml.whitelist.maximum-validity-days`),
+  counted from the approval.
+
+### Who decides
+
+`AML_ANALYST` proposes and `AML_SUPERVISOR` approves, rejects or revokes. The proposer never decides, even with both
+roles; the domain, and a check constraint in the database, refuse it. One supervisor is enough to revoke, because a
+revocation only brings alerts back. A match has one open entry at a time.
+
+### The reason, and the note
+
+A proposal needs a reason code and a note of 20 to 1000 characters (owner's decision). An auditor has to be able to
+take a sample of the decisions and make them again, and a code alone is not enough for that. The note can describe a
+person, so it is stored only in aml-monitor's database, encrypted under `AML_PII_KEYS`, and never enters an event or a
+log. No reply contains it except that of `POST .../note-reveals`, which needs a reason code, logs the opening and
+publishes `AmlWhitelistNoteRevealed`. The note is erased, in place, 8 years after its entry ended
+(`corebank.aml.whitelist.note-retention`); the decision stays.
+
+### From the database to detection
+
+The database is the source of truth. Every change writes the entry's whole state to the outbox in its own transaction,
+as `AmlWhitelistEntryChanged` on `banking.aml.whitelist.v1`. That one topic feeds both the audit trail and detection:
+
+- **Compacted**, with the grouping key as its key, so detection can always rebuild the latest state of every match.
+  `min.compaction.lag.ms` equals the other topics' retention, so audit-service has as long as on any other topic to
+  read every change before compaction may drop a superseded one.
+- **Only aml-monitor may write it** (ACL). A forged entry would keep a sanctions match from raising its alert.
+
+Detection sends each match through a repartition topic, keyed by the grouping key, and joins it with the whitelist in a
+`KTable`. **Not a `GlobalKTable`,** which would need no repartitioning: when Kafka refuses a Streams application,
+`libs/consumers` replaces its failed threads (ADR-0028), and Kafka Streams cannot replace the thread that fills a
+global table, so one refused read would end detection until a restart. The repartition topic holds ids and the match,
+never a name.
+
+A match is suppressed only if the entry was approved, the triggering event's `occurredAt` lies from the approval up to
+the entry's end or revocation, and the digest is that of the list in force. The match is then published as
+`AmlMatchSuppressed` on `banking.aml.suppressions.v1` with the whitelist entry, its approver, the list version and the
+triggering event, and counted in `aml.sanctions.matches.suppressed`. Nothing is suppressed silently: the audit trail
+holds every suppression. Everything else raises its alert, and so does a state that cannot be read (with an ERROR
+line).
+
+### Consequences and limits
+
+- **An approval takes effect a moment late,** once the outbox and Kafka have carried it. A payment in that moment
+  alerts although it is covered; one just after a revocation may still be suppressed, on the record.
+- **A new proposal replaces the old state on the topic.** An event that occurred under an earlier entry but is read
+  after a new proposal alerts. That is the safe direction.
+- **If the topic is lost, every match alerts again** until its entry is published anew. No job does that yet.
+- **A suppressed match keeps no parties.** ADR-0030 keeps those of alerted transfers only; after 96 hours they are
+  found in the source system by the transfer id.
+- **The lists do not say why a person differs.** Dates of birth and nationalities are not stored here, so the analyst
+  compares them in the publication itself.
+- **Auditors do not read notes.** `AUDIT_READ` opens nothing in aml-monitor; an audit sample is drawn from the audit
+  trail and its notes opened by AML staff.
+- **For compliance to confirm:** 365 days, 8 years, and the list of reason codes.
+
+Tests: `WhitelistEntryTest`, `WhitelistValuesTest`, `ListEntryDigestTest`, `WhitelistServicesTest`, `WhitelistApiTest`,
+`ScreeningTopologyTest`, `SanctionsAlertJsonTest`, `WhitelistIT`, `KafkaAccessControlE2EIT`, `SanctionsWhitelistE2EIT`.

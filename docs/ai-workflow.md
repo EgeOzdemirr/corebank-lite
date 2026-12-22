@@ -1790,3 +1790,10 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **Rejected:** retrying the approval after a 409, which would also hide a real one. `BusinessDayTest` checks the
   decision with a fixed clock; the e2e module had no unit tests, and `-DskipTests` in the CI job would have skipped it
   silently, so its Surefire now follows `skipE2ETests` as Failsafe does.
+- **The sanctions whitelist (P4, PR 12b, 2026-12-23).**
+  - The listing of whitelist entries by status had broken SQL: a text block drops its common indentation, so the
+    space meant to separate the column list from `FROM` was gone (`revoked_atFROM`). It compiled, and the API and use
+    case tests passed, because they run on an in-memory port. **Caught by** `WhitelistIT` on PostgreSQL.
+  - The first integration run of the change did not run at all: it was started from a partial copy of the repository
+    that Maven refused to build. The reports of an older run were still in the copy and showed no failure. Noticed
+    because `WhitelistIT` was missing from them; the reports are now deleted before such a run.
