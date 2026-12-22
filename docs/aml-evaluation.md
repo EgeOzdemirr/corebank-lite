@@ -18,13 +18,14 @@ real bank's traffic, which this project never sees (see [Limits](#limits)).
   - 12 near misses of each rule;
   - 12 instances of each of eight blind spots;
 
-  216 labelled patterns in all.
+  240 labelled patterns in all.
 - **Near misses.** A near miss is close to its pattern but innocent:
   - two transfers in the band within a day (R01 needs three);
   - a pass-through of only 20 to 45% of the incoming amount;
   - a dormant account quiet for 30 days;
   - a new account's large transfer 20 days after it opened;
-  - a round trip that brings back only 20 to 45% of the amount sent.
+  - a round trip that brings back only 20 to 45% of the amount sent;
+  - an account under a name that shares a given name or part of a surname with a listed one.
 - **Blind spots.** A blind spot is suspicious, but its rule does not cover it by design (see [Known blind
   spots](#known-blind-spots)).
 - **Warm-up.** Normal traffic starts 30 days before the period, among the customers whose accounts were already open.
@@ -34,9 +35,10 @@ real bank's traffic, which this project never sees (see [Limits](#limits)).
   positives, and are reported below.
 - **Detection.** The generator's code turns the events into the contracts' JSON, checks them against their schemas,
   and publishes them in the generator's order (each account's events in order, the topics interleaved). They go into
-  aml-monitor's whole detection topology on Kafka Streams' `TopologyTestDriver`: the service's topology, including the
-  envelope check, deduplication, repartitioning by account and the rule versions in force (`aml-rules.yml`). No broker
-  and no Docker are involved, and nothing may be dead-lettered.
+  aml-monitor's whole detection topology, sanctions screening against the shipped synthetic lists included, on Kafka
+  Streams' `TopologyTestDriver`: the service's topology, including the envelope check, deduplication, repartitioning
+  by account and the rule versions in force (`aml-rules.yml`). No broker and no Docker are involved, and nothing may
+  be dead-lettered.
 
   The stores are kept in memory instead of RocksDB, because the test driver commits after every record and a disk
   store flushes its checkpoint on each commit. That changes how fast the run is, not what is detected.
@@ -50,6 +52,11 @@ real bank's traffic, which this project never sees (see [Limits](#limits)).
     miss or blind spot), none of them its own rule's, is a pattern overlap. It counts neither as a true nor as a false
     positive. If even one of its triggering events is normal traffic, or a transfer no label names, it stays a false
     positive.
+  - **Name matches (R05)** are judged once per account and listed entry, however many alerts the match raised (see
+    [Why name matches are judged per account and entry](#why-name-matches-are-judged-per-account-and-entry)). The
+    column *Decisions* counts what an analyst has to decide: for R05 its distinct matches, for every other rule each
+    alert. The columns after it count decisions. A name match is never left out for a blind spot and never a pattern
+    overlap: a name is the listed party's or it is not, whatever else the account did.
   - Every other alert is a false positive. The tables say which false positives hit one of the rule's own near
     misses, and which were triggered by an event of a labelled pattern together with one of normal traffic.
   - A suspicious pattern that no alert of its rule hits is missed.
@@ -73,43 +80,59 @@ traffic shows here in the same pull request.
 
 ## Results
 
-Seed `918273645`, rule versions v1 of R01-R04 and R06:
+Seed `918273645`, rule versions v1 of R01-R06:
 
-| Rule | Patterns | Found | Alerts | True positives | False positives | On near misses | Beside other patterns | Pattern overlaps | Precision | Precision, earlier definition | Recall | F1 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| R01 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
-| R02 | 12 | 12 | 17 | 12 | 1 | 0 | 1 | 4 | 0.923 | 0.706 | 1.000 | 0.960 |
-| R03 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
-| R04 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
-| R06 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| Rule | Patterns | Found | Alerts | Decisions | True positives | False positives | On near misses | Beside other patterns | Pattern overlaps | Precision | Precision, earlier definition | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| R01 | 12 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| R02 | 12 | 12 | 17 | 17 | 12 | 1 | 0 | 1 | 4 | 0.923 | 0.706 | 1.000 | 0.960 |
+| R03 | 12 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| R04 | 12 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| R05 | 12 | 12 | 26 | 13 | 12 | 1 | 1 | 0 | 0 | 0.923 | 0.923 | 1.000 | 0.960 |
+| R06 | 12 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
 
 All five seeds together (each rule's counts added up, then precision and recall over the sum):
 
-| Rule | Patterns | Found | Alerts | True positives | False positives | On near misses | Beside other patterns | Pattern overlaps | Precision | Precision, earlier definition | Recall | F1 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| R01 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
-| R02 | 60 | 60 | 74 | 60 | 3 | 0 | 3 | 11 | 0.952 | 0.811 | 1.000 | 0.975 |
-| R03 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
-| R04 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
-| R06 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| Rule | Patterns | Found | Alerts | Decisions | True positives | False positives | On near misses | Beside other patterns | Pattern overlaps | Precision | Precision, earlier definition | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| R01 | 60 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| R02 | 60 | 60 | 74 | 74 | 60 | 3 | 0 | 3 | 11 | 0.952 | 0.811 | 1.000 | 0.975 |
+| R03 | 60 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| R04 | 60 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| R05 | 60 | 60 | 149 | 66 | 60 | 6 | 4 | 0 | 0 | 0.909 | 0.909 | 1.000 | 0.952 |
+| R06 | 60 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
 
-Alerts raised during the warm-up, on all five seeds together: **0**.
+Alerts raised during the warm-up, on all five seeds together: **6**.
 
-R01 is structuring, R02 pass-through, R03 dormant account, R04 new account and R06 round trip. The rules' semantics are
-in ADR-0028 ("rules R01-R04", and its amendment for R06). R05, sanctions screening, compares names with lists and is
-not measured on this traffic (ADR-0031 has its own measurement).
+R01 is structuring, R02 pass-through, R03 dormant account, R04 new account, R05 sanctions screening and R06 round
+trip. The rules' semantics are in ADR-0028 ("rules R01-R04", and its amendment for R06) and, for R05, in ADR-0031.
+
+R05's alerts beside its distinct matches, per seed. The alerts are what an analyst receives, the distinct matches
+what the analyst decides:
+
+| Seed | Alerts | Distinct matches | False matches | Alerts on false matches | Precision per match | Share of alerts on listed parties |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `918273645` | 26 | 13 | 1 | 2 | 0.923 | 0.923 |
+| `271828182` | 25 | 13 | 1 | 1 | 0.923 | 0.960 |
+| `314159265` | 28 | 14 | 2 | 4 | 0.857 | 0.857 |
+| `577215664` | 26 | 13 | 1 | 2 | 0.923 | 0.923 |
+| `141421356` | 44 | 13 | 1 | 20 | 0.923 | 0.545 |
+
+Over the five seeds R05 raised **149 alerts for 66 distinct matches**, 60 of them right. The last column is not held
+to a bound.
 
 ## Reading the results
 
-- **R02 is the only rule with false positives or pattern overlaps.** Over the five seeds it raised 74 alerts: 60 true
-  positives, 3 false positives and 11 pattern overlaps. Per seed, precision without overlaps is 0.923, 1.000, 1.000,
-  0.857 and 1.000; with every overlap counted as false it would be 0.706, 0.800, 0.923, 0.800 and 0.857.
+- **R02 is the only other rule with false positives, and the only one with pattern overlaps.** Over the five seeds it
+  raised 74 alerts: 60 true positives, 3 false positives and 11 pattern overlaps. Per seed, precision without overlaps
+  is 0.923, 1.000, 1.000, 0.857 and 1.000; with every overlap counted as false it would be 0.706, 0.800, 0.923, 0.800
+  and 0.857.
 - **The overlaps** are accounts on the other side of two patterns. Each received a large transfer of one pattern and,
   within a day, paid a large transfer of another. One example: an account received a structuring transfer as its
   counterpart, then paid the first leg of a round trip whose subject it is. Another received a structuring transfer
   and paid into a new account of a blind spot. Each alert matches R02's definition, and every transfer that
   triggered it is part of a scheme.
-- **The three false positives** each have one triggering transfer that no label names:
+- **R02's three false positives** each have one triggering transfer that no label names:
   - a large everyday transfer (27,998.84) received, then a pass-through near miss's incoming amount paid within hours;
   - a blind spot's structuring transfer received, then a small everyday payment (2,239.54) and a blind spot's large
     transfer paid within the day: R02 names every payment of the day among its triggering events, so the everyday
@@ -117,10 +140,20 @@ not measured on this traffic (ADR-0031 has its own measurement).
   - a blind spot's structuring transfer received, then 54,332.26 paid. That payment is no everyday transfer (those
     are at most 30,000): it is the middle hop of a round trip through a third account. Labels name only their
     subject's transfers, so this hop belongs to no label and keeps the alert a false positive.
-- **No false positive comes from normal traffic alone,** in the period or in the warm-up: each was triggered by at
-  least one transfer of a labelled pattern.
-- **The near misses hold:** no rule alerted on one of its own near misses, so no rule alerts on everything close to
-  its pattern.
+- **R05's six false matches** are names of other people that reach the threshold of 0.85:
+  - four are its own near miss "Mustafa Sarıçamlı" (0.8950 against a UN entry), on three seeds;
+  - one is a new account's near miss, "Kerem Yalçınkaya" (0.8834 against an OFAC entry);
+  - one is an ordinary customer, "Bayan Kerem Abacıoğlu" (0.8611 against the same OFAC entry).
+
+  Each shares a given name and some letters of the surname with a listed person. The threshold was chosen to accept
+  that (ADR-0031): a higher one would miss misspelled listed names.
+- **One false match can be most of the workload.** The ordinary customer above raised 20 alerts on seed `141421356`,
+  one for the opening and one for each payment received, 6 of them in the warm-up. That is 20 of the seed's 44
+  alerts, and one decision. Until the whitelist exists (P4's PR 12b), an analyst receives all of them.
+- **Apart from that customer, no false positive comes from normal traffic alone,** in the period or in the warm-up:
+  each involves a labelled pattern's account or transfer.
+- **The near misses hold, except for R05's:** no other rule alerted on one of its own near misses, so none alerts on
+  everything close to its pattern.
 - **R06 finds every round trip** on every seed, with no false positive and no alert on its near misses.
 - **Recall is 1.000 on every seed,** which is the weaker half of the result: see the first two limits, and the blind
   spots below.
@@ -148,6 +181,25 @@ the traffic, R02 fell to a precision of 0.75 on two seeds (12 of 16 alerts right
   to the generator, which is model risk.
 - **What stays visible.** The tables keep the earlier definition's precision beside the new one, and the number of
   overlaps per rule, so a rule whose alerts are mostly overlaps shows. The bound stays at 0.80.
+
+## Why name matches are judged per account and entry
+
+R05 joined the evaluation in P4's PR 12a, and this is the first definition of its precision. It was chosen after a
+first run that counted every alert, in which R05 fell to 0.545 (24 of 44 alerts) on seed `141421356`. That order of
+events is recorded here so that the choice can be judged.
+
+- **What R05 raises.** Every opening and every payment whose name matches is an alert of its own. Each payment to a
+  listed party is a breach of its own, and later payments must not go silent while the first match is under review.
+  So the rule does not suppress repeats, and the evaluation does not ask it to.
+- **What an analyst decides.** The question is whether this account's party is this listed entry. The answer holds for
+  every alert on the same account and entry, which carry the same grouping key so that a case can collect them.
+  Precision asks how often the rule is wrong, and it is wrong once per such pair. Counted per alert, precision would
+  measure how many payments a wrongly matched customer happens to receive.
+- **What it does not hide.** A definition per pair says nothing about how many alerts arrive. The table above
+  therefore shows the alerts beside the distinct matches, and the share of alerts that were on listed parties. A
+  change that multiplies repeats shows there although precision stays the same.
+- **What was not done.** The bound stays at 0.80 and the threshold at the calibrated 0.85. The names in the traffic
+  were not changed to avoid matches.
 
 ## Known blind spots
 
@@ -206,7 +258,7 @@ account's remembered transfers again, in event time (ADR-0028). The evaluation r
 worst case for every account: each opening delivered right after the account's first transfer. The alerts must be
 exactly those of the published order.
 
-With every opening delivered after its account's first transfer, all five seeds raise the same alerts: **2078** openings arrived late, and **60** alerts came only from evaluating transfers again after them.
+With every opening delivered after its account's first transfer, all five seeds raise the same alerts: **2198** openings arrived late, and **60** alerts came only from evaluating transfers again after them.
 
 The 60 are the 60 R04 patterns. Without the evaluation after a late opening, this delivery loses all of them, and
 R04's recall is 0; that was measured once by switching it off, and is not kept as a test. aml-monitor counts the same
@@ -225,6 +277,9 @@ in production: `aml_late_opening_reevaluations_total` and `aml_late_opening_aler
   24 to 72 hours, up to the edge of R06's window, at 85% or more (80% needed). Only the amounts reach the edges: a
   structuring transfer can fall anywhere in the rule's band, and a pass-through's share starts at the rule's minimum of
   90%. A recall of 1.000 says the rules find clear cases. The blind spots show some of what lies beyond the edges.
+- **R05 finds the spellings it was given.** The listed parties' names in the traffic are spellings of kinds the
+  threshold was calibrated on, so R05's recall here says that screening works from the event to the alert, not that
+  every misspelling is found. ADR-0031's curve measures what the threshold misses.
 - **Easy noise.** Normal transfers are at most 30,000 TRY and rarely above 7,500. That is below the large-transfer
   threshold of R03 and R04 (35,000), and no normal account repeats the structuring band. Precision is therefore
   measured mostly on the near misses and on patterns meeting, not on ordinary customers who move large sums.

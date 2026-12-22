@@ -49,7 +49,8 @@ final class RuleTopology {
                 .repartition(Repartitioned.with(Serdes.String(), stateJson.activitySerde()).withName(ACCOUNT_ACTIVITY))
                 .processValues(() -> new RuleEvaluation(detector, ACCOUNT_HISTORIES, lateOpenings),
                         Named.as("rule-evaluation"), ACCOUNT_HISTORIES);
-        alerts.processValues(() -> new AlertPublication(messages), Named.as("alert-publication"))
+        alerts.processValues(() -> new AlertPublication<Alert>(AlertMessages::eventIdOf, messages::write),
+                        Named.as("alert-publication"))
                 .to(EventCatalog.AML_ALERT_RAISED_V1.topic(), Produced.with(Serdes.String(), Serdes.ByteArray())
                         .withName("alerts"));
         return alerts;

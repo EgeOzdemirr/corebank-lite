@@ -39,7 +39,8 @@ class RulesLockTest {
     @Test
     void everyRuleHasAVersionInForce() {
         assertThat(rulesInForce().definitions()).map(RuleDefinition::ruleId).containsExactly(
-                new RuleId("R01"), new RuleId("R02"), new RuleId("R03"), new RuleId("R04"), new RuleId("R06"));
+                new RuleId("R01"), new RuleId("R02"), new RuleId("R03"), new RuleId("R04"), new RuleId("R05"),
+                new RuleId("R06"));
     }
 
     @Test

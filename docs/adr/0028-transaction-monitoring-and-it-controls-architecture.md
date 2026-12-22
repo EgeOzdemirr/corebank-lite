@@ -462,6 +462,13 @@ The plan's step 13: round trips, and a change to how the evaluation counts alert
   realistic network behaviour from the data. Making R02 stricter because of the measurement would fit the rule to the
   generator, which is model risk.
 
+## Amendment: rule R05 is judged per name match (2026-12-22)
+
+Sanctions screening joins the rules in force and the labelled evaluation (ADR-0031, amendment of the same day). It is
+not a `TransactionRule`: it judges one name of one event and keeps no state. In the evaluation its precision is taken
+over distinct pairs of account and listed entry, because that is what an analyst decides, and the bounds stay as they
+are. The number of alerts is reported beside the number of pairs. The other rules' definition is unchanged.
+
 ## Amendment: customer risk score (2026-12-21)
 
 The plan's step 14 and decision K20: a customer's risk score from the rules' weights, with a stored breakdown.

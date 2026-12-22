@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
+import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
 import io.github.egeozdemirr.corebank.aml.infrastructure.detection.LabelledTraffic.Delivery;
 import io.github.egeozdemirr.corebank.aml.infrastructure.detection.LabelledTraffic.Detected;
 import io.github.egeozdemirr.corebank.aml.infrastructure.detection.LabelledTraffic.RaisedAlert;
@@ -38,7 +39,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * own, never the generator's default one, which the rules were developed against; besides the patterns it holds
  * their near misses and normal traffic. On every seed each rule finds at least {@link #MINIMUM_RECALL} of its
  * patterns, and at least {@link #MINIMUM_PRECISION} of its true and false positives are right; alerts triggered only by
- * other labelled patterns' events are neither ({@link RuleScore}). The traffic also holds known blind
+ * other labelled patterns' events are neither, and R05's name matches are judged once per account and listed entry
+ * ({@link RuleScore}). The traffic also holds known blind
  * spots, suspicious behaviour a rule does not cover by design; they are reported, not held to a bound. The same
  * traffic delivered with every account's opening after the account's first transfer must raise the same alerts.
  */
@@ -49,12 +51,12 @@ class LabelledEvaluationTest {
             141_421_356L);
     private static final BigDecimal MINIMUM_RECALL = new BigDecimal("0.90");
     private static final BigDecimal MINIMUM_PRECISION = new BigDecimal("0.80");
-    private static final int RULES_IN_FORCE = 5;
+    private static final int RULES_IN_FORCE = 6;
     private static final Path DOCUMENT = Path.of("../../docs/aml-evaluation.md");
     private static final String TABLE_HEAD = """
-            | Rule | Patterns | Found | Alerts | True positives | False positives | On near misses \
+            | Rule | Patterns | Found | Alerts | Decisions | True positives | False positives | On near misses \
             | Beside other patterns | Pattern overlaps | Precision | Precision, earlier definition | Recall | F1 |
-            | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+            | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
             """;
 
     @TempDir
@@ -63,6 +65,12 @@ class LabelledEvaluationTest {
     private static final String BLIND_SPOT_TABLE_HEAD = """
             | Blind spot | Gets past | Instances | Alerted by that rule | Alerted by another rule | Other rules |
             | --- | --- | ---: | ---: | ---: | --- |
+            """;
+
+    private static final String NAME_MATCH_TABLE_HEAD = """
+            | Seed | Alerts | Distinct matches | False matches | Alerts on false matches | Precision per match \
+            | Share of alerts on listed parties |
+            | --- | ---: | ---: | ---: | ---: | ---: | ---: |
             """;
 
     private static Map<Long, Evaluation> evaluationsBySeed;
@@ -124,6 +132,7 @@ class LabelledEvaluationTest {
         assertThat(Files.readString(DOCUMENT, StandardCharsets.UTF_8))
                 .contains(table(evaluationsBySeed.get(SEEDS.getFirst()).rules()))
                 .contains(table(totals))
+                .contains(nameMatchTable())
                 .contains(blindSpotTable(blindSpotTotals))
                 .contains("Alerts raised during the warm-up, on all five seeds together: **%d**.".formatted(
                         warmUpAlerts))
@@ -148,6 +157,18 @@ class LabelledEvaluationTest {
                         .map(blindSpot -> BlindSpotScore.of(blindSpot, traffic.labels(), alerts)).toList(),
                 alerts.stream().filter(alert -> alert.detectedAt().isBefore(settings.start())).count(),
                 Set.copyOf(alerts), Set.copyOf(late.alerts()), late.lateOpenings(), late.lateOpeningAlerts());
+    }
+
+    /** R05's alerts beside its distinct matches: what an analyst receives and what the analyst decides. */
+    private static String nameMatchTable() {
+        return SEEDS.stream().map(seed -> {
+            RuleScore score = evaluationsBySeed.get(seed).rules().stream()
+                    .filter(rule -> rule.ruleId().equals(SanctionsScreeningParameters.RULE.value())).findFirst()
+                    .orElseThrow();
+            return "| `%d` | %d | %d | %d | %d | %s | %s |%n".formatted(seed, score.alerts(), score.decisions(),
+                    score.falsePositives(), score.alertsOnFalsePositives(), score.precision(),
+                    score.shareOfAlertsOnListedParties());
+        }).collect(Collectors.joining("", NAME_MATCH_TABLE_HEAD, ""));
     }
 
     private static String blindSpotTable(List<BlindSpotScore> scores) {
@@ -176,9 +197,9 @@ class LabelledEvaluationTest {
     }
 
     private static String table(List<RuleScore> scores) {
-        return scores.stream().map(score -> "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %s | %s | %s | %s |%n"
+        return scores.stream().map(score -> "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %s | %s | %s | %s |%n"
                         .formatted(score.ruleId(), score.patterns(), score.found(), score.alerts(),
-                                score.truePositives(), score.falsePositives(), score.onNearMisses(),
+                                score.decisions(), score.truePositives(), score.falsePositives(), score.onNearMisses(),
                                 score.besideOtherPatterns(), score.patternOverlaps(), score.precision(),
                                 score.precisionCountingOverlapsAsFalse(), score.recall(), score.f1()))
                 .collect(Collectors.joining("", TABLE_HEAD, ""));

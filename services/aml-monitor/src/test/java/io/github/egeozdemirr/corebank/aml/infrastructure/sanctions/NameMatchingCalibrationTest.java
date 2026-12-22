@@ -11,11 +11,12 @@ import io.github.egeozdemirr.corebank.aml.domain.sanctions.NormalisedName;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsList;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsListEntry;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.Similarity;
+import io.github.egeozdemirr.corebank.aml.infrastructure.rule.RulesProperties;
 import io.github.egeozdemirr.corebank.aml.infrastructure.sanctions.NameVariants.Kind;
 import io.github.egeozdemirr.corebank.aml.infrastructure.sanctions.NameVariants.LabelledName;
 import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
+import io.github.egeozdemirr.corebank.aml.support.YamlSettings;
 import java.io.IOException;
-import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -39,7 +40,8 @@ import org.junit.jupiter.api.TestInstance;
  * a matching variant with no alert on its entries is a miss. The threshold is the one with the highest recall among
  * those that meet the rules' lower bounds (recall at least 0.90, precision at least 0.80, K9), then the highest
  * precision, then the lowest: a missed sanctioned party is the costlier error, and of thresholds the set cannot tell
- * apart the lowest leaves the most room for spellings it lacks. ADR-0031 shows the curve; this test keeps it equal.
+ * apart the lowest leaves the most room for spellings it lacks. ADR-0031 shows the curve; this test keeps it, and
+ * R05's match threshold in aml-rules.yml, equal to it.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class NameMatchingCalibrationTest {
@@ -57,9 +59,8 @@ class NameMatchingCalibrationTest {
     private List<Screened> screened;
 
     @BeforeAll
-    void screenEveryVariant() throws IOException {
-        List<SanctionsList> lists = List.of(shipped(new OfacSdnSource(), "ofac-sdn.xml"),
-                shipped(new UnConsolidatedSource(), "un-consolidated.xml"), shipped(new EuFsfSource(), "eu-fsf.xml"));
+    void screenEveryVariant() {
+        List<SanctionsList> lists = ShippedLists.lists();
         List<ListedEntry> listed = lists.stream().flatMap(list -> list.entries().stream()).map(this::listed).toList();
         screened = new NameVariants(normaliser).of(lists).stream()
                 .map(variant -> new Screened(variant, scores(normaliser.normalise(variant.name()), listed)))
@@ -83,6 +84,10 @@ class NameMatchingCalibrationTest {
                 .contains(curveTable(curve))
                 .contains("The threshold this gives is **%s**".formatted(chosen.threshold()))
                 .contains(kindTable(chosen.threshold()));
+        assertThat(YamlSettings.bind("aml-rules.yml", "corebank.aml.rules", RulesProperties.class)
+                .sanctionsScreening().matchThreshold())
+                .as("R05's match threshold in aml-rules.yml is the one the curve gives")
+                .isEqualByComparingTo(chosen.threshold().value());
     }
 
     private CurvePoint point(MatchThreshold threshold) {
@@ -152,12 +157,6 @@ class NameMatchingCalibrationTest {
     private ListedEntry listed(SanctionsListEntry entry) {
         return new ListedEntry(entry.entryId(), entry.names().stream().map(ListedName::value)
                 .map(normaliser::normalise).toList());
-    }
-
-    private static SanctionsList shipped(SanctionsListSource reader, String file) throws IOException {
-        try (InputStream xml = NameMatchingCalibrationTest.class.getResourceAsStream("/sanctions/" + file)) {
-            return reader.read(xml);
-        }
     }
 
     private record ListedEntry(ListEntryId entryId, List<NormalisedName> names) {

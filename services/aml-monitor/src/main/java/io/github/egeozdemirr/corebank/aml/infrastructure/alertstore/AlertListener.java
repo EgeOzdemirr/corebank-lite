@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.alertstore;
 
 import io.github.egeozdemirr.corebank.aml.application.StoreAlertService;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsAlert;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -28,6 +29,8 @@ class AlertListener {
     @KafkaListener(id = LISTENER_ID, idIsGroup = false, topics = TOPIC)
     void onAlert(ConsumerRecord<String, String> message) {
         RaisedAlert raised = reader.read(message.value());
-        storeAlertService.store(raised.eventId(), raised.alert());
+        raised.sanctionsMatch().ifPresentOrElse(
+                match -> storeAlertService.store(raised.eventId(), new SanctionsAlert(raised.alert(), match)),
+                () -> storeAlertService.store(raised.eventId(), raised.alert()));
     }
 }

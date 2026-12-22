@@ -79,12 +79,26 @@
         },
         "thresholdAmount": {
           "$ref": "../common/monetary-amount.v1.json",
-          "description": "The amount threshold of the rule version."
+          "description": "The amount threshold of the rule version; zero for a rule without one (R05, sanctions screening)."
         },
         "score": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]{0,5})\\.[0-9]{2}$",
           "description": "Points the alert adds to the customer's risk score: the rule version's weight. Decimal string, scale 2."
+        },
+        "sanctionsMatch": {
+          "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlSanctionsMatchV1",
+          "type": ["object", "null"],
+          "description": "R05 only (ADR-0031): the listed entry the name matched best, as identifiers and a similarity; never the party's name or the listed one. Null, or absent in alerts raised before it was added, for every other rule.",
+          "properties": {
+            "groupingKey": { "type": "string", "maxLength": 128, "pattern": "^[0-9a-f-]{36}/[A-Z_]+/[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$", "description": "accountId/listSource/listEntryId: the same for every alert on this account and entry, whatever the list version, so a case can collect them. Each matching name is an alert of its own." },
+            "listSource": { "type": "string", "pattern": "^[A-Z_]{1,32}$", "description": "The list, such as OFAC_SDN; an entry's id is unique only within its list." },
+            "listVersionId": { "type": "string", "format": "uuid", "description": "The sanctions list version the entry is in." },
+            "listEntryId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$", "description": "The entry's own id in its list." },
+            "similarity": { "type": "string", "pattern": "^(0\\.[0-9]{4}|1\\.0000)$", "description": "How alike the names are, from 0 to 1, four decimal places; at least the rule version's match threshold." }
+          },
+          "required": ["groupingKey", "listSource", "listVersionId", "listEntryId", "similarity"],
+          "additionalProperties": false
         }
       },
       "required": ["alertId", "ruleId", "ruleVersion", "parameterDigest", "accountId", "triggeringEventIds",

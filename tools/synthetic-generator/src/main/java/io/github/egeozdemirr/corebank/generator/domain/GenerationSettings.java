@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.generator.domain.scenario.NewAccountSettin
 import io.github.egeozdemirr.corebank.generator.domain.scenario.NormalTrafficSettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.PassThroughSettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.RoundTripSettings;
+import io.github.egeozdemirr.corebank.generator.domain.scenario.SanctionedPartySettings;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.StructuringSettings;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,7 +22,8 @@ import java.util.Objects;
 public record GenerationSettings(long seed, Instant start, int days, Duration maximumPublicationLag,
                                  BankSettings bank, NormalTrafficSettings normal, StructuringSettings structuring,
                                  PassThroughSettings passThrough, DormantAccountSettings dormantAccount,
-                                 NewAccountSettings newAccount, RoundTripSettings roundTrip) {
+                                 NewAccountSettings newAccount, RoundTripSettings roundTrip,
+                                 SanctionedPartySettings sanctionedParty) {
 
     public GenerationSettings {
         Objects.requireNonNull(start, "start");
@@ -34,6 +36,7 @@ public record GenerationSettings(long seed, Instant start, int days, Duration ma
         Objects.requireNonNull(dormantAccount, "dormantAccount");
         Objects.requireNonNull(newAccount, "newAccount");
         Objects.requireNonNull(roundTrip, "roundTrip");
+        Objects.requireNonNull(sanctionedParty, "sanctionedParty");
     }
 
     public SimulatedPeriod period() {

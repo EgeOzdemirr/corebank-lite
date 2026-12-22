@@ -1,11 +1,18 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.sanctions;
 
+import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
+import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.NameMatcher;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.NameNormaliser;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.PartyScreening;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsScreening;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Name normalisation with the configured ignored words, and token-based Jaro-Winkler matching (ADR-0031). */
+/**
+ * Name normalisation with the configured ignored words, token-based Jaro-Winkler matching, and R05's screening with
+ * them (ADR-0031).
+ */
 @Configuration(proxyBeanMethods = false)
 class NameMatchingConfig {
 
@@ -17,5 +24,13 @@ class NameMatchingConfig {
     @Bean
     NameMatcher nameMatcher(JaroWinklerTokenSimilarity tokenSimilarity) {
         return new NameMatcher(tokenSimilarity);
+    }
+
+    /** R05: the version in force, screening against the lists in force (ADR-0031). */
+    @Bean
+    PartyScreening partyScreening(RuleSet rulesInForce, SanctionsListsInForce lists, NameNormaliser nameNormaliser,
+                                  NameMatcher nameMatcher) {
+        return new PartyScreening(rulesInForce.definitionOf(SanctionsScreeningParameters.RULE),
+                new SanctionsScreening(nameNormaliser, nameMatcher, lists.inOrder()));
     }
 }

@@ -6,6 +6,7 @@ import io.github.egeozdemirr.corebank.generator.domain.scenario.NewAccount;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.NormalTraffic;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.PassThrough;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.RoundTrip;
+import io.github.egeozdemirr.corebank.generator.domain.scenario.SanctionedParty;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.Scenario;
 import io.github.egeozdemirr.corebank.generator.domain.scenario.Structuring;
 import java.util.List;
@@ -27,7 +28,11 @@ public final class TrafficGenerator {
         for (Scenario pattern : patterns) {
             pattern.play(bank, period, activeAccounts, seed.split());
         }
-        PublicationOrder publicationOrder = new PublicationOrder(settings.maximumPublicationLag(), seed.split());
+        // R05's pattern came last: it draws after the publication order, so the earlier patterns' traffic and the order
+        // it is published in stayed as they were.
+        Randomness publication = seed.split();
+        new SanctionedParty(settings.sanctionedParty()).play(bank, period, activeAccounts, seed.split());
+        PublicationOrder publicationOrder = new PublicationOrder(settings.maximumPublicationLag(), publication);
         return new GeneratedTraffic(publicationOrder.order(bank.events()), bank.labels());
     }
 }

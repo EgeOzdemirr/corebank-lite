@@ -38,7 +38,7 @@ class SanctionsListsConfigTest {
     void theShippedListsAreAllInForce_eachWithTheSha256OfItsFile() throws IOException, NoSuchAlgorithmException {
         SanctionsListsInForce inForce = load(SHIPPED);
 
-        assertThat(inForce.versions()).containsOnlyKeys(SanctionsSource.values());
+        assertThat(inForce.lists()).containsOnlyKeys(SanctionsSource.values());
         SanctionsListVersion ofac = inForce.of(SanctionsSource.OFAC_SDN);
         assertThat(ofac.entryCount()).isEqualTo(8);
         assertThat(ofac.loadedBy()).isEqualTo(SanctionsListsConfig.ACTOR);

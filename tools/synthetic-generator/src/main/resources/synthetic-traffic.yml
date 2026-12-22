@@ -95,3 +95,37 @@ corebank:
         slow-blind-spots: 12
         slow-delay-from: 80h
         slow-delay-to: 120h
+      # R05 (ADR-0031): accounts opened for listed parties, under spellings of names on the synthetic sanctions lists
+      # (services/aml-monitor/src/main/resources/sanctions), each paid once soon after opening; near misses share a
+      # given name or a surname with a listed party and name someone else. Synthetic names only.
+      sanctioned-party:
+        instances: 12
+        near-misses: 12
+        listed-names:
+          - Kerem Ali Yaptırımoğlu
+          - KEREM YAPTIRIMOGLU
+          - Sehriban Karacalikus
+          - Şehriban Karaçalıkuş
+          - Gülsüm Çiftekavaklı
+          - Gulsum Ciftekavakli
+          - Mehmet Dörtyolkapı
+          - Ihsan Cengizhan Burcaktepe
+          - Mustafa Şahinkayalı
+          - Aysegul Temizcayirli
+          - Halil İbrahim Öztopraklı
+          - Cemile Yildirimkayali
+          - Oğuzhan Erdemtepe
+        near-miss-names:
+          - Kerem Kumtepeli
+          - Şehriban Akdereli
+          - Gülsüm Yeşilbayırlı
+          - Mustafa Sarıçamlı
+          - Ayşegül Kumtepeli
+          - Halil Akdereli
+          - Cemile Sarıçamlı
+          - Oğuzhan Yeşilbayırlı
+          - Ahmet Yaptırımlı
+          - Elif Dörtyollu
+        within: 7d
+        amount-from: 1000.00
+        amount-to: 20000.00

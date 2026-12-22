@@ -37,6 +37,22 @@ public final class Bank {
         return open(accountId, new CustomerId(randomness.uuid()), userId(), names.next(), openedAt);
     }
 
+    /** Opens an account for a new customer under the given name. */
+    public SyntheticAccount openAccount(Instant openedAt, String holderName) {
+        return open(new AccountId(randomness.uuid()), new CustomerId(randomness.uuid()), userId(), holderName,
+                openedAt);
+    }
+
+    /** The event that opened the account. */
+    public AccountOpening openingOf(SyntheticAccount account) {
+        return events.stream()
+                .filter(AccountOpening.class::isInstance)
+                .map(AccountOpening.class::cast)
+                .filter(opening -> opening.account().equals(account))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("the account was not opened at this bank"));
+    }
+
     /** Opens another account for the customer who holds the given one, under the same holder and name. */
     public SyntheticAccount openAnotherAccount(SyntheticAccount customersAccount, Instant openedAt) {
         return open(new AccountId(randomness.uuid()), customersAccount.customerId(), customersAccount.holder(),
@@ -56,13 +72,13 @@ public final class Bank {
         return posting;
     }
 
-    /** Labels the transfers that form a pattern of the subject account. */
+    /** Labels the events, transfers and openings, that form a pattern of the subject account. */
     public void label(SuspiciousPattern pattern, Expectation expectation, SyntheticAccount subject,
-                      List<TransferPosting> postings) {
-        List<TransferPosting> inOrder = postings.stream()
+                      List<? extends SyntheticEvent> postings) {
+        List<SyntheticEvent> inOrder = postings.stream().map(SyntheticEvent.class::cast)
                 .sorted((first, second) -> first.occurredAt().compareTo(second.occurredAt())).toList();
         labels.add(new Label(randomness.uuid(), pattern, expectation, subject.accountId(),
-                inOrder.stream().map(TransferPosting::eventId).toList(), inOrder.getFirst().occurredAt(),
+                inOrder.stream().map(SyntheticEvent::eventId).toList(), inOrder.getFirst().occurredAt(),
                 inOrder.getLast().occurredAt()));
     }
 

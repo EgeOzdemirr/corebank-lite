@@ -104,7 +104,10 @@ Context for AI assistants (and humans) working in this repository.
   stores each customer's score with its breakdown per alert. Names are compared after
   `NameNormaliser` (domain, never `String.toLowerCase()`: the result must not depend on the default locale) with
   word-by-word Jaro-Winkler behind `TokenSimilarity`; the match threshold is chosen on `NameVariants`' precision and
-  recall curve, which `NameMatchingCalibrationTest` keeps equal to ADR-0031.
+  recall curve, which `NameMatchingCalibrationTest` keeps equal to ADR-0031. Rule R05
+  screens the holder's name at opening and each posted transfer's beneficiary name (an alert on the target account) in
+  `ScreeningTopology`, without state; every match is an alert, and alerts on one account and entry share a
+  `MatchGroupingKey`.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and
@@ -170,16 +173,17 @@ infrastructure (implements application ports)
   thresholds come from versioned configuration, never from code (ADR-0028): aml-monitor's `aml-rules.yml`, whose
   versions `rules.lock` pins (`RulesLockTest` fails the build on a changed parameter) and the append-only
   `rule_version` table keeps.
-- A rule is a `TransactionRule` in aml-monitor's domain with its own parameter value object, listed in
-  `TransactionRules`; it sees one account at a time (`AccountHistory`, the latest activity), in event time, and each
-  transfer counts towards one alert of a rule. A rule that needs the account's opening says so (`needsOpening`): an
-  opening that arrives after the account's transfers makes it evaluate them again (ADR-0028). `LabelledEvaluationTest` holds every rule to recall >= 0.90 and
-  precision >= 0.80 on the generator's labelled traffic (five seeds of its own) and keeps `docs/aml-evaluation.md`'s
-  tables equal to the run; a new rule brings its pattern, near misses and known blind spots to the generator (blind
-  spots are reported in their own table, never held to a bound). An alert triggered only by labelled patterns'
-  events, none its rule's own, is a pattern overlap, neither right nor wrong; one normal event keeps it a false
-  positive (ADR-0028). A rule's window comes from its typology, and the party hold is derived from the longest one,
-  never the other way round (ADR-0030).
+- A rule (R05 apart, which judges one name: `PartyScreening`) is a `TransactionRule` in aml-monitor's domain with its
+  own parameter value object, listed in `TransactionRules`; it sees one account at a time (`AccountHistory`, the
+  latest activity), in event time, and each transfer counts towards one alert of a rule. A rule that needs the
+  account's opening says so (`needsOpening`): an opening that arrives after the account's transfers makes it evaluate
+  them again (ADR-0028). `LabelledEvaluationTest` holds every rule to recall >= 0.90 and precision >= 0.80 on the
+  generator's labelled traffic (five seeds of its own) and keeps `docs/aml-evaluation.md`'s tables equal to the run; a
+  new rule brings its pattern, near misses and known blind spots to the generator (blind spots are reported in their
+  own table, never held to a bound). R05's precision is per account and listed entry, its alert count reported beside
+  it. An alert triggered only by labelled patterns' events, none its rule's own, is a pattern overlap, neither right
+  nor wrong; one normal event keeps it a false positive (ADR-0028). A rule's window comes from its typology, and the
+  party hold is derived from the longest one, never the other way round (ADR-0030).
 - Kafka rights come with the change that uses them: aml-monitor reads only the topics its topology consumes
   (`MonitoredTopics` and `infra/kafka/acls.sh` change together), and `KafkaAccessControlE2EIT` pins the refusals.
 - Kafka Streams (aml-monitor only): `application.id` starts with the service's group prefix, so its internal topics

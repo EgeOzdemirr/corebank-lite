@@ -1750,3 +1750,17 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 
   **Wrong, and caught by the gates:** SpotBugs refused the response record that kept the caller's list (now copied);
   PMD found the customer id parameter name repeated five times in the score repository; two lines were too long.
+- **Rule R05, sanctions screening in detection (PR 12a, ADR-0031 amendment).** **Given:** the owner's split of PR 12
+  into three, the target account for a beneficiary match, the calibrated threshold and, after the measurement below,
+  an alert for every match with precision per account and listed entry and a grouping key for cases.
+
+  **Decided here, and written in ADR-0031:** screening without state; the weight 2.00, for compliance to confirm; the
+  list as part of the grouping key, since an entry's id is unique only within its list; no blind-spot or overlap
+  exemption for a name match.
+
+  **Wrong, and caught:**
+  - The labelled evaluation failed at a precision of 0.545 on one seed: one ordinary customer whose name resembles a
+    listed one raised 20 alerts. The question first put to the owner named the wrong seed; reading the test report
+    seed by seed corrected it before the decision.
+  - The contract test refused an explicit `null` for the new optional field, which the generated DTOs always write;
+    the schema now allows it and the reader treats it as absent.

@@ -9,6 +9,7 @@ import static org.awaitility.Awaitility.await;
 
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
+import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.TopicClient;
@@ -69,6 +70,36 @@ class AlertStoreIT {
                 .param(alertId).query(String.class).list()).isEqualTo(payload.get("triggeringEventIds"));
         assertThat(jdbc.sql("SELECT rule_version FROM aml_alert WHERE alert_id = ?").param(alertId)
                 .query(Integer.class).single()).isEqualTo(rule.version().number());
+    }
+
+    @Test
+    void storesTheListedEntryOfAnR05Alert_andTheGroupingKeyItSharesWithTheNextAlertOnTheSameMatch() {
+        RuleDefinition screening = rulesInForce.definitionOf(SanctionsScreeningParameters.RULE);
+        UUID accountId = UUID.randomUUID();
+        Map<String, Object> match = matchOfAListedEntry(accountId);
+        UUID opening = UUID.randomUUID();
+        UUID payment = UUID.randomUUID();
+
+        publish(UUID.randomUUID(), accountId, with(payload(screening, opening, accountId), "sanctionsMatch", match));
+        publish(UUID.randomUUID(), accountId, with(payload(screening, payment, accountId), "sanctionsMatch", match));
+
+        await().atMost(STORED).until(() -> alerts(opening) == 1 && alerts(payment) == 1);
+        assertThat(jdbc.sql("SELECT alert_id FROM aml_alert_sanctions_match WHERE grouping_key = ?")
+                .param(match.get("groupingKey")).query(UUID.class).list())
+                .containsExactlyInAnyOrder(opening, payment);
+        assertThatThrownBy(() -> jdbc.sql("DELETE FROM aml_alert_sanctions_match").update())
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    /** One of the entries the service recorded when it started. */
+    private Map<String, Object> matchOfAListedEntry(UUID accountId) {
+        return jdbc.sql("""
+                SELECT version.source, version.version_id, entry.entry_id
+                FROM sanctions_list_entry entry JOIN sanctions_list_version version USING (version_id)
+                LIMIT 1""").query((row, number) -> Map.<String, Object>of(
+                        "groupingKey", accountId + "/" + row.getString("source") + "/" + row.getString("entry_id"),
+                        "listSource", row.getString("source"), "listVersionId", row.getString("version_id"),
+                        "listEntryId", row.getString("entry_id"), "similarity", "0.9312")).single();
     }
 
     @Test

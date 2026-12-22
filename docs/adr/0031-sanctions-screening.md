@@ -1,7 +1,7 @@
 # ADR-0031: Sanctions screening against synthetic lists in the publishers' formats
 
-- **Status:** Accepted (the lists, name normalisation and the match threshold; screening and the whitelist follow in
-  P4's PR 12)
+- **Status:** Accepted (the lists, name normalisation, the match threshold and screening, amended 2026-12-22; the
+  whitelist and re-screening on a new list version follow in P4's PRs 12b and 12c)
 - **Date:** 2026-12-19
 - **Builds on:** ADR-0028 (aml-monitor), ADR-0030 (personal data in transaction monitoring)
 
@@ -177,8 +177,8 @@ string similarity cannot tell a different family from a typo. They are what the 
 proposes, a supervisor approves, and the suppression is counted.
 
 `NameMatchingCalibrationTest` draws the curve on every build and fails if this section's tables or threshold differ
-from it. The threshold becomes rule R05's versioned parameter in PR 12, and the test then checks that `aml-rules.yml`
-holds the threshold the curve gives.
+from it. The threshold is rule R05's versioned parameter, and the test also checks that `aml-rules.yml` holds the
+threshold the curve gives.
 
 ## Consequences
 
@@ -219,3 +219,44 @@ holds the threshold the curve gives.
 - `NameMatchingCalibrationTest`: the curve, the threshold and the table by kind above.
 - `SanctionsListsIT` (PostgreSQL): the shipped lists recorded once, names in order, and the database refuses every
   change.
+
+## Amendment: rule R05, screening in detection (2026-12-22)
+
+P4's PR 12a: names are screened as their events arrive. The whitelist (12b) and re-screening when a list changes (12c)
+follow.
+
+- **What is screened.** The holder's name when an account opens, and the beneficiary name of every posted transfer. A
+  beneficiary match is an alert on the **target** account, the account of the party the name belongs to, not on the
+  payer's. P1 takes the beneficiary name as free text, so it can differ from the holder's name, and both are screened.
+- **Where.** In the detection topology (`ScreeningTopology`), without state: each name is compared with the lists loaded
+  at start-up and dropped. A name exists in memory only, between reading the event and comparing it. It enters no
+  store, changelog or repartition topic, so ADR-0028's rule that Streams state holds no name stands.
+- **Not a `TransactionRule`.** Those see an account's history; R05 judges one name on its own. It is still a versioned
+  rule: threshold and weight in `aml-rules.yml`, its version pinned by `rules.lock` and kept in `rule_version`.
+- **Every matching name is an alert** (owner's decision). Each payment to a listed party is a breach of its own, and
+  silence on later payments while the first match is reviewed is not acceptable in a sanctions control. One alert per
+  account and entry was considered and rejected for that reason, and screening only at account opening because it
+  misses a listed name typed into a payment. Repeats on a false match are the whitelist's to stop.
+- **Grouping key.** Every R05 alert carries `accountId/listSource/listEntryId`, in the event (`sanctionsMatch.groupingKey`)
+  and in `aml_alert_sanctions_match.grouping_key`. It is what an analyst decides about, and cases (PR 16) collect
+  repeats by it. The list is part of it because an entry's id is unique only within its list; the list version is not,
+  so the key survives a new publication.
+- **What an alert says.** The best match only: list, list version, entry id and similarity, beside the triggering event
+  and its transfer. No name, neither the party's nor the listed one. The threshold amount is zero, since R05 has none.
+  The alert store refuses an R05 alert without a match, a match on another rule's alert, and a grouping key that is
+  not the one of the alert's account and entry.
+- **Measured** with the other rules in `docs/aml-evaluation.md`: recall and precision over distinct pairs of account
+  and entry, with the number of alerts beside them.
+
+Known limits:
+
+- **The weight, 2.00, is an assumption** for compliance to confirm. Every alert adds its weight to the customer's risk
+  score (ADR-0028), so repeats of one match, a false one included, raise the score each time.
+- **Only the best match is reported.** A name that reaches the threshold against several entries, or against one person
+  on several lists, names the most similar entry; at equal similarity, the first in the order OFAC, UN, EU.
+- **A payer's name is not screened with the payment.** Transfer events carry no payer name; the payer's own account was
+  screened when it opened.
+- **An account opened before a list named its holder** is found only when someone pays it, until 12c re-screens holders.
+
+Tests: `PartyScreeningTest`, `ScreeningTopologyTest`, `StoreAlertServiceTest`, `AlertReaderTest`, `AlertStoreIT`,
+`LabelledEvaluationTest`.

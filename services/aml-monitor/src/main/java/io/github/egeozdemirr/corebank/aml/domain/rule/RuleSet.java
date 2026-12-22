@@ -18,6 +18,12 @@ public record RuleSet(List<RuleDefinition> definitions) {
         }
     }
 
+    /** The version in force of the rule. */
+    public RuleDefinition definitionOf(RuleId ruleId) {
+        return definitions.stream().filter(definition -> definition.ruleId().equals(ruleId)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("rule " + ruleId + " is not in force"));
+    }
+
     public List<RuleReference> references() {
         return definitions.stream().map(RuleDefinition::reference).toList();
     }

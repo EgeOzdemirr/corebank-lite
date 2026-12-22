@@ -6,6 +6,7 @@ import io.github.egeozdemirr.corebank.aml.domain.detection.Detector;
 import io.github.egeozdemirr.corebank.aml.domain.detection.MonitoredEvent;
 import io.github.egeozdemirr.corebank.aml.domain.detection.TransactionRules;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.PartyScreening;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.kstream.KStream;
@@ -16,7 +17,8 @@ import org.springframework.kafka.annotation.EnableKafkaStreams;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The detection application: the checked, deduplicated events, then the rules in force ({@code aml-rules.yml}).
+ * The detection application: the checked, deduplicated events, then the rules in force ({@code aml-rules.yml}) and
+ * sanctions screening against the lists in force (R05).
  * Spring Kafka builds the topology on its {@link StreamsBuilder} and starts it with the
  * settings under {@code spring.kafka.streams} (application id under the group prefix, exactly once). libs/consumers
  * replaces failed stream threads and reports whether it consumes (ADR-0010, ADR-0028).
@@ -29,9 +31,10 @@ class DetectionConfig {
 
     @Bean
     KStream<String, Alert> alerts(StreamsBuilder builder, JsonMapper jsonMapper, DetectionProperties properties,
-                                  MeterRegistry meters, RuleSet rulesInForce) {
+                                  MeterRegistry meters, RuleSet rulesInForce, PartyScreening partyScreening) {
         KStream<String, MonitoredEvent> monitored = new DetectionTopology(new EventEnvelopeReader(jsonMapper),
                 properties, DeadLetters.counter(meters), DetectionStores.PERSISTENT).monitoredEvents(builder);
+        new ScreeningTopology(partyScreening, new AlertMessages(jsonMapper)).screen(monitored);
         Detector detector = new Detector(TransactionRules.inForce(rulesInForce));
         return new RuleTopology(detector, new AlertMessages(jsonMapper), new StateJson(jsonMapper),
                 DetectionStores.PERSISTENT, LateOpeningMetrics.register(meters, detector))

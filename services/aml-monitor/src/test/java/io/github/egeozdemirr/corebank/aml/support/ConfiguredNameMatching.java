@@ -17,6 +17,10 @@ public final class ConfiguredNameMatching {
         return normaliser;
     }
 
+    public NameMatcher matcher() {
+        return matcher;
+    }
+
     public Similarity similarity(String name, String otherName) {
         return matcher.similarity(normaliser.normalise(name), normaliser.normalise(otherName));
     }

@@ -53,7 +53,7 @@ final class ActivityReader {
         return new AccountId(JsonFields.uuid(payload, field));
     }
 
-    private static Money money(JsonNode amount) {
+    static Money money(JsonNode amount) {
         Currency currency = JsonFields.parsed(amount, "currency", Currency::getInstance);
         return JsonFields.parsed(amount, AMOUNT, value -> new Money(new BigDecimal(value), currency));
     }
