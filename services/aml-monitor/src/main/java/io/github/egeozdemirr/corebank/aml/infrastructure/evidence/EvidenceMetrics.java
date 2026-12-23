@@ -20,17 +20,17 @@ class EvidenceMetrics implements EvidenceFailures {
 
     private static final Logger LOG = LoggerFactory.getLogger(EvidenceMetrics.class);
 
-    private final Counter failures;
+    private final Counter undoneClosures;
 
     EvidenceMetrics(MeterRegistry meters) {
-        failures = Counter.builder(FAILURES)
+        undoneClosures = Counter.builder(FAILURES)
                 .description("Approved closures undone because their evidence pack was not made or stored")
                 .register(meters);
     }
 
     @Override
     public void notKept(CaseId id) {
-        failures.increment();
+        undoneClosures.increment();
         LOG.error("Case {} stays open: its evidence pack was not kept", id);
     }
 }
