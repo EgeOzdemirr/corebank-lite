@@ -64,7 +64,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.consents.closed.v1` | `ConsentClosed` | customer id | Rejected, revoked or expired |
 | `banking.payments.initiated.v1` | `PaymentInitiated` | debtor account id | A payment the customer authorised became a transfer |
 | `banking.payments.closed.v1` | `PaymentClosed` | debtor account id | Rejected, expired or failed before or without a transfer |
-| `banking.aml.alerts.v1` | `AmlAlertRaised` | account id | P4's own: a rule matched (rule version, triggering event ids, facts, score; ids only). An R05 alert also has `sanctionsMatch`: list, list version, entry id, similarity, and the `groupingKey` shared by all alerts on one account and entry |
+| `banking.aml.alerts.v1` | `AmlAlertRaised` | account id | P4's own: a rule matched (rule version, triggering event ids, facts, score; ids only). An R05 alert also has `sanctionsMatch`: list, list version, entry id, similarity (a name that matches several entries raises one alert for each), and the `groupingKey` shared by all alerts on one account and entry |
 | `banking.aml.whitelist.v1` | `AmlWhitelistEntryChanged` | account id, list and list entry id | P4's own: a sanctions whitelist entry was proposed, approved, rejected or revoked; the entry's whole state, never its note (ADR-0031) |
 | `banking.aml.whitelist-note-revealed.v1` | `AmlWhitelistNoteRevealed` | account id, list and list entry id | P4's own: AML staff opened an entry's note, with a reason code; never the note |
 | `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |

@@ -106,8 +106,8 @@ Context for AI assistants (and humans) working in this repository.
   word-by-word Jaro-Winkler behind `TokenSimilarity`; the match threshold is chosen on `NameVariants`' precision and
   recall curve, which `NameMatchingCalibrationTest` keeps equal to ADR-0031. Rule R05
   screens the holder's name at opening and each posted transfer's beneficiary name (an alert on the target account) in
-  `ScreeningTopology`, without state; every match is an alert, and alerts on one account and entry share a
-  `MatchGroupingKey`.
+  `ScreeningTopology`, without state; every listed entry a name matches is an alert of its own, never only the best one,
+  and alerts on one account and entry share a `MatchGroupingKey`.
   The sanctions whitelist (ADR-0031) suppresses a false match of one account and one list entry: an analyst proposes
   it from an alert, a supervisor who is somebody else approves. The database is the source of truth; `libs/outbox`
   feeds the compacted topic `banking.aml.whitelist.v1` (only aml-monitor may write it), which detection joins as a

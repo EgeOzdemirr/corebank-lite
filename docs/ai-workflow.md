@@ -1797,3 +1797,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   - The first integration run of the change did not run at all: it was started from a partial copy of the repository
     that Maven refused to build. The reports of an older run were still in the copy and showed no failure. Noticed
     because `WhitelistIT` was missing from them; the reports are now deleted before such a run.
+- **The best match hid a second one (P4, found 2026-12-23).** PR 12a reported only the listed entry a name matched best
+  and said so as a known limit. PR 12b's whitelist then made that limit a gap: approving the best match also silenced
+  every other entry the same name reached. No test failed, because each step did what its own description said. **Found**
+  while re-screening (PR 12c) needed every match, by asking what a whitelisted best match leaves unsaid; fixed in a
+  change of its own, with a test for a whitelisted entry beside a second one.

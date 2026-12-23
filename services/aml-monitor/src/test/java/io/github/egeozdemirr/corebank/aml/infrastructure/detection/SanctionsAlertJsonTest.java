@@ -61,6 +61,6 @@ class SanctionsAlertJsonTest {
                 matching.matcher(), ShippedLists.inForce())).screen(new ScreenedParty(
                         new EventId(UUID.randomUUID()), Instant.parse("2026-11-02T08:00:00.123456Z"),
                         new AccountId(UUID.randomUUID()), List.of(new TransferId(UUID.randomUUID())),
-                        TestRules.lira("12000.00"), new PartyName(name))).orElseThrow();
+                        TestRules.lira("12000.00"), new PartyName(name))).getFirst();
     }
 }

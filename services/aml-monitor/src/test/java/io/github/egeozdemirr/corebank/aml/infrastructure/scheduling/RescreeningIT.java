@@ -70,6 +70,7 @@ class RescreeningIT {
     private static final int UNCHANGED = 0;
     private static final int CHANGED = 1;
     private static final int ADDED = 6;
+    private static final int ON_TWO_LISTS = 4;
 
     @Autowired
     private KafkaContainer kafka;
@@ -135,6 +136,26 @@ class RescreeningIT {
         assertThat(matches("raised")).isEqualTo(raised);
     }
 
+    /** Detection alerts on both entries when the account opens; the first re-screening has nothing to add. */
+    @Test
+    void aHolderOnTwoLists_isAlertedOnOncePerEntry_byDetectionAlone() {
+        UUID account = UUID.randomUUID();
+        UUID opening = UUID.randomUUID();
+        topics.publish(EventCatalog.ACCOUNT_OPENED_V1.topic(), account.toString(), TestMessages.withPayloadField(
+                TestMessages.accountOpened(opening, account, TestMessages.OCCURRED_AT), "holderName",
+                listed(ON_TWO_LISTS).primaryName().value()), opening);
+        await().atMost(WAIT).until(() -> alertsOn(account) == 2 && holdersOf(account) == 1);
+        long raisedBefore = matches("raised");
+        long knownBefore = matches("known");
+
+        job.run();
+        job.run();
+
+        assertThat(matches("raised")).isEqualTo(raisedBefore);
+        assertThat(matches("known")).isEqualTo(knownBefore + 2);
+        assertThat(alertsOn(account)).isEqualTo(2);
+    }
+
     @Test
     void anOpenedAccountsHolder_isStoredFromTheTopic_encryptedOnly() {
         UUID account = UUID.randomUUID();
@@ -144,8 +165,7 @@ class RescreeningIT {
         topics.publish(EventCatalog.ACCOUNT_OPENED_V1.topic(), account.toString(),
                 TestMessages.accountOpened(opening, account, TestMessages.OCCURRED_AT), opening);
 
-        await().atMost(WAIT).until(() -> jdbc.sql("SELECT count(*) FROM screened_party WHERE account_id = ?")
-                .param(account).query(Long.class).single() == 1);
+        await().atMost(WAIT).until(() -> holdersOf(account) == 1);
         Collection<Object> row = jdbc.sql("SELECT * FROM screened_party WHERE account_id = ?").param(account).query()
                 .singleRow().values();
         assertThat(row).contains(opening).noneSatisfy(value -> assertThat(value instanceof byte[] bytes
@@ -192,7 +212,7 @@ class RescreeningIT {
     }
 
     private void alertedBefore(PartyScreening screening, AccountHolder holder) {
-        SanctionsAlert alert = screening.screen(opening(holder)).orElseThrow();
+        SanctionsAlert alert = screening.screen(opening(holder)).getFirst();
         alertStore.store(new EventId(UUID.randomUUID()), alert);
     }
 
@@ -201,9 +221,18 @@ class RescreeningIT {
                 holder.name());
     }
 
+    private long holdersOf(UUID account) {
+        return jdbc.sql("SELECT count(*) FROM screened_party WHERE account_id = ?").param(account)
+                .query(Long.class).single();
+    }
+
     private long alertsOn(AccountHolder holder) {
+        return alertsOn(holder.account().value());
+    }
+
+    private long alertsOn(UUID account) {
         return jdbc.sql("SELECT count(*) FROM aml_alert JOIN aml_alert_sanctions_match USING (alert_id) "
-                + "WHERE account_id = ?").param(holder.account().value()).query(Long.class).single();
+                + "WHERE account_id = ?").param(account).query(Long.class).single();
     }
 
     private List<String> publishedFor(AccountHolder holder) {

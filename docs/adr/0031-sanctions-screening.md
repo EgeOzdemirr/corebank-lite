@@ -241,7 +241,7 @@ are amendments of their own below.
   and in `aml_alert_sanctions_match.grouping_key`. It is what an analyst decides about, and cases (PR 16) collect
   repeats by it. The list is part of it because an entry's id is unique only within its list; the list version is not,
   so the key survives a new publication.
-- **What an alert says.** The best match only: list, list version, entry id and similarity, beside the triggering event
+- **What an alert says.** The best match only (since 2026-12-23 every match, see the last amendment): list, list version, entry id and similarity, beside the triggering event
   and its transfer. No name, neither the party's nor the listed one. The threshold amount is zero, since R05 has none.
   The alert store refuses an R05 alert without a match, a match on another rule's alert, and a grouping key that is
   not the one of the alert's account and entry.
@@ -252,8 +252,8 @@ Known limits:
 
 - **The weight, 2.00, is an assumption** for compliance to confirm. Every alert adds its weight to the customer's risk
   score (ADR-0028); since 2026-12-23 the repeats of one match count once.
-- **Only the best match is reported.** A name that reaches the threshold against several entries, or against one person
-  on several lists, names the most similar entry; at equal similarity, the first in the order OFAC, UN, EU.
+- **Only the best match was reported** until 2026-12-23: of several entries a name reached the threshold against, the
+  most similar one. The last amendment ends that.
 - **A payer's name is not screened with the payment.** Transfer events carry no payer name; the payer's own account was
   screened when it opened.
 - **An account opened before a list named its holder** is found by re-screening (see the last amendment); until
@@ -366,8 +366,8 @@ listed after opening an account would be found only when somebody pays them.
   and the version of every list in force. A new list version gives another id, and so does a new threshold. The job
   `aml-rescreening` (ShedLock, every 10 minutes) screens the rows whose id is another, in batches of 200. A batch's
   alerts and marks are one transaction, so a run that stops goes on where it stopped.
-- **Every entry the name reaches the threshold against is judged,** not only the best one as in detection. A new entry
-  could otherwise hide behind a better match that was decided about long ago.
+- **Every entry the name reaches the threshold against is judged,** not only the best one, as in detection since the
+  amendment below. A new entry could otherwise hide behind a better match that was decided about long ago.
 - **A match is raised only if it says something new:** no alert on the same account and entry was raised while the
   list described the entry as it does now (its digest, as for the whitelist). An unchanged entry, whitelisted or not,
   is known and raises nothing; its digest is taken from the list version the earlier alert names. A new or changed
@@ -379,13 +379,10 @@ listed after opening an account would be found only when somebody pays them.
   `outcome` `raised` or `known`. A job that stops is `CorebankJobStale`'s (1 hour).
 - **A holder waits 15 minutes** (`corebank.aml.rescreening.settle-time`) before the first re-screening, so that
   detection's own alert on the opening is stored and the match is known. If detection runs further behind than that,
-  the match raises a second alert. It has the same grouping key, and the risk score counts it once.
+  both find the match; since the amendment below it is then the same alert, stored once.
 
 Known limits:
 
-- **Detection still reports the best match only.** If that match is whitelisted, it is recorded as suppressed, and
-  another entry the same name also reaches is not mentioned. For an account's holder the first re-screening, minutes
-  after the opening, raises it. For a beneficiary name typed into a payment nothing does.
 - **Beneficiary names of past transfers are not screened again.** They are held for 96 hours only (ADR-0030); a holder
   at this bank is found through the account.
 - **Accounts opened before the openings Kafka still keeps** have no stored holder and are not screened again. P1 has
@@ -398,3 +395,30 @@ Known limits:
 Tests: `HolderRescreeningTest`, `RescreeningServicesTest`, `AccountHolderReaderTest`, `RescreeningIT` (PostgreSQL and
 Kafka: a new list version alerts on a new and a changed entry once and not on an unchanged one; the name is stored
 encrypted only), `TransactionMonitoringE2EIT`.
+
+## Amendment: an alert for every listed entry a name matches (2026-12-23)
+
+Detection reported only the entry a name matched best. If an analyst had whitelisted that entry, the match was
+suppressed, and another entry the same name also reached was never mentioned: an approval about one listed person
+silenced a match with another. The owner's decision:
+
+- **Every entry that reaches the threshold is a match of its own,** in detection as in re-screening. One event raises
+  one alert per account and entry, the pair an analyst decides about, precision is measured on and the risk score
+  counts. The amendment of 2026-12-22 stands: another payment to the same party is another alert.
+- **The whitelist suppresses its own entry only.** Matches meet the whitelist by grouping key, one by one, so the other
+  entry's alert is raised beside the recorded suppression.
+- **One id for one finding.** An R05 alert's id is made from the rule version, account, event, list version and entry,
+  whoever finds it. A match detection and a re-screening both find is stored once, so the order in which they run
+  does not matter.
+- **The risk score** counts each matched entry once, so a party on two lists now scores two matches. The model becomes
+  version 3 (ADR-0028).
+- **The cost** on the evaluation's traffic is four more alerts in five runs, all on one synthetic person whom two lists
+  name (`docs/aml-evaluation.md`). R05's own version stays 1: its threshold and weight have not changed.
+
+Known limit, unchanged: **a transfer's beneficiary name is screened once, when the payment is posted, against the
+lists in force then.** When a list changes later, past transfers' beneficiary names are not screened again; only
+account holders are. A beneficiary with an account at this bank is found as its holder.
+
+Tests: `PartyScreeningTest`, `HolderRescreeningTest`, `ScreeningTopologyTest` (a party on two lists; a whitelisted entry
+beside a second one), `RescreeningIT` (a holder on two lists alerted on once per entry, and not again),
+`LabelledEvaluationTest`.

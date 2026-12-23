@@ -52,6 +52,8 @@ class LabelledEvaluationTest {
     private static final BigDecimal MINIMUM_RECALL = new BigDecimal("0.90");
     private static final BigDecimal MINIMUM_PRECISION = new BigDecimal("0.80");
     private static final int RULES_IN_FORCE = 6;
+    /** The synthetic person Mehmet Hacı Dörtyolkapı on the two shipped lists that name them. */
+    private static final Set<String> ON_TWO_LISTS = Set.of("OFAC_SDN/90005", "EU_FSF/900004");
     private static final Path DOCUMENT = Path.of("../../docs/aml-evaluation.md");
     private static final String TABLE_HEAD = """
             | Rule | Patterns | Found | Alerts | Decisions | True positives | False positives | On near misses \
@@ -111,6 +113,27 @@ class LabelledEvaluationTest {
 
         assertThat(evaluation.alertsWithLateOpenings()).isEqualTo(evaluation.alerts());
         assertThat(evaluation.lateOpeningAlerts()).isPositive();
+    }
+
+    /**
+     * The score takes every match on a listed party's account as right, whichever entry it names. That holds only while
+     * a name that matches several entries matches those of one person: the one both OFAC and the EU list.
+     */
+    @Test
+    void aNameMatchesSeveralEntries_onlyIfTheyAreTheSamePerson() {
+        List<Set<String>> severalEntries = evaluationsBySeed.values().stream()
+                .flatMap(evaluation -> evaluation.alerts().stream()
+                        .filter(alert -> alert.groupingKey().isPresent())
+                        .collect(Collectors.groupingBy(RaisedAlert::accountId, Collectors.mapping(
+                                LabelledEvaluationTest::listedEntry, Collectors.toSet())))
+                        .values().stream())
+                .filter(entries -> entries.size() > 1).toList();
+
+        assertThat(severalEntries).isNotEmpty().containsOnly(ON_TWO_LISTS);
+    }
+
+    private static String listedEntry(RaisedAlert match) {
+        return match.groupingKey().orElseThrow().substring(match.accountId().toString().length() + 1);
     }
 
     /** A change to a rule, its parameters or the traffic changes these tables, and the document with them. */

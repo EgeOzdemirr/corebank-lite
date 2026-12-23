@@ -88,7 +88,7 @@ Seed `918273645`, rule versions v1 of R01-R06:
 | R02 | 12 | 12 | 17 | 17 | 12 | 1 | 0 | 1 | 4 | 0.923 | 0.706 | 1.000 | 0.960 |
 | R03 | 12 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
 | R04 | 12 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
-| R05 | 12 | 12 | 26 | 13 | 12 | 1 | 1 | 0 | 0 | 0.923 | 0.923 | 1.000 | 0.960 |
+| R05 | 12 | 12 | 30 | 15 | 14 | 1 | 1 | 0 | 0 | 0.933 | 0.933 | 1.000 | 0.965 |
 | R06 | 12 | 12 | 12 | 12 | 12 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
 
 All five seeds together (each rule's counts added up, then precision and recall over the sum):
@@ -99,7 +99,7 @@ All five seeds together (each rule's counts added up, then precision and recall 
 | R02 | 60 | 60 | 74 | 74 | 60 | 3 | 0 | 3 | 11 | 0.952 | 0.811 | 1.000 | 0.975 |
 | R03 | 60 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
 | R04 | 60 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
-| R05 | 60 | 60 | 149 | 66 | 60 | 6 | 4 | 0 | 0 | 0.909 | 0.909 | 1.000 | 0.952 |
+| R05 | 60 | 60 | 153 | 68 | 62 | 6 | 4 | 0 | 0 | 0.912 | 0.912 | 1.000 | 0.954 |
 | R06 | 60 | 60 | 60 | 60 | 60 | 0 | 0 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 |
 
 Alerts raised during the warm-up, on all five seeds together: **6**.
@@ -112,14 +112,20 @@ what the analyst decides:
 
 | Seed | Alerts | Distinct matches | False matches | Alerts on false matches | Precision per match | Share of alerts on listed parties |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `918273645` | 26 | 13 | 1 | 2 | 0.923 | 0.923 |
+| `918273645` | 30 | 15 | 1 | 2 | 0.933 | 0.933 |
 | `271828182` | 25 | 13 | 1 | 1 | 0.923 | 0.960 |
 | `314159265` | 28 | 14 | 2 | 4 | 0.857 | 0.857 |
 | `577215664` | 26 | 13 | 1 | 2 | 0.923 | 0.923 |
 | `141421356` | 44 | 13 | 1 | 20 | 0.923 | 0.545 |
 
-Over the five seeds R05 raised **149 alerts for 66 distinct matches**, 60 of them right. The last column is not held
+Over the five seeds R05 raised **153 alerts for 68 distinct matches**, 62 of them right. The last column is not held
 to a bound.
+
+A name raises an alert for every listed entry it matches (ADR-0031, amendment of 2026-12-23). Two listed parties, both
+on seed `918273645`, match two entries each: they carry the name of one synthetic person whom the OFAC and the EU list
+both name. That is why 60 patterns give 62 right matches. No name matched two entries of different people; the
+evaluation checks this, because it counts every match of a listed party's account as right. Before that amendment only
+the best match raised an alert, and R05 had 149 alerts for 66 matches (precision 0.909).
 
 ## Reading the results
 
