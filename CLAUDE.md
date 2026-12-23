@@ -123,6 +123,9 @@ Context for AI assistants (and humans) working in this repository.
   Repeats of a match join its unclosed case by themselves, except while a closure waits. Code that decides where a
   sanctions alert belongs takes `SanctionsRepeats.lock` before any row lock. Every step is a row of the append-only
   `aml_case_step` and an event on `banking.aml.cases.v1`; notes are encrypted and refused if they hold an IBAN or a TCKN.
+  Views show parties masked; `RevealCaseDataService` alone opens parties and notes, for a reason, with an
+  `AmlPersonalDataRevealed` event in the same transaction. When parties are erased is derived by the retention job from
+  every alert on the transfer (view `aml_alert_decision`), never written at closure.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and

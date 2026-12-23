@@ -38,6 +38,7 @@ class KafkaAccessControlE2EIT {
     private static final String SUPPRESSIONS = "banking.aml.suppressions.v1";
     private static final String ALERT_TRIAGE = "banking.aml.alert-triage.v1";
     private static final String CASES = "banking.aml.cases.v1";
+    private static final String REVEALS = "banking.aml.personal-data-revealed.v1";
     /** Another service's internal topic name: aml-monitor may create topics only under its own prefix. */
     private static final String FOREIGN_INTERNAL_TOPIC = "corebank.audit-service.e2e-access-check";
     /** The topic detection repartitions by account; Kafka Streams creates it once aml-monitor's detection starts. */
@@ -179,6 +180,7 @@ class KafkaAccessControlE2EIT {
     void onlyAmlMonitorWritesWhatIsDecidedAboutAlertsAndCases() {
         assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), ALERT_TRIAGE));
         assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), CASES));
+        assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), REVEALS));
         assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), ALERT_TRIAGE));
         assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), CASES));
     }

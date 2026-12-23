@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.casework;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import java.time.Duration;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,6 +28,7 @@ class RandomReviewSampleTest {
     @ParameterizedTest
     @ValueSource(ints = {0, -1, 101})
     void aShareThatReviewsNothingOrMoreThanAll_stopsTheStart(int percent) {
-        assertThatIllegalArgumentException().isThrownBy(() -> new CaseworkProperties(percent));
+        assertThatIllegalArgumentException().isThrownBy(() -> new CaseworkProperties(percent, Duration.ofDays(1),
+                Duration.ofDays(1)));
     }
 }

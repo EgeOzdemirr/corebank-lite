@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.persistence;
 
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.party.Iban;
+import io.github.egeozdemirr.corebank.aml.domain.party.PartyDetails;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.party.TransferParties;
 import io.github.egeozdemirr.corebank.aml.infrastructure.crypto.ProtectedColumn;
@@ -9,7 +10,6 @@ import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.crypto.KeyedHash;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.Instant;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
 import org.springframework.stereotype.Component;
@@ -49,13 +49,19 @@ class PartyEncryption {
 
     /** Reads transfer_id, occurred_at and the three encrypted columns of the current row. */
     TransferParties read(ResultSet row, Columns columns) throws SQLException {
-        UUID transferId = row.getObject("transfer_id", UUID.class);
-        Instant occurredAt = row.getTimestamp("occurred_at").toInstant();
-        return new TransferParties(new TransferId(transferId), occurredAt,
-                new Iban(cipher.decrypt(row.getBytes("source_iban"), columns.sourceIban(), transferId)),
-                new Iban(cipher.decrypt(row.getBytes("target_iban"), columns.targetIban(), transferId)),
-                new PartyName(cipher.decrypt(row.getBytes("beneficiary_name"), columns.beneficiaryName(),
-                        transferId)));
+        TransferId transfer = new TransferId(row.getObject("transfer_id", UUID.class));
+        PartyDetails details = readDetails(row, transfer, columns);
+        return new TransferParties(transfer, row.getTimestamp("occurred_at").toInstant(), details.sourceIban(),
+                details.targetIban(), details.beneficiaryName());
+    }
+
+    /** Reads the three encrypted columns of the current row, which is the transfer's. */
+    PartyDetails readDetails(ResultSet row, TransferId transfer, Columns columns) throws SQLException {
+        UUID bound = transfer.value();
+        return new PartyDetails(
+                new Iban(cipher.decrypt(row.getBytes("source_iban"), columns.sourceIban(), bound)),
+                new Iban(cipher.decrypt(row.getBytes("target_iban"), columns.targetIban(), bound)),
+                new PartyName(cipher.decrypt(row.getBytes("beneficiary_name"), columns.beneficiaryName(), bound)));
     }
 
     /** The three encrypted columns of one party table. */

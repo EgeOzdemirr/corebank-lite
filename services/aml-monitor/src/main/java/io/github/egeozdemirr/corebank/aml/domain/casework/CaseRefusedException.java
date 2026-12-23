@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.aml.domain.casework;
 
 import io.github.egeozdemirr.corebank.aml.domain.exception.DomainException;
 import io.github.egeozdemirr.corebank.aml.domain.exception.ErrorCategory;
+import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
 import java.io.Serial;
 
 /** Something a case's state, or who asks for it, does not allow (ADR-0032). */
@@ -9,6 +10,7 @@ public final class CaseRefusedException extends DomainException {
 
     @Serial
     private static final long serialVersionUID = 1L;
+    private static final String NOT_ASSIGNED = "CASE_NOT_ASSIGNED_TO_YOU";
 
     private CaseRefusedException(ErrorCategory category, String errorCode, String message) {
         super(category, errorCode, message);
@@ -26,6 +28,21 @@ public final class CaseRefusedException extends DomainException {
     /** The match's case waits for a supervisor, and nothing joins it until then. */
     public static CaseRefusedException matchAwaitsClosure() {
         return conflict("MATCH_AWAITS_CLOSURE", "Another case about this sanctions match has not been closed yet");
+    }
+
+    public static CaseRefusedException transferNotExamined() {
+        return new CaseRefusedException(ErrorCategory.NOT_FOUND, "TRANSFER_NOT_IN_CASE",
+                "No alert of the case names this transfer");
+    }
+
+    /** Erased, never captured, or not kept yet. */
+    public static CaseRefusedException noParties(AlertPartyState state) {
+        return conflict("PARTIES_NOT_KEPT", "The transfer's parties are " + state);
+    }
+
+    static CaseRefusedException notReadable() {
+        return new CaseRefusedException(ErrorCategory.FORBIDDEN, NOT_ASSIGNED,
+                "A case's parties and notes are opened by its assigned analyst or by a supervisor");
     }
 
     static CaseRefusedException reasonOfAnotherOutcome(ClosureReason reason, ClosureOutcome outcome) {
@@ -54,7 +71,7 @@ public final class CaseRefusedException extends DomainException {
     }
 
     static CaseRefusedException notAssignee() {
-        return new CaseRefusedException(ErrorCategory.FORBIDDEN, "CASE_NOT_ASSIGNED_TO_YOU",
+        return new CaseRefusedException(ErrorCategory.FORBIDDEN, NOT_ASSIGNED,
                 "Only the assigned analyst proposes a closure");
     }
 

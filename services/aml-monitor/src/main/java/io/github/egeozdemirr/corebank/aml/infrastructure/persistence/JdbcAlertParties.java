@@ -2,6 +2,8 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.persistence;
 
 import io.github.egeozdemirr.corebank.aml.application.AlertParties;
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
+import io.github.egeozdemirr.corebank.aml.domain.casework.PartyRetention;
 import io.github.egeozdemirr.corebank.aml.domain.party.TransferParties;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -42,9 +44,32 @@ class JdbcAlertParties implements AlertParties {
             UPDATE aml_alert_party
                SET state = 'ERASED', source_iban_hash = NULL, target_iban_hash = NULL, source_iban = NULL,
                    target_iban = NULL, beneficiary_name = NULL, erased_at = :now
-             WHERE transfer_id IN (SELECT transfer_id FROM aml_alert_party
-                                    WHERE state = 'KEPT' AND erase_after <= :now
-                                    ORDER BY erase_after LIMIT :limit FOR UPDATE SKIP LOCKED)""";
+             WHERE transfer_id IN (
+                   SELECT due.transfer_id FROM aml_alert_party due
+                    WHERE due.state = 'KEPT' AND due.erase_after <= :now
+                      AND NOT EXISTS (SELECT 1 FROM aml_alert_transfer alerted
+                                        JOIN aml_alert_decision decision ON decision.alert_id = alerted.alert_id
+                                       WHERE alerted.transfer_id = due.transfer_id AND decision.outcome IS NULL)
+                    ORDER BY due.erase_after LIMIT :limit FOR UPDATE OF due SKIP LOCKED)""";
+    private static final String SCHEDULE = """
+            WITH retention (outcome, seconds) AS (
+                VALUES ('FALSE_POSITIVE', :falsePositive), ('TRUE_POSITIVE_NO_REPORT', :noReport),
+                       ('STR_DRAFTED', :reported)),
+            decided AS (
+                SELECT kept.transfer_id,
+                       max(decision.decided_at + make_interval(secs => retention.seconds)) AS erase_after
+                  FROM aml_alert_party kept
+                  JOIN aml_alert_transfer alerted ON alerted.transfer_id = kept.transfer_id
+                  JOIN aml_alert_decision decision ON decision.alert_id = alerted.alert_id
+                  LEFT JOIN retention ON retention.outcome = decision.outcome
+                 WHERE kept.state = 'KEPT'
+                 GROUP BY kept.transfer_id
+                HAVING bool_and(decision.outcome IS NOT NULL))
+            UPDATE aml_alert_party party
+               SET erase_after = decided.erase_after
+              FROM decided
+             WHERE party.transfer_id = decided.transfer_id
+               AND (party.erase_after IS NULL OR party.erase_after < decided.erase_after)""";
 
     private final JdbcClient jdbc;
     private final PartyEncryption encryption;
@@ -75,6 +100,15 @@ class JdbcAlertParties implements AlertParties {
         jdbc.sql(MARK_UNAVAILABLE)
                 .param("transferId", transfer.value())
                 .param("markedAt", Timestamp.from(markedAt))
+                .update();
+    }
+
+    @Override
+    public int scheduleErasure(PartyRetention retention) {
+        return jdbc.sql(SCHEDULE)
+                .param("falsePositive", retention.after(ClosureOutcome.FALSE_POSITIVE).toSeconds())
+                .param("noReport", retention.after(ClosureOutcome.TRUE_POSITIVE_NO_REPORT).toSeconds())
+                .param("reported", retention.after(ClosureOutcome.STR_DRAFTED).toSeconds())
                 .update();
     }
 

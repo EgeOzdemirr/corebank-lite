@@ -5,7 +5,9 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseChange;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
+import io.github.egeozdemirr.corebank.aml.domain.casework.DataReveal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
+import io.github.egeozdemirr.corebank.aml.domain.casework.RevealSubject;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import io.github.egeozdemirr.corebank.aml.infrastructure.context.RequestContext;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
@@ -13,6 +15,8 @@ import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedPayloa
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedV1;
 import io.github.egeozdemirr.corebank.outbox.OutboxMessage;
 import io.github.egeozdemirr.corebank.outbox.OutboxWriter;
 import java.util.UUID;
@@ -78,6 +82,54 @@ class OutboxCaseworkEvents implements CaseworkEvents {
         writer.append(new OutboxMessage(eventId, definition.eventType(), definition.schemaVersion(),
                 definition.topic(), after.account().toString(), CASE, after.id().value(),
                 jsonMapper.writeValueAsString(event), change.step().at()));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void revealed(DataReveal reveal) {
+        EventCatalog definition = EventCatalog.AML_PERSONAL_DATA_REVEALED_V1;
+        UUID eventId = UUID.randomUUID();
+        StaffAction opened = reveal.opened();
+        AmlPersonalDataRevealedV1 event = new AmlPersonalDataRevealedV1()
+                .withEventId(eventId)
+                .withEventType(definition.eventType())
+                .withSchemaVersion(definition.schemaVersion())
+                .withOccurredAt(opened.at())
+                .withCorrelationId(requestContext.correlationId())
+                .withActorUserId(opened.by().value())
+                .withPayload(payload(reveal));
+        boolean ofAlert = reveal.subject() instanceof RevealSubject.DismissalNote;
+        writer.append(new OutboxMessage(eventId, definition.eventType(), definition.schemaVersion(),
+                definition.topic(), reveal.account().toString(), ofAlert ? ALERT : CASE, aggregateId(reveal.subject()),
+                jsonMapper.writeValueAsString(event), opened.at()));
+    }
+
+    private static UUID aggregateId(RevealSubject subject) {
+        return switch (subject) {
+            case RevealSubject.CaseTransferParties parties -> parties.caseId().value();
+            case RevealSubject.CaseNotes notes -> notes.caseId().value();
+            case RevealSubject.DismissalNote note -> note.alert().value();
+        };
+    }
+
+    private static AmlPersonalDataRevealedPayloadV1 payload(DataReveal reveal) {
+        AmlPersonalDataRevealedPayloadV1 payload = new AmlPersonalDataRevealedPayloadV1()
+                .withAccountId(reveal.account().value())
+                .withReasonCode(AmlPersonalDataRevealedPayloadV1.ReasonCode.valueOf(reveal.reason().name()))
+                .withRevealedAt(reveal.opened().at());
+        return switch (reveal.subject()) {
+            case RevealSubject.CaseTransferParties parties -> payload
+                    .withSubject(AmlPersonalDataRevealedPayloadV1.Subject.TRANSFER_PARTIES)
+                    .withCaseId(parties.caseId().value())
+                    .withTransferId(parties.transfer().value());
+            case RevealSubject.CaseNotes notes -> payload
+                    .withSubject(AmlPersonalDataRevealedPayloadV1.Subject.CASE_NOTES)
+                    .withCaseId(notes.caseId().value())
+                    .withCaseVersion(notes.version());
+            case RevealSubject.DismissalNote note -> payload
+                    .withSubject(AmlPersonalDataRevealedPayloadV1.Subject.DISMISSAL_NOTE)
+                    .withAlertId(note.alert().value());
+        };
     }
 
     private static AmlAlertTriagedPayloadV1 payload(Dismissal dismissal) {

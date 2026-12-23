@@ -140,6 +140,10 @@ corebank:
     # (K10). The draw is random and is not shown to analysts.
     casework:
       dismissal-review-percent: 10
+      # How long a transfer's parties are kept once every alert on it is decided (ADR-0030, K6): 90 days after a false
+      # positive, 8 years after any other outcome. Proposals, pending legal confirmation.
+      false-positive-retention: 90d
+      true-positive-retention: 2922d
     # Comparing every account holder with the lists again when a list or R05's version changed (ADR-0031, K7). The settle
     # time leaves out holders whose opening detection may still be alerting on. A run with nothing new does nothing.
     rescreening:

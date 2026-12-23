@@ -69,6 +69,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.aml.whitelist-note-revealed.v1` | `AmlWhitelistNoteRevealed` | account id, list and list entry id | P4's own: AML staff opened an entry's note, with a reason code; never the note |
 | `banking.aml.alert-triage.v1` | `AmlAlertTriaged` | account id | P4's own: an analyst dismissed an alert with a reason code, or a supervisor reviewed a sampled dismissal; never the note (ADR-0032) |
 | `banking.aml.cases.v1` | `AmlCaseChanged` | account id | P4's own: a step of a case with the case's state after it: alerts, assigned analyst, outcome and reason code, proposer and approver; never a note (ADR-0032) |
+| `banking.aml.personal-data-revealed.v1` | `AmlPersonalDataRevealed` | account id | P4's own: someone opened a transfer's parties, a case's notes or a dismissal's note, with a reason code; ids only (ADR-0030, ADR-0032) |
 | `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
@@ -144,8 +145,8 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
 - Read and Write on `banking.aml.whitelist.v1`, which its outbox writes and its detection reads, and Write on
   `banking.aml.suppressions.v1` and `banking.aml.whitelist-note-revealed.v1` (ADR-0031). No other service may write
   the whitelist: a forged entry would keep a sanctions match from raising its alert;
-- Write on `banking.aml.alert-triage.v1` and `banking.aml.cases.v1`, where its outbox records what is decided about
-  alerts and cases (ADR-0032). ITGC-APP-02 tests second approvers on the latter.
+- Write on `banking.aml.alert-triage.v1`, `banking.aml.cases.v1` and `banking.aml.personal-data-revealed.v1`, where its
+  outbox records what is decided about alerts and cases and who opened their personal data (ADR-0032). ITGC-APP-02 tests second approvers on the cases topic.
 
 Its party hold (ADR-0030) reads `banking.transfers.posted.v1` as well, in the group `corebank.aml-monitor.party-hold`;
 the topic and the prefix are granted above, so it needs no grant of its own. It holds every transfer's IBANs and
@@ -185,7 +186,8 @@ tokens that name `aml-monitor` in their audience (the command-line client's do; 
 So far it serves `GET /api/v1/aml/customers/{customerId}/risk-score`, a customer's score and breakdown, for
 `AML_ANALYST` and `AML_SUPERVISOR`, and the sanctions whitelist under `/api/v1/aml/sanctions-whitelist` (ADR-0031),
 whose notes `AUDIT_READ` may open too. Alerts, their dismissal and its review, and cases are under `/api/v1/aml/alerts`,
-`/api/v1/aml/dismissal-reviews` and `/api/v1/aml/cases` (ADR-0032), for the two AML roles only; every other role gets
+`/api/v1/aml/dismissal-reviews` and `/api/v1/aml/cases` (ADR-0032), for the two AML roles only, except that `AUDIT_READ`
+may open notes; every other role gets
 403. aml-monitor has no service account: it calls no other
 service with a token.
 

@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.PartyRetention;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
 import io.github.egeozdemirr.corebank.aml.domain.party.Iban;
@@ -25,6 +26,7 @@ class PartyServicesTest {
     private static final Instant START = Instant.parse("2026-12-18T08:00:00Z");
     private static final Duration HOLD = Duration.ofHours(48);
     private static final int BATCH = 10;
+    private static final PartyRetention RETENTION = new PartyRetention(Duration.ofDays(90), Duration.ofDays(2922));
 
     private final MutableClock clock = new MutableClock(START);
     private final InMemoryParties parties = new InMemoryParties();
@@ -32,7 +34,7 @@ class PartyServicesTest {
             clock);
     private final KeepAlertPartiesService keepService = new KeepAlertPartiesService(parties, parties,
             new PartyHold(HOLD, Duration.ofHours(12)), clock);
-    private final ErasePartiesService eraseService = new ErasePartiesService(parties, clock);
+    private final ErasePartiesService eraseService = new ErasePartiesService(parties, RETENTION, clock);
 
     @Test
     void aRedeliveredEvent_orATransferHeldAlready_holdsNothingAgain() {
@@ -177,6 +179,11 @@ class PartyServicesTest {
         @Override
         public void markUnavailable(TransferId transfer, Instant markedAt) {
             kept.putIfAbsent(transfer, new Kept(AlertPartyState.UNAVAILABLE, null));
+        }
+
+        @Override
+        public int scheduleErasure(PartyRetention retention) {
+            throw new UnsupportedOperationException("the times come from the stored decisions: PersonalDataIT");
         }
 
         @Override

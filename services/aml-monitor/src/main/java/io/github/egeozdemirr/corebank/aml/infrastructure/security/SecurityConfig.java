@@ -14,7 +14,8 @@ import org.springframework.security.web.SecurityFilterChain;
  * Who may call which part of the AML API (ADR-0028): AML analysts and supervisors read a customer's risk score, the
  * sanctions whitelist, alerts and cases. Analysts propose whitelist entries (ADR-0031, K15), dismiss alerts and work
  * cases; supervisors decide on whitelist entries and closures and review the sampled dismissals (ADR-0032). That nobody
- * decides on their own work is the domain's rule. Both may open a whitelist entry's note, which is recorded.
+ * decides on their own work is the domain's rule. Both, and internal auditors, may open notes; AML staff may
+ * open a case's parties. Every opening is recorded (ADR-0030), and the case decides which analyst may.
  * Tokens must name aml-monitor in their audience and a user (libs/security). The roles are checked here: the gateway
  * checks only that a token is valid. Anything not listed is denied. The Kafka consumers and Kafka Streams are no HTTP
  * endpoints and are unaffected.
@@ -30,7 +31,9 @@ public class SecurityConfig {
     static final String DISMISSAL_REVIEWS = "/api/v1/aml/dismissal-reviews";
     static final String CASES = "/api/v1/aml/cases";
     static final String CASE = CASES + "/*";
-    static final String NOTE_REVEALS = WHITELIST_ENTRY + "/note-reveals";
+    static final String PARTY_REVEALS = CASE + "/party-reveals";
+    static final String[] NOTE_REVEALS = {WHITELIST_ENTRY + "/note-reveals", CASE + "/note-reveals",
+        ALERT + "/dismissal-note-reveals"};
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, ProblemDetailSecurityHandler problemHandler) {
@@ -50,6 +53,8 @@ public class SecurityConfig {
                                 WHITELIST_ENTRY + "/rejection", WHITELIST_ENTRY + "/revocation",
                                 ALERT + "/dismissal-review", CASE + "/closure-approval", CASE + "/closure-return")
                         .hasAuthority(Roles.AML_SUPERVISOR)
+                        .requestMatchers(HttpMethod.POST, PARTY_REVEALS)
+                        .hasAnyAuthority(Roles.AML_ANALYST, Roles.AML_SUPERVISOR)
                         .requestMatchers(HttpMethod.POST, NOTE_REVEALS)
                         .hasAnyAuthority(Roles.AML_ANALYST, Roles.AML_SUPERVISOR, Roles.AUDIT_READ)
                         .anyRequest().denyAll())

@@ -12,6 +12,8 @@ import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedPayload
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedPayloadV1;
@@ -394,6 +396,23 @@ class EventSchemaConformanceTest {
                 jsonMapper.writeValueAsString(closedCase()))).isEmpty();
     }
 
+    /** An opening names exactly what was opened, so the trail can be searched by it. */
+    @Test
+    void amlPersonalDataRevealed_namesWhatWasOpened_andNothingElse() {
+        assertThat(validator.validate(EventCatalog.AML_PERSONAL_DATA_REVEALED_V1,
+                jsonMapper.writeValueAsString(partiesRevealed()))).isEmpty();
+        AmlPersonalDataRevealedV1 withoutTransfer = partiesRevealed();
+        withoutTransfer.getPayload().setTransferId(null);
+        AmlPersonalDataRevealedV1 notesOfATransfer = partiesRevealed();
+        notesOfATransfer.getPayload().setSubject(AmlPersonalDataRevealedPayloadV1.Subject.CASE_NOTES);
+        AmlPersonalDataRevealedV1 noteOfACase = partiesRevealed();
+        noteOfACase.getPayload().setSubject(AmlPersonalDataRevealedPayloadV1.Subject.DISMISSAL_NOTE);
+
+        assertThat(List.of(withoutTransfer, notesOfATransfer, noteOfACase)).allSatisfy(event ->
+                assertThat(validator.validate(EventCatalog.AML_PERSONAL_DATA_REVEALED_V1,
+                        jsonMapper.writeValueAsString(event))).isNotEmpty());
+    }
+
     /** ITGC-APP-02 reads who closed a case and who proposed it: a closure without either is no event. */
     @Test
     void amlCaseworkEvents_factsThatDoNotFitTheDecision_areRejected() {
@@ -639,6 +658,23 @@ class EventSchemaConformanceTest {
                         .withDecidedBy("aml-supervisor-1")
                         .withDecidedAt(NOW)
                         .withEndsAt(NOW.plusSeconds(86_400)));
+    }
+
+    private static AmlPersonalDataRevealedV1 partiesRevealed() {
+        return new AmlPersonalDataRevealedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_PERSONAL_DATA_REVEALED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_PERSONAL_DATA_REVEALED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("aml-analyst-1")
+                .withPayload(new AmlPersonalDataRevealedPayloadV1()
+                        .withSubject(AmlPersonalDataRevealedPayloadV1.Subject.TRANSFER_PARTIES)
+                        .withAccountId(UUID.randomUUID())
+                        .withCaseId(UUID.randomUUID())
+                        .withTransferId(UUID.randomUUID())
+                        .withReasonCode(AmlPersonalDataRevealedPayloadV1.ReasonCode.INVESTIGATION)
+                        .withRevealedAt(NOW));
     }
 
     private static AmlAlertTriagedV1 reviewedDismissal() {

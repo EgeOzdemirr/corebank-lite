@@ -58,7 +58,7 @@ class CaseworkServicesTest {
     private final DismissAlertService dismissals = new DismissAlertService(casework, casework, casework, casework,
             clock);
     private final ReviewDismissalService reviews = new ReviewDismissalService(casework, casework, casework, clock);
-    private final ReadCaseworkService reads = new ReadCaseworkService(casework, casework);
+    private final ReadCaseworkService reads = new ReadCaseworkService(casework, casework, casework);
     private final AccountId account = account();
 
     @Test

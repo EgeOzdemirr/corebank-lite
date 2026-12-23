@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.casework;
 
 import io.github.egeozdemirr.corebank.aml.application.ReviewSample;
+import io.github.egeozdemirr.corebank.aml.domain.casework.PartyRetention;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,5 +14,10 @@ class CaseworkConfig {
     @Bean
     ReviewSample reviewSample(CaseworkProperties properties) {
         return new RandomReviewSample(properties.dismissalReviewPercent());
+    }
+
+    @Bean
+    PartyRetention partyRetention(CaseworkProperties properties) {
+        return new PartyRetention(properties.falsePositiveRetention(), properties.truePositiveRetention());
     }
 }

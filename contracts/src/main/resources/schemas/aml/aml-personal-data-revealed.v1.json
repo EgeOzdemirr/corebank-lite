@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-personal-data-revealed.v1.json",
+  "title": "AmlPersonalDataRevealed v1",
+  "description": "Published to banking.aml.personal-data-revealed.v1 each time someone opens a transfer's parties, the notes of a case or the note of a dismissal in full (ADR-0030, ADR-0032), in the transaction that reads them. The envelope's actorUserId is who opened them. Partition key: payload.accountId. Identifiers and codes only, never what was read. Opening a whitelist entry's note is AmlWhitelistNoteRevealed.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlPersonalDataRevealed"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedPayloadV1",
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "enum": [
+            "TRANSFER_PARTIES",
+            "CASE_NOTES",
+            "DISMISSAL_NOTE"
+          ],
+          "description": "What was opened."
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The account the case or the alert is on."
+        },
+        "caseId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The case whose notes, or a transfer of which, were opened; null for a dismissal."
+        },
+        "caseVersion": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "The notes opened are those up to this version of the case; null for the other subjects."
+        },
+        "transferId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The transfer whose parties were opened; null for the other subjects."
+        },
+        "alertId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The alert whose dismissal note was opened; null for the other subjects."
+        },
+        "reasonCode": {
+          "type": "string",
+          "enum": [
+            "DECISION_REVIEW",
+            "AUDIT_SAMPLING",
+            "INVESTIGATION"
+          ],
+          "description": "Why it was opened."
+        },
+        "revealedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it was opened."
+        }
+      },
+      "required": [
+        "subject",
+        "accountId",
+        "caseId",
+        "caseVersion",
+        "transferId",
+        "alertId",
+        "reasonCode",
+        "revealedAt"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "subject": {
+                "const": "TRANSFER_PARTIES"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "caseId": {
+                "type": "string"
+              },
+              "transferId": {
+                "type": "string"
+              },
+              "caseVersion": {
+                "type": "null"
+              },
+              "alertId": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "subject": {
+                "const": "CASE_NOTES"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "caseId": {
+                "type": "string"
+              },
+              "caseVersion": {
+                "type": "integer"
+              },
+              "transferId": {
+                "type": "null"
+              },
+              "alertId": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "subject": {
+                "const": "DISMISSAL_NOTE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "alertId": {
+                "type": "string"
+              },
+              "caseId": {
+                "type": "null"
+              },
+              "caseVersion": {
+                "type": "null"
+              },
+              "transferId": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

@@ -12,10 +12,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The retention of personal data (ADR-0030), named {@code system:aml-retention}, on one instance at a time: erases the
- * kept parties whose erase-after time has come and the notes of whitelist entries that ended long enough ago
- * (ADR-0031), and counts the rows each field key still protects. The parties' time is set when a case closes (a later
- * step), so until then none of them is erased.
+ * The retention of personal data (ADR-0030), named {@code system:aml-retention}, on one instance at a time: sets when
+ * the parties of decided alerts are erased, erases those whose time has come and the notes of whitelist entries that
+ * ended long enough ago (ADR-0031), and counts the rows each field key still protects.
  */
 @Component
 class RetentionJob {
@@ -47,6 +46,7 @@ class RetentionJob {
     @SchedulerLock(name = LOCK_NAME, lockAtMostFor = "${corebank.aml.retention.lock-at-most-for}")
     void run() {
         jobMetrics.run(LOCK_NAME, () -> {
+            eraseParties.scheduleDecided();
             int erased = inBatches(eraseParties::eraseDue);
             int notes = inBatches(eraseNotes::eraseDue);
             metrics.erased(erased);
