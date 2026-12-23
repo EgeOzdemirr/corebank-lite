@@ -10,6 +10,8 @@ import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedPayloa
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseRecordDeletedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseRecordDeletedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyDestroyedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyDestroyedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyRevealedPayloadV1;
@@ -436,6 +438,30 @@ class EventSchemaConformanceTest {
                 jsonMapper.writeValueAsString(evidenceKeyDestroyed()))).isEmpty();
     }
 
+    @Test
+    void amlCaseRecordDeleted_generatedDtos_conformToTheSchema() {
+        assertThat(List.of(caseDeleted(), dismissedAlertDeleted())).allSatisfy(event ->
+                assertThat(validator.validate(EventCatalog.AML_CASE_RECORD_DELETED_V1,
+                        jsonMapper.writeValueAsString(event))).isEmpty());
+    }
+
+    /** ITGC-DAT-01 looks the decision up in the audit trail, so the event says which one it was. */
+    @Test
+    void amlCaseRecordDeleted_withoutTheRecordOrItsDecision_isRejected() {
+        AmlCaseRecordDeletedV1 noCase = caseDeleted();
+        noCase.getPayload().setCaseId(null);
+        AmlCaseRecordDeletedV1 noAlert = dismissedAlertDeleted();
+        noAlert.getPayload().setAlertId(null);
+        AmlCaseRecordDeletedV1 bothRecords = caseDeleted();
+        bothRecords.getPayload().setAlertId(UUID.randomUUID());
+        AmlCaseRecordDeletedV1 undecided = caseDeleted();
+        undecided.getPayload().setDecidedAt(null);
+
+        assertThat(List.of(noCase, noAlert, bothRecords, undecided)).allSatisfy(event ->
+                assertThat(validator.validate(EventCatalog.AML_CASE_RECORD_DELETED_V1,
+                        jsonMapper.writeValueAsString(event))).isNotEmpty());
+    }
+
     /** ITGC-DAT-01 judges from the outcome and the closure whether a key went too early or too late. */
     @Test
     void amlEvidenceKeyDestroyed_withoutWhatDecidesWhenItWasDue_isRejected() {
@@ -742,6 +768,29 @@ class EventSchemaConformanceTest {
                         .withAccountId(UUID.randomUUID())
                         .withReasonCode(AmlEvidenceKeyRevealedPayloadV1.ReasonCode.DECISION_REVIEW)
                         .withRevealedAt(NOW));
+    }
+
+    private static AmlCaseRecordDeletedV1 caseDeleted() {
+        return recordDeleted(new AmlCaseRecordDeletedPayloadV1()
+                .withRecordType(AmlCaseRecordDeletedPayloadV1.RecordType.CASE)
+                .withCaseId(UUID.randomUUID()));
+    }
+
+    private static AmlCaseRecordDeletedV1 dismissedAlertDeleted() {
+        return recordDeleted(new AmlCaseRecordDeletedPayloadV1()
+                .withRecordType(AmlCaseRecordDeletedPayloadV1.RecordType.DISMISSED_ALERT)
+                .withAlertId(UUID.randomUUID()));
+    }
+
+    private static AmlCaseRecordDeletedV1 recordDeleted(AmlCaseRecordDeletedPayloadV1 payload) {
+        return new AmlCaseRecordDeletedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_CASE_RECORD_DELETED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_CASE_RECORD_DELETED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("system:aml-case-retention")
+                .withPayload(payload.withAccountId(UUID.randomUUID()).withDecidedAt(NOW).withDeletedAt(NOW));
     }
 
     private static AmlEvidenceKeyDestroyedV1 evidenceKeyDestroyed() {

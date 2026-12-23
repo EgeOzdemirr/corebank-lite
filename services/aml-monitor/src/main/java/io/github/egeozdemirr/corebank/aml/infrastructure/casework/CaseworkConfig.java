@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.casework;
 import io.github.egeozdemirr.corebank.aml.application.ClosureBacklog;
 import io.github.egeozdemirr.corebank.aml.application.ReviewSample;
 import io.github.egeozdemirr.corebank.aml.domain.casework.PartyRetention;
+import io.github.egeozdemirr.corebank.aml.domain.casework.RecordRetention;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -23,6 +24,11 @@ class CaseworkConfig {
     CaseworkMetrics caseworkMetrics(ClosureBacklog backlog, Clock clock, CaseworkProperties properties,
                                     MeterRegistry meters) {
         return new CaseworkMetrics(backlog, clock, properties.closureApprovalAlertAfter(), meters);
+    }
+
+    @Bean
+    RecordRetention recordRetention(CaseworkProperties properties) {
+        return new RecordRetention(properties.caseRecordRetention());
     }
 
     @Bean

@@ -10,7 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param interval      how often it runs
  * @param initialDelay  wait after the start before its first run
  * @param lockAtMostFor how long a run's lock holds if its instance dies
- * @param batchSize     cases per transaction
+ * @param batchSize     cases or alerts per transaction
  */
 @ConfigurationProperties("corebank.aml.case-retention")
 public record CaseRetentionProperties(Duration interval, Duration initialDelay, Duration lockAtMostFor,

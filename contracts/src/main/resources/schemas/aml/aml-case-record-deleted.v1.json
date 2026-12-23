@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-case-record-deleted.v1.json",
+  "title": "AmlCaseRecordDeleted v1",
+  "description": "Published to banking.aml.case-record-deleted.v1 when the record of a decided alert is deleted at the end of its retention period (ADR-0034), in the same transaction: a closed case with its steps, notes, alerts and evidence pack, or a dismissed alert with its dismissal and note. The envelope's actorUserId is system:aml-case-retention. A control compares it with the decision in the audit trail to find a deletion that came too early, too late or not at all. Partition key: payload.accountId. Identifiers and times only.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseRecordDeletedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlCaseRecordDeleted"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseRecordDeletedPayloadV1",
+      "type": "object",
+      "properties": {
+        "recordType": {
+          "type": "string",
+          "enum": [
+            "CASE",
+            "DISMISSED_ALERT"
+          ],
+          "description": "What was deleted as a whole."
+        },
+        "caseId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The deleted case; null for a dismissed alert."
+        },
+        "alertId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The deleted alert that was dismissed without a case; null for a case, whose alerts the trail names in its steps."
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The account of the alert; for a case, of the alert it was opened with."
+        },
+        "decidedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the case was closed or the dismissal became final: the retention period starts here."
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the record was deleted."
+        }
+      },
+      "required": [
+        "recordType",
+        "caseId",
+        "alertId",
+        "accountId",
+        "decidedAt",
+        "deletedAt"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "recordType": {
+                "const": "CASE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "caseId": {
+                "type": "string"
+              },
+              "alertId": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "caseId": {
+                "type": "null"
+              },
+              "alertId": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

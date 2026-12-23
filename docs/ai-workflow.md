@@ -1836,3 +1836,7 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   change and a note may have to be erased. That kept both rules and missed the point: the pack said what was decided and
   not why. **Found by** the owner reading the PR's summary. A key per case answers it: the text goes in encrypted, and
   destroying the key erases it without touching the pack.
+- **Two records that waited for each other's data (P4, 2026-12-23).** The first query for due case records let a case go
+  if another alert still named its transfer. Two due cases on one transfer would each have pointed at the other, and the
+  batch would have failed at the parties nobody had erased. **Found** by rereading the query before the first run; the
+  condition asks for an alert that is not due itself now, and the case was tried on a scratch database.

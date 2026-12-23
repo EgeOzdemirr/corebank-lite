@@ -98,18 +98,39 @@ without the script, has to check the digests first; without that, what they read
 
 The job `system:aml-case-retention` runs daily and destroys the key of every case closed long enough ago: 90 days after
 `FALSE_POSITIVE`, 8 years after any other outcome, the periods of the parties themselves (ADR-0032). Each destruction
-is an `AmlEvidenceKeyDestroyed` event in the same transaction, with the outcome, the closure and the time, so the audit trail
-shows whether a key went too early or too late (ITGC-DAT-01).
+is an `AmlEvidenceKeyDestroyed` event in the same transaction, with the outcome, the closure and the time, so the audit
+trail shows whether a key went too early or too late (ITGC-DAT-01).
 
 The periods are in V13 a second time, on purpose: the database refuses to delete a key that is not due. A wrong setting
 or a mistake in the job would destroy evidence for good, so shortening a period takes a migration as well.
 
+### When the whole record is deleted
+
+The same job then deletes the record of every alert decided 8 years ago or earlier (`case-record-retention`, K6),
+whatever the decision: a closed case with its steps, notes, alerts and evidence pack, or a dismissed alert with its
+dismissal and note. An unclosed case, a sampled dismissal nobody reviewed and an overturned one are not decided and stay.
+
+- **The tables stay append-only but for this one way out** (V14). Before a record goes, its id and times are written to
+  `aml_record_deletion`, which nothing leaves; the database accepts the entry only if the record is decided, 8 years old
+  and without an evidence key, and deletes no row of a case or an alert that is not entered.
+- **Each deletion is an `AmlCaseRecordDeleted` event** in the same transaction: the id, the decision's time and the
+  deletion's, never a content. A control compares it with the decision the audit trail has from the time it was made, not
+  with what the job says about itself: a decision without its deletion is late, a deletion before its time is early
+  (ITGC-DAT-01, built with the other data controls in `itgc-controls`).
+- A record waits while parties only it needs are still kept: the retention job erases and counts those (ADR-0032). Parties
+  that a younger alert names stay with that alert.
+- The customer's risk score is deleted with an alert it was calculated from, and calculated again within the hour.
+- A whitelist entry keeps the id of the alert it was proposed from and has its own periods (ADR-0031).
+
+The stored pack goes with its case. A copy somebody downloaded can still be verified: its digest stays in the audit
+trail.
+
 ### Who gets the key
 
 `POST /api/v1/aml/cases/{id}/evidence-key-reveals` with a reason code, for the case's assigned analyst and any
-supervisor, as for the parties; each time is an `AmlEvidenceKeyRevealed` event. **Auditors do not get it**, because it opens names
-and IBANs, which they never see (ADR-0030). They download and verify the pack, and open the notes through the API, on
-record, as before. A destroyed key is answered with `EVIDENCE_KEY_NOT_KEPT`.
+supervisor, as for the parties; each time is an `AmlEvidenceKeyRevealed` event. **Auditors do not get it**, because it
+opens names and IBANs, which they never see (ADR-0030). They download and verify the pack, and open the notes through the
+API, on record, as before. A destroyed key is answered with `EVIDENCE_KEY_NOT_KEPT`.
 
 ### The digest goes into the audit trail
 
@@ -120,8 +141,8 @@ audit-service puts it into its hash chain, in a database aml-monitor cannot reac
 `scripts/verify-evidence-pack.sh <pack.zip> [<digest>]` checks that the pack holds exactly the files its manifest lists,
 each with its size and digest, and that the manifest has the digest given, or, without one, the digest it reads from the
 audit trail as an auditor, after the whole chain was verified. It works on a copy, without aml-monitor, before and after
-the key is destroyed. With `--open` it then decrypts the notes and parties, with a key from its environment or one it asks
-aml-monitor for as a supervisor, and prints them; if the key is gone it says so and exits with 3.
+the key is destroyed. With `--open` it then decrypts the notes and parties, with a key from its environment or one it
+asks aml-monitor for as a supervisor, and prints them; if the key is gone it says so and exits with 3.
 
 ### Who reads it
 
@@ -154,7 +175,9 @@ and amounts, and a pack holds no free text.
 - The pack shows what aml-monitor recorded. It does not prove that the record was right.
 - Whoever can write both databases could forge both. Keeping the chain's head outside is ADR-0011's open point.
 - A pack of a repeat-heavy case grows with its alerts; it is held in memory while it is made and read.
-- The deletion of case records after 8 years (a planned step) deletes the pack too; its digest stays in the audit trail.
+- After a record is deleted, nothing here says what was decided about the alert; the audit trail still has the codes, ids
+  and people of every step. If a list changes afterwards, a re-screening can raise the old match again (ADR-0031), because
+  the alert that kept it quiet is gone.
 
 ## Alternatives
 
