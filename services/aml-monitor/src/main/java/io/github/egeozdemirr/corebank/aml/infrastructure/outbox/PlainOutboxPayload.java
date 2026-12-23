@@ -6,8 +6,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
- * Stores outbox messages as plain UTF-8. The whitelist's events hold identifiers and codes
- * only, never an analyst's note (ADR-0031), so there is nothing to encrypt.
+ * Stores outbox messages as plain UTF-8. The whitelist's events and the alerts of a re-screening hold identifiers,
+ * numbers and codes only, never a name or an analyst's note (ADR-0031), so there is nothing to encrypt.
  */
 @Component
 class PlainOutboxPayload implements OutboxPayloadCodec {

@@ -15,25 +15,37 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Writes an alert as an {@code AmlAlertRaised} v1 event (ADR-0001, ADR-0028). Its event id is derived from the alert
- * id, so the same alert is the same event; detection is work no user requested, so the actor is the system actor
- * {@value #ACTOR} (ADR-0008), and an alert starts its own correlation, named by the alert id.
+ * id, so the same alert is the same event; detection is work no user requested, so the actor is a system actor,
+ * {@value #ACTOR} unless another is named (ADR-0008), and an alert starts its own correlation, named by the alert id.
  */
-final class AlertMessages {
+public final class AlertMessages {
 
     static final String ACTOR = "system:aml-detection";
     private static final EventCatalog DEFINITION = EventCatalog.AML_ALERT_RAISED_V1;
 
     private final JsonMapper jsonMapper;
+    private final String actor;
 
+    /** The alerts detection raises. */
     AlertMessages(JsonMapper jsonMapper) {
+        this(jsonMapper, ACTOR);
+    }
+
+    private AlertMessages(JsonMapper jsonMapper, String actor) {
         this.jsonMapper = jsonMapper;
+        this.actor = actor;
+    }
+
+    /** The alerts another system actor raises (ADR-0008). */
+    public static AlertMessages raisedBy(String actor, JsonMapper jsonMapper) {
+        return new AlertMessages(jsonMapper, actor);
     }
 
     static EventId eventIdOf(Alert alert) {
         return new EventId(NameBasedUuid.of(DEFINITION.eventType() + "\n" + alert.alertId()));
     }
 
-    static EventId eventIdOf(SanctionsAlert sanctionsAlert) {
+    public static EventId eventIdOf(SanctionsAlert sanctionsAlert) {
         return eventIdOf(sanctionsAlert.alert());
     }
 
@@ -42,7 +54,7 @@ final class AlertMessages {
     }
 
     /** An R05 alert with the entry it matched: ids and the similarity, never a name (ADR-0031). */
-    byte[] write(SanctionsAlert sanctionsAlert) {
+    public byte[] write(SanctionsAlert sanctionsAlert) {
         SanctionsMatch match = sanctionsAlert.match();
         AmlSanctionsMatchV1 matched = new AmlSanctionsMatchV1()
                 .withGroupingKey(sanctionsAlert.groupingKey().toString())
@@ -60,7 +72,7 @@ final class AlertMessages {
                 .withSchemaVersion(DEFINITION.schemaVersion())
                 .withOccurredAt(alert.detectedAt())
                 .withCorrelationId(alert.alertId().toString())
-                .withActorUserId(ACTOR)
+                .withActorUserId(actor)
                 .withPayload(payload));
     }
 

@@ -28,13 +28,19 @@ public final class SanctionsScreening {
 
     /** The entry the name matches best, if any reaches the threshold. */
     public Optional<SanctionsMatch> bestMatch(String name, MatchThreshold threshold) {
+        return matches(name, threshold).stream()
+                .reduce((best, next) -> next.similarity().value().compareTo(best.similarity().value()) > 0
+                        ? next : best);
+    }
+
+    /** Every entry the name reaches the threshold against, in the lists' order. */
+    public List<SanctionsMatch> matches(String name, MatchThreshold threshold) {
         NormalisedName normalised = normaliser.normalise(name);
         return entries.stream()
                 .map(entry -> new SanctionsMatch(entry.version().source(), entry.version().versionId(), entry.entryId(),
                         entry.similarityTo(normalised, matcher)))
                 .filter(match -> match.similarity().reaches(threshold))
-                .reduce((best, next) -> next.similarity().value().compareTo(best.similarity().value()) > 0
-                        ? next : best);
+                .toList();
     }
 
     private record ScreenedEntry(SanctionsListVersion version, ListEntryId entryId, List<NormalisedName> names) {

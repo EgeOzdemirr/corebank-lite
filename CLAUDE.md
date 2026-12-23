@@ -114,6 +114,9 @@ Context for AI assistants (and humans) working in this repository.
   `KTable`, never a `GlobalKTable` (its thread cannot be replaced). A suppression is always published and counted, and
   whatever is unclear raises the alert. The note is encrypted and enters no event, log or reply but its recorded opening,
   which `AUDIT_READ` may do too, and nothing else here: audit does not depend on the staff it audits.
+  Every account holder's name is kept encrypted in `screened_party` (group `corebank.aml-monitor.account-holders`);
+  the job `aml-rescreening` compares them with the lists again when a list or R05's version changes, and raises only
+  matches without an earlier alert on the entry as it is described now.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and

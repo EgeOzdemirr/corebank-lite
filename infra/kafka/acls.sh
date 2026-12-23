@@ -24,7 +24,8 @@ readonly AML_RECORD_TOPICS=(banking.aml.suppressions.v1 banking.aml.whitelist-no
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
 # What aml-monitor's detection reads; services/aml-monitor's MonitoredTopics names the same topics (ADR-0028). Its party
 # hold reads banking.transfers.posted.v1 too (group corebank.aml-monitor.party-hold, ADR-0030), and the risk score's
-# account customers read banking.accounts.opened.v1 (group corebank.aml-monitor.account-customers, ADR-0028).
+# account customers and the account holders to screen again read banking.accounts.opened.v1 (groups
+# corebank.aml-monitor.account-customers, ADR-0028, and corebank.aml-monitor.account-holders, ADR-0031).
 readonly MONITORED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)
 # What the synthetic generator publishes (tools/synthetic-generator, ADR-0028).
 readonly GENERATED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)

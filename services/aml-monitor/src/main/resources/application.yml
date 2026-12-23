@@ -136,6 +136,14 @@ corebank:
     whitelist:
       maximum-validity-days: 365
       note-retention: 2922d
+    # Comparing every account holder with the lists again when a list or R05's version changed (ADR-0031, K7). The settle
+    # time leaves out holders whose opening detection may still be alerting on. A run with nothing new does nothing.
+    rescreening:
+      settle-time: 15m
+      interval: 10m
+      initial-delay: 1m
+      lock-at-most-for: 1h
+      batch-size: 200
     # Erasing kept parties and whitelist notes whose retention period has ended; the parties' period starts when a case
     # closes (a later step).
     retention:
@@ -155,6 +163,7 @@ corebank:
         aml-party-hold: 10m     # every minute
         aml-retention: 3h       # hourly
         aml-risk-score: 3h      # hourly
+        aml-rescreening: 1h     # every 10 minutes
         outbox-relay: 5m        # runs every 500 ms
         outbox-cleanup: 3h      # hourly
   # The whitelist's events, from the outbox to Kafka (ADR-0007, ADR-0031).

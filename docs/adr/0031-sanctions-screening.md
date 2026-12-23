@@ -1,7 +1,7 @@
 # ADR-0031: Sanctions screening against synthetic lists in the publishers' formats
 
 - **Status:** Accepted (the lists, name normalisation, the match threshold and screening, amended 2026-12-22; the
-  whitelist, amended 2026-12-23; re-screening on a new list version follows in P4's PR 12c)
+  whitelist and re-screening on a new list version, amended 2026-12-23)
 - **Date:** 2026-12-19
 - **Builds on:** ADR-0028 (aml-monitor), ADR-0030 (personal data in transaction monitoring)
 
@@ -70,8 +70,8 @@ the system actor `system:sanctions-list-load`. A file that cannot be read, is no
 event is read. This is the same rule as an invalid rule parameter (ADR-0028): screening against a list that was not
 loaded would silently miss every match.
 
-A new publication is put in force by pointing the location at the new file and restarting. Screening everything again
-against a new version is PR 12 (K7).
+A new publication is put in force by pointing the location at the new file and restarting. The account holders are
+then screened again with it (K7, see the last amendment).
 
 ### Normalising a name
 
@@ -223,7 +223,7 @@ threshold the curve gives.
 ## Amendment: rule R05, screening in detection (2026-12-22)
 
 P4's PR 12a: names are screened as their events arrive. The whitelist (12b) and re-screening when a list changes (12c)
-follow.
+are amendments of their own below.
 
 - **What is screened.** The holder's name when an account opens, and the beneficiary name of every posted transfer. A
   beneficiary match is an alert on the **target** account, the account of the party the name belongs to, not on the
@@ -256,7 +256,8 @@ Known limits:
   on several lists, names the most similar entry; at equal similarity, the first in the order OFAC, UN, EU.
 - **A payer's name is not screened with the payment.** Transfer events carry no payer name; the payer's own account was
   screened when it opened.
-- **An account opened before a list named its holder** is found only when someone pays it, until 12c re-screens holders.
+- **An account opened before a list named its holder** is found by re-screening (see the last amendment); until
+  12c it was found only when someone paid it.
 
 Tests: `PartyScreeningTest`, `ScreeningTopologyTest`, `StoreAlertServiceTest`, `AlertReaderTest`, `AlertStoreIT`,
 `LabelledEvaluationTest`.
@@ -351,3 +352,49 @@ independent: an auditor's evidence must not depend on the people whose decisions
   has no shared passwords.
 
 Tests: `WhitelistApiTest`, `SanctionsWhitelistE2EIT`.
+
+## Amendment: re-screening on a new list version (2026-12-23)
+
+P4's PR 12c, decision K7: when a list changes, every account holder is compared with it again. Without this, a person
+listed after opening an account would be found only when somebody pays them.
+
+- **The holders are kept.** A plain consumer of its own group (`corebank.aml-monitor.account-holders`, ADR-0010) reads
+  `AccountOpened` and stores account id, the opening's event id, currency and the holder's name in `screened_party`,
+  the name encrypted under `AML_PII_KEYS` (ADR-0030). The account's row recognises a redelivered opening. The group
+  starts at the earliest offset, so the openings Kafka still keeps (7 days) are stored too.
+- **What counts as a change.** Each row keeps what it was last screened with, as one id: R05's version and parameters
+  and the version of every list in force. A new list version gives another id, and so does a new threshold. The job
+  `aml-rescreening` (ShedLock, every 10 minutes) screens the rows whose id is another, in batches of 200. A batch's
+  alerts and marks are one transaction, so a run that stops goes on where it stopped.
+- **Every entry the name reaches the threshold against is judged,** not only the best one as in detection. A new entry
+  could otherwise hide behind a better match that was decided about long ago.
+- **A match is raised only if it says something new:** no alert on the same account and entry was raised while the
+  list described the entry as it does now (its digest, as for the whitelist). An unchanged entry, whitelisted or not,
+  is known and raises nothing; its digest is taken from the list version the earlier alert names. A new or changed
+  entry raises an alert, also if the match was whitelisted before the change.
+- **The alert** is the same `AmlAlertRaised` event on the same topic, written through the outbox with the actor
+  `system:aml-rescreening`. It names the opening as its trigger, no transfer, and the time of the re-screening as its
+  window and detection time. Its id is made from the rule version, account, opening, list version and entry.
+- **Counted, not silent.** `aml_sanctions_holders_rescreened_total` and `aml_sanctions_rescreening_matches_total` with
+  `outcome` `raised` or `known`. A job that stops is `CorebankJobStale`'s (1 hour).
+- **A holder waits 15 minutes** (`corebank.aml.rescreening.settle-time`) before the first re-screening, so that
+  detection's own alert on the opening is stored and the match is known. If detection runs further behind than that,
+  the match raises a second alert. It has the same grouping key, and the risk score counts it once.
+
+Known limits:
+
+- **Detection still reports the best match only.** If that match is whitelisted, it is recorded as suppressed, and
+  another entry the same name also reaches is not mentioned. For an account's holder the first re-screening, minutes
+  after the opening, raises it. For a beneficiary name typed into a payment nothing does.
+- **Beneficiary names of past transfers are not screened again.** They are held for 96 hours only (ADR-0030); a holder
+  at this bank is found through the account.
+- **Accounts opened before the openings Kafka still keeps** have no stored holder and are not screened again. P1 has
+  no way to publish them once more.
+- **A changed name would not be seen:** P1 has no event for it. Nor has it one for a closed account, so holders of
+  closed accounts would go on being screened (ADR-0030).
+- **During a rolling update with a new list** two instances can hold different versions and screen the same holders in
+  turn, until the old one stops. A match whose alert is stored is known to both.
+
+Tests: `HolderRescreeningTest`, `RescreeningServicesTest`, `AccountHolderReaderTest`, `RescreeningIT` (PostgreSQL and
+Kafka: a new list version alerts on a new and a changed entry once and not on an unchanged one; the name is stored
+encrypted only), `TransactionMonitoringE2EIT`.

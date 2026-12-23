@@ -166,3 +166,20 @@ ADR. It is encrypted under `AML_PII_KEYS`, bound to its table, column and entry,
 which key still protects data. Opening one takes a reason code, is logged and enters the audit chain. The hourly
 retention job erases it in place 8 years after the entry ended, counted in `aml_whitelist_notes_erased_total`; for a
 rejected proposal the period starts with the rejection. A proposal nobody decides keeps its note.
+
+## Amendment: the account holders kept for re-screening (2026-12-23)
+
+Sanctions screening compares every account holder again when a list changes (ADR-0031, K7), so aml-monitor needs their
+names after the opening. `screened_party` holds one row per account: account id, the opening's event id, currency and
+the holder's name, encrypted under `AML_PII_KEYS`, bound to its table, column and account id, and counted by the gauge
+that says which key still protects data. No IBAN, customer id or TCKN. The name is decrypted only while it is compared,
+no reply or event contains it, and the domain's value object masks itself in a log.
+
+- **Why everybody's name.** The obligation is towards the list, not towards an alert: a person can be listed on any day
+  while the account is open. Keeping only the names that resembled an entry before would miss exactly the new ones.
+  Asking account-service for the names at each list change was considered: it would need a new P1 interface that hands
+  out every customer's name, a wider exposure than one encrypted column.
+- **How long.** As long as the account is open. P1 publishes no event when an account closes, so **nothing erases a
+  row yet**. The event and the erasure that follows it have to come before accounts can close; this is an open limit.
+- **For legal and compliance to confirm,** with the periods above: keeping holders' names in the monitoring system for
+  the life of the account.
