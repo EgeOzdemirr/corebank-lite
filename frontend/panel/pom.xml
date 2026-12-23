@@ -23,8 +23,8 @@
     <properties>
         <sonar.sources>src</sonar.sources>
         <sonar.tests>src</sonar.tests>
-        <sonar.test.inclusions>**/*.spec.ts</sonar.test.inclusions>
-        <sonar.exclusions>**/*.spec.ts</sonar.exclusions>
+        <sonar.test.inclusions>**/*.spec.ts,**/testing/**</sonar.test.inclusions>
+        <sonar.exclusions>**/*.spec.ts,**/testing/**</sonar.exclusions>
         <sonar.javascript.lcov.reportPaths>coverage/panel/lcov.info</sonar.javascript.lcov.reportPaths>
     </properties>
 </project>
