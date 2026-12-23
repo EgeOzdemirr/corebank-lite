@@ -111,6 +111,7 @@ services:
         banking.accounts.opened.v1 banking.transfers.posted.v1 banking.aml.alerts.v1 banking.aml.suppressions.v1
         banking.aml.whitelist-note-revealed.v1 banking.aml.alert-triage.v1 banking.aml.cases.v1
         banking.aml.personal-data-revealed.v1
+        banking.aml.evidence-pack-generated.v1
       COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: banking.dlt.aml-monitor
       PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
@@ -142,6 +143,9 @@ services:
       AML_DB_PASSWORD: ${AML_DB_PASSWORD}
       AML_PII_KEYS: ${AML_PII_KEYS:?set AML_PII_KEYS in .env}
       AML_IBAN_INDEX_KEY: ${AML_IBAN_INDEX_KEY:?set AML_IBAN_INDEX_KEY in .env}
+      # The commit the image is built from, which evidence packs name (ADR-0034). The shell that builds sets it, never
+      # .env, where it would soon be wrong; git describe --always --dirty --abbrev=40 --exclude='*' prints it.
+      COREBANK_REVISION: ${COREBANK_REVISION:-unknown}
       KAFKA_BOOTSTRAP_SERVERS: kafka:19093
       KAFKA_TLS_CA: /etc/corebank/tls/ca.crt
       KAFKA_AML_MONITOR_PASSWORD: ${KAFKA_AML_MONITOR_PASSWORD:?set KAFKA_AML_MONITOR_PASSWORD in .env}

@@ -56,6 +56,9 @@
         <!-- Jaro-Winkler similarity for sanctions name screening (ADR-0031); Apache-2.0. Needs commons-lang3, whose
              version Spring Boot's BOM manages (3.20.0, the version 1.15.0 is built against). -->
         <commons-text.version>1.15.0</commons-text.version>
+        <!-- PDF reports in evidence packs (ADR-0034); Apache-2.0. Brings fontbox and pdfbox-io of the same version, and
+             commons-logging, which Spring uses too. -->
+        <pdfbox.version>3.0.8</pdfbox.version>
 
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>14.3.0</checkstyle.version>
@@ -150,6 +153,11 @@
                 <groupId>org.apache.commons</groupId>
                 <artifactId>commons-text</artifactId>
                 <version>${commons-text.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.pdfbox</groupId>
+                <artifactId>pdfbox</artifactId>
+                <version>${pdfbox.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.google.crypto.tink</groupId>

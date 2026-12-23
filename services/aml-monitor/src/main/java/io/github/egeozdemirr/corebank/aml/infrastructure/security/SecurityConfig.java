@@ -45,6 +45,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, RISK_SCORE, WHITELIST, WHITELIST_ENTRY, ALERTS, ALERT,
                                 CASES, CASE, CASE + "/report-draft", CASE + "/undecided-alerts")
                         .hasAnyAuthority(Roles.AML_ANALYST, Roles.AML_SUPERVISOR)
+                        .requestMatchers(HttpMethod.GET, CASE + "/evidence-pack")
+                        .hasAnyAuthority(Roles.AML_ANALYST, Roles.AML_SUPERVISOR, Roles.AUDIT_READ)
                         .requestMatchers(HttpMethod.GET, DISMISSAL_REVIEWS).hasAuthority(Roles.AML_SUPERVISOR)
                         .requestMatchers(HttpMethod.POST, WHITELIST, ALERT + "/dismissal", CASES, CASE + "/alerts",
                                 CASE + "/assignment", CASE + "/notes", CASE + "/closure-proposal")

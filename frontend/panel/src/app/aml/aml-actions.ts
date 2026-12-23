@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ActionResult, describeActionError } from '../shared/action-error';
@@ -23,5 +23,50 @@ export class AmlActions {
     } catch (error: unknown) {
       return { done: false, message: describeActionError(error, LOOK_BEFORE_TRYING_AGAIN).message };
     }
+  }
+
+  /** Saves a file the service hands out. A link could not do it: a link carries no access token. */
+  async save(url: string, fileName: string): Promise<ActionResult> {
+    try {
+      const file = await firstValueFrom(this.http.get(url, { responseType: 'blob' }));
+      saveAs(file, fileName);
+      return { done: true, message: `${fileName} downloaded.` };
+    } catch (error: unknown) {
+      return {
+        done: false,
+        message: describeActionError(await readable(error), 'Try again.').message,
+      };
+    }
+  }
+}
+
+function saveAs(file: Blob, fileName: string): void {
+  const address = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = address;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(address);
+}
+
+/** The error with its problem details as an object: a request for a file gets even those as a file. */
+async function readable(error: unknown): Promise<unknown> {
+  if (!(error instanceof HttpErrorResponse) || !(error.error instanceof Blob)) {
+    return error;
+  }
+  const { status, statusText, headers } = error;
+  return new HttpErrorResponse({
+    status,
+    statusText,
+    headers,
+    error: parsed(await error.error.text()),
+  });
+}
+
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
   }
 }

@@ -12,6 +12,7 @@ import io.github.egeozdemirr.corebank.aml.domain.party.Iban;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyDetails;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
+import io.github.egeozdemirr.corebank.aml.domain.rule.RegisteredRuleVersion;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsListVersionId;
@@ -44,6 +45,11 @@ public final class TestCasework {
     private static final RuleDefinition SCREENING = TestRules.sanctionsScreening(1);
 
     private TestCasework() {
+    }
+
+    /** The versions of the rules behind the alerts here, as the service registers them when it starts. */
+    public static List<RegisteredRuleVersion> registeredRules() {
+        return List.of(RegisteredRuleVersion.of(STRUCTURING, NOW), RegisteredRuleVersion.of(SCREENING, NOW));
     }
 
     public static StaffAction by(StaffId staff) {

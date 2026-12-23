@@ -210,10 +210,6 @@ the page only and is gone with the next alert or case. Note fields turn the brow
 browsers send what they check to their maker. These calls carry no `Idempotency-Key`: after an unknown outcome the panel
 says to reload and look, not to try again.
 
-## Not in this step
-
-- **Evidence packs** (step 18).
-
 ## Consequences
 
 - A repeat joins a waiting closure whatever its amount, so an approval can cover a payment nobody looked at one by one.
@@ -232,7 +228,7 @@ says to reload and look, not to try again.
 ## Alternatives
 
 - **Storing the report draft.** Needed if it could be edited or sent. A copy would hold the parties a second time and
-  need its own erasure; the evidence pack with its digest (step 18) is the fixed copy.
+  need its own erasure; the evidence pack with its digest (ADR-0034) is the fixed copy, without the parties.
 - **A status column on the alert.** One query less, but the append-only table would need updates, and a status could
   contradict the decision behind it.
 - **A second person for every dismissal (K10 b).** The strongest control, and most of the supervisor's day spent on

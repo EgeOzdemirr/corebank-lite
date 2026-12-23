@@ -108,6 +108,14 @@ gerekçe ve notla kapanışını önerin. `amlsupervisor1` olarak girin: **Cases
 tarafları bir gerekçeyle açın, sonra onaylayın ya da geri gönderin. Zeynep'in R01 alarmıyla açılan vaka, R04 alarmları
 karar beklerken kapatılamaz: onları vakaya ekleyin ya da reddedin.
 
+Kapanan her vakanın bir kanıt paketi vardır (ADR-0034): vakanın sayfasındaki **Download the evidence pack** onu indirir.
+Şu komut, indirilen dosyayı denetim izindeki özetle karşılaştırır; özeti `auditor1` olarak okur:
+
+```bash
+COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
+  scripts/verify-evidence-pack.sh ~/Downloads/case-<vaka kimliği>.zip
+```
+
 ## Mimari
 
 ```mermaid
@@ -165,7 +173,7 @@ flowchart LR
 | `services/notification-service` | bitti | Sonuçlanan, başarısız olan ve ters kayda alınan havaleleri iki hesap sahibine simüle edilmiş e-posta ve SMS ile bildirir; HTTP API'si yok |
 | `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için müşteri rızaları: üçüncü taraflar ve müşteriler için rıza API'si, onayda account-service ile sahiplik denetimi, süre dolum işi, verilen ve kapanan rızaların yayınlanması, her okumada rızaya ve account-service'e yeniden bakılan hesap bilgisi (hesaplar, bakiyeler, hareketler) ve ödeme başlatma: müşterinin onayladığı ödemeler transfer-service'in ödeme başlatma API'si üzerinden havaleye dönüşür, canlı izlenir; alıcı bilgisi şifrelenir ve ödeme kesinleşince silinir (ADR-0026) |
 | `frontend/panel` | bitti | Personel için yönetim paneli: ayrıcalıksız (root olmayan) kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
-| `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur, geçersiz olayları dead-letter topic'ine gönderir ve R01-R06 kurallarının (parçalı işlem, hızlı geçiş, uyuyan ve yeni hesap, yaptırım taraması, gidiş-dönüş) alarmlarını kural sürümleriyle üretip saklar, her müşterinin risk skorunu dökümüyle tutar; AML personeli (`AML_ANALYST`, `AML_SUPERVISOR`) bunları gateway üzerinden okur. Yanlış bir yaptırım eşleşmesi beyaz listeye alınabilir: analist önerir, süpervizör onaylar, sonraki eşleşmeler bastırılmış olarak kaydedilir; bir liste değişince bütün hesap sahipleri yeniden taranır (ADR-0031). Bir alarmı ya tek analist gerekçeyle reddeder (retlerin bir örneklemi incelenir; yaptırım alarmı böyle reddedilemez) ya da alarm vakaya dönüşür; vakanın kapanışını, vakada çalışmamış bir süpervizör onaylar (ADR-0032); taraflar maskeli gösterilir, açık değerler yalnız kayda geçen bir gerekçeyle açılır. Bir vaka şüpheli işlem bildirimi taslağıyla da kapanabilir; taslak simülasyondur, hiçbir yere gönderilmez. AML personeli bunların hepsini panelden yapar |
+| `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur, geçersiz olayları dead-letter topic'ine gönderir ve R01-R06 kurallarının (parçalı işlem, hızlı geçiş, uyuyan ve yeni hesap, yaptırım taraması, gidiş-dönüş) alarmlarını kural sürümleriyle üretip saklar, her müşterinin risk skorunu dökümüyle tutar; AML personeli (`AML_ANALYST`, `AML_SUPERVISOR`) bunları gateway üzerinden okur. Yanlış bir yaptırım eşleşmesi beyaz listeye alınabilir: analist önerir, süpervizör onaylar, sonraki eşleşmeler bastırılmış olarak kaydedilir; bir liste değişince bütün hesap sahipleri yeniden taranır (ADR-0031). Bir alarmı ya tek analist gerekçeyle reddeder (retlerin bir örneklemi incelenir; yaptırım alarmı böyle reddedilemez) ya da alarm vakaya dönüşür; vakanın kapanışını, vakada çalışmamış bir süpervizör onaylar (ADR-0032); taraflar maskeli gösterilir, açık değerler yalnız kayda geçen bir gerekçeyle açılır. Bir vaka şüpheli işlem bildirimi taslağıyla da kapanabilir; taslak simülasyondur, hiçbir yere gönderilmez. Her kapanış, özeti denetim izinde duran bir kanıt paketi (PDF ve CSV) bırakır (ADR-0034). AML personeli bunların hepsini panelden yapar |
 | `services/itgc-controls` | planlandı (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsız, kanıt paketleriyle (ADR-0028) |
 | `tools/synthetic-generator` | yapılıyor (P4) | Etiketli şüpheli örüntüler içeren sentetik olaylar; P4 P1 olmadan çalışır ve ölçülür (ADR-0028). Şemalara göre denetlenen ve aynı seed için hep aynı olan hesap açılışları ve gerçekleşen transferler üretir; parçalı işlem, hızlı geçiş, uyuyan hesap ve yeni hesap örüntülerini ve bunların "neredeyse" örneklerini dosyaya ya da Kafka'ya yazar |
 | `infra/k8s` | bitti | Servislerin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
@@ -365,6 +373,7 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 - [ADR-0030: İşlem izlemede kişisel veri](docs/adr/0030-personal-data-in-transaction-monitoring.md)
 - [ADR-0031: Yayıncıların biçimlerinde sentetik listelerle yaptırım taraması](docs/adr/0031-sanctions-screening.md)
 - [ADR-0032: İkinci kişinin onayıyla alarm triyajı ve vakalar](docs/adr/0032-alert-triage-and-cases.md)
+- [ADR-0034: Özeti denetim izinde duran kanıt paketleri](docs/adr/0034-evidence-packs.md)
 
 Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
 
@@ -583,7 +592,7 @@ Kabul ölçütleri:
 | Her kuralın etiketli sentetik veriyle ölçülen isabet (precision) ve yakalama (recall) oranı burada bir tabloda | sürüyor: R01-R06 her derlemede ölçülüyor ([docs/aml-evaluation.md](docs/aml-evaluation.md), İngilizce); tablo P4 kapanırken buraya gelir |
 | Bir alarmın detayı onu tetikleyen işlemleri ve kuralının sürümünü gösterir | karşılandı: panelin alarm sayfası ve `GET /api/v1/aml/alerts/{id}` ikisini de gösterir |
 | Bilerek eklenen her görevler ayrılığı çakışmasını ve onaysız değişikliği kontroller bulur | açık |
-| Bir kanıt paketinin özeti yeniden hesaplandığında eşleşir | açık |
+| Bir kanıt paketinin özeti yeniden hesaplandığında eşleşir | vakalar için karşılandı: [`scripts/verify-evidence-pack.sh`](scripts/verify-evidence-pack.sh) paketi denetim izindeki özetle karşılaştırır; her CI koşusunda kapanan bir vakada çalışır (ADR-0034). BT genel kontrollerinin paketleri açık |
 
 P4, P1 olmadan da sentetik trafikle kendi compose projesinde çalışır (`corebank-p4`; yukarıdaki yığının yanında ya da
 onun yerine). Aynı `.env` ile:

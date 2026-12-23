@@ -10,7 +10,8 @@ final class Roles {
 
     /**
      * Internal audit, which must not depend on the people it audits: opens the notes of whitelist entries, dismissals
-     * and cases (ADR-0031, ADR-0032) and reads nothing else here; it finds the decisions in the audit trail.
+     * and cases (ADR-0031, ADR-0032), downloads the evidence packs of closed cases (ADR-0034) and reads nothing else
+     * here; it finds the decisions in the audit trail.
      */
     static final String AUDIT_READ = "AUDIT_READ";
 

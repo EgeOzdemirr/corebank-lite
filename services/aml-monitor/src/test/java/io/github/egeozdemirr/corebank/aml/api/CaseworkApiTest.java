@@ -18,15 +18,19 @@ import io.github.egeozdemirr.corebank.aml.application.CollectRepeatsService;
 import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
 import io.github.egeozdemirr.corebank.aml.application.DraftReportService;
+import io.github.egeozdemirr.corebank.aml.application.KeepEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
 import io.github.egeozdemirr.corebank.aml.application.RevealCaseDataService;
 import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
 import io.github.egeozdemirr.corebank.aml.application.WorkCaseService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.infrastructure.security.SecurityConfig;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
+import io.github.egeozdemirr.corebank.aml.support.InMemoryEvidence;
 import io.github.egeozdemirr.corebank.aml.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.TestTokens;
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
@@ -59,7 +63,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * did not work on a case decide on it, nobody else gets in, and no reply or log line contains a note.
  */
 @WebMvcTest({AlertController.class, DismissalReviewController.class, CaseController.class,
-    CaseClosureController.class, CaseDataRevealController.class, ReportDraftController.class})
+    CaseClosureController.class, CaseDataRevealController.class, ReportDraftController.class,
+    EvidencePackController.class})
 @Import(CaseworkApiTest.Configuration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class CaseworkApiTest {
@@ -205,6 +210,28 @@ class CaseworkApiTest {
         assertThat(get(location + "/undecided-alerts", AUDITOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
     }
 
+    @Test
+    void aClosedCasesEvidence_isDownloadedByStaffAndAuditors(CapturedOutput output) {
+        String location = openCase();
+        post(location + "/assignment", "", ANALYST_TOKEN);
+        post(location + "/closure-proposal", PROPOSAL, ANALYST_TOKEN);
+        assertThat(get(location + "/evidence-pack", AUDITOR_TOKEN)).hasStatus(HttpStatus.NOT_FOUND).bodyJson()
+                .extractingPath("$.errorCode").isEqualTo("EVIDENCE_PACK_NOT_FOUND");
+        post(location + "/closure-approval", "{\"version\":3}", SUPERVISOR_TOKEN);
+
+        for (String reader : List.of(ANALYST_TOKEN, SUPERVISOR_TOKEN, AUDITOR_TOKEN)) {
+            MvcTestResult pack = get(location + "/evidence-pack", reader);
+            assertThat(pack).hasStatusOk().hasContentType("application/zip");
+            assertThat(pack).headers().hasValue(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"case-"
+                    + location.substring(location.lastIndexOf('/') + 1) + ".zip\"");
+            assertThat(pack).headers().hasValue(EvidencePackController.MANIFEST_DIGEST,
+                    Sha256Digest.of(pack.getResponse().getContentAsByteArray()).hex());
+        }
+        assertThat(get(location + "/evidence-pack", TestTokens.staff("staff-1", "TRANSFER_APPROVE")))
+                .hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(output).contains("read by auditor-1");
+    }
+
     /** Someone who holds both roles still cannot approve a case they worked on. */
     @Test
     void bothRoles_doNotMakeASecondPerson() {
@@ -322,7 +349,7 @@ class CaseworkApiTest {
 
         MvcTestResult waiting = get(location + "/report-draft", SUPERVISOR_TOKEN);
         assertThat(waiting).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("AWAITING_APPROVAL");
-        assertThat(waiting).bodyJson().extractingPath("$.notice").isEqualTo(ReportDraftResponse.NOTICE);
+        assertThat(waiting).bodyJson().extractingPath("$.notice").isEqualTo(ReportDraft.NOTICE);
         assertThat(waiting).bodyJson().extractingPath("$.alerts[0].parties[0].targetIban")
                 .isEqualTo(PARTIES.targetIban().masked());
         assertThat(waiting).bodyText().doesNotContain(TEXT).satisfies(CaseworkApiTest::hasNoParty);
@@ -362,12 +389,17 @@ class CaseworkApiTest {
     @Import({SecurityConfig.class, ProblemDetailSecurityHandler.class, TestTokenConfiguration.class,
         ReadCaseworkService.class, DismissAlertService.class, ReviewDismissalService.class, CaseAlerts.class,
         WorkCaseService.class, CollectRepeatsService.class, DecideClosureService.class, RevealCaseDataService.class,
-        DraftReportService.class})
+        DraftReportService.class, KeepEvidenceService.class})
     static class Configuration {
 
         @Bean
         InMemoryCasework inMemoryCasework() {
             return new InMemoryCasework();
+        }
+
+        @Bean
+        InMemoryEvidence inMemoryEvidence() {
+            return InMemoryEvidence.withKnownRules();
         }
 
         @Bean

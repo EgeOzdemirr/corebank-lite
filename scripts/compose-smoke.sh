@@ -4,9 +4,10 @@
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
 # gateway, account-service and Redis at new addresses and checks that the panel, the gateway, transfer-service's gRPC
 # channel and its Redis client find them again, stops and starts Kafka, and loads the demo data and alerts (README,
-# Demo). Needs a complete .env and curl and jq on the host; it leaves the containers running with two accounts and a
-# few transfers of its own and the demo's (CI removes everything with docker compose down -v). On Docker Engine for
-# Linux, holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
+# Demo), closes a case and checks its evidence pack (ADR-0034). Needs a complete .env and curl, jq and unzip on the
+# host; it leaves the containers running with two accounts and a few transfers of its own and the demo's (CI removes
+# everything with docker compose down -v). On Docker Engine for Linux, holding an old address needs configured subnets:
+# add compose.ci.yml, as CI does (Docker Desktop needs nothing).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -53,6 +54,9 @@ gateway_url="http://localhost:$(env_value GATEWAY_PORT 8083)"
 keycloak_url="http://localhost:$(env_value KEYCLOAK_HOST_PORT 8180)"
 panel_url="http://localhost:$(env_value PANEL_HOST_PORT 4200)"
 readonly gateway_url keycloak_url panel_url
+# Evidence packs name the commit the images are built from (ADR-0034).
+COREBANK_REVISION=$(git describe --always --dirty --abbrev=40 --exclude='*')
+export COREBANK_REVISION
 
 # Every container of a service built from this tree, with the image it runs and the one its tag names now, one per line.
 built_containers() {
@@ -275,3 +279,53 @@ passed "the demo data loads through the gateway"
 # It waits until every alert it means to raise is in the queue, as an analyst sees it (ADR-0028).
 docker compose --profile demo run --rm demo-alerts >/dev/null || fail "the demo alerts were not raised (README, Demo)"
 passed "the demo transfers raise their alerts"
+
+# aml <token> <GET or POST> <path below /api/v1/aml> [<JSON body>]: the answer's body
+aml() {
+  local body=()
+  [[ -z "${4:-}" ]] || body=(--header 'Content-Type: application/json' --data "$4")
+  curl --silent --show-error --fail --max-time "$CHECK_TIMEOUT_SECONDS" --request "$2" \
+    --header "Authorization: Bearer $1" ${body[@]+"${body[@]}"} "$gateway_url/api/v1/aml$3" \
+    || fail "$2 /api/v1/aml$3 through the gateway failed"
+}
+
+staff_token() { # staff_token <login> <name of the password in .env>
+  curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
+    --data client_id=corebank-cli --data grant_type=password --data "username=$1" \
+    --data-urlencode "password=$(env_value "$2" '')" "$keycloak_url$REALM_PATH" \
+    | jq --exit-status --raw-output .access_token || fail "no token for $1 from Keycloak at $keycloak_url"
+}
+
+# A case from its alert to a second person's approval, whose evidence pack matches the digest in the audit trail
+# (ADR-0034). An auditor downloads it, and the script reads the digest from the trail itself.
+analyst_token=$(staff_token amlanalyst1 COREBANK_AML_USER_PASSWORD)
+supervisor_token=$(staff_token amlsupervisor1 COREBANK_AML_USER_PASSWORD)
+auditor_token=$(staff_token auditor1 COREBANK_DEMO_USER_PASSWORD)
+alert_id=$(aml "$analyst_token" GET "/alerts?status=NEW&size=100" \
+  | jq --raw-output '[.items[] | select(.ruleId == "R05")][0].alertId')
+case_id=$(aml "$analyst_token" POST /cases "{\"alertId\":\"$alert_id\"}" | jq --raw-output .caseId)
+aml "$analyst_token" POST "/cases/$case_id/assignment" > /dev/null
+# An earlier run's alerts on the same customer would hold the closure up.
+for undecided_id in $(aml "$analyst_token" GET "/cases/$case_id/undecided-alerts?size=100" \
+  | jq --raw-output '.items[].alertId'); do
+  aml "$analyst_token" POST "/cases/$case_id/alerts" "{\"alertId\":\"$undecided_id\"}" > /dev/null
+done
+version=$(aml "$analyst_token" POST "/cases/$case_id/closure-proposal" \
+  '{"outcome":"STR_DRAFTED","reasonCode":"LISTED_PARTY","note":"The name is the one on the synthetic list."}' \
+  | jq --raw-output .version)
+aml "$supervisor_token" POST "/cases/$case_id/closure-approval" "{\"version\":$version}" > /dev/null
+evidence_directory=$(mktemp -d)
+aml "$auditor_token" GET "/cases/$case_id/evidence-pack" > "$evidence_directory/pack.zip"
+[[ "$(unzip -p "$evidence_directory/pack.zip" manifest.json | jq --raw-output .applicationRevision)" \
+  == "$COREBANK_REVISION" ]] || fail "the evidence pack does not name the commit $COREBANK_REVISION"
+verify_pack() {
+  COREBANK_DEMO_USER_PASSWORD=$(env_value COREBANK_DEMO_USER_PASSWORD '') GATEWAY_URL=$gateway_url \
+    KEYCLOAK_URL=$keycloak_url scripts/verify-evidence-pack.sh "$evidence_directory/pack.zip" 2>&1
+}
+# The outbox and the audit consumer need a moment.
+deadline=$((SECONDS + NEW_ADDRESS_WAIT_SECONDS))
+until verified=$(verify_pack); do
+  ((SECONDS < deadline)) || fail "the evidence pack of case $case_id does not match the audit trail: $verified"
+  sleep 2
+done
+passed "a closed case's evidence pack matches the digest in the audit trail"

@@ -20,9 +20,10 @@ readonly AML_TOPICS=banking.aml.
 readonly ALERT_TOPIC=banking.aml.alerts.v1
 readonly WHITELIST_TOPIC=banking.aml.whitelist.v1
 # What aml-monitor only writes: the whitelist's suppressions and the openings of its notes (ADR-0031), and what is decided
-# about alerts and cases (ADR-0032).
+# about alerts and cases, with the digests of closed cases' evidence (ADR-0032, ADR-0034).
 readonly AML_RECORD_TOPICS=(banking.aml.suppressions.v1 banking.aml.whitelist-note-revealed.v1
-  banking.aml.alert-triage.v1 banking.aml.cases.v1 banking.aml.personal-data-revealed.v1)
+  banking.aml.alert-triage.v1 banking.aml.cases.v1 banking.aml.personal-data-revealed.v1
+  banking.aml.evidence-pack-generated.v1)
 readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversed.v1)
 # What aml-monitor's detection reads; services/aml-monitor's MonitoredTopics names the same topics (ADR-0028). Its party
 # hold reads banking.transfers.posted.v1 too (group corebank.aml-monitor.party-hold, ADR-0030), and the risk score's

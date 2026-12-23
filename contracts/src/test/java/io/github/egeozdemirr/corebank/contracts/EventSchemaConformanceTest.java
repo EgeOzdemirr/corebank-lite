@@ -10,6 +10,8 @@ import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedPayloa
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidencePackGeneratedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidencePackGeneratedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedPayloadV1;
@@ -413,6 +415,15 @@ class EventSchemaConformanceTest {
                         jsonMapper.writeValueAsString(event))).isNotEmpty());
     }
 
+    /** The digest is what a pack is checked against later, so an event without a usable one is no event. */
+    @Test
+    void amlEvidencePackGenerated_carriesTheDigest() {
+        assertThat(validator.validate(EventCatalog.AML_EVIDENCE_PACK_GENERATED_V1,
+                jsonMapper.writeValueAsString(evidencePackGenerated("0f".repeat(32))))).isEmpty();
+        assertThat(validator.validate(EventCatalog.AML_EVIDENCE_PACK_GENERATED_V1,
+                jsonMapper.writeValueAsString(evidencePackGenerated("0F")))).isNotEmpty();
+    }
+
     /** ITGC-APP-02 reads who closed a case and who proposed it: a closure without either is no event. */
     @Test
     void amlCaseworkEvents_factsThatDoNotFitTheDecision_areRejected() {
@@ -675,6 +686,22 @@ class EventSchemaConformanceTest {
                         .withTransferId(UUID.randomUUID())
                         .withReasonCode(AmlPersonalDataRevealedPayloadV1.ReasonCode.INVESTIGATION)
                         .withRevealedAt(NOW));
+    }
+
+    private static AmlEvidencePackGeneratedV1 evidencePackGenerated(String digest) {
+        return new AmlEvidencePackGeneratedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_EVIDENCE_PACK_GENERATED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_EVIDENCE_PACK_GENERATED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("aml-supervisor-1")
+                .withPayload(new AmlEvidencePackGeneratedPayloadV1()
+                        .withCaseId(UUID.randomUUID())
+                        .withAccountId(UUID.randomUUID())
+                        .withCaseVersion(5)
+                        .withManifestSha256(digest)
+                        .withGeneratedAt(NOW));
     }
 
     private static AmlAlertTriagedV1 reviewedDismissal() {

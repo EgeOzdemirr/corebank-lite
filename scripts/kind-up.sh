@@ -31,7 +31,10 @@ readonly INFRASTRUCTURE_WORKLOADS=(statefulset/postgres deployment/redis deploym
 readonly JOBS=(postgres-databases kafka-init)
 readonly SETUP_JOBS=app.kubernetes.io/component
 readonly CONTENT_TAG_LENGTH=12
-IMAGE_REWRITES=()
+# Evidence packs name the commit the images are built from (ADR-0034).
+BUILD_REVISION="$(git -C "$ROOT" describe --always --dirty --abbrev=40 --exclude='*')"
+readonly BUILD_REVISION
+IMAGE_REWRITES=(-e "s#COREBANK_REVISION: unknown\$#COREBANK_REVISION: $BUILD_REVISION#")
 
 fail() {
   echo "kind-up.sh: $*" >&2

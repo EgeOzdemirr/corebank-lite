@@ -29,21 +29,26 @@ public class DecideClosureService {
     private final TriagedAlerts alerts;
     private final CaseRecord record;
     private final CaseworkEvents events;
+    private final KeepEvidenceService evidence;
     private final Clock clock;
 
     public DecideClosureService(Cases cases, TriagedAlerts alerts, CaseRecord record, CaseworkEvents events,
-                                Clock clock) {
+                                KeepEvidenceService evidence, Clock clock) {
         this.cases = cases;
         this.alerts = alerts;
         this.record = record;
         this.events = events;
+        this.evidence = evidence;
         this.clock = clock;
     }
 
     @Transactional
     public AmlCase approve(CaseId id, int reviewedVersion, StaffId supervisor) {
         AmlCase waiting = forChange(id);
-        return store(waiting.approveClosure(reviewedVersion, undecided(waiting), now(supervisor)), Optional.empty());
+        AmlCase closed = store(waiting.approveClosure(reviewedVersion, undecided(waiting), now(supervisor)),
+                Optional.empty());
+        evidence.keep(closed);
+        return closed;
     }
 
     @Transactional
