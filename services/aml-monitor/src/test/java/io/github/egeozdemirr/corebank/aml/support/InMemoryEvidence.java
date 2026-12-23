@@ -1,16 +1,23 @@
 package io.github.egeozdemirr.corebank.aml.support;
 
 import io.github.egeozdemirr.corebank.aml.application.EvidenceEvents;
+import io.github.egeozdemirr.corebank.aml.application.EvidenceFailures;
+import io.github.egeozdemirr.corebank.aml.application.EvidenceKeys;
 import io.github.egeozdemirr.corebank.aml.application.EvidencePackFormat;
 import io.github.egeozdemirr.corebank.aml.application.EvidencePacks;
 import io.github.egeozdemirr.corebank.aml.application.RuleVersionStore;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.PartyRetention;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.CaseEvidence;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.KeyDestruction;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.KeyReveal;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RegisteredRuleVersion;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleReference;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,11 +25,18 @@ import java.util.Map;
 import java.util.Optional;
 
 /** Every port of evidence packs in memory; a pack's content is the evidence's text, enough to see what went in. */
-public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks, EvidenceEvents, RuleVersionStore {
+public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks, EvidenceKeys, EvidenceEvents,
+        EvidenceFailures, RuleVersionStore {
 
     private final Map<CaseId, EvidencePack> packs = new LinkedHashMap<>();
     private final List<EvidencePack> announced = new ArrayList<>();
     private final Map<RuleReference, RegisteredRuleVersion> rules = new LinkedHashMap<>();
+    private final Map<CaseId, EvidenceKey> keys = new LinkedHashMap<>();
+    private final List<KeyDestruction> due = new ArrayList<>();
+    private final List<KeyReveal> keyReveals = new ArrayList<>();
+    private final List<KeyDestruction> keyDestructions = new ArrayList<>();
+    private final List<CaseId> failures = new ArrayList<>();
+    private boolean failing;
 
     /** With the rule versions that {@link TestCasework}'s alerts name. */
     public static InMemoryEvidence withKnownRules() {
@@ -35,8 +49,37 @@ public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks
         return List.copyOf(announced);
     }
 
+    public List<KeyReveal> keyReveals() {
+        return List.copyOf(keyReveals);
+    }
+
+    public List<KeyDestruction> keyDestructions() {
+        return List.copyOf(keyDestructions);
+    }
+
+    /** The cases whose evidence was reported as not kept. */
+    public List<CaseId> failures() {
+        return List.copyOf(failures);
+    }
+
+    public void failToPack() {
+        failing = true;
+    }
+
+    public void loseKeys() {
+        keys.clear();
+    }
+
+    /** What the database works out from closures and periods: CaseRetentionIT. */
+    public void makeDue(KeyDestruction destruction) {
+        due.add(destruction);
+    }
+
     @Override
-    public EvidencePack pack(CaseEvidence evidence) {
+    public EvidencePack pack(CaseEvidence evidence, EvidenceKey key) {
+        if (failing) {
+            throw new IllegalStateException("no pack");
+        }
         byte[] content = evidence.toString().getBytes(StandardCharsets.UTF_8);
         return new EvidencePack(evidence.closedCase().id(), evidence.closedCase().version(),
                 evidence.closedCase().account(), evidence.approval(), Sha256Digest.of(content), content);
@@ -50,6 +93,39 @@ public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks
     @Override
     public Optional<EvidencePack> find(CaseId id) {
         return Optional.ofNullable(packs.get(id));
+    }
+
+    @Override
+    public void add(CaseId id, EvidenceKey key) {
+        keys.put(id, key);
+    }
+
+    @Override
+    public Optional<EvidenceKey> keyOf(CaseId id) {
+        return Optional.ofNullable(keys.get(id));
+    }
+
+    @Override
+    public List<KeyDestruction> destroyDue(PartyRetention retention, Instant now, int limit) {
+        List<KeyDestruction> destroyed = List.copyOf(due);
+        destroyed.forEach(destruction -> keys.remove(destruction.caseId()));
+        due.clear();
+        return destroyed;
+    }
+
+    @Override
+    public void keyRevealed(KeyReveal reveal) {
+        keyReveals.add(reveal);
+    }
+
+    @Override
+    public void keyDestroyed(KeyDestruction destruction) {
+        keyDestructions.add(destruction);
+    }
+
+    @Override
+    public void notKept(CaseId id) {
+        failures.add(id);
     }
 
     @Override

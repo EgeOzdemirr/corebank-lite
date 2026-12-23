@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.api;
 
-import io.github.egeozdemirr.corebank.aml.application.CaseworkNotes.StepNote;
+import io.github.egeozdemirr.corebank.aml.domain.casework.StepNote;
 import java.util.List;
 import java.util.UUID;
 

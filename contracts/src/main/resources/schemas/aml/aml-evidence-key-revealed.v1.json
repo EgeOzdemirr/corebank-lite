@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-evidence-key-revealed.v1.json",
+  "title": "AmlEvidenceKeyRevealed v1",
+  "description": "Published to banking.aml.evidence-key-revealed.v1 each time someone is given the key of a case's evidence pack (ADR-0034), in the transaction that reads it. The key opens the notes and the parties in the pack. The envelope's actorUserId is who was given it. Partition key: payload.accountId. Identifiers and codes only, never the key.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyRevealedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlEvidenceKeyRevealed"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyRevealedPayloadV1",
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The closed case whose pack the key opens."
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The account of the alert the case was opened with."
+        },
+        "reasonCode": {
+          "type": "string",
+          "enum": [
+            "DECISION_REVIEW",
+            "AUDIT_SAMPLING",
+            "INVESTIGATION"
+          ],
+          "description": "Why it was asked for."
+        },
+        "revealedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it was given."
+        }
+      },
+      "required": [
+        "caseId",
+        "accountId",
+        "reasonCode",
+        "revealedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

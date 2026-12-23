@@ -40,6 +40,8 @@ class KafkaAccessControlE2EIT {
     private static final String CASES = "banking.aml.cases.v1";
     private static final String REVEALS = "banking.aml.personal-data-revealed.v1";
     private static final String EVIDENCE_PACKS = "banking.aml.evidence-pack-generated.v1";
+    private static final String EVIDENCE_OPENINGS = "banking.aml.evidence-key-revealed.v1";
+    private static final String EVIDENCE_SHREDDINGS = "banking.aml.evidence-key-destroyed.v1";
     /** Another service's internal topic name: aml-monitor may create topics only under its own prefix. */
     private static final String FOREIGN_INTERNAL_TOPIC = "corebank.audit-service.e2e-access-check";
     /** The topic detection repartitions by account; Kafka Streams creates it once aml-monitor's detection starts. */
@@ -183,6 +185,8 @@ class KafkaAccessControlE2EIT {
         assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), CASES));
         assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), REVEALS));
         assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), EVIDENCE_PACKS));
+        assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), EVIDENCE_OPENINGS));
+        assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), EVIDENCE_SHREDDINGS));
         assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), ALERT_TRIAGE));
         assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), CASES));
     }

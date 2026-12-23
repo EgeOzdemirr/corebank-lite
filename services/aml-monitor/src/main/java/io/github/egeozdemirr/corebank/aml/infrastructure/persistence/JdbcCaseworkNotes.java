@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.persistence;
 import io.github.egeozdemirr.corebank.aml.application.CaseworkNotes;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.StepNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.infrastructure.crypto.ProtectedColumn;
 import io.github.egeozdemirr.corebank.crypto.FieldCipher;

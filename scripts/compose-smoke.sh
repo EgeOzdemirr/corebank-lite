@@ -310,17 +310,19 @@ for undecided_id in $(aml "$analyst_token" GET "/cases/$case_id/undecided-alerts
   | jq --raw-output '.items[].alertId'); do
   aml "$analyst_token" POST "/cases/$case_id/alerts" "{\"alertId\":\"$undecided_id\"}" > /dev/null
 done
+readonly closure_note="The name is the one on the synthetic list."
 version=$(aml "$analyst_token" POST "/cases/$case_id/closure-proposal" \
-  '{"outcome":"STR_DRAFTED","reasonCode":"LISTED_PARTY","note":"The name is the one on the synthetic list."}' \
+  "{\"outcome\":\"STR_DRAFTED\",\"reasonCode\":\"LISTED_PARTY\",\"note\":\"$closure_note\"}" \
   | jq --raw-output .version)
 aml "$supervisor_token" POST "/cases/$case_id/closure-approval" "{\"version\":$version}" > /dev/null
 evidence_directory=$(mktemp -d)
 aml "$auditor_token" GET "/cases/$case_id/evidence-pack" > "$evidence_directory/pack.zip"
 [[ "$(unzip -p "$evidence_directory/pack.zip" manifest.json | jq --raw-output .applicationRevision)" \
   == "$COREBANK_REVISION" ]] || fail "the evidence pack does not name the commit $COREBANK_REVISION"
-verify_pack() {
-  COREBANK_DEMO_USER_PASSWORD=$(env_value COREBANK_DEMO_USER_PASSWORD '') GATEWAY_URL=$gateway_url \
-    KEYCLOAK_URL=$keycloak_url scripts/verify-evidence-pack.sh "$evidence_directory/pack.zip" 2>&1
+verify_pack() { # verify_pack [--open]
+  COREBANK_DEMO_USER_PASSWORD=$(env_value COREBANK_DEMO_USER_PASSWORD '') \
+    COREBANK_AML_USER_PASSWORD=$(env_value COREBANK_AML_USER_PASSWORD '') GATEWAY_URL=$gateway_url \
+    KEYCLOAK_URL=$keycloak_url scripts/verify-evidence-pack.sh "$@" "$evidence_directory/pack.zip" 2>&1
 }
 # The outbox and the audit consumer need a moment.
 deadline=$((SECONDS + NEW_ADDRESS_WAIT_SECONDS))
@@ -329,3 +331,7 @@ until verified=$(verify_pack); do
   sleep 2
 done
 passed "a closed case's evidence pack matches the digest in the audit trail"
+opened=$(verify_pack --open) || fail "the notes and parties in the evidence pack do not open: $opened"
+[[ "$opened" == *"$closure_note"* && "$opened" == *'"beneficiaryName": "'* ]] \
+  || fail "the evidence pack does not hold the reason of the closure and the parties"
+passed "the case's key opens the notes and parties in its evidence pack"

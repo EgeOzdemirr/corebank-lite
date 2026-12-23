@@ -1,6 +1,5 @@
 package io.github.egeozdemirr.corebank.aml.application;
 
-import io.github.egeozdemirr.corebank.aml.application.CaseworkNotes.StepNote;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
@@ -10,6 +9,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReader;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.DataReveal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.RevealSubject;
+import io.github.egeozdemirr.corebank.aml.domain.casework.StepNote;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;

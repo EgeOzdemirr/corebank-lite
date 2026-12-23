@@ -4,8 +4,12 @@ import static io.github.egeozdemirr.corebank.aml.support.TestCasework.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
+import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.rule.RegisteredRuleVersion;
 import io.github.egeozdemirr.corebank.aml.support.TestEvidence;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -19,15 +23,21 @@ class CaseEvidenceTest {
 
     @Test
     void evidence_isOfAClosedCase_withEveryStepAndRuleVersion() {
-        assertThatIllegalArgumentException().isThrownBy(() -> new CaseEvidence(TestEvidence.pendingCase(),
-                evidence.steps(), evidence.alerts(), evidence.rules())).withMessageContaining("closed");
+        List<CaseStep> withoutTheFirst = evidence.steps().subList(1, evidence.steps().size());
+
+        assertRefused(TestEvidence.pendingCase(), evidence.steps(), evidence.alerts(), evidence.rules(), "closed");
+        assertRefused(evidence.closedCase(), withoutTheFirst, evidence.alerts(), evidence.rules(), "every step");
+        assertRefused(evidence.closedCase(), evidence.steps(), evidence.alerts(), List.of(), "rule version");
+        assertRefused(evidence.closedCase(), evidence.steps(), List.of(), evidence.rules(), "alerts");
+    }
+
+    /** A code alone does not say why a case was closed. */
+    @Test
+    void evidence_hasTheNoteTheClosureWasProposedWith() {
+        PersonalEvidence withoutNotes = new PersonalEvidence(List.of(), evidence.personal().parties());
+
         assertThatIllegalArgumentException().isThrownBy(() -> new CaseEvidence(evidence.closedCase(),
-                evidence.steps().subList(1, evidence.steps().size()), evidence.alerts(), evidence.rules()))
-                .withMessageContaining("every step");
-        assertThatIllegalArgumentException().isThrownBy(() -> new CaseEvidence(evidence.closedCase(),
-                evidence.steps(), evidence.alerts(), List.of())).withMessageContaining("rule version");
-        assertThatIllegalArgumentException().isThrownBy(() -> new CaseEvidence(evidence.closedCase(),
-                evidence.steps(), List.of(), evidence.rules())).withMessageContaining("alerts");
+                evidence.steps(), evidence.alerts(), evidence.rules(), withoutNotes)).withMessageContaining("why");
     }
 
     @Test
@@ -48,5 +58,11 @@ class CaseEvidenceTest {
         assertThat(pack.content()).containsExactly(1, 2);
         assertThatIllegalArgumentException().isThrownBy(() -> new EvidencePack(evidence.closedCase().id(), 1,
                 account(), evidence.approval(), digest, new byte[0]));
+    }
+
+    private void assertRefused(AmlCase amlCase, List<CaseStep> steps, List<TriagedAlert> alerts,
+                               List<RegisteredRuleVersion> rules, String why) {
+        assertThatIllegalArgumentException().isThrownBy(() -> new CaseEvidence(amlCase, steps, alerts, rules,
+                evidence.personal())).withMessageContaining(why);
     }
 }

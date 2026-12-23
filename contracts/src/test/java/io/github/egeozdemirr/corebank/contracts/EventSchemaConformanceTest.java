@@ -10,6 +10,10 @@ import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedPayloa
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyDestroyedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyDestroyedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyRevealedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyRevealedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidencePackGeneratedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidencePackGeneratedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedPayloadV1;
@@ -22,8 +26,8 @@ import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevea
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
-import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
+import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1;
@@ -424,6 +428,27 @@ class EventSchemaConformanceTest {
                 jsonMapper.writeValueAsString(evidencePackGenerated("0F")))).isNotEmpty();
     }
 
+    @Test
+    void amlEvidenceKeyEvents_generatedDtos_conformToTheirSchemas() {
+        assertThat(validator.validate(EventCatalog.AML_EVIDENCE_KEY_REVEALED_V1,
+                jsonMapper.writeValueAsString(evidenceKeyRevealed()))).isEmpty();
+        assertThat(validator.validate(EventCatalog.AML_EVIDENCE_KEY_DESTROYED_V1,
+                jsonMapper.writeValueAsString(evidenceKeyDestroyed()))).isEmpty();
+    }
+
+    /** ITGC-DAT-01 judges from the outcome and the closure whether a key went too early or too late. */
+    @Test
+    void amlEvidenceKeyDestroyed_withoutWhatDecidesWhenItWasDue_isRejected() {
+        AmlEvidenceKeyDestroyedV1 withoutOutcome = evidenceKeyDestroyed();
+        withoutOutcome.getPayload().setOutcome(null);
+        AmlEvidenceKeyDestroyedV1 withoutClosure = evidenceKeyDestroyed();
+        withoutClosure.getPayload().setClosedAt(null);
+
+        assertThat(List.of(withoutOutcome, withoutClosure)).allSatisfy(event ->
+                assertThat(validator.validate(EventCatalog.AML_EVIDENCE_KEY_DESTROYED_V1,
+                        jsonMapper.writeValueAsString(event))).isNotEmpty());
+    }
+
     /** ITGC-APP-02 reads who closed a case and who proposed it: a closure without either is no event. */
     @Test
     void amlCaseworkEvents_factsThatDoNotFitTheDecision_areRejected() {
@@ -702,6 +727,37 @@ class EventSchemaConformanceTest {
                         .withCaseVersion(5)
                         .withManifestSha256(digest)
                         .withGeneratedAt(NOW));
+    }
+
+    private static AmlEvidenceKeyRevealedV1 evidenceKeyRevealed() {
+        return new AmlEvidenceKeyRevealedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_EVIDENCE_KEY_REVEALED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_EVIDENCE_KEY_REVEALED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("aml-supervisor-1")
+                .withPayload(new AmlEvidenceKeyRevealedPayloadV1()
+                        .withCaseId(UUID.randomUUID())
+                        .withAccountId(UUID.randomUUID())
+                        .withReasonCode(AmlEvidenceKeyRevealedPayloadV1.ReasonCode.DECISION_REVIEW)
+                        .withRevealedAt(NOW));
+    }
+
+    private static AmlEvidenceKeyDestroyedV1 evidenceKeyDestroyed() {
+        return new AmlEvidenceKeyDestroyedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_EVIDENCE_KEY_DESTROYED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_EVIDENCE_KEY_DESTROYED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("system:aml-case-retention")
+                .withPayload(new AmlEvidenceKeyDestroyedPayloadV1()
+                        .withCaseId(UUID.randomUUID())
+                        .withAccountId(UUID.randomUUID())
+                        .withOutcome(AmlEvidenceKeyDestroyedPayloadV1.Outcome.FALSE_POSITIVE)
+                        .withClosedAt(NOW.minusSeconds(90L * 86_400))
+                        .withDestroyedAt(NOW));
     }
 
     private static AmlAlertTriagedV1 reviewedDismissal() {

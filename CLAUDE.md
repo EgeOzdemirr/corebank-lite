@@ -133,8 +133,12 @@ Context for AI assistants (and humans) working in this repository.
   from the case record on each read, never stored, and says it is simulated.
   Evidence packs (ADR-0034): the transaction that closes a case also stores its ZIP (CSV, PDF, `manifest.json`) in the
   append-only `aml_evidence_pack` and announces the manifest's SHA-256 on `banking.aml.evidence-pack-generated.v1`;
-  `scripts/verify-evidence-pack.sh` checks a copy against the audit trail. No party and no note goes into a pack, and
-  the same record gives the same bytes (no clock, no random id).
+  `scripts/verify-evidence-pack.sh` checks a copy against the audit trail. Notes and parties are in it only in
+  `personal-data.json.enc` (OpenSSL's format), under a key of the case's own (`aml_evidence_key`); everything else holds
+  no personal data and is the same bytes for the same record. `system:aml-case-retention` destroys the key, and nothing
+  else of the pack, 90 days (false positive) or 8 years after the closure; V13 refuses it earlier. Every key given out
+  or destroyed is an event; auditors get no key. A pack that fails undoes the closure and counts in
+  `aml_evidence_pack_failures_total`.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and

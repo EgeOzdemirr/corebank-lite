@@ -31,7 +31,8 @@ public class SecurityConfig {
     static final String DISMISSAL_REVIEWS = "/api/v1/aml/dismissal-reviews";
     static final String CASES = "/api/v1/aml/cases";
     static final String CASE = CASES + "/*";
-    static final String PARTY_REVEALS = CASE + "/party-reveals";
+    /** The evidence key opens parties too, so auditors get neither (ADR-0034). */
+    static final String[] PARTY_REVEALS = {CASE + "/party-reveals", CASE + "/evidence-key-reveals"};
     static final String[] NOTE_REVEALS = {WHITELIST_ENTRY + "/note-reveals", CASE + "/note-reveals",
         ALERT + "/dismissal-note-reveals"};
 

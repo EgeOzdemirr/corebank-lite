@@ -98,3 +98,25 @@ tests:
       - eval_time: 27h
         alertname: CorebankAmlCaseAwaitingApproval
         exp_alerts: []
+
+  # The first failure ever counts, and the alert ends a day after the last one.
+  - interval: 1h
+    input_series:
+      - series: 'aml_evidence_pack_failures_total{service="aml-monitor", instance="a"}'
+        values: "0x2 1x30"
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: CorebankAmlEvidencePackFailed
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: CorebankAmlEvidencePackFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aml-monitor
+            exp_annotations:
+              summary: "A closure in aml-monitor failed because its evidence pack was not kept"
+              description: "An approved case stayed open in the last 24 hours because its evidence pack could not be made or stored. Find the case in the ERROR lines of aml-monitor, remove the cause and approve the closure again."
+      - eval_time: 28h
+        alertname: CorebankAmlEvidencePackFailed
+        exp_alerts: []

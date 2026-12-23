@@ -29,6 +29,23 @@ class JdbcAlertedPartyReader implements AlertedPartyReader {
              WHERE joined.case_id = :caseId AND alerted.transfer_id = :transferId
              LIMIT 1""";
 
+    private static final String HELD = "HELD";
+    private static final String EXAMINED = """
+            SELECT examined.transfer_id,
+                   CASE WHEN held.transfer_id IS NULL OR party.state IN ('KEPT', 'ERASED') THEN party.state
+                        ELSE 'HELD' END AS state,
+                   coalesce(party.source_iban, held.source_iban) AS source_iban,
+                   coalesce(party.target_iban, held.target_iban) AS target_iban,
+                   coalesce(party.beneficiary_name, held.beneficiary_name) AS beneficiary_name
+              FROM (SELECT DISTINCT alerted.transfer_id
+                      FROM aml_case_alert joined
+                      JOIN aml_alert_transfer alerted ON alerted.alert_id = joined.alert_id
+                     WHERE joined.case_id = :caseId) examined
+              LEFT JOIN aml_alert_party party ON party.transfer_id = examined.transfer_id
+              LEFT JOIN held_transfer_party held ON held.transfer_id = examined.transfer_id
+             ORDER BY examined.transfer_id""";
+    private static final String CASE_ID = "caseId";
+
     private final JdbcClient jdbc;
     private final PartyEncryption encryption;
 
@@ -43,14 +60,22 @@ class JdbcAlertedPartyReader implements AlertedPartyReader {
     }
 
     @Override
+    public List<AlertedParties> partiesExaminedIn(CaseId caseId) {
+        return jdbc.sql(EXAMINED).param(CASE_ID, caseId.value()).query((row, number) -> read(row)).list();
+    }
+
+    @Override
     public Optional<AlertedParties> inCase(CaseId caseId, TransferId transfer) {
-        return jdbc.sql(IN_CASE).param("caseId", caseId.value()).param("transferId", transfer.value())
+        return jdbc.sql(IN_CASE).param(CASE_ID, caseId.value()).param("transferId", transfer.value())
                 .query((row, number) -> read(row)).optional();
     }
 
     private AlertedParties read(ResultSet row) throws SQLException {
         TransferId transfer = new TransferId(row.getObject("transfer_id", UUID.class));
         String stored = row.getString("state");
+        if (HELD.equals(stored)) {
+            return AlertedParties.kept(transfer, encryption.readDetails(row, transfer, PartyEncryption.HELD));
+        }
         AlertPartyState state = stored == null ? AlertPartyState.PENDING : AlertPartyState.valueOf(stored);
         if (state == AlertPartyState.KEPT) {
             return AlertedParties.kept(transfer, encryption.readDetails(row, transfer, PartyEncryption.ALERT));

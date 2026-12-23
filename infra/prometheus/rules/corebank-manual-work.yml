@@ -40,3 +40,14 @@ groups:
         annotations:
           summary: "A case of {{ $labels.service }} waits too long for a supervisor"
           description: "The oldest proposed closure has waited {{ $value | humanizeDuration }} for a supervisor who has not worked on the case to approve it or send it back."
+
+      # A supervisor approved a closure and the case stayed open, because its evidence pack was not made or stored
+      # (ADR-0034). The log line with ERROR names the case. The alert stays for a day after each failure; a case nobody
+      # comes back to then fires CorebankAmlCaseAwaitingApproval, as its proposal is waiting still.
+      - alert: CorebankAmlEvidencePackFailed
+        expr: sum by (service) (increase(aml_evidence_pack_failures_total[1d])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A closure in {{ $labels.service }} failed because its evidence pack was not kept"
+          description: "An approved case stayed open in the last 24 hours because its evidence pack could not be made or stored. Find the case in the ERROR lines of {{ $labels.service }}, remove the cause and approve the closure again."
