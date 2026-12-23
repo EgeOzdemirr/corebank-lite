@@ -80,7 +80,7 @@ public final class PanelLogin {
         }
         String formAction = environment.reachableFromTests(action.group(1).replace("&amp;", "&"));
         HttpResponse<String> answer = browser.send(post(formAction, Map.of("username", username,
-                "password", environment.demoUserPassword(), "credentialId", "")));
+                "password", environment.passwordOf(username), "credentialId", "")));
         Optional<String> code = answer.headers().firstValue("Location")
                 .filter(location -> location.startsWith(REDIRECT_URI))
                 .map(CODE_PARAMETER::matcher).filter(Matcher::find).map(matcher -> matcher.group(1));
@@ -105,7 +105,7 @@ public final class PanelLogin {
     /** The password grant, which only the command-line client allows (ADR-0012). */
     public TokenAnswer passwordGrant(String username) {
         return token(Map.of("grant_type", "password", "client_id", CLIENT_ID, "username", username,
-                "password", environment.demoUserPassword()));
+                "password", environment.passwordOf(username)));
     }
 
     /** The status of an otherwise valid authorization request that asks Keycloak to redirect elsewhere. */

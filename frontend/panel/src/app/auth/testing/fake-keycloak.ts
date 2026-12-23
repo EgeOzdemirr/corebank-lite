@@ -7,6 +7,7 @@ export class FakeKeycloak {
   authenticated: boolean;
   realmAccess: { roles: string[] } | undefined;
   token: string | undefined = 'access-token';
+  subject: string | undefined = 'own-subject';
   readonly updateToken = vi.fn(async () => false);
   readonly login = vi.fn(async () => undefined);
   readonly logout = vi.fn(async () => undefined);

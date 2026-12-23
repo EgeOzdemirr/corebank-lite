@@ -23,6 +23,8 @@ export function describeLoadError(error: unknown): string {
       return 'The gateway could not be reached. Try again in a moment.';
     case 403:
       return 'Your roles do not allow this list.';
+    case 404:
+      return 'Nothing was found at this address.';
     case 429:
       return 'Too many requests. Try again in a moment.';
     default:

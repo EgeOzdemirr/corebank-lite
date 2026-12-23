@@ -182,7 +182,7 @@ service account that holds only `AUDIT_READ` would follow the pattern of `transf
 `open-banking-service` (ADR-0013); it is P4's decision.
 
 P4's own API, the AML API of `aml-monitor` (ADR-0028), is routed by the gateway under `/api/v1/aml/**` and checks
-tokens that name `aml-monitor` in their audience (the command-line client's do; the panel's will with its AML screens).
+tokens that name `aml-monitor` in their audience (the command-line client's and the panel's do).
 So far it serves `GET /api/v1/aml/customers/{customerId}/risk-score`, a customer's score and breakdown, for
 `AML_ANALYST` and `AML_SUPERVISOR`, and the sanctions whitelist under `/api/v1/aml/sanctions-whitelist` (ADR-0031),
 whose notes `AUDIT_READ` may open too. Alerts, their dismissal and its review, and cases are under `/api/v1/aml/alerts`,

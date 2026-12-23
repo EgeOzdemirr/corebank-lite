@@ -66,7 +66,8 @@ class RealmExportE2EIT {
 
     /** The roles that have work in the management panel (ADR-0020); USER_ADMIN works in Keycloak's console. */
     private static final Set<String> PANEL_ROLES =
-            Set.of(TRANSFER_APPROVE, TRANSFER_REVERSE, ACCOUNT_ADMIN, AUDIT_READ);
+            Set.of(TRANSFER_APPROVE, TRANSFER_REVERSE, ACCOUNT_ADMIN, AUDIT_READ,
+                    AML_ANALYST, AML_SUPERVISOR);
     private static final String PANEL_CLIENT = "corebank-panel";
     private static final String PANEL_PLACEHOLDER = "${COREBANK_PANEL_URL}";
 
@@ -193,14 +194,15 @@ class RealmExportE2EIT {
      * People's tokens name the gateway and the services (ADR-0015, ADR-0012); the services' own tokens name only the
      * services they call (account-service, and transfer-service for open-banking-service's payments), never the
      * gateway. The third party's token names the gateway and the open banking API only (ADR-0026). Staff do not answer
-     * consents, so the panel's tokens leave open-banking-service out, and aml-monitor until the panel has AML screens.
+     * consents, so the panel's tokens leave open-banking-service out.
      */
     @Test
     void audiencesNameTheGatewayForPeopleAndOnlyTheCalledServicesForTheServices() {
         assertThat(audiencesOf("corebank-cli")).containsExactlyInAnyOrder("gateway", "account-service",
                 "transfer-service", "audit-service", "open-banking-service", "aml-monitor");
         assertThat(audiencesOf(PANEL_CLIENT))
-                .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service");
+                .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service",
+                        "aml-monitor");
         assertThat(audiencesOf("transfer-service")).containsExactly("account-service");
         assertThat(audiencesOf("open-banking-service"))
                 .containsExactlyInAnyOrder("account-service", "transfer-service");

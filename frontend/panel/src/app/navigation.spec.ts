@@ -2,12 +2,16 @@ import developmentProxy from '../../proxy.conf.json';
 import { GATEWAY_PATHS } from './app.config';
 import {
   ACCOUNTS_PAGE,
+  ALERTS_PAGE,
   APPROVALS_PAGE,
   AUDIT_PAGE,
+  CASES_PAGE,
+  DISMISSAL_REVIEWS_PAGE,
   PANEL_PAGES,
   pagesFor,
   REVERSALS_PAGE,
   TRANSFERS_PAGE,
+  WHITELIST_PAGE,
 } from './navigation';
 
 describe('pagesFor', () => {
@@ -20,6 +24,13 @@ describe('pagesFor', () => {
     ]);
     expect(pagesFor(['TRANSFER_REVERSE'])).toEqual([TRANSFERS_PAGE, REVERSALS_PAGE]);
     expect(pagesFor(['AUDIT_READ'])).toEqual([AUDIT_PAGE]);
+    expect(pagesFor(['AML_ANALYST'])).toEqual([ALERTS_PAGE, CASES_PAGE, WHITELIST_PAGE]);
+    expect(pagesFor(['AML_SUPERVISOR'])).toEqual([
+      ALERTS_PAGE,
+      CASES_PAGE,
+      DISMISSAL_REVIEWS_PAGE,
+      WHITELIST_PAGE,
+    ]);
   });
 
   it('opens no page to a role without work in the panel', () => {

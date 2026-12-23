@@ -103,6 +103,11 @@ class CaseworkApiTest {
         assertThat(detail).bodyJson().extractingPath("$.transferIds[0]")
                 .isEqualTo(second.alert().transfers().getFirst().toString());
         assertThat(detail).bodyJson().extractingPath("$.sanctionsMatch.listEntryId").isEqualTo("SDN-1001");
+        assertThat(detail).bodyJson().extractingPath("$.summary.totalAmount.amount")
+                .as("a string, which keeps its places in a browser")
+                .isEqualTo(second.alert().totalAmount().amount().toPlainString());
+        assertThat(detail).bodyJson().extractingPath("$.summary.score")
+                .isEqualTo(second.alert().score().value().toPlainString());
         assertThat(get(ALERTS + "?status=NEW&size=101", ANALYST_TOKEN)).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(get(ALERTS + "/" + UUID.randomUUID(), ANALYST_TOKEN)).hasStatus(HttpStatus.NOT_FOUND);
     }

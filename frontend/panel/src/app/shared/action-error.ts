@@ -14,6 +14,34 @@ const REASONS: Readonly<Record<string, string>> = {
   REVERSAL_WINDOW_CLOSED: 'The transfer was posted too long ago to be reversed.',
   TRANSFER_NOT_FOUND: 'The transfer no longer exists or is not visible to you.',
   REVERSAL_NOT_FOUND: 'The reversal no longer exists or is not visible to you.',
+  ALERT_ALREADY_DISMISSED: 'The alert has already been dismissed.',
+  ALERT_ALREADY_IN_CASE: 'The alert is already in a case.',
+  ALERT_NOT_FOUND: 'The alert does not exist.',
+  ALERT_OF_OTHER_CUSTOMER: "The alert is on an account that is not known to be this customer's.",
+  CASE_ALREADY_ASSIGNED: 'The case is already assigned to you.',
+  CASE_CHANGED: 'The case has changed since you opened it. Look at it again before you decide.',
+  CASE_NOT_ASSIGNED_TO_YOU:
+    'Only the analyst the case is assigned to, or a supervisor, can do this.',
+  CASE_NOT_FOUND: 'The case does not exist.',
+  CASE_NOT_UNDER_REVIEW: 'The case is not under review.',
+  CASE_NOT_WORKED_ON: 'The case waits for approval or is closed; nothing can be added to it.',
+  CASE_SELF_APPROVAL: 'Someone who has worked on the case cannot decide on its closure.',
+  CUSTOMER_HAS_UNDECIDED_ALERTS:
+    'The customer has alerts nobody has decided on, listed below. Send the case back, or have them decided first.',
+  DISMISSAL_ALREADY_REVIEWED: 'The dismissal has already been reviewed.',
+  DISMISSAL_OVERTURNED: 'The dismissal was overturned; the alert can only go into a case.',
+  DISMISSAL_SELF_REVIEW: 'The analyst who dismissed the alert cannot review the dismissal.',
+  MATCH_AWAITS_CLOSURE: 'Another case about this sanctions match has not been closed yet.',
+  NO_CLOSURE_PROPOSED: 'The case no longer waits for a decision.',
+  NOTE_NAMES_PERSONAL_NUMBER: 'The note contains an IBAN or a TCKN. Remove it and try again.',
+  PARTIES_NOT_KEPT: 'The parties of this transfer are not kept.',
+  SANCTIONS_ALERT_NEEDS_CASE: 'A sanctions alert is closed only through a case.',
+  WHITELIST_ENTRY_ALREADY_OPEN: 'The match already has a whitelist entry, proposed or in force.',
+  WHITELIST_ENTRY_NOT_IN_FORCE: 'The whitelist entry is not in force.',
+  WHITELIST_ENTRY_NOT_PROPOSED: 'The whitelist entry no longer waits for a decision.',
+  WHITELIST_NOTE_ERASED: 'The note was erased when its retention period ended.',
+  WHITELIST_SELF_DECISION: 'The analyst who proposed the entry cannot decide on it.',
+  WHITELIST_VALIDITY_TOO_LONG: 'The entry would apply for longer than is allowed.',
   CONCURRENT_MODIFICATION: 'Someone else changed it at the same time. Reload and try again.',
   IDEMPOTENCY_KEY_REUSED:
     'An earlier attempt with other details is on record. Reload the list to see its outcome.',
@@ -39,7 +67,11 @@ export interface ActionError {
   readonly outcomeUnknown: boolean;
 }
 
-export function describeActionError(error: unknown): ActionError {
+/** @param advice what to do when the outcome is unknown; the default fits calls that send an Idempotency-Key */
+export function describeActionError(
+  error: unknown,
+  advice = 'Try again: it will not be done twice.',
+): ActionError {
   if (!(error instanceof HttpErrorResponse)) {
     return { message: 'The action failed in the panel; nothing was sent.', outcomeUnknown: false };
   }
@@ -49,15 +81,15 @@ export function describeActionError(error: unknown): ActionError {
     error.status >= SERVER_ERROR ||
     (error.status === CONFLICT && code === 'IDEMPOTENCY_REQUEST_IN_PROGRESS');
   const reason = code === undefined ? undefined : REASONS[code];
-  return { message: reason ?? fallbackMessage(error.status, code), outcomeUnknown };
+  return { message: reason ?? fallbackMessage(error.status, code, advice), outcomeUnknown };
 }
 
-function fallbackMessage(status: number, code: string | undefined): string {
+function fallbackMessage(status: number, code: string | undefined, advice: string): string {
   if (status === 0) {
-    return 'The gateway could not be reached; the outcome is unknown. Try again: it will not be done twice.';
+    return `The gateway could not be reached; the outcome is unknown. ${advice}`;
   }
   if (status >= SERVER_ERROR) {
-    return `No answer from the service (HTTP ${status}); the outcome is unknown. Try again: it will not be done twice.`;
+    return `No answer from the service (HTTP ${status}); the outcome is unknown. ${advice}`;
   }
   if (status === 403) {
     return 'Your roles do not allow this action.';

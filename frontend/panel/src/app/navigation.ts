@@ -37,12 +37,47 @@ export const AUDIT_PAGE: PanelPage = {
   roles: ['AUDIT_READ'],
 };
 
+/** The AML pages (ADR-0032); each has pages below it for a single alert or case, for the same roles. */
+export const ALERTS_PAGE: PanelPage = {
+  path: 'aml-alerts',
+  label: 'Alerts',
+  roles: ['AML_ANALYST', 'AML_SUPERVISOR'],
+};
+export const CASES_PAGE: PanelPage = {
+  path: 'aml-cases',
+  label: 'Cases',
+  roles: ['AML_ANALYST', 'AML_SUPERVISOR'],
+};
+
+/** Analysts are not told which dismissals are sampled, so the page is not theirs. */
+export const DISMISSAL_REVIEWS_PAGE: PanelPage = {
+  path: 'aml-dismissal-reviews',
+  label: 'Dismissal reviews',
+  roles: ['AML_SUPERVISOR'],
+};
+export const WHITELIST_PAGE: PanelPage = {
+  path: 'aml-whitelist',
+  label: 'Sanctions whitelist',
+  roles: ['AML_ANALYST', 'AML_SUPERVISOR'],
+};
+
+/** Reached from an alert or a case, not from the menu: it needs a customer. */
+export const CUSTOMER_RISK_PAGE: PanelPage = {
+  path: 'aml-customers',
+  label: 'Customer risk',
+  roles: ['AML_ANALYST', 'AML_SUPERVISOR'],
+};
+
 export const PANEL_PAGES: readonly PanelPage[] = [
   ACCOUNTS_PAGE,
   TRANSFERS_PAGE,
   APPROVALS_PAGE,
   REVERSALS_PAGE,
   AUDIT_PAGE,
+  ALERTS_PAGE,
+  CASES_PAGE,
+  DISMISSAL_REVIEWS_PAGE,
+  WHITELIST_PAGE,
 ];
 
 export function pagesFor(grantedRoles: readonly string[]): PanelPage[] {

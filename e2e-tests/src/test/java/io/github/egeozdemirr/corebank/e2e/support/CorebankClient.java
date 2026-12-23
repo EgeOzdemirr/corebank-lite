@@ -494,6 +494,12 @@ public final class CorebankClient {
                 Map.of(AUTHORIZATION_HEADER, "Bearer " + accessToken));
     }
 
+    /** The alert queue with a token obtained elsewhere, as the management panel reads it (ADR-0032). */
+    public Response newAlertsWith(String accessToken) {
+        return get(CorebankEnvironment.AML_MONITOR, "/api/v1/aml/alerts?status=NEW",
+                Map.of(AUTHORIZATION_HEADER, "Bearer " + accessToken));
+    }
+
     /** The audit records of one correlation, newest first, as auditor1 reads them: messages masked (ADR-0021). */
     public Response auditRecordsOf(String correlationId) {
         return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/records?correlationId=" + correlationId,

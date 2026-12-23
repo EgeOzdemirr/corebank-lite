@@ -21,6 +21,12 @@ export class StaffSession {
     return staffRolesAmong(this.keycloak.realmAccess?.roles ?? []);
   });
 
+  /** The person's id, as the services record it: who took a case, who proposed its closure. */
+  readonly userId = computed(() => {
+    this.keycloakEvents();
+    return this.keycloak.subject;
+  });
+
   signIn(): Promise<void> {
     return this.keycloak.login();
   }

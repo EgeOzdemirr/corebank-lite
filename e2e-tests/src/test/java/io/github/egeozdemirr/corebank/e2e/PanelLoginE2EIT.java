@@ -34,7 +34,9 @@ class PanelLoginE2EIT {
         "checker1, TRANSFER_APPROVE",
         "reverser1, TRANSFER_REVERSE",
         "accountadmin1, ACCOUNT_ADMIN",
-        "auditor1, AUDIT_READ"
+        "auditor1, AUDIT_READ",
+        "amlanalyst1, AML_ANALYST",
+        "amlsupervisor1, AML_SUPERVISOR"
     })
     void staff_getATokenForTheGatewayAndServicesWithTheirOwnStaffRoleOnly(String username, String role) {
         SignIn signIn = panel.signIn(username);
@@ -46,7 +48,8 @@ class PanelLoginE2EIT {
         JsonNode claims = panel.claimsOf(token.accessToken());
         assertThat(claims.path("azp").asString()).isEqualTo(PanelLogin.CLIENT_ID);
         assertThat(texts(claims.path("aud")))
-                .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service");
+                .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service",
+                        "aml-monitor");
         assertThat(texts(claims.path("realm_access").path("roles"))).containsExactly(role);
         assertThat(claims.has("name") || claims.has("email") || claims.has("customer_id")).isFalse();
     }
@@ -59,6 +62,15 @@ class PanelLoginE2EIT {
 
         assertThat(signIn.code()).isEmpty();
         assertThat(signIn.page()).contains(REFUSAL);
+    }
+
+    /** The panel's AML pages: the token names aml-monitor, and only AML staff get an answer (ADR-0032). */
+    @ParameterizedTest
+    @CsvSource({"amlanalyst1, 200", "amlsupervisor1, 200", "checker1, 403"})
+    void panelToken_readsTheAlertQueueForAmlStaffOnly(String username, int status) {
+        TokenAnswer token = panel.redeem(panel.signIn(username));
+
+        assertThat(new CorebankClient(environment).newAlertsWith(token.accessToken()).status()).isEqualTo(status);
     }
 
     @Test

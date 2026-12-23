@@ -339,6 +339,19 @@
             "introspection.token.claim": "true",
             "lightweight.claim": "false"
           }
+        },
+        {
+          "name": "audience aml-monitor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "aml-monitor",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
         }
       ]
     },
@@ -1003,7 +1016,9 @@
         "TRANSFER_APPROVE",
         "TRANSFER_REVERSE",
         "ACCOUNT_ADMIN",
-        "AUDIT_READ"
+        "AUDIT_READ",
+        "AML_ANALYST",
+        "AML_SUPERVISOR"
       ]
     }
   ],
@@ -1033,6 +1048,20 @@
       "alias": "panel staff only - not AUDIT_READ",
       "config": {
         "condUserRole": "AUDIT_READ",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "panel staff only - not AML_ANALYST",
+      "config": {
+        "condUserRole": "AML_ANALYST",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "panel staff only - not AML_SUPERVISOR",
+      "config": {
+        "condUserRole": "AML_SUPERVISOR",
         "negate": "true"
       }
     },
@@ -1129,6 +1158,22 @@
           "priority": 40,
           "userSetupAllowed": false,
           "authenticatorConfig": "panel staff only - not AUDIT_READ"
+        },
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 50,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "panel staff only - not AML_ANALYST"
+        },
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 60,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "panel staff only - not AML_SUPERVISOR"
         },
         {
           "authenticator": "deny-access-authenticator",

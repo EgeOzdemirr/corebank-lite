@@ -36,6 +36,12 @@ describe('describeActionError', () => {
     );
   });
 
+  it('advises what the caller says when a second try could act twice', () => {
+    expect(describeActionError(refusal(0), 'Reload the page.').message).toBe(
+      'The gateway could not be reached; the outcome is unknown. Reload the page.',
+    );
+  });
+
   it.each([
     [refusal(0), true],
     [refusal(502), true],

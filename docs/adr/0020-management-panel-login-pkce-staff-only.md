@@ -35,9 +35,10 @@ which belongs to customers.
 **Staff only, enforced by Keycloak twice:**
 
 - *What a token may carry.* The client does not get the person's full scope (`fullScopeAllowed: false`); its scope
-  mappings are the four roles that have work in the panel: `TRANSFER_APPROVE`, `TRANSFER_REVERSE`, `ACCOUNT_ADMIN`
-  and `AUDIT_READ`. A panel token never carries `TRANSFER_CREATE`, `USER_ADMIN` or `LEDGER_POSTING`, whatever the
-  person holds. `USER_ADMIN` is left out on purpose: user administration happens in Keycloak's own console.
+  mappings are the roles that have work in the panel: `TRANSFER_APPROVE`, `TRANSFER_REVERSE`, `ACCOUNT_ADMIN`,
+  `AUDIT_READ`, and since the AML screens (ADR-0032) `AML_ANALYST` and `AML_SUPERVISOR`. A panel token never carries
+  `TRANSFER_CREATE`, `USER_ADMIN` or `LEDGER_POSTING`, whatever the person holds. `USER_ADMIN` is left out on purpose:
+  user administration happens in Keycloak's own console.
 - *Who may log in.* The client overrides the browser flow with "panel browser": the person is identified (an
   existing session or the user name and password form), then a conditional step whose conditions are "does not hold"
   each panel role ends in "deny access" with the message "Only staff can sign in to the management panel." A

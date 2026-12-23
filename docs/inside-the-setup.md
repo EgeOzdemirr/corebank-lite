@@ -117,8 +117,8 @@ transaction monitoring:
 | `accountadmin1` | `ACCOUNT_ADMIN` | |
 | `useradmin1` | `USER_ADMIN` | manages members of `customers` only; cannot grant roles |
 | `auditor1` | `AUDIT_READ` | opens the notes of whitelist entries in the AML API too, on the record (ADR-0031) |
-| `amlanalyst1`, `amlanalyst2` | `AML_ANALYST` | P4 (ADR-0028); no panel login until the panel has AML screens |
-| `amlsupervisor1` | `AML_SUPERVISOR` | P4 (ADR-0028); never also an analyst or a transfer role |
+| `amlanalyst1`, `amlanalyst2` | `AML_ANALYST` | P4 (ADR-0028); log in with `COREBANK_AML_USER_PASSWORD` |
+| `amlsupervisor1` | `AML_SUPERVISOR` | P4 (ADR-0028); same password; never also an analyst or a transfer role |
 
 The synthetic third party provider `demo-tpp` is a confidential client with the role `OB_TPP` and the secret
 `DEMO_TPP_CLIENT_SECRET` (ADR-0026). account-service, transfer-service, audit-service, open-banking-service and
@@ -133,9 +133,9 @@ token() { curl -s -d client_id=corebank-cli -d grant_type=password -d username="
 ```
 
 The management panel logs in through its own client, `corebank-panel` (ADR-0020): authorization code with PKCE, for
-staff only. Its tokens carry only `TRANSFER_APPROVE`, `TRANSFER_REVERSE`, `ACCOUNT_ADMIN` or `AUDIT_READ`; a customer
-or the user administrator is refused at the login form. Keycloak sends its logins back only to `COREBANK_PANEL_URL`
-(default `http://localhost:4200`). Refresh tokens work once.
+staff only. Its tokens carry only `TRANSFER_APPROVE`, `TRANSFER_REVERSE`, `ACCOUNT_ADMIN`, `AUDIT_READ`, `AML_ANALYST`
+or `AML_SUPERVISOR`; a customer or the user administrator is refused at the login form. Keycloak sends its logins back
+only to `COREBANK_PANEL_URL` (default `http://localhost:4200`). Refresh tokens work once.
 
 Without a token the APIs answer 401, without the role 403, both as problem details with an `errorCode`. Swagger UI
 needs a token too, except on a developer machine: account-service opens it with `SPRING_PROFILES_ACTIVE=local`,
@@ -326,8 +326,9 @@ a 202; it never creates or posts a second transfer. The same key with another bo
 request is still running gets 409 with `Retry-After`. Use a new key for every new request (ADR-0006).
 
 **Management panel** (staff only, ADR-0020, ADR-0022): <http://localhost:4200> once the gateway and the services run.
-Sign in as `checker1`, `reverser1`, `accountadmin1` or `auditor1` with the demo password; a customer is refused. The
-menu shows only the pages the person's roles open:
+Sign in as `checker1`, `reverser1`, `accountadmin1` or `auditor1` with the demo password, or as `amlanalyst1`,
+`amlanalyst2` or `amlsupervisor1` with `COREBANK_AML_USER_PASSWORD`; a customer is refused. The menu shows only the
+pages the person's roles open:
 
 - **Accounts** (`ACCOUNT_ADMIN`): every account with its balance.
 - **Transfers** (`TRANSFER_APPROVE`, `TRANSFER_REVERSE`): every transfer, filtered by status. Reversers can request
@@ -336,8 +337,16 @@ menu shows only the pages the person's roles open:
 - **Reversals** (`TRANSFER_APPROVE`, `TRANSFER_REVERSE`): the reversal queue; checkers decide the pending ones.
 - **Audit trail** (`AUDIT_READ`, at `/audit-trail`): the audit records newest first, filtered by correlation id or
   event type, each message as audit-service masks it, and a button that verifies the hash chain.
+- **Alerts** (`AML_ANALYST`, `AML_SUPERVISOR`): the alert queue. An alert's page shows its rule's version, the facts and
+  its transfers with masked parties; an analyst dismisses it, opens a case or proposes a whitelist entry there.
+- **Cases** (`AML_ANALYST`, `AML_SUPERVISOR`): a supervisor's list opens with the closures that wait. A case's page has
+  the customer's undecided alerts, the record, notes (opened for a reason), the analyst's steps, the supervisor's
+  decision and the report draft, and leads to the customer's risk score.
+- **Dismissal reviews** (`AML_SUPERVISOR`): the sampled dismissals, to uphold or overturn.
+- **Sanctions whitelist** (`AML_ANALYST`, `AML_SUPERVISOR`): the proposed entries; supervisors decide.
 
-Every decision asks once more and sends an `Idempotency-Key`, which is reused when the outcome is unknown. Lists are
+Every decision asks once more. Those on transfers and reversals send an `Idempotency-Key`, which is reused when the
+outcome is unknown. Lists are
 paged and filtered through the address bar (`?page=`, `?status=`, `?correlationId=`, `?eventType=`), so a link opens
 the same view. The panel's nginx forwards `/api/` and `/audit/` to the gateway, so the browser talks to one origin;
 see [frontend/panel/README.md](../frontend/panel/README.md) for development with live reload.

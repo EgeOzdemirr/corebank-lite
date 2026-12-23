@@ -1,5 +1,7 @@
 import { HttpResourceRequest } from '@angular/common/http';
 import { accountPageRequest } from '../accounts/account';
+import { ALERTS_URL } from '../aml/alert';
+import { amlListRequest } from '../aml/aml-page';
 import { auditFilterFrom, auditRecordPageRequest } from '../audit/audit-record';
 import { reversalPageRequest } from '../reversals/reversal';
 import { transferPageRequest } from '../transfers/transfer';
@@ -20,6 +22,7 @@ describe('query parameters sent to the services', () => {
     ['accounts', accountPageRequest(3)],
     ['transfers', transferPageRequest(3, 'POSTED')],
     ['reversals', reversalPageRequest(3, 'APPROVED')],
+    ['alerts', amlListRequest(ALERTS_URL, 3, 'NEW')],
     [
       'audit records',
       auditRecordPageRequest(3, { correlationId: 'corr-1', eventType: 'TransferPosted' }),
