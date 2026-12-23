@@ -49,7 +49,9 @@ public enum EventCatalog {
     AML_EVIDENCE_KEY_REVEALED_V1("AmlEvidenceKeyRevealed", 1, "banking.aml.evidence-key-revealed.v1",
             "aml/aml-evidence-key-revealed.v1.json"),
     AML_EVIDENCE_KEY_DESTROYED_V1("AmlEvidenceKeyDestroyed", 1, "banking.aml.evidence-key-destroyed.v1",
-            "aml/aml-evidence-key-destroyed.v1.json");
+            "aml/aml-evidence-key-destroyed.v1.json"),
+    AML_CASE_RECORD_DELETED_V1("AmlCaseRecordDeleted", 1, "banking.aml.case-record-deleted.v1",
+            "aml/aml-case-record-deleted.v1.json");
 
     /** Base of every schema {@code $id}; schemas are packaged on the classpath under {@link #SCHEMA_CLASSPATH_ROOT}. */
     public static final String SCHEMA_ID_BASE = "https://egeozdemirr.github.io/corebank-lite/schemas/";

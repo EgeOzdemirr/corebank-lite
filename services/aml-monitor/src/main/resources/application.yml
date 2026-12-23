@@ -144,8 +144,10 @@ corebank:
       # positive, 8 years after any other outcome. Proposals, pending legal confirmation.
       false-positive-retention: 90d
       true-positive-retention: 2922d
-      # The same periods end the key of the case's evidence pack (ADR-0034). The database destroys no key earlier than
-      # that, so a shorter period needs a migration as well.
+      # The same periods end the key of the case's evidence pack (ADR-0034). The whole record of a decided alert, notes,
+      # case, alerts and pack, is deleted 8 years after the decision (K6). The database deletes no key and no record
+      # earlier than that, so a shorter period needs a migration as well.
+      case-record-retention: 2922d
       # A proposed closure that waits longer for a supervisor fires CorebankAmlCaseAwaitingApproval.
       closure-approval-alert-after: 1d
     # Evidence packs of closed cases (ADR-0034). The commit the build was made from, which the deployment knows.
@@ -166,7 +168,8 @@ corebank:
       initial-delay: 5m
       lock-at-most-for: 30m
       batch-size: 500
-    # What ends with a closed case's retention periods (ADR-0034): the key of its evidence pack.
+    # What ends with a closed case's retention periods (ADR-0034): the key of its evidence pack
+    # and, after 8 years, its whole record; and the record of an alert that was dismissed.
     case-retention:
       interval: 24h
       initial-delay: 10m

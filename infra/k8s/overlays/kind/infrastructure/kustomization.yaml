@@ -50,6 +50,7 @@ configMapGenerator:
         banking.aml.evidence-pack-generated.v1
         banking.aml.evidence-key-revealed.v1
         banking.aml.evidence-key-destroyed.v1
+        banking.aml.case-record-deleted.v1
       - COMPACTED_TOPICS=banking.aml.whitelist.v1
       - DEAD_LETTER_TOPICS=banking.dlt.audit-service banking.dlt.notification-service banking.dlt.aml-monitor
       - PARTITIONS=3

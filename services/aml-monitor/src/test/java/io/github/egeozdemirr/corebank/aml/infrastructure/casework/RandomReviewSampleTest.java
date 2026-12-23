@@ -28,7 +28,17 @@ class RandomReviewSampleTest {
     @ParameterizedTest
     @ValueSource(ints = {0, -1, 101})
     void aShareThatReviewsNothingOrMoreThanAll_stopsTheStart(int percent) {
-        assertThatIllegalArgumentException().isThrownBy(() -> new CaseworkProperties(percent, Duration.ofDays(1),
-                Duration.ofDays(1), Duration.ofDays(1)));
+        assertThatIllegalArgumentException().isThrownBy(() -> properties(percent, Duration.ofDays(1)));
+    }
+
+    @Test
+    void aRecordThatGoesBeforeThePersonalDataInIt_stopsTheStart() {
+        assertThatIllegalArgumentException().isThrownBy(() -> properties(10, Duration.ofHours(23)));
+        assertThat(properties(10, Duration.ofDays(1)).caseRecordRetention()).isEqualTo(Duration.ofDays(1));
+    }
+
+    private static CaseworkProperties properties(int percent, Duration recordRetention) {
+        return new CaseworkProperties(percent, Duration.ofDays(1), Duration.ofDays(1), recordRetention,
+                Duration.ofDays(1));
     }
 }
