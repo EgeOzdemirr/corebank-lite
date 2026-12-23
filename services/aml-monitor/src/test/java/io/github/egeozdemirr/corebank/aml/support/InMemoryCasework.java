@@ -109,6 +109,11 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
     }
 
     @Override
+    public List<TriagedAlert> examinedIn(CaseId id) {
+        return alerts.values().stream().filter(alert -> alert.inCase().filter(id::equals).isPresent()).toList();
+    }
+
+    @Override
     public Page<TriagedAlert> withStatus(AlertStatus status, PageQuery page) {
         return page(alerts.values(), alert -> alert.status() == status, page);
     }

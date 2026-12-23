@@ -43,7 +43,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, RISK_SCORE, WHITELIST, WHITELIST_ENTRY, ALERTS, ALERT,
-                                CASES, CASE)
+                                CASES, CASE, CASE + "/report-draft")
                         .hasAnyAuthority(Roles.AML_ANALYST, Roles.AML_SUPERVISOR)
                         .requestMatchers(HttpMethod.GET, DISMISSAL_REVIEWS).hasAuthority(Roles.AML_SUPERVISOR)
                         .requestMatchers(HttpMethod.POST, WHITELIST, ALERT + "/dismissal", CASES, CASE + "/alerts",

@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.aml.application.PageQuery;
 import io.github.egeozdemirr.corebank.aml.application.TriagedAlerts;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Repository;
 class JdbcTriagedAlerts implements TriagedAlerts {
 
     private static final String ONE = " WHERE alert.alert_id = :alertId";
+    private static final String OF_CASE = " WHERE joined.case_id = :caseId ORDER BY alert.detected_at, alert.alert_id";
     private static final String LOCK = "SELECT 1 FROM aml_alert WHERE alert_id = :alertId FOR UPDATE";
     private static final String COUNT = """
             SELECT count(*) FROM aml_alert alert
@@ -57,6 +59,12 @@ class JdbcTriagedAlerts implements TriagedAlerts {
     @Override
     public Optional<TriagedAlert> findForChange(AlertId id) {
         return jdbc.sql(LOCK).param("alertId", id.value()).query(Integer.class).optional().flatMap(locked -> find(id));
+    }
+
+    @Override
+    public List<TriagedAlert> examinedIn(CaseId id) {
+        return jdbc.sql(TriagedAlertRow.SELECT + OF_CASE).param("caseId", id.value()).query(TriagedAlertRow::read)
+                .list();
     }
 
     @Override
