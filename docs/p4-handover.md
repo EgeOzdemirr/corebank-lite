@@ -73,6 +73,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.aml.evidence-pack-generated.v1` | `AmlEvidencePackGenerated` | account id (of the alert the case was opened with) | P4's own: a case was closed and its evidence pack stored; the case and the SHA-256 of the pack's manifest, against which `scripts/verify-evidence-pack.sh` checks a copy (ADR-0034) |
 | `banking.aml.evidence-key-revealed.v1` | `AmlEvidenceKeyRevealed` | account id (of the alert the case was opened with) | P4's own: someone was given the key that opens the notes and parties in a case's evidence pack, with a reason code; never the key (ADR-0034) |
 | `banking.aml.evidence-key-destroyed.v1` | `AmlEvidenceKeyDestroyed` | account id (of the alert the case was opened with) | P4's own: that key was destroyed at the end of the retention period, with the outcome and the closure that decide when it was due; ITGC-DAT-01 reads it (ADR-0034) |
+| `banking.aml.case-record-deleted.v1` | `AmlCaseRecordDeleted` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: the whole record of a closed case or a dismissed alert was deleted 8 years after the decision; its id and both times, which ITGC-DAT-01 compares with the decision in the audit trail (ADR-0034) |
 | `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
@@ -148,9 +149,9 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
 - Read and Write on `banking.aml.whitelist.v1`, which its outbox writes and its detection reads, and Write on
   `banking.aml.suppressions.v1` and `banking.aml.whitelist-note-revealed.v1` (ADR-0031). No other service may write
   the whitelist: a forged entry would keep a sanctions match from raising its alert;
-- Write on `banking.aml.evidence-pack-generated.v1`, `banking.aml.evidence-key-revealed.v1` and
-  `banking.aml.evidence-key-destroyed.v1`, where its outbox records the digest of each closed case's evidence, who was
-  given its key and when the key was destroyed (ADR-0034);
+- Write on `banking.aml.evidence-pack-generated.v1`, `banking.aml.evidence-key-revealed.v1`,
+  `banking.aml.evidence-key-destroyed.v1` and `banking.aml.case-record-deleted.v1`, where its outbox records the digest of
+  each closed case's evidence, who was given its key, and when the key and the whole record went (ADR-0034);
 - Write on `banking.aml.alert-triage.v1`, `banking.aml.cases.v1` and `banking.aml.personal-data-revealed.v1`, where its
   outbox records what is decided about alerts and cases and who opened their personal data (ADR-0032). ITGC-APP-02 tests second approvers on the cases topic.
 

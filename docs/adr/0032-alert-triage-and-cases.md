@@ -6,7 +6,7 @@
 
 ## Context
 
-Detection raises alerts and stores them for good (ADR-0028). Someone has to say what each of them means, and that
+Detection raises alerts and stores them unchanged (ADR-0028). Someone has to say what each of them means, and that
 decision is what a regulator or an auditor asks about later: who looked at it, what they concluded, why, and who else
 agreed. The P4 guide asks for the way from an alert to a case, its review and its closure, with a mandatory reason and
 a second person's approval, or a draft of a suspicious transaction report.
@@ -217,9 +217,8 @@ says to reload and look, not to try again.
 - An alert on an account whose opening has not arrived is nobody's yet: it holds up no closure of the customer it will
   turn out to belong to. `aml_alerts_without_customer` counts such alerts.
 - A customer can have more than one unclosed case; nothing merges them.
-- The case record, notes included, is kept for good for now. It is due for deletion 8 years after the closure (K6); no
-  case can reach that age before a job for it exists, and the job is not written. It is planned as a step of its own,
-  with an event for each deleted record, so that the IT general controls can test the claim.
+- The whole record of a decided alert, notes included, is deleted 8 years after the decision (K6), with an event for each
+  record, so that the IT general controls can test the claim (ADR-0034).
 - Closing a case does not change the customer's risk score (ADR-0028).
 - The two retention periods are the owner's decision of 2026-12-23; legal confirmation is open.
 - Notes outlive the parties: a false positive's parties go after 90 days, its notes stay with the case record.

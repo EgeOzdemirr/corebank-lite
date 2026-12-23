@@ -207,3 +207,6 @@ ADR-0034 puts a closed case's notes and parties into its evidence pack, which mu
 with a key of the case's own, and that key is destroyed at the same time as the parties here are erased: 90 days after a
 false positive, 8 years after any other outcome. It is stored under `AML_PII_KEYS` in `aml_evidence_key.encrypted_key`,
 bound to the case's id, and counted by the gauge that says which key still protects something.
+
+ADR-0034 also ends what this ADR left open: the case record itself is deleted 8 years after its decision, and with the
+last alert on a transfer goes the empty row its erased parties left in `aml_alert_party`.

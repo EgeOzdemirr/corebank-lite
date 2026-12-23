@@ -136,8 +136,10 @@ Context for AI assistants (and humans) working in this repository.
   `scripts/verify-evidence-pack.sh` checks a copy against the audit trail. Notes and parties are in it only in
   `personal-data.json.enc` (OpenSSL's format), under a key of the case's own (`aml_evidence_key`); everything else holds
   no personal data and is the same bytes for the same record. `system:aml-case-retention` destroys the key, and nothing
-  else of the pack, 90 days (false positive) or 8 years after the closure; V13 refuses it earlier. Every key given out
-  or destroyed is an event; auditors get no key. A pack that fails undoes the closure and counts in
+  else of the pack, 90 days (false positive) or 8 years after the closure; V13 refuses it earlier. The same
+  job deletes the whole record of a decided alert (case or dismissal, notes, alerts, pack) after 8 years, through
+  `aml_record_deletion` (V14), without which no row of it can be deleted. Every key given out or destroyed and every
+  record deleted is an event; auditors get no key. A pack that fails undoes the closure and counts in
   `aml_evidence_pack_failures_total`.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
