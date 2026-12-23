@@ -64,7 +64,8 @@ OPEN --assignment--> UNDER_REVIEW --closure proposal--> PENDING_CLOSURE --approv
 - **Closure proposal.** Only the assigned analyst proposes one, with an outcome, a reason code of that outcome and a
   note.
 - **Approval or return.** A supervisor approves, or sends the case back with a reason code and a note. Both name the
-  version of the case they looked at; if it has changed since, the answer is 409 `CASE_CHANGED`.
+  version of the case they looked at; if a person has changed it since, the answer is 409 `CASE_CHANGED`. Repeats that
+  joined by themselves do not count as a change.
 - **No approval over undecided alerts.** While an alert on any of the customer's accounts is `NEW`, the approval is
   refused with 409 `CUSTOMER_HAS_UNDECIDED_ALERTS`: a new alert could change the conclusion. The answer lists the alerts
   (`undecidedAlertIds`, the first 100, and `undecidedAlertCount`), and `GET /cases/{id}/undecided-alerts` shows them
@@ -93,16 +94,17 @@ A case that concludes `STR_DRAFTED` has a draft of a suspicious transaction repo
 analyst and, once closed, the supervisor, the period of the activity, and every alert with its rule version, facts and
 transfers, parties masked. It can be read from the proposal on, because the supervisor approves what it says.
 
-The draft is put together from the case record on each read and is not stored. Nothing joins a case while a closure
-waits or after it, so the draft does not change; only its parties go when they are erased. It carries the notice
+The draft is put together from the case record on each read and is not stored. While a closure waits,
+only repeats of a match the case already examines join it and appear in the draft; after the closure nothing does, and
+only the parties go when they are erased. It carries the notice
 `SIMULATED DRAFT - sent to no authority`. Nothing sends it, and it follows no authority's form. The analyst's reasoning
 is the note of the proposal and is opened as every note is.
 
 ### An alarm for closures that wait
 
 `CorebankAmlCaseAwaitingApproval` (warning) fires once the oldest proposed closure has waited longer than
-`corebank.aml.casework.closure-approval-alert-after` (one day, as for P1's reversals, ADR-0018). While a closure waits,
-repeats of its sanctions match stay in the queue. Dismissals that wait for their sampled review have no alarm; until
+`corebank.aml.casework.closure-approval-alert-after` (one day, as for P1's reversals, ADR-0018). Repeats
+that join meanwhile do not restart that time. Dismissals that wait for their sampled review have no alarm; until
 they are reviewed, their parties are not erased.
 
 ### Repeats of a sanctions match
@@ -112,10 +114,13 @@ Alerts on one account and one listed entry share a grouping key (ADR-0031).
 - Opening a case from such an alert takes every other open alert with the key along.
 - An alert that arrives later joins the unclosed case on its key by itself, in the transaction that stores it, as the
   step `REPEATS_COLLECTED` by `system:aml-case-collection`.
-- **While a closure waits, the case takes nothing.** The supervisor approves exactly what the analyst concluded about.
-  A repeat waits in the queue, and like any undecided alert of the customer it keeps the closure from being approved. It
-  joins when the case is sent back, and the analyst proposes again. Opening a second case on the key is refused
-  meanwhile (`MATCH_AWAITS_CLOSURE`). A repeat that arrives after the closure is new and opens a case of its own.
+- **While a closure waits, repeats still join** (owner's decision, 2026-12-23). A repeat on a key the case already
+  examines joins it, shows in the record, and does not hold up the approval, even if the supervisor read the case before
+  it came. A customer who is paid by a listed name every day would otherwise never have a case closed. Every other alert
+  of the customer holds the approval up: another rule's, another listed entry's, or one on another account, because it
+  says something the analyst has not concluded about. The database refuses any other addition and any change of the
+  proposal while it waits.
+- A repeat that arrives after the closure is new and opens a case of its own.
 
 Opening a case and storing an alert take the same transaction-level advisory lock on the key, before any row lock, so an
 alert that arrives while its case is being opened always meets it.
@@ -211,8 +216,8 @@ says to reload and look, not to try again.
 
 ## Consequences
 
-- A customer who is paid by a listed name every day can hold up a closure: each payment is a new alert. Sending the case
-  back collects them in one step, and a whitelist entry ends the repeats (ADR-0031).
+- A repeat joins a waiting closure whatever its amount, so an approval can cover a payment nobody looked at one by one.
+  It is on record in the case, with the time it joined; a whitelist entry ends the repeats (ADR-0031).
 - An alert on an account whose opening has not arrived is nobody's yet: it holds up no closure of the customer it will
   turn out to belong to. `aml_alerts_without_customer` counts such alerts.
 - A customer can have more than one unclosed case; nothing merges them.

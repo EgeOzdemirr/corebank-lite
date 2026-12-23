@@ -201,12 +201,6 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
     }
 
     @Override
-    public List<MatchGroupingKey> examinedBy(CaseId id) {
-        return alerts.values().stream().filter(alert -> alert.inCase().filter(id::equals).isPresent())
-                .flatMap(alert -> alert.groupingKey().stream()).distinct().toList();
-    }
-
-    @Override
     public void decided(Dismissal dismissal) {
         decisions.add(dismissal);
     }

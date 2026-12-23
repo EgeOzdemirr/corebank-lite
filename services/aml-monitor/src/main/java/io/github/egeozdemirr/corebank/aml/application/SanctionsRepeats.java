@@ -20,7 +20,4 @@ public interface SanctionsRepeats {
 
     /** The case that examines the match and is not closed. */
     Optional<CaseId> unclosedCaseOf(MatchGroupingKey match);
-
-    /** The matches a case examines, always in the same order. */
-    List<MatchGroupingKey> examinedBy(CaseId id);
 }

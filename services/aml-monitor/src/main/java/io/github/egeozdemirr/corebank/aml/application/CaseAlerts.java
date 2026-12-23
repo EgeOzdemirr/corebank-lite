@@ -2,7 +2,6 @@ package io.github.egeozdemirr.corebank.aml.application;
 
 import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
-import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
@@ -14,7 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Decides which alerts enter a case together (ADR-0032): a new alert, and with a sanctions alert every other alert on
- * the same account and listed entry. A match is examined by one unclosed case at a time.
+ * the same account and listed entry. A match is examined by one unclosed case at a time: a repeat never waits in the
+ * queue while there is one ({@link CollectRepeatsService}).
  */
 @Service
 public class CaseAlerts {
@@ -35,9 +35,6 @@ public class CaseAlerts {
         match.ifPresent(repeats::lock);
         TriagedAlert alert = alerts.findForChange(id).orElseThrow(() -> TriageRefusedException.noAlert(id));
         alert.requireNew();
-        if (match.flatMap(repeats::unclosedCaseOf).isPresent()) {
-            throw CaseRefusedException.matchAwaitsClosure();
-        }
         return new Joining(alert.alert().accountId(), alert.customer(),
                 match.map(repeats::outsideCases).orElse(List.of(id)));
     }

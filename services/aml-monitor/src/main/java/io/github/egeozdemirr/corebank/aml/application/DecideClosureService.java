@@ -7,12 +7,10 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReturnReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.casework.UndecidedAlerts;
-import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import java.time.Clock;
-import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,16 +29,14 @@ public class DecideClosureService {
     private final TriagedAlerts alerts;
     private final CaseRecord record;
     private final CaseworkEvents events;
-    private final CollectRepeatsService collection;
     private final Clock clock;
 
     public DecideClosureService(Cases cases, TriagedAlerts alerts, CaseRecord record, CaseworkEvents events,
-                                CollectRepeatsService collection, Clock clock) {
+                                Clock clock) {
         this.cases = cases;
         this.alerts = alerts;
         this.record = record;
         this.events = events;
-        this.collection = collection;
         this.clock = clock;
     }
 
@@ -53,11 +49,8 @@ public class DecideClosureService {
     @Transactional
     public AmlCase sendBack(CaseId id, int reviewedVersion, ReturnReason reason, JustificationNote note,
                             StaffId supervisor) {
-        List<MatchGroupingKey> matches = collection.lockMatchesOf(id);
-        AmlCase returned = store(forChange(id).returnToReview(reviewedVersion, reason, now(supervisor)),
+        return store(forChange(id).returnToReview(reviewedVersion, reason, now(supervisor)),
                 Optional.of(note));
-        collection.collectInto(returned, matches);
-        return forChange(id);
     }
 
     private UndecidedAlerts undecided(AmlCase waiting) {

@@ -281,6 +281,37 @@ class CaseworkIT {
                 .isBeforeOrEqualTo(proposed.proposal().orElseThrow().proposed().at()));
     }
 
+    /** A customer paid by a listed name every day: the closure is approved as proposed, the repeats are on record. */
+    @Test
+    void repeatsWhileAClosureWaits_joinTheCase_andItClosesAsTheSupervisorSawIt() {
+        AmlCase opened = work.open(sanctionsAlert(), ANALYST);
+        work.assign(opened.id(), ANALYST);
+        AmlCase pending = work.proposeClosure(opened.id(), ClosureOutcome.FALSE_POSITIVE,
+                ClosureReason.NOT_THE_LISTED_PARTY, NOTE, ANALYST);
+        List<AlertId> repeats = List.of(sanctionsAlert(), sanctionsAlert());
+
+        AmlCase waiting = reads.caseFile(opened.id()).amlCase();
+        assertThat(waiting.version()).isEqualTo(pending.version() + repeats.size());
+        assertThat(waiting.lastStaffStep()).isEqualTo(pending.version());
+        assertThat(waiting.proposal()).isEqualTo(pending.proposal());
+        assertThatThrownBy(() -> jdbc.sql("""
+                        UPDATE aml_case SET version = version + 1, proposed_outcome = 'STR_DRAFTED'
+                         WHERE case_id = :case""").param("case", opened.id().value()).update())
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("stays as it was proposed");
+        assertThatThrownBy(() -> jdbc.sql("""
+                        INSERT INTO aml_case_step (step_id, case_id, number, action, actor, occurred_at)
+                        VALUES (gen_random_uuid(), :case, 99, 'ALERTS_ADDED', 'someone', now())""")
+                .param("case", opened.id().value()).update())
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("only repeats join");
+
+        AmlCase closed = closures.approve(opened.id(), pending.version(), SUPERVISOR);
+
+        assertThat(closed.status()).isEqualTo(CaseStatus.CLOSED);
+        assertThat(reads.caseFile(opened.id()).steps()).filteredOn(step -> step.action()
+                == CaseAction.REPEATS_COLLECTED).flatExtracting(CaseStep::alerts)
+                .containsExactlyElementsOf(repeats);
+    }
+
     /** Without the lock on the match, an alert stored while the case opens would stay in the queue for good. */
     @Test
     void repeatsThatArriveWhileTheCaseIsOpened_allMeetIt() throws Exception {

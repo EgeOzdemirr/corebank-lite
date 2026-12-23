@@ -1,12 +1,9 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.persistence;
 
 import io.github.egeozdemirr.corebank.aml.application.SanctionsRepeats;
-import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
-import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
-import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsSource;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,14 +27,6 @@ class JdbcSanctionsRepeats implements SanctionsRepeats {
               JOIN aml_case_alert joined USING (alert_id)
               JOIN aml_case examined USING (case_id)
              WHERE matched.grouping_key = :match AND examined.status <> 'CLOSED'""";
-    private static final String EXAMINED = """
-            SELECT DISTINCT alert.account_id, list.source, matched.list_entry_id
-              FROM aml_case_alert joined
-              JOIN aml_alert alert USING (alert_id)
-              JOIN aml_alert_sanctions_match matched USING (alert_id)
-              JOIN sanctions_list_version list ON list.version_id = matched.list_version_id
-             WHERE joined.case_id = :caseId
-             ORDER BY alert.account_id, list.source, matched.list_entry_id""";
 
     private final JdbcClient jdbc;
 
@@ -60,13 +49,5 @@ class JdbcSanctionsRepeats implements SanctionsRepeats {
     public Optional<CaseId> unclosedCaseOf(MatchGroupingKey match) {
         return jdbc.sql(UNCLOSED_CASE).param("match", match.toString())
                 .query((row, number) -> new CaseId(row.getObject("case_id", UUID.class))).optional();
-    }
-
-    @Override
-    public List<MatchGroupingKey> examinedBy(CaseId id) {
-        return jdbc.sql(EXAMINED).param("caseId", id.value())
-                .query((row, number) -> new MatchGroupingKey(new AccountId(row.getObject("account_id", UUID.class)),
-                        SanctionsSource.valueOf(row.getString("source")),
-                        new ListEntryId(row.getString("list_entry_id")))).list();
     }
 }

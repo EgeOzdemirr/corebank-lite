@@ -17,16 +17,16 @@ import java.util.UUID;
 /**
  * The investigation of one customer: alerts on any of their accounts (ADR-0032). It keeps the account of the alert it
  * was opened with; the customer is known once that account's opening has arrived, and until then it takes alerts on
- * that
- * account only. An analyst opens it, one takes it on and proposes an outcome,
- * and a supervisor who never worked on it approves the closure or sends it back. While a closure waits, the case stays
- * as it was proposed: what the supervisor approves is what the analyst concluded about. Its version is the number of
- * its latest step.
+ * that account only. An analyst opens it, one takes it on and proposes an outcome, and a supervisor who never worked on
+ * it approves the closure or sends it back. While a closure waits, people add nothing: what the supervisor approves is
+ * what the analyst concluded about. Only repeats of a match the case already examines still join it.
+ *
+ * @param version       the number of the latest step
+ * @param lastStaffStep the number of the latest step a person took; a repeat that joins by itself does not count
  */
 public record AmlCase(CaseId id, AccountId account, Optional<CustomerId> customer, CaseStatus status, int version,
-                      StaffAction opened, Set<StaffId> analysts, Optional<StaffId> assignee,
-                              Optional<ClosureProposal> proposal,
-                      Optional<StaffAction> closed) {
+                      int lastStaffStep, StaffAction opened, Set<StaffId> analysts, Optional<StaffId> assignee,
+                      Optional<ClosureProposal> proposal, Optional<StaffAction> closed) {
 
     public AmlCase {
         Objects.requireNonNull(id, "id");
@@ -43,11 +43,15 @@ public record AmlCase(CaseId id, AccountId account, Optional<CustomerId> custome
                 || closed.isPresent() != (status == CaseStatus.CLOSED)) {
             throw new IllegalArgumentException("A case's people and proposal must fit its status " + status);
         }
+        if (lastStaffStep < CaseStep.FIRST || lastStaffStep > version) {
+            throw new IllegalArgumentException("A person's latest step is one of the case's steps");
+        }
     }
 
     public static CaseChange open(CaseId id, AccountId account, Optional<CustomerId> customer, List<AlertId> alerts,
                                   StaffAction by) {
-        AmlCase opened = new AmlCase(id, account, customer, CaseStatus.OPEN, CaseStep.FIRST, by,
+        AmlCase opened = new AmlCase(id, account, customer, CaseStatus.OPEN, CaseStep.FIRST,
+                CaseStep.FIRST, by,
                 Set.of(by.by()), Optional.empty(), Optional.empty(), Optional.empty());
         return new CaseChange(opened, step(CaseStep.FIRST, CaseAction.OPENED, by, alerts, Optional.empty()));
     }
@@ -61,12 +65,17 @@ public record AmlCase(CaseId id, AccountId account, Optional<CustomerId> custome
         return work(CaseAction.ALERTS_ADDED, alerts, by);
     }
 
-    /** Repeats of a sanctions match join the case that already examines it. */
+    /**
+     * Repeats of a sanctions match join the case that already examines it, even while its closure waits: a customer who
+     * is paid every day could otherwise never have a case closed.
+     */
     public CaseChange collectRepeats(List<AlertId> alerts, Instant at) {
-        requireWorkedOn();
+        if (status == CaseStatus.CLOSED) {
+            throw CaseRefusedException.notWorkedOn(status);
+        }
         int next = version + 1;
-        return new CaseChange(new AmlCase(id, account, customer, status, next, opened, analysts, assignee,
-                proposal, closed),
+        return new CaseChange(new AmlCase(id, account, customer, status, next, lastStaffStep, opened, analysts,
+                assignee, proposal, closed),
                 new CaseStep(new CaseStepId(UUID.randomUUID()), next, CaseAction.REPEATS_COLLECTED,
                         ActorId.CASE_COLLECTION, at, alerts, Optional.empty()));
     }
@@ -98,7 +107,8 @@ public record AmlCase(CaseId id, AccountId account, Optional<CustomerId> custome
     }
 
     /**
-     * @param reviewedVersion the version the supervisor looked at; a later proposal is another decision
+     * @param reviewedVersion the version the supervisor looked at; a later proposal is another decision, repeats that
+     *                        joined since are not
      * @param undecided       what waits in the queue on the customer's accounts; the case closes only if nothing does
      */
     public CaseChange approveClosure(int reviewedVersion, UndecidedAlerts undecided, StaffAction supervisor) {
@@ -107,8 +117,8 @@ public record AmlCase(CaseId id, AccountId account, Optional<CustomerId> custome
             throw new UndecidedAlertsException(undecided);
         }
         int next = version + 1;
-        return new CaseChange(new AmlCase(id, account, customer, CaseStatus.CLOSED, next, opened, analysts, assignee,
-                proposal, Optional.of(supervisor)),
+        return new CaseChange(new AmlCase(id, account, customer, CaseStatus.CLOSED, next, next, opened, analysts,
+                assignee, proposal, Optional.of(supervisor)),
                 step(next, CaseAction.CLOSED, supervisor, List.of(), proposal.map(ClosureProposal::reason)));
     }
 
@@ -139,7 +149,7 @@ public record AmlCase(CaseId id, AccountId account, Optional<CustomerId> custome
         if (analysts.contains(supervisor)) {
             throw CaseRefusedException.ownWork();
         }
-        if (reviewedVersion != version) {
+        if (reviewedVersion < lastStaffStep || reviewedVersion > version) {
             throw CaseRefusedException.changedMeanwhile();
         }
     }
@@ -154,8 +164,8 @@ public record AmlCase(CaseId id, AccountId account, Optional<CustomerId> custome
         if (step.action().isAnalystWork()) {
             workedOnBy.add(new StaffId(step.actor().value()));
         }
-        return new CaseChange(new AmlCase(id, account, customer, next, step.number(), opened, workedOnBy,
-                nextAssignee, nextProposal, closed), step);
+        return new CaseChange(new AmlCase(id, account, customer, next, step.number(), step.number(), opened,
+                workedOnBy, nextAssignee, nextProposal, closed), step);
     }
 
     private static CaseStep step(int number, CaseAction action, StaffAction by, List<AlertId> alerts,

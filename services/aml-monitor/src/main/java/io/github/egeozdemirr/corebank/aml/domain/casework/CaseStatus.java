@@ -5,7 +5,7 @@ public enum CaseStatus {
     /** Opened, and nobody has taken it on. */
     OPEN,
     UNDER_REVIEW,
-    /** The assigned analyst proposed an outcome; nothing about the case changes until a supervisor decides. */
+    /** The assigned analyst proposed an outcome; people change nothing until a supervisor decides. */
     PENDING_CLOSURE,
     CLOSED;
 

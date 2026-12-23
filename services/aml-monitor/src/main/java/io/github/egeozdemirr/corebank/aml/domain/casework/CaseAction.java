@@ -12,6 +12,11 @@ public enum CaseAction {
     CLOSURE_RETURNED,
     CLOSED;
 
+    /** Whether a person took it, so that a decision has to be about the case as it was left. */
+    public boolean isTakenByStaff() {
+        return this != REPEATS_COLLECTED;
+    }
+
     /** Whether who did it has worked on the case, and so may not decide on its closure. */
     public boolean isAnalystWork() {
         return switch (this) {
