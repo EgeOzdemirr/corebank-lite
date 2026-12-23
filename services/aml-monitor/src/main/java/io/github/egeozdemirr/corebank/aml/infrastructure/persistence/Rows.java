@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.persistence;
 
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import java.sql.ResultSet;
@@ -22,6 +23,11 @@ final class Rows {
 
     static List<UUID> ids(ResultSet row, String column) throws SQLException {
         return List.of((UUID[]) row.getArray(column).getArray());
+    }
+
+    /** Whose account it is; empty while the account's opening has not arrived. */
+    static Optional<CustomerId> customer(ResultSet row) throws SQLException {
+        return Optional.ofNullable(row.getObject("customer_id", UUID.class)).map(CustomerId::new);
     }
 
     /** Who did something and when, from two columns that are filled together or not at all. */

@@ -40,7 +40,7 @@
         "accountId": {
           "type": "string",
           "format": "uuid",
-          "description": "The account the case or the alert is on."
+          "description": "The account the alert is on; for a case, the account of the alert it was opened with."
         },
         "caseId": {
           "type": [

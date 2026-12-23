@@ -11,6 +11,7 @@ import io.github.egeozdemirr.corebank.aml.application.PageQuery;
 import io.github.egeozdemirr.corebank.aml.application.ReviewSample;
 import io.github.egeozdemirr.corebank.aml.application.SanctionsRepeats;
 import io.github.egeozdemirr.corebank.aml.application.TriagedAlerts;
+import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
@@ -24,6 +25,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import java.util.ArrayList;
@@ -114,6 +116,16 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
     }
 
     @Override
+    public Page<TriagedAlert> undecidedOfHolderOf(AccountId account, PageQuery page) {
+        Optional<CustomerId> holder = alerts.values().stream()
+                .filter(alert -> alert.alert().accountId().equals(account))
+                .flatMap(alert -> alert.customer().stream()).findFirst();
+        return page(alerts.values(), alert -> alert.status() == AlertStatus.NEW
+                && (alert.alert().accountId().equals(account)
+                    || holder.isPresent() && holder.equals(alert.customer())), page);
+    }
+
+    @Override
     public Page<TriagedAlert> withStatus(AlertStatus status, PageQuery page) {
         return page(alerts.values(), alert -> alert.status() == status, page);
     }
@@ -133,7 +145,8 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
 
     @Override
     public void addReview(Dismissal reviewed) {
-        alerts.computeIfPresent(reviewed.alert(), (id, alert) -> new TriagedAlert(alert.alert(), alert.match(),
+        alerts.computeIfPresent(reviewed.alert(), (id, alert) -> new TriagedAlert(alert.alert(), alert.customer(),
+                alert.match(),
                 Optional.of(reviewed), alert.inCase()));
     }
 
@@ -168,7 +181,7 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
                     .add(new StepNote(change.step().number(), written));
         });
         change.step().alerts().forEach(joining -> alerts.computeIfPresent(joining, (alertId, alert) ->
-                new TriagedAlert(alert.alert(), alert.match(), alert.dismissal(), Optional.of(id))));
+                new TriagedAlert(alert.alert(), alert.customer(), alert.match(), alert.dismissal(), Optional.of(id))));
     }
 
     @Override

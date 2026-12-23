@@ -35,7 +35,10 @@ class JdbcCases implements Cases {
 
     /** Who worked on the case comes from its steps, so that nobody who once had it decides on its closure. */
     private static final String SELECT = """
-            SELECT case_id, account_id, status, version, opened_by, opened_at, assigned_to, proposed_outcome,
+            SELECT case_id, account_id,
+                   (SELECT holder.customer_id FROM aml_account holder
+                     WHERE holder.account_id = aml_case.account_id) AS customer_id,
+                   status, version, opened_by, opened_at, assigned_to, proposed_outcome,
                    proposed_reason, proposed_by, proposed_at, closed_by, closed_at,
                    ARRAY(SELECT DISTINCT step.actor FROM aml_case_step step
                           WHERE step.case_id = aml_case.case_id AND step.action IN (:analystWork)) AS analysts
@@ -89,7 +92,8 @@ class JdbcCases implements Cases {
         Set<StaffId> analysts = Arrays.stream((String[]) row.getArray("analysts").getArray()).map(StaffId::new)
                 .collect(Collectors.toUnmodifiableSet());
         return new AmlCase(new CaseId(row.getObject("case_id", UUID.class)),
-                new AccountId(row.getObject("account_id", UUID.class)), CaseStatus.valueOf(row.getString("status")),
+                new AccountId(row.getObject("account_id", UUID.class)), Rows.customer(row),
+                        CaseStatus.valueOf(row.getString("status")),
                 row.getInt("version"), Rows.staffAction(row, "opened_by", "opened_at").orElseThrow(), analysts,
                 Optional.ofNullable(row.getString("assigned_to")).map(StaffId::new), proposal(row),
                 Rows.staffAction(row, "closed_by", "closed_at"));

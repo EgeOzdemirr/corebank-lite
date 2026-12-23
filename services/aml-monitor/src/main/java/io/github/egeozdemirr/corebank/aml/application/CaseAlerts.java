@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import java.util.List;
 import java.util.Optional;
@@ -37,11 +38,12 @@ public class CaseAlerts {
         if (match.flatMap(repeats::unclosedCaseOf).isPresent()) {
             throw CaseRefusedException.matchAwaitsClosure();
         }
-        return new Joining(alert.alert().accountId(), match.map(repeats::outsideCases).orElse(List.of(id)));
+        return new Joining(alert.alert().accountId(), alert.customer(),
+                match.map(repeats::outsideCases).orElse(List.of(id)));
     }
 
     /** Alerts that enter a case together, all on one account. */
-    public record Joining(AccountId account, List<AlertId> alerts) {
+    public record Joining(AccountId account, Optional<CustomerId> customer, List<AlertId> alerts) {
 
         public Joining {
             alerts = List.copyOf(alerts);

@@ -53,7 +53,7 @@ class TriagedAlertTest {
 
     @Test
     void anAlertInACase_staysThere() {
-        TriagedAlert inCase = new TriagedAlert(fresh.alert(), fresh.match(), Optional.empty(),
+        TriagedAlert inCase = new TriagedAlert(fresh.alert(), fresh.customer(), fresh.match(), Optional.empty(),
                 Optional.of(new CaseId(UUID.randomUUID())));
 
         assertThat(inCase.status()).isEqualTo(AlertStatus.IN_CASE);
@@ -75,7 +75,8 @@ class TriagedAlertTest {
     }
 
     private TriagedAlert with(Dismissal dismissal) {
-        return new TriagedAlert(fresh.alert(), fresh.match(), Optional.of(dismissal), Optional.empty());
+        return new TriagedAlert(fresh.alert(), fresh.customer(), fresh.match(), Optional.of(dismissal),
+                Optional.empty());
     }
 
     private static void assertRefused(ThrowingCallable decision, String errorCode) {

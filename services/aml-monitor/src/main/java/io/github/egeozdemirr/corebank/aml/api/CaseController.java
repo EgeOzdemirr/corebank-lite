@@ -58,6 +58,17 @@ public class CaseController {
         return CaseFileResponse.from(casework.caseFile(new CaseId(caseId)));
     }
 
+    /** Undecided alerts on the customer's accounts: while there is one, no supervisor approves the closure. */
+    @GetMapping("/{caseId}/undecided-alerts")
+    public PageResponse<AlertSummaryResponse> undecidedAlerts(
+            @PathVariable UUID caseId,
+            @RequestParam(defaultValue = "0") @PositiveOrZero int page,
+            @RequestParam(defaultValue = AlertController.DEFAULT_PAGE_SIZE)
+            @Min(1) @Max(AlertController.MAX_PAGE_SIZE) int size) {
+        return PageResponse.from(casework.undecidedAlerts(new CaseId(caseId), new PageQuery(page, size)),
+                AlertSummaryResponse::from);
+    }
+
     @PostMapping
     public ResponseEntity<CaseResponse> open(@Valid @RequestBody CaseAlertRequest body, Principal analyst) {
         AmlCase opened = work.open(new AlertId(body.alertId()), staff(analyst));

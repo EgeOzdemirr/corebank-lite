@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.domain.exception;
 
 import java.io.Serial;
+import java.util.Map;
 
 /** Base type of every business rule failure an API caller sees; its message ends up in logs and API responses. */
 public abstract class DomainException extends RuntimeException {
@@ -19,6 +20,11 @@ public abstract class DomainException extends RuntimeException {
 
     public ErrorCategory category() {
         return category;
+    }
+
+    /** Facts a caller needs to act on the refusal, by name: identifiers and numbers only. */
+    public Map<String, Object> details() {
+        return Map.of();
     }
 
     /** Stable, machine-readable code that clients can branch on. */

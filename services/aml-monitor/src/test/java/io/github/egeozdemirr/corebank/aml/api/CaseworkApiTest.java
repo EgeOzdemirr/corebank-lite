@@ -8,6 +8,7 @@ import static io.github.egeozdemirr.corebank.aml.support.TestCasework.SUPERVISOR
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.TEXT;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.account;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.alertOn;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.heldBy;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.keptPartiesOf;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.sanctionsAlertOn;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +24,7 @@ import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
 import io.github.egeozdemirr.corebank.aml.application.WorkCaseService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.infrastructure.security.SecurityConfig;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
 import io.github.egeozdemirr.corebank.aml.support.TestTokenConfiguration;
@@ -32,7 +34,6 @@ import io.github.egeozdemirr.corebank.security.TokenProperties;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -172,9 +173,31 @@ class CaseworkApiTest {
                 .hasStatus(HttpStatus.CONFLICT).bodyJson().extractingPath("$.errorCode").isEqualTo("CASE_CHANGED");
         assertThat(post(location + "/closure-return", body, SUPERVISOR_TOKEN)).hasStatusOk().bodyJson()
                 .extractingPath("$.status").isEqualTo("UNDER_REVIEW");
-        AlertId another = casework.store(new TriagedAlert(alertOn(casework.changes().getFirst().after().account())
-                .alert(), Optional.empty(), Optional.empty(), Optional.empty()));
+        AlertId another = casework.store(alertOn(casework.changes().getFirst().after().account()));
         assertThat(post(location + "/alerts", "{\"alertId\":\"" + another + "\"}", ANALYST_TOKEN)).hasStatusOk();
+    }
+
+    @Test
+    void aClosureOverUndecidedAlerts_isRefused_andTheAnswerListsThem() {
+        CustomerId customer = new CustomerId(UUID.randomUUID());
+        String location = openCase(heldBy(customer, alertOn(account())));
+        post(location + "/assignment", "", ANALYST_TOKEN);
+        post(location + "/closure-proposal", PROPOSAL, ANALYST_TOKEN);
+        AlertId undecided = casework.store(heldBy(customer, alertOn(account())));
+
+        MvcTestResult refused = post(location + "/closure-approval", "{\"version\":3}", SUPERVISOR_TOKEN);
+
+        assertThat(refused).hasStatus(HttpStatus.CONFLICT).bodyJson().extractingPath("$.errorCode")
+                .isEqualTo("CUSTOMER_HAS_UNDECIDED_ALERTS");
+        assertThat(refused).bodyJson().extractingPath("$.undecidedAlertIds[0]").isEqualTo(undecided.toString());
+        assertThat(refused).bodyJson().extractingPath("$.undecidedAlertCount").isEqualTo(1);
+        MvcTestResult listed = get(location + "/undecided-alerts", SUPERVISOR_TOKEN);
+        assertThat(listed).hasStatusOk().bodyJson().extractingPath("$.items[0].alertId")
+                .isEqualTo(undecided.toString());
+        assertThat(listed).bodyJson().extractingPath("$.items[0].customerId").isEqualTo(customer.value().toString());
+        assertThat(get(location, ANALYST_TOKEN)).bodyJson().extractingPath("$.summary.customerId")
+                .isEqualTo(customer.value().toString());
+        assertThat(get(location + "/undecided-alerts", AUDITOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
     }
 
     /** Someone who holds both roles still cannot approve a case they worked on. */

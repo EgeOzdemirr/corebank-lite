@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.aml.domain.casework;
 
 import io.github.egeozdemirr.corebank.aml.domain.alert.Alert;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsAlert;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsMatch;
@@ -13,12 +14,16 @@ import java.util.Optional;
  * A stored alert with what became of it (ADR-0032). An alert is dismissed or put into one case, never both, and a
  * dismissal a supervisor overturned leaves only the case. A sanctions alert is never dismissed by one person, because
  * declaring its match false takes two people everywhere else (the whitelist, ADR-0031).
+ *
+ * @param customer whose account it is on; empty until the account's opening has arrived
  */
-public record TriagedAlert(Alert alert, Optional<SanctionsMatch> match, Optional<Dismissal> dismissal,
+public record TriagedAlert(Alert alert, Optional<CustomerId> customer, Optional<SanctionsMatch> match,
+                           Optional<Dismissal> dismissal,
                            Optional<CaseId> inCase) {
 
     public TriagedAlert {
         Objects.requireNonNull(alert, "alert");
+        Objects.requireNonNull(customer, "customer");
         Objects.requireNonNull(match, "match");
         Objects.requireNonNull(dismissal, "dismissal");
         Objects.requireNonNull(inCase, "inCase");

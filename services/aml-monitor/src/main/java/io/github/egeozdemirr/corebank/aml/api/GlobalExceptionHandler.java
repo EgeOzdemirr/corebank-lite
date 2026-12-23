@@ -38,8 +38,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomainException(DomainException exception) {
         LOG.info("AML request refused: {}", exception.errorCode());
-        return withErrorCode(ProblemDetail.forStatusAndDetail(STATUS_BY_CATEGORY.get(exception.category()),
-                exception.getMessage()), exception.errorCode());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(STATUS_BY_CATEGORY.get(exception.category()),
+                exception.getMessage());
+        exception.details().forEach(problem::setProperty);
+        return withErrorCode(problem, exception.errorCode());
     }
 
     /** Last resort: the details stay in the log; the caller learns only that something went wrong. */

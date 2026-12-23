@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureProposal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import java.time.Instant;
 import java.util.List;
@@ -14,8 +15,9 @@ import org.jspecify.annotations.Nullable;
  * The draft of a suspicious transaction report, parties masked (ADR-0032). It says itself that it is simulated: no
  * authority receives it.
  */
-public record ReportDraftResponse(String notice, UUID caseId, int caseVersion, UUID accountId, Status status,
-                                  ClosureReason reasonCode, Instant activityFrom, Instant activityUntil,
+public record ReportDraftResponse(String notice, UUID caseId, int caseVersion, @Nullable UUID customerId,
+                                  UUID accountId,
+                                  Status status, ClosureReason reasonCode, Instant activityFrom, Instant activityUntil,
                                   String draftedBy, Instant draftedAt, @Nullable String approvedBy,
                                   @Nullable Instant approvedAt, List<AlertResponse> alerts) {
 
@@ -28,7 +30,8 @@ public record ReportDraftResponse(String notice, UUID caseId, int caseVersion, U
     static ReportDraftResponse from(ReportDraft draft) {
         AmlCase reported = draft.reported();
         ClosureProposal conclusion = draft.conclusion();
-        return new ReportDraftResponse(NOTICE, reported.id().value(), reported.version(), reported.account().value(),
+        return new ReportDraftResponse(NOTICE, reported.id().value(), reported.version(),
+                reported.customer().map(CustomerId::value).orElse(null), reported.account().value(),
                 reported.closed().isPresent() ? Status.APPROVED : Status.AWAITING_APPROVAL, conclusion.reason(),
                 draft.activityFrom(), draft.activityUntil(), conclusion.proposed().by().value(),
                 conclusion.proposed().at(), reported.closed().map(closed -> closed.by().value()).orElse(null),

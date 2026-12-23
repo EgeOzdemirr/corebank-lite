@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.application;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseChange;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import java.time.Clock;
 import java.util.List;
@@ -40,6 +41,13 @@ public class CollectRepeatsService {
         repeats.unclosedCaseOf(match).flatMap(cases::findForChange)
                 .filter(found -> found.status().isWorkedOn())
                 .ifPresent(found -> collectInto(found, List.of(match)));
+    }
+
+    /** Taken before the case is locked, as when an alert arrives, so that neither waits for the other. */
+    List<MatchGroupingKey> lockMatchesOf(CaseId id) {
+        List<MatchGroupingKey> matches = repeats.examinedBy(id);
+        matches.forEach(repeats::lock);
+        return matches;
     }
 
     /** Adds what arrived on the matches while the case took nothing; the caller has locked the matches and the case. */

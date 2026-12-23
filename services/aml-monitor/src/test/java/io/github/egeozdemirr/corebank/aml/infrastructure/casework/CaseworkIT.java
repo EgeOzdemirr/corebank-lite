@@ -10,6 +10,7 @@ import static io.github.egeozdemirr.corebank.aml.support.TestCasework.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.aml.application.AccountCustomers;
 import io.github.egeozdemirr.corebank.aml.application.AlertParties;
 import io.github.egeozdemirr.corebank.aml.application.CaseworkNotes.StepNote;
 import io.github.egeozdemirr.corebank.aml.application.ClosureBacklog;
@@ -44,10 +45,12 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ReturnReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReviewVerdict;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.casework.UndecidedAlertsException;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
 import io.github.egeozdemirr.corebank.aml.domain.party.TransferParties;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
@@ -119,6 +122,8 @@ class CaseworkIT {
     private RevealCaseDataService reveals;
     @Autowired
     private AlertParties alertParties;
+    @Autowired
+    private AccountCustomers customers;
     @Autowired
     private DraftReportService reports;
     @Autowired
@@ -221,6 +226,41 @@ class CaseworkIT {
         assertThat(events.getFirst()).contains("TRANSFER_PARTIES", transfer.toString(), ANALYST.value());
         assertThat(events.get(1)).contains("CASE_NOTES");
         assertThat(events.getLast()).contains("DISMISSAL_NOTE", dismissed.toString(), SUPERVISOR.value());
+    }
+
+    @Test
+    void aCase_examinesTheCustomersAccounts_andWaitsForTheirUndecidedAlerts() {
+        AccountId second = account();
+        AlertId first = alert();
+        AlertId elsewhere = alert(second);
+        AlertId stranger = alert(account());
+        AmlCase opened = work.open(first, ANALYST);
+        assertThat(opened.customer()).as("no opening has arrived").isEmpty();
+        assertThat(reads.undecidedAlerts(opened.id(), FIRST_PAGE).items()).isEmpty();
+
+        CustomerId customer = new CustomerId(UUID.randomUUID());
+        customers.record(account, customer, clock.instant(), clock.instant());
+        customers.record(second, customer, clock.instant(), clock.instant());
+
+        assertThat(reads.caseFile(opened.id()).amlCase().customer()).contains(customer);
+        assertThat(reads.undecidedAlerts(opened.id(), FIRST_PAGE).items()).extracting(TriagedAlert::id)
+                .containsExactly(elsewhere).doesNotContain(stranger);
+        work.assign(opened.id(), ANALYST);
+        AmlCase pending = work.proposeClosure(opened.id(), ClosureOutcome.FALSE_POSITIVE, ClosureReason.DATA_ERROR,
+                NOTE, ANALYST);
+        assertThatThrownBy(() -> closures.approve(opened.id(), pending.version(), SUPERVISOR))
+                .isInstanceOf(UndecidedAlertsException.class);
+        AmlCase returned = closures.sendBack(opened.id(), pending.version(), ReturnReason.MORE_ALERTS_TO_EXAMINE,
+                NOTE, SUPERVISOR);
+        work.includeAlert(returned.id(), elsewhere, ANALYST);
+        AmlCase again = work.proposeClosure(opened.id(), ClosureOutcome.FALSE_POSITIVE, ClosureReason.DATA_ERROR,
+                NOTE, ANALYST);
+        assertThat(closures.approve(opened.id(), again.version(), SUPERVISOR).status()).isEqualTo(CaseStatus.CLOSED);
+
+        List<String> events = published(EventCatalog.AML_CASE_CHANGED_V1, 7);
+        assertThat(events).as("every step on the first account's partition").hasSize(7);
+        assertThat(events.getFirst()).contains("\"customerId\":null");
+        assertThat(events.getLast()).contains(customer.value().toString());
     }
 
     @Test
@@ -357,7 +397,11 @@ class CaseworkIT {
     }
 
     private AlertId alert() {
-        Alert alert = alert(rulesInForce.definitionOf(StructuringParameters.RULE), account);
+        return alert(account);
+    }
+
+    private AlertId alert(AccountId on) {
+        Alert alert = alert(rulesInForce.definitionOf(StructuringParameters.RULE), on);
         assertThat(alertStore.store(new EventId(UUID.randomUUID()), alert)).isTrue();
         return alert.alertId();
     }
