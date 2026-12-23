@@ -3,8 +3,11 @@ package io.github.egeozdemirr.corebank.aml.api;
 import io.github.egeozdemirr.corebank.aml.application.KeepEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.RevealEvidenceKeyService;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReader;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
+import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import java.util.UUID;
@@ -22,8 +25,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Hands out the evidence pack of a closed case as it was stored, and for a reason the key of its encrypted part
- * (ADR-0034). The key is a POST, because it leaves a record. Log lines name ids and codes only.
+ * Hands out the evidence pack of a closed case as it was stored, and for a reason the key of one of its encrypted
+ * parts (ADR-0034). A key is a POST, because it leaves a record. Log lines name ids and codes only.
  */
 @RestController
 public class EvidencePackController {
@@ -53,11 +56,23 @@ public class EvidencePackController {
                 .body(pack.content());
     }
 
-    @PostMapping(CaseController.PATH + "/{caseId}/evidence-key-reveals")
-    public EvidenceKeyResponse revealKey(@PathVariable UUID caseId, @Valid @RequestBody RevealRequest body,
-                                         Authentication caller) {
-        EvidenceKey opened = keys.reveal(new CaseId(caseId), body.reasonCode(), CaseReaders.ofParties(caller));
-        LOG.info("Evidence key of case {} given to {} for {}", caseId, caller.getName(), body.reasonCode());
-        return EvidenceKeyResponse.from(caseId, opened);
+    /** For everybody who may open the case's notes, auditors included. */
+    @PostMapping(CaseController.PATH + "/{caseId}/evidence-notes-key-reveals")
+    public EvidenceKeyResponse revealNotesKey(@PathVariable UUID caseId, @Valid @RequestBody RevealRequest body,
+                                              Authentication caller) {
+        return keyOf(EvidencePart.NOTES, caseId, body.reasonCode(), CaseReaders.ofNotes(caller));
+    }
+
+    /** For whoever may open the case's parties, so never for auditors. */
+    @PostMapping(CaseController.PATH + "/{caseId}/evidence-parties-key-reveals")
+    public EvidenceKeyResponse revealPartiesKey(@PathVariable UUID caseId, @Valid @RequestBody RevealRequest body,
+                                                Authentication caller) {
+        return keyOf(EvidencePart.PARTIES, caseId, body.reasonCode(), CaseReaders.ofParties(caller));
+    }
+
+    private EvidenceKeyResponse keyOf(EvidencePart part, UUID caseId, RevealReason reason, CaseReader reader) {
+        EvidenceKey opened = keys.reveal(new CaseId(caseId), part, reason, reader);
+        LOG.info("Evidence key {} of case {} given to {} for {}", part, caseId, reader.staff(), reason);
+        return EvidenceKeyResponse.from(caseId, part, opened);
     }
 }

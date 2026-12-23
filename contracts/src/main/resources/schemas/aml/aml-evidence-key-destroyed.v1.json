@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-evidence-key-destroyed.v1.json",
   "title": "AmlEvidenceKeyDestroyed v1",
-  "description": "Published to banking.aml.evidence-key-destroyed.v1 when the key of a case's evidence pack is destroyed (ADR-0034), in the same transaction: from then on nobody can read the notes and the parties in any copy of the pack, whose digest stays valid. The envelope's actorUserId is system:aml-case-retention. The outcome and the closure say when the key was due, so that a control can find a destruction that came too early or too late. Partition key: payload.accountId. Identifiers, codes and times only.",
+  "description": "Published to banking.aml.evidence-key-destroyed.v1 when the key of a case's evidence pack is destroyed (ADR-0034), in the same transaction: from then on nobody can read that part, the notes or the parties, in any copy of the pack, whose digest stays valid. The envelope's actorUserId is system:aml-case-retention. The part, the outcome and the closure say when the key was due, so that a control can find a destruction that came too early or too late. Partition key: payload.accountId. Identifiers, codes and times only.",
   "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyDestroyedV1",
   "type": "object",
   "extends": {
@@ -31,12 +31,20 @@
         "caseId": {
           "type": "string",
           "format": "uuid",
-          "description": "The closed case whose pack can no longer be opened."
+          "description": "The closed case whose pack the key belonged to."
         },
         "accountId": {
           "type": "string",
           "format": "uuid",
           "description": "The account of the alert the case was opened with."
+        },
+        "part": {
+          "type": "string",
+          "enum": [
+            "NOTES",
+            "PARTIES"
+          ],
+          "description": "Which encrypted file of the pack can no longer be opened. The key of NOTES is kept for 8 years after the closure, that of PARTIES for 90 days after a false positive and 8 years after any other outcome. Absent for a pack made before the notes and the parties had a file and a key each."
         },
         "outcome": {
           "type": "string",
@@ -45,7 +53,7 @@
             "TRUE_POSITIVE_NO_REPORT",
             "STR_DRAFTED"
           ],
-          "description": "How the case ended, which decides how long the key is kept."
+          "description": "How the case ended, which decides how long the key of the parties is kept."
         },
         "closedAt": {
           "type": "string",

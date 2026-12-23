@@ -8,21 +8,26 @@ import io.github.egeozdemirr.corebank.aml.application.EvidencePacks;
 import io.github.egeozdemirr.corebank.aml.application.RuleVersionStore;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.PartyRetention;
+import io.github.egeozdemirr.corebank.aml.domain.casework.RecordRetention;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.CaseEvidence;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.KeyDestruction;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.KeyReveal;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RegisteredRuleVersion;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleReference;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Every port of evidence packs in memory; a pack's content is the evidence's text, enough to see what went in. */
 public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks, EvidenceKeys, EvidenceEvents,
@@ -31,7 +36,8 @@ public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks
     private final Map<CaseId, EvidencePack> packs = new LinkedHashMap<>();
     private final List<EvidencePack> announced = new ArrayList<>();
     private final Map<RuleReference, RegisteredRuleVersion> rules = new LinkedHashMap<>();
-    private final Map<CaseId, EvidenceKey> keys = new LinkedHashMap<>();
+    private final Map<CaseId, PackKeys> keys = new LinkedHashMap<>();
+    private final Set<EvidencePart> lost = EnumSet.noneOf(EvidencePart.class);
     private final List<KeyDestruction> due = new ArrayList<>();
     private final List<KeyReveal> keyReveals = new ArrayList<>();
     private final List<KeyDestruction> keyDestructions = new ArrayList<>();
@@ -66,8 +72,9 @@ public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks
         failing = true;
     }
 
-    public void loseKeys() {
-        keys.clear();
+    /** The keys of this part of every pack. */
+    public void loseKeys(EvidencePart part) {
+        lost.add(part);
     }
 
     /** What the database works out from closures and periods: CaseRetentionIT. */
@@ -76,7 +83,7 @@ public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks
     }
 
     @Override
-    public EvidencePack pack(CaseEvidence evidence, EvidenceKey key) {
+    public EvidencePack pack(CaseEvidence evidence, PackKeys packKeys) {
         if (failing) {
             throw new IllegalStateException("no pack");
         }
@@ -96,20 +103,28 @@ public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks
     }
 
     @Override
-    public void add(CaseId id, EvidenceKey key) {
-        keys.put(id, key);
+    public void add(CaseId id, PackKeys packKeys) {
+        keys.put(id, packKeys);
     }
 
     @Override
-    public Optional<EvidenceKey> keyOf(CaseId id) {
-        return Optional.ofNullable(keys.get(id));
+    public Optional<EvidenceKey> keyOf(CaseId id, EvidencePart part) {
+        return Optional.ofNullable(keys.get(id)).filter(kept -> !lost.contains(part)).map(kept -> kept.of(part));
     }
 
     @Override
-    public List<KeyDestruction> destroyDue(PartyRetention retention, Instant now, int limit) {
-        List<KeyDestruction> destroyed = List.copyOf(due);
-        destroyed.forEach(destruction -> keys.remove(destruction.caseId()));
-        due.clear();
+    public List<KeyDestruction> destroyDueOfParties(PartyRetention retention, Instant now, int limit) {
+        return destroyDue(EvidencePart.PARTIES);
+    }
+
+    @Override
+    public List<KeyDestruction> destroyDueOfNotes(RecordRetention retention, Instant now, int limit) {
+        return destroyDue(EvidencePart.NOTES);
+    }
+
+    private List<KeyDestruction> destroyDue(EvidencePart part) {
+        List<KeyDestruction> destroyed = due.stream().filter(destruction -> destruction.part() == part).toList();
+        due.removeAll(destroyed);
         return destroyed;
     }
 

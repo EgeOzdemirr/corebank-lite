@@ -112,13 +112,21 @@ COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d
   scripts/verify-evidence-pack.sh ~/Downloads/case-<case id>.zip
 ```
 
-The notes, names and IBANs are in the pack encrypted, under a key that is destroyed when their retention period ends;
-the pack can be checked before and after. `--open` asks for the key as `amlsupervisor1`, on record, and prints them:
+The reasons people wrote down and the names and IBANs are in the pack encrypted, in two files with a key each. A key is
+destroyed when its retention period ends; the pack can be checked before and after. `--open notes` asks for the notes'
+key as `auditor1`, on record, and prints them:
+
+```bash
+COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
+  scripts/verify-evidence-pack.sh --open notes ~/Downloads/case-<case id>.zip
+```
+
+Names and IBANs are never opened for auditors. `--open parties` asks for their key as `amlsupervisor1`:
 
 ```bash
 COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
   COREBANK_AML_USER_PASSWORD=$(grep '^COREBANK_AML_USER_PASSWORD=' .env | cut -d= -f2-) \
-  scripts/verify-evidence-pack.sh --open ~/Downloads/case-<case id>.zip
+  scripts/verify-evidence-pack.sh --open parties ~/Downloads/case-<case id>.zip
 ```
 
 ## Architecture

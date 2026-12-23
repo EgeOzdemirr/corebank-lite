@@ -7,8 +7,8 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.CaseEvidence;
-import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import io.github.egeozdemirr.corebank.aml.support.PackFiles;
 import io.github.egeozdemirr.corebank.aml.support.TestCasework;
@@ -34,7 +34,7 @@ class ZipEvidencePackFormatTest {
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final ZipEvidencePackFormat format = new ZipEvidencePackFormat(jsonMapper, REVISION);
     private final CaseEvidence reported = TestEvidence.of(ClosureOutcome.STR_DRAFTED, ClosureReason.LISTED_PARTY);
-    private final EvidencePack pack = format.pack(reported, EvidenceKey.random());
+    private final EvidencePack pack = format.pack(reported, PackKeys.random());
 
     @Test
     void theManifest_namesEveryFile_theBuildAndTheCase() {
@@ -42,9 +42,10 @@ class ZipEvidencePackFormatTest {
         JsonNode manifest = jsonMapper.readTree(files.get(MANIFEST));
 
         assertThat(files.keySet()).containsExactly("case.csv", "steps.csv", "alerts.csv", "alert-triggers.csv",
-                "rule-versions.csv", "report.pdf", "report-draft.pdf", PersonalDataFile.NAME, MANIFEST,
-                "SHA256SUMS");
-        assertThat(manifest.get("encryption").get("file").asString()).isEqualTo(PersonalDataFile.NAME);
+                "rule-versions.csv", "report.pdf", "report-draft.pdf", EncryptedFiles.NOTES, EncryptedFiles.PARTIES,
+                MANIFEST, "SHA256SUMS");
+        assertThat(manifest.get("encryption").values()).extracting(file -> file.get("part").asString() + " "
+                + file.get("file").asString()).containsExactly("NOTES notes.json.enc", "PARTIES parties.json.enc");
         assertThat(Sha256Digest.of(files.get(MANIFEST))).isEqualTo(pack.manifestDigest());
         assertThat(manifest.get("caseId").asString()).isEqualTo(reported.closedCase().id().toString());
         assertThat(manifest.get("caseVersion").asInt()).isEqualTo(reported.steps().size());
@@ -87,23 +88,25 @@ class ZipEvidencePackFormatTest {
                 "R05", "SDN-1001", reported.alerts().getFirst().alert().transfers().getFirst().toString());
         assertThat(draft).contains(ReportDraft.NOTICE, reported.closedCase().id().toString());
         assertThat(PackFiles.of(format.pack(TestEvidence.of(ClosureOutcome.FALSE_POSITIVE,
-                ClosureReason.NOT_THE_LISTED_PARTY), EvidenceKey.random()))).doesNotContainKey("report-draft.pdf");
+                ClosureReason.NOT_THE_LISTED_PARTY), PackKeys.random()))).doesNotContainKey("report-draft.pdf");
     }
 
-    /** Everything but the encrypted file is the same again, whose salt is new each time: equal ones would say so. */
+    /**
+     * Everything but the encrypted files is the same again; their salt is new each time, or equal ones would say so.
+     */
     @Test
-    void theSameEvidence_givesTheSameFiles_butForTheEncryptedOne() {
+    void theSameEvidence_givesTheSameFiles_butForTheEncryptedOnes() {
         Map<String, byte[]> files = PackFiles.of(pack);
-        Map<String, byte[]> again = PackFiles.of(format.pack(reported, EvidenceKey.random()));
+        Map<String, byte[]> again = PackFiles.of(format.pack(reported, PackKeys.random()));
 
         assertThat(again.keySet()).isEqualTo(files.keySet());
         assertThat(files.keySet()).filteredOn(name -> !Arrays.equals(files.get(name), again.get(name)))
-                .containsExactly(PersonalDataFile.NAME, MANIFEST, "SHA256SUMS");
+                .containsExactly(EncryptedFiles.NOTES, EncryptedFiles.PARTIES, MANIFEST, "SHA256SUMS");
     }
 
-    /** The key opens it: VerifyEvidencePackScriptTest. Nothing else in the pack may need erasing one day. */
+    /** The keys open them: VerifyEvidencePackScriptTest. Nothing else in the pack may need erasing one day. */
     @Test
-    void notesAndParties_areInTheEncryptedFileOnly_andReadableNowhere() throws IOException {
+    void notesAndParties_areInTheEncryptedFilesOnly_andReadableNowhere() throws IOException {
         Map<String, byte[]> files = PackFiles.of(pack);
         files.put("report.txt", pdfText(files.get("report.pdf")).getBytes(StandardCharsets.UTF_8));
         files.put("report-draft.txt", pdfText(files.get("report-draft.pdf")).getBytes(StandardCharsets.UTF_8));
@@ -111,7 +114,7 @@ class ZipEvidencePackFormatTest {
         assertThat(files.keySet()).allSatisfy(name -> assertThat(PackFiles.text(files, name)).doesNotContain(
                 TestCasework.TEXT, TestCasework.PARTIES.sourceIban().value(),
                 TestCasework.PARTIES.targetIban().value(), TestCasework.PARTIES.beneficiaryName().value()));
-        assertThat(PackFiles.text(files, "report.txt")).contains(PersonalDataFile.NAME);
+        assertThat(PackFiles.text(files, "report.txt")).contains(EncryptedFiles.NOTES, EncryptedFiles.PARTIES);
     }
 
     @Test

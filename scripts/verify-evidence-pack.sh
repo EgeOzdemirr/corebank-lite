@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Checks an evidence pack (ADR-0034): every file against the manifest, and the manifest against the digest the audit
 # trail recorded when the pack was made. A pack can be checked by whoever holds it, without the service that made it,
-# and for good: the notes and parties in it are encrypted, and destroying their key changes no byte of the pack.
+# and for good: the notes and parties in it are encrypted, and destroying their keys changes no byte of the pack.
 #
-# Usage: scripts/verify-evidence-pack.sh [--open] <pack.zip> [<SHA-256 of the manifest, from the audit trail>]
+# Usage: scripts/verify-evidence-pack.sh [--open notes|parties] <pack.zip> [<SHA-256 of the manifest, from the audit trail>]
 #
-# --open also decrypts the notes and parties and prints them, once everything has been checked. The key comes from
-# EVIDENCE_PACK_KEY or, if that is empty, from aml-monitor as the demo supervisor (amlsupervisor1), which leaves a record
-# in the audit trail and needs COREBANK_AML_USER_PASSWORD too. The key is never written to a file or a command line.
+# --open also decrypts one of the two encrypted files and prints it, once everything has been checked. Each has a key of
+# its own. The key comes from EVIDENCE_PACK_KEY or, if that is empty, from aml-monitor, which leaves a record in the
+# audit trail: the notes' key as the demo auditor (auditor1), who needs nobody of the AML staff for it, the parties' key
+# as the demo supervisor (amlsupervisor1), which needs COREBANK_AML_USER_PASSWORD too. The key is never written to a file
+# or a command line.
 #
 # Without the digest the script reads it from the audit trail itself, as the demo auditor (auditor1): it then needs
 # COREBANK_DEMO_USER_PASSWORD (it is in .env), and GATEWAY_URL and KEYCLOAK_URL if they differ from the defaults. It
@@ -23,18 +25,19 @@ readonly AUDIT_EVENT_TYPE=AmlEvidencePackGenerated
 readonly AUDIT_PAGE_SIZE=100
 
 readonly NOT_OPENED=3
-readonly KEY_READER=amlsupervisor1
-readonly KEY_REASON=DECISION_REVIEW
+readonly NOTES=notes
+readonly PARTIES=parties
 readonly KEY_NOT_KEPT=EVIDENCE_KEY_NOT_KEPT
 readonly KEY_FORMAT='^[0-9a-f]{64}$'
 
-open=false
+part=
 if [[ "${1:-}" == --open ]]; then
-  open=true
-  shift
+  part="${2:-}"
+  [[ "$part" == "$NOTES" || "$part" == "$PARTIES" ]] || set --
+  shift "$(($# < 2 ? $# : 2))"
 fi
 if [[ $# -lt 1 || $# -gt 2 ]]; then
-  echo "usage: $0 [--open] <pack.zip> [<SHA-256 of the manifest, from the audit trail>]" >&2
+  echo "usage: $0 [--open $NOTES|$PARTIES] <pack.zip> [<SHA-256 of the manifest, from the audit trail>]" >&2
   exit 2
 fi
 readonly PACK="$1"
@@ -82,24 +85,32 @@ audited_digest() {
   echo "$digests"
 }
 
-# kept_key <case id>: the key of the case's pack, or nothing if it is not kept any more
+# kept_key <case id>: the key of the part to open, or nothing if it is not kept any more
 kept_key() {
-  local supervisor_token answer
-  supervisor_token=$(token "$KEY_READER" "${COREBANK_AML_USER_PASSWORD:-}") || exit 1
-  if answer=$(post "$supervisor_token" "/api/v1/aml/cases/$1/evidence-key-reveals" "verify-evidence-pack-$$" "" \
-    "{\"reasonCode\":\"$KEY_REASON\"}" 2>&1); then
+  local reader_token reason answer
+  if [[ "$part" == "$NOTES" ]]; then
+    reader_token=$(token auditor1) || exit 1
+    reason=AUDIT_SAMPLING
+  else
+    reader_token=$(token amlsupervisor1 "${COREBANK_AML_USER_PASSWORD:-}") || exit 1
+    reason=DECISION_REVIEW
+  fi
+  if answer=$(post "$reader_token" "/api/v1/aml/cases/$1/evidence-$part-key-reveals" "verify-evidence-pack-$$" "" \
+    "{\"reasonCode\":\"$reason\"}" 2>&1); then
     jq --raw-output .key <<<"$answer"
   elif [[ "$answer" != *"$KEY_NOT_KEPT"* ]]; then
     fail "aml-monitor gave no key: $answer"
   fi
 }
 
-# open_personal_data <case id>: decrypts what the manifest names as encrypted
-open_personal_data() {
+# open_part <case id>: decrypts the file the manifest names for the part. The first packs with encrypted parts had one
+# file for both, whose key opens names and IBANs: it is opened as the parties.
+open_part() {
   local key="${EVIDENCE_PACK_KEY:-}" file cipher iterations
-  read -r file cipher iterations < <(jq --raw-output '.encryption // empty | "\(.file) \(.cipher) \(.iterations)"' \
-    "$directory/$MANIFEST") || {
-    echo "The pack is older than encrypted parts: it has no notes and no parties." >&2
+  read -r file cipher iterations < <(jq --raw-output --arg part "$part" \
+    '.encryption // [] | if type == "array" then .[] else . + {part: "PARTIES"} end
+      | select(.part == ($part | ascii_upcase)) | "\(.file) \(.cipher) \(.iterations)"' "$directory/$MANIFEST") || {
+    echo "The pack is older than this part: it has no encrypted $part of its own (--open $PARTIES opens both, if any)." >&2
     exit "$NOT_OPENED"
   }
   if [[ -z "$key" ]]; then
@@ -107,7 +118,7 @@ open_personal_data() {
     key=$(kept_key "$1") || exit 1
   fi
   if [[ -z "$key" ]]; then
-    echo "The notes and parties cannot be read any more: their key is not kept." >&2
+    echo "The $part cannot be read any more: their key is not kept." >&2
     exit "$NOT_OPENED"
   fi
   [[ "$key" =~ $KEY_FORMAT ]] || mismatch "the key is not 64 hexadecimal digits"
@@ -150,6 +161,6 @@ fi
   || mismatch "$MANIFEST is not the one the audit trail recorded for case $case_id"
 echo "ok        $MANIFEST is the one recorded: $recorded"
 echo "The pack of case $case_id is complete and unchanged."
-if [[ "$open" == true ]]; then
-  open_personal_data "$case_id"
+if [[ -n "$part" ]]; then
+  open_part "$case_id"
 fi

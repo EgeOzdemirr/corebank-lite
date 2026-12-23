@@ -116,13 +116,21 @@ COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d
   scripts/verify-evidence-pack.sh ~/Downloads/case-<vaka kimliği>.zip
 ```
 
-Notlar, adlar ve IBAN'lar pakette şifreli durur; anahtarları, saklama süreleri dolunca imha edilir. Paket bundan önce de
-sonra da doğrulanabilir. `--open`, anahtarı kayda geçerek `amlsupervisor1` olarak ister ve içeriği yazdırır:
+Kararların yazılı gerekçeleri ile adlar ve IBAN'lar pakette şifreli durur: iki ayrı dosyada, her biri kendi anahtarıyla.
+Bir anahtar, saklama süresi dolunca imha edilir; paket bundan önce de sonra da doğrulanabilir. `--open notes`, notların
+anahtarını kayda geçerek `auditor1` olarak ister ve notları yazdırır:
+
+```bash
+COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
+  scripts/verify-evidence-pack.sh --open notes ~/Downloads/case-<vaka kimliği>.zip
+```
+
+Adlar ve IBAN'lar denetçilere hiç açılmaz. `--open parties` onların anahtarını `amlsupervisor1` olarak ister:
 
 ```bash
 COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
   COREBANK_AML_USER_PASSWORD=$(grep '^COREBANK_AML_USER_PASSWORD=' .env | cut -d= -f2-) \
-  scripts/verify-evidence-pack.sh --open ~/Downloads/case-<vaka kimliği>.zip
+  scripts/verify-evidence-pack.sh --open parties ~/Downloads/case-<vaka kimliği>.zip
 ```
 
 ## Mimari

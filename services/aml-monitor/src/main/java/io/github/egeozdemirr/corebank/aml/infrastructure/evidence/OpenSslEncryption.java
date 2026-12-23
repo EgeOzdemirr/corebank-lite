@@ -34,7 +34,7 @@ final class OpenSslEncryption {
     /**
      * S3329 asks for an initialisation vector straight from a random generator. OpenSSL's password format has no place
      * for one: it derives the vector, with the AES key, from the pass phrase and the salt in the file's header. What
-     * the rule protects holds here: the salt is random for every file and the key is made for one pack, so no pair of
+     * the rule protects holds here: the salt is random for every file and the key is made for one file, so no pair of
      * AES key and vector is used twice. Passing a random vector would mean {@code openssl -K}, which shows the key in
      * the process list of whoever opens the file (ADR-0034, the owner's decision of 2026-12-23).
      */

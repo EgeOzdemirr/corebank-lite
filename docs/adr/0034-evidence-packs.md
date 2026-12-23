@@ -42,30 +42,41 @@ A ZIP file:
 | `rule-versions.csv` | the parameters of every rule version the alerts name, and their digest |
 | `report.pdf` | the same, for a person to read |
 | `report-draft.pdf` | only if the case ended in `STR_DRAFTED`: the draft, marked as simulated |
-| `personal-data.json.enc` | the notes of every step, the closure's reason among them, and the IBANs and beneficiary name of every transfer the case examined, encrypted |
+| `notes.json.enc` | the notes of every step, the closure's reason among them, encrypted |
+| `parties.json.enc` | the IBANs and beneficiary name of every transfer the case examined, encrypted with another key |
 | `manifest.json` | every file above with its size and SHA-256, the case, its version, and the commit of the build |
 | `SHA256SUMS` | the digests again, manifest included, for `sha256sum -c` |
 
-Apart from the encrypted file, the same record gives the same bytes: no clock, no random id.
+Apart from the encrypted files, the same record gives the same bytes: no clock, no random id.
 
-### Notes and parties, under a key of the case's own
+### Notes and parties, each under a key of its own
 
 A code does not say why a case was closed; the note does. And a transfer id leads nowhere once the parties are erased.
-Both belong in the evidence, and both may describe a person: a false positive's parties must be gone after 90 days,
-everybody else's after 8 years (K6), while a pack must never change. **Crypto-shredding** answers both. The notes and
-parties are in one file of their own, encrypted with a key made for this case. When their time is up the key is
-destroyed and nothing else: every byte of the pack stays, its digest still matches, and nobody can read that file again,
-in any copy.
+Both belong in the evidence, but not for the same time nor for the same readers (the owner's decision of 2026-12-24):
 
-- **The manifest names the encrypted file's digest**, like every other file's. It does not have the digest of the text:
+| File | What it is | Its key is kept | Who is given the key |
+| --- | --- | --- | --- |
+| `notes.json.enc` | the reason of a decision, not personal data | 8 years, as long as the case record | the case's assigned analyst, any supervisor, `AUDIT_READ` for `AUDIT_SAMPLING` |
+| `parties.json.enc` | names and IBANs | 90 days after a false positive, 8 years after any other outcome, as long as the parties themselves (K6) | the case's assigned analyst, any supervisor |
+
+- **The pack and the case record say the same.** A false positive's note stays in the record for 8 years, so it stays
+  readable in the pack for 8 years.
+- **An auditor's evidence does not depend on those they audit.** They verify a pack and read its reasons without asking
+  anybody of the AML staff. Auditors open notes and never parties, in the pack as in the API (ADR-0030, ADR-0032).
+
+A pack must never change, and what is in it must be gone in time. **Crypto-shredding** answers both. Each file is
+encrypted with a key made for it. When its time is up the key is destroyed and nothing else: every byte of the pack
+stays, its digest still matches, and nobody can read that file again, in any copy.
+
+- **The manifest names each encrypted file's digest**, like every other file's. It does not have the digest of the text:
   with it, anyone could test a guess of a name or a note for ever.
 - **The format is OpenSSL's**, so a holder of the key needs neither this service nor its code to read a pack years later:
-  `openssl enc -d -aes-256-ctr -pbkdf2 -md sha256 -iter 600000`. The manifest names the cipher and the iterations.
+  `openssl enc -d -aes-256-ctr -pbkdf2 -md sha256 -iter 600000`. The manifest names each file's part, cipher and iterations.
 
   | Parameter | Value |
   | --- | --- |
   | Cipher | AES-256 in counter mode (CTR) |
-  | Pass phrase | the case's key: 256 random bits, as 64 hexadecimal digits |
+  | Pass phrase | the file's key: 256 random bits, as 64 hexadecimal digits |
   | Derivation | PBKDF2 with HMAC-SHA-256, 600 000 iterations; not OpenSSL's old `EVP_BytesToKey` |
   | Salt | 8 random bytes for every file, in its header after `Salted__` (the length the format fixes) |
   | Derived | 48 bytes: the AES key (32) and the initialisation vector (16) |
@@ -75,18 +86,19 @@ in any copy.
   objects; the exception is in the code, on that one method, with its reason. No pair of AES key and vector is used twice:
   each file has a new salt and each key one file. A random vector would need `openssl -K`, which shows the key in the
   process list of the machine that opens the pack.
-- **The key** is in `aml_evidence_key` (V13), encrypted with `AML_PII_KEYS` and bound to its case (ADR-0014).
+- **The keys** are in `aml_evidence_key` (V13, the parties') and `aml_evidence_notes_key` (V15), encrypted with
+  `AML_PII_KEYS` and bound to their case and part (ADR-0014).
 - The parties are those the case could show at its closure. Parties the hold job had not kept yet are read from the
   hold; a transfer without parties says why (`UNAVAILABLE`, `ERASED`). The name of an account's holder is not a
   transfer's party and is not in the pack.
 
 ### Compensating control: `openssl enc` does not authenticate
 
-**The encryption keeps the file secret and does not prove it unchanged.** `openssl enc` offers no authenticated mode.
+**The encryption keeps a file secret and does not prove it unchanged.** `openssl enc` offers no authenticated mode.
 In CTR mode, whoever changes a bit of the file changes that bit of the text, without the key, and `openssl` decrypts it
-without an error. The integrity of the encrypted part comes from two other controls, and only from them:
+without an error. The integrity of the encrypted files comes from two other controls, and only from them:
 
-1. **The manifest has the SHA-256 of the encrypted file.** A changed file does not match it.
+1. **The manifest has the SHA-256 of both encrypted files.** A changed file does not match it.
 2. **The manifest's own SHA-256 is in the audit trail's hash chain**, in a database aml-monitor cannot reach. A forger
    who also writes a new manifest and new sums has a pack that agrees with itself and not with the trail.
 
@@ -94,15 +106,14 @@ without an error. The integrity of the encrypted part comes from two other contr
 `VerifyEvidencePackScriptTest` shows both cases, with and without a new manifest. Whoever decrypts the file by hand,
 without the script, has to check the digests first; without that, what they read proves nothing.
 
-### When the key is destroyed
+### When a key is destroyed
 
-The job `system:aml-case-retention` runs daily and destroys the key of every case closed long enough ago: 90 days after
-`FALSE_POSITIVE`, 8 years after any other outcome, the periods of the parties themselves (ADR-0032). Each destruction
-is an `AmlEvidenceKeyDestroyed` event in the same transaction, with the outcome, the closure and the time, so the audit
-trail shows whether a key went too early or too late (ITGC-DAT-01).
+The job `system:aml-case-retention` runs daily and destroys every key whose time in the table above has come, counted from
+the closure. Each destruction is an `AmlEvidenceKeyDestroyed` event in the same transaction, with the part, the outcome,
+the closure and the time, so the audit trail shows whether a key went too early or too late (ITGC-DAT-01).
 
-The periods are in V13 a second time, on purpose: the database refuses to delete a key that is not due. A wrong setting
-or a mistake in the job would destroy evidence for good, so shortening a period takes a migration as well.
+The periods are in V13 and V15 a second time, on purpose: the database refuses to delete a key that is not due. A wrong
+setting or a mistake in the job would destroy evidence for good, so shortening a period takes a migration as well.
 
 ### When the whole record is deleted
 
@@ -112,7 +123,7 @@ dismissal and note. An unclosed case, a sampled dismissal nobody reviewed and an
 
 - **The tables stay append-only but for this one way out** (V14). Before a record goes, its id and times are written to
   `aml_record_deletion`, which nothing leaves; the database accepts the entry only if the record is decided, 8 years old
-  and without an evidence key, and deletes no row of a case or an alert that is not entered.
+  and without either evidence key, and deletes no row of a case or an alert that is not entered.
 - **Each deletion is an `AmlCaseRecordDeleted` event** in the same transaction: the id, the decision's time and the
   deletion's, never a content. A control compares it with the decision the audit trail has from the time it was made, not
   with what the job says about itself: a decision without its deletion is late, a deletion before its time is early
@@ -125,12 +136,12 @@ dismissal and note. An unclosed case, a sampled dismissal nobody reviewed and an
 The stored pack goes with its case. A copy somebody downloaded can still be verified: its digest stays in the audit
 trail.
 
-### Who gets the key
+### How a key is given
 
-`POST /api/v1/aml/cases/{id}/evidence-key-reveals` with a reason code, for the case's assigned analyst and any
-supervisor, as for the parties; each time is an `AmlEvidenceKeyRevealed` event. **Auditors do not get it**, because it
-opens names and IBANs, which they never see (ADR-0030). They download and verify the pack, and open the notes through the
-API, on record, as before. A destroyed key is answered with `EVIDENCE_KEY_NOT_KEPT`.
+`POST /api/v1/aml/cases/{id}/evidence-notes-key-reveals` and `.../evidence-parties-key-reveals`, with a reason code. An
+auditor's only reason is `AUDIT_SAMPLING`; any other is refused with `AUDIT_REASON_REQUIRED`, so the trail never shows them
+as if they had worked on a case. Each time is an `AmlEvidenceKeyRevealed` event with the part, stored in the transaction
+that reads the key. A destroyed key is answered with `EVIDENCE_KEY_NOT_KEPT`.
 
 ### The digest goes into the audit trail
 
@@ -141,14 +152,15 @@ audit-service puts it into its hash chain, in a database aml-monitor cannot reac
 `scripts/verify-evidence-pack.sh <pack.zip> [<digest>]` checks that the pack holds exactly the files its manifest lists,
 each with its size and digest, and that the manifest has the digest given, or, without one, the digest it reads from the
 audit trail as an auditor, after the whole chain was verified. It works on a copy, without aml-monitor, before and after
-the key is destroyed. With `--open` it then decrypts the notes and parties, with a key from its environment or one it
-asks aml-monitor for as a supervisor, and prints them; if the key is gone it says so and exits with 3.
+a key is destroyed. With `--open notes` or `--open parties` it then decrypts that file and prints it, with a key from its
+environment or one it asks aml-monitor for: the notes' as an auditor, the parties' as a supervisor. If the key is gone it
+says so and exits with 3.
 
 ### Who reads it
 
 `GET /api/v1/aml/cases/{id}/evidence-pack` for `AML_ANALYST`, `AML_SUPERVISOR` and `AUDIT_READ`; the panel offers it to
 AML staff on a closed case. A download is logged with ids and is no event: what may describe a person cannot be read
-without the key. The answer names the digest in `X-Evidence-Manifest-SHA256` for reading only; a check takes it
+without a key. The answer names the digest in `X-Evidence-Manifest-SHA256` for reading only; a check takes it
 from the audit trail.
 
 ### The commit of the build
@@ -165,12 +177,14 @@ and amounts, and a pack holds no free text.
 ## Consequences
 
 - Cases closed before V12 have no pack, and the API says so (`EVIDENCE_PACK_NOT_FOUND`). Packs made before V13 have no
-  encrypted file and no key.
+  encrypted file and no key. Packs made between V13 and V15 have both parts in `personal-data.json.enc`; their key opens
+  names and IBANs, so it is a parties' key in every respect, and `--open parties` opens the file.
+- **A note is treated as no personal data, and nothing proves that it is none.** Notes are refused if they hold an IBAN
+  or a TCKN (ADR-0032), but a name in free text is not recognised. It would stay readable for 8 years, for auditors too.
 - **A key that was given out can be kept.** Whoever was given one and stored it, with a copy of the pack, can read the
-  notes and parties after the key was destroyed here. The audit trail says who was given it.
-- **A database backup holds the key** until the backup is gone or the `AML_PII_KEYS` key that encrypted it is retired
+  file after the key was destroyed here. The audit trail says who was given it.
+- **A database backup holds the keys** until the backup is gone or the `AML_PII_KEYS` key that encrypted them is retired
   (ADR-0030, crypto-shredding by key period).
-- After 90 days a false positive's note can no longer be read in its pack, but still in the case record, on record.
 - The digest reaches the audit trail within seconds, not in the same instant: a check right after a closure may be early.
 - The pack shows what aml-monitor recorded. It does not prove that the record was right.
 - Whoever can write both databases could forge both. Keeping the chain's head outside is ADR-0011's open point.
@@ -187,6 +201,8 @@ and amounts, and a pack holds no free text.
   trail, and needs a key to keep, rotate and publish. The trail exists already.
 - **Codes only, without notes and parties** (this ADR's first version). Nothing to erase, but the pack said what was
   decided and not why.
+- **Notes and parties in one file, under one key** (V13). After 90 days a false positive's pack no longer said why it was
+  closed while the case record still did, and an auditor had to ask the audited for the reason.
 - **Encrypting with `AML_PII_KEYS`.** No second key, but one key for many cases can only be destroyed for all of them.
 - **An encrypted ZIP entry or PDF.** Common tools open them, but their key handling is weaker or differs by tool.
 - **AES-GCM.** Detects changes by itself, but `openssl enc` cannot read it; the compensating control above detects them.

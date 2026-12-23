@@ -16,7 +16,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.StepNote;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.casework.UndecidedAlerts;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.CaseEvidence;
-import io.github.egeozdemirr.corebank.aml.domain.evidence.PersonalEvidence;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.ConfidentialEvidence;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
@@ -36,7 +36,7 @@ public final class TestEvidence {
     private static final CustomerId CUSTOMER = new CustomerId(UUID.randomUUID());
 
     /** The note of the closure's proposal, and the parties of the first alert's transfer; the repeat's never came. */
-    private static final PersonalEvidence PERSONAL = new PersonalEvidence(
+    private static final ConfidentialEvidence CONFIDENTIAL = new ConfidentialEvidence(
             List.of(new StepNote(PROPOSAL, TestCasework.NOTE)), List.of(TestCasework.keptPartiesOf(FIRST),
                     AlertedParties.without(REPEAT.alert().transfers().getFirst(), AlertPartyState.UNAVAILABLE)));
 
@@ -48,7 +48,7 @@ public final class TestEvidence {
         AmlCase pending = proposed(outcome, reason, steps);
         AmlCase closed = record(steps, pending.approveClosure(pending.version(), UndecidedAlerts.NONE,
                 by(SUPERVISOR)));
-        return new CaseEvidence(closed, steps, List.of(FIRST, REPEAT), TestCasework.registeredRules(), PERSONAL);
+        return new CaseEvidence(closed, steps, List.of(FIRST, REPEAT), TestCasework.registeredRules(), CONFIDENTIAL);
     }
 
     public static AmlCase pendingCase() {

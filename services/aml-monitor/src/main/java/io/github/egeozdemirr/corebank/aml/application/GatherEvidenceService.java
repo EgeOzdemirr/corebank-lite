@@ -3,7 +3,7 @@ package io.github.egeozdemirr.corebank.aml.application;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.CaseEvidence;
-import io.github.egeozdemirr.corebank.aml.domain.evidence.PersonalEvidence;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.ConfidentialEvidence;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RegisteredRuleVersion;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleReference;
 import java.util.Comparator;
@@ -35,7 +35,7 @@ public class GatherEvidenceService {
     public CaseEvidence of(AmlCase closed) {
         List<TriagedAlert> examined = alerts.examinedIn(closed.id());
         return new CaseEvidence(closed, cases.stepsOf(closed.id()), examined, versionsOf(examined),
-                new PersonalEvidence(notes.ofCase(closed.id()), parties.partiesExaminedIn(closed.id())));
+                new ConfidentialEvidence(notes.ofCase(closed.id()), parties.partiesExaminedIn(closed.id())));
     }
 
     private List<RegisteredRuleVersion> versionsOf(List<TriagedAlert> examined) {

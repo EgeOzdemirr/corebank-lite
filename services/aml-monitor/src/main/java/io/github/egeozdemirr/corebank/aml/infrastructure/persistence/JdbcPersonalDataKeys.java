@@ -36,7 +36,10 @@ public class JdbcPersonalDataKeys {
                       FROM aml_case_step WHERE note IS NOT NULL
                     UNION ALL
                     SELECT ('x' || encode(substring(encrypted_key FROM 2 FOR 4), 'hex'))::bit(32)::int
-                      FROM aml_evidence_key) protected
+                      FROM aml_evidence_key
+                    UNION ALL
+                    SELECT ('x' || encode(substring(encrypted_key FROM 2 FOR 4), 'hex'))::bit(32)::int
+                      FROM aml_evidence_notes_key) protected
              GROUP BY key_id""";
 
     private final JdbcClient jdbc;

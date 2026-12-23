@@ -28,6 +28,7 @@ import io.github.egeozdemirr.corebank.aml.application.WorkCaseService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.infrastructure.security.SecurityConfig;
@@ -237,28 +238,39 @@ class CaseworkApiTest {
         assertThat(output).contains("read by auditor-1");
     }
 
-    /** The key opens the parties too, which auditors never see (ADR-0030). */
+    /** Each key goes to whoever may open the same data in the case (ADR-0030, ADR-0034). */
     @Test
-    void aClosedCasesEvidenceKey_isGivenForAReason_butNotToAuditors(CapturedOutput output) {
+    void aClosedCasesEvidenceKeys_areGivenForAReason_andAuditorsGetTheNotesOnly(CapturedOutput output) {
         String location = openCase();
         post(location + "/assignment", "", ANALYST_TOKEN);
         post(location + "/closure-proposal", PROPOSAL, ANALYST_TOKEN);
-        String reveals = location + "/evidence-key-reveals";
-        assertThat(post(reveals, REASON, SUPERVISOR_TOKEN)).hasStatus(HttpStatus.NOT_FOUND);
+        String notes = location + "/evidence-notes-key-reveals";
+        String parties = location + "/evidence-parties-key-reveals";
+        assertThat(post(notes, REASON, SUPERVISOR_TOKEN)).hasStatus(HttpStatus.NOT_FOUND);
         post(location + "/closure-approval", "{\"version\":3}", SUPERVISOR_TOKEN);
 
-        MvcTestResult given = post(reveals, REASON, SUPERVISOR_TOKEN);
+        for (String reveals : List.of(notes, parties)) {
+            MvcTestResult given = post(reveals, REASON, SUPERVISOR_TOKEN);
+            assertThat(given).hasStatusOk().bodyJson().extractingPath("$.key").asString().matches("[0-9a-f]{64}");
+            assertThat(given).headers().hasValue(HttpHeaders.CACHE_CONTROL,
+                    "no-cache, no-store, max-age=0, must-revalidate");
+            assertThat(post(reveals, REASON, ANALYST_TOKEN)).hasStatusOk();
+            assertThat(post(reveals, "{}", SUPERVISOR_TOKEN)).hasStatus(HttpStatus.BAD_REQUEST);
+        }
 
-        assertThat(given).hasStatusOk().bodyJson().extractingPath("$.key").asString().matches("[0-9a-f]{64}");
-        assertThat(given).headers().hasValue(HttpHeaders.CACHE_CONTROL,
-                "no-cache, no-store, max-age=0, must-revalidate");
-        assertThat(post(reveals, REASON, ANALYST_TOKEN)).hasStatusOk();
-        assertThat(post(reveals, REASON, AUDITOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
-        assertThat(post(reveals, "{}", SUPERVISOR_TOKEN)).hasStatus(HttpStatus.BAD_REQUEST);
-        evidence.loseKeys();
-        assertThat(post(reveals, REASON, SUPERVISOR_TOKEN)).hasStatus(HttpStatus.CONFLICT).bodyJson()
+        String auditSample = "{\"reasonCode\":\"AUDIT_SAMPLING\"}";
+        assertThat(post(notes, auditSample, AUDITOR_TOKEN)).hasStatusOk().bodyJson().extractingPath("$.part")
+                .isEqualTo("NOTES");
+        assertThat(post(notes, "{\"reasonCode\":\"INVESTIGATION\"}", AUDITOR_TOKEN))
+                .hasStatus(HttpStatus.UNPROCESSABLE_CONTENT).bodyJson().extractingPath("$.errorCode")
+                .isEqualTo("AUDIT_REASON_REQUIRED");
+        assertThat(post(parties, auditSample, AUDITOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
+
+        evidence.loseKeys(EvidencePart.PARTIES);
+        assertThat(post(parties, REASON, SUPERVISOR_TOKEN)).hasStatus(HttpStatus.CONFLICT).bodyJson()
                 .extractingPath("$.errorCode").isEqualTo("EVIDENCE_KEY_NOT_KEPT");
-        assertThat(output).contains("given to " + ANALYST.value());
+        assertThat(post(notes, REASON, SUPERVISOR_TOKEN)).hasStatusOk();
+        assertThat(output).contains("given to " + ANALYST.value(), "Evidence key NOTES");
     }
 
     /** Someone who holds both roles still cannot approve a case they worked on. */
