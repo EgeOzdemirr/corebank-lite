@@ -40,7 +40,7 @@ public class SecurityConfig {
                                 WHITELIST_ENTRY + "/rejection", WHITELIST_ENTRY + "/revocation")
                         .hasAuthority(Roles.AML_SUPERVISOR)
                         .requestMatchers(HttpMethod.POST, NOTE_REVEALS)
-                        .hasAnyAuthority(Roles.AML_ANALYST, Roles.AML_SUPERVISOR)
+                        .hasAnyAuthority(Roles.AML_ANALYST, Roles.AML_SUPERVISOR, Roles.AUDIT_READ)
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(new UserTokenConverter()))

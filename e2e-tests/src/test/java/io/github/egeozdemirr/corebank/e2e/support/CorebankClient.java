@@ -474,9 +474,9 @@ public final class CorebankClient {
                 bearer(username));
     }
 
-    public Response revealWhitelistNoteAs(String username, String entryId) {
+    public Response revealWhitelistNoteAs(String username, String entryId, String reasonCode) {
         return post(CorebankEnvironment.AML_MONITOR, AML_WHITELIST + "/" + entryId + "/note-reveals",
-                Map.of("reasonCode", "DECISION_REVIEW"), bearer(username));
+                Map.of("reasonCode", reasonCode), bearer(username));
     }
 
     /** As {@link #riskScoreAs}, with demo-tpp's token, which names the gateway but not aml-monitor (ADR-0026). */

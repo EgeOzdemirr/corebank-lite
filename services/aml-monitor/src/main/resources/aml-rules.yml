@@ -57,7 +57,8 @@ corebank:
     # weight, halved every half-life since it was detected; the breakdown is stored with the score. A version is fixed
     # once registered (risk_score_model): a changed half-life is a new version. 90 days is a proposal, which the
     # bank's compliance function confirms: an alert counts half after a quarter and an eighth after nine months.
+    # Version 2 counts the alerts of one sanctions match (R05: account and list entry) once, by the latest of them.
     risk-score:
       model:
-        version: 1
+        version: 2
         half-life: 90d

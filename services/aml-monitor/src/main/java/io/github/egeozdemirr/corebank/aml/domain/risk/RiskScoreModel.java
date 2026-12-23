@@ -7,7 +7,8 @@ import java.util.Objects;
 
 /**
  * How alerts make a customer's risk score (ADR-0028, decision K20): each alert adds its rule version's weight, halved
- * every half-life since it was detected. A version is fixed once registered; a changed half-life is a new version.
+ * every half-life since it was detected. A version is fixed once registered; a changed half-life, or a changed choice
+ * of the alerts that count, is a new version.
  *
  * @param version the model's version, positive
  * @param halfLife how long an alert takes to count half as much; positive, in whole seconds

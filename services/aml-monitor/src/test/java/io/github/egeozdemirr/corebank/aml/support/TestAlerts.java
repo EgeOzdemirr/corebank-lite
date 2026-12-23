@@ -1,6 +1,9 @@
 package io.github.egeozdemirr.corebank.aml.support;
 
+import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
+import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistSubject;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -40,13 +43,29 @@ public final class TestAlerts {
         return payload;
     }
 
+    /** The payload of an R05 alert on the account and the first shipped listed entry. */
+    public static Map<String, Object> sanctionsPayload(RuleDefinition rule, UUID alertId, UUID accountId) {
+        WhitelistSubject listed = TestWhitelist.subject(new AccountId(accountId),
+                ListEntryDigest.of(TestWhitelist.listedEntry()));
+        return with(payload(rule, alertId, accountId), "sanctionsMatch", Map.of(
+                "groupingKey", listed.match().toString(),
+                "listSource", listed.match().source().name(),
+                "listVersionId", listed.listVersion().toString(),
+                "listEntryId", listed.match().entry().value(),
+                "similarity", "0.9312"));
+    }
+
     public static String alertRaised(UUID eventId, Map<String, Object> payload) {
+        return alertRaised(eventId, payload, DETECTED_AT);
+    }
+
+    public static String alertRaised(UUID eventId, Map<String, Object> payload, Instant detectedAt) {
         EventCatalog definition = EventCatalog.AML_ALERT_RAISED_V1;
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("eventId", eventId.toString());
         event.put("eventType", definition.eventType());
         event.put("schemaVersion", definition.schemaVersion());
-        event.put("occurredAt", DETECTED_AT.toString());
+        event.put("occurredAt", detectedAt.toString());
         event.put("correlationId", "correlation-" + eventId);
         event.put("actorUserId", "system:aml-detection");
         event.put("payload", payload);

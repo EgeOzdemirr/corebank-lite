@@ -8,6 +8,7 @@ import io.github.egeozdemirr.corebank.aml.application.ReadWhitelistService;
 import io.github.egeozdemirr.corebank.aml.application.RevealWhitelistNoteService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
+import io.github.egeozdemirr.corebank.aml.domain.whitelist.NoteRevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistRules;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistStatus;
@@ -45,7 +46,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The sanctions whitelist over HTTP with the production security rules (ADR-0031, K15): analysts propose, supervisors
- * who did not propose decide, nobody else gets in, and a note leaves only through a recorded opening.
+ * who did not propose decide, auditors only open notes, nobody else gets in, and a note leaves only through a
+ * recorded opening.
  */
 @WebMvcTest({WhitelistController.class, WhitelistDecisionController.class})
 @Import(WhitelistApiTest.Configuration.class)
@@ -159,7 +161,7 @@ class WhitelistApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"AUDIT_READ", "TRANSFER_APPROVE", "ACCOUNT_ADMIN", "USER_ADMIN"})
+    @ValueSource(strings = {"TRANSFER_APPROVE", "TRANSFER_CREATE", "ACCOUNT_ADMIN", "USER_ADMIN"})
     void otherRoles_areForbidden(String role) {
         String entry = PATH + "/" + propose().id();
         String token = TestTokens.staff("staff-1", role);
@@ -169,6 +171,39 @@ class WhitelistApiTest {
         assertThat(post(entry + "/note-reveals", "{\"reasonCode\":\"INVESTIGATION\"}", token))
                 .hasStatus(HttpStatus.FORBIDDEN);
         assertThat(whitelist.reveals()).isEmpty();
+    }
+
+    /** Internal audit does not depend on the staff it audits (ADR-0031): it opens a note itself, for a reason. */
+    @Test
+    void anAuditorOpensANote_forAReason_onTheRecord(CapturedOutput log) {
+        String entry = PATH + "/" + propose().id();
+        String auditor = TestTokens.staff("auditor-1", "AUDIT_READ");
+
+        MvcTestResult opened = post(entry + "/note-reveals", "{\"reasonCode\":\"AUDIT_SAMPLING\"}", auditor);
+
+        assertThat(opened).hasStatusOk().bodyJson().extractingPath("$.note").isEqualTo(TestWhitelist.NOTE);
+        assertThat(whitelist.reveals()).singleElement().satisfies(reveal -> {
+            assertThat(reveal.opened().by().value()).isEqualTo("auditor-1");
+            assertThat(reveal.reason()).isEqualTo(NoteRevealReason.AUDIT_SAMPLING);
+        });
+        assertThat(log).contains("opened by auditor-1 for AUDIT_SAMPLING").doesNotContain(TestWhitelist.NOTE);
+        assertThat(post(entry + "/note-reveals", "{}", auditor)).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(whitelist.reveals()).hasSize(1);
+    }
+
+    /** The auditor takes the entries from the audit trail and changes nothing. */
+    @Test
+    void anAuditorDoesNothingElseWithTheWhitelist() {
+        AlertId alert = alert();
+        String entry = PATH + "/" + propose().id();
+        String auditor = TestTokens.staff("auditor-1", "AUDIT_READ");
+
+        assertThat(get(entry, auditor)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(get(PATH + "?status=PROPOSED", auditor)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(post(PATH, proposal(alert, TestWhitelist.NOTE, 30), auditor)).hasStatus(HttpStatus.FORBIDDEN);
+        for (String decision : new String[] {"/approval", "/rejection", "/revocation"}) {
+            assertThat(post(entry + decision, "", auditor)).hasStatus(HttpStatus.FORBIDDEN);
+        }
     }
 
     private AlertId alert() {

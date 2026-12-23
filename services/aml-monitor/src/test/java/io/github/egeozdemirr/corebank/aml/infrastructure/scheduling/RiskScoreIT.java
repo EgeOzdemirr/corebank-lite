@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.scheduling;
 
 import static io.github.egeozdemirr.corebank.aml.support.TestAlerts.alertRaised;
 import static io.github.egeozdemirr.corebank.aml.support.TestAlerts.payload;
+import static io.github.egeozdemirr.corebank.aml.support.TestAlerts.sanctionsPayload;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -12,8 +13,10 @@ import io.github.egeozdemirr.corebank.aml.domain.risk.RiskContribution;
 import io.github.egeozdemirr.corebank.aml.domain.risk.RiskScore;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
+import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.aml.support.TestAlerts;
 import io.github.egeozdemirr.corebank.aml.support.TestMessages;
 import io.github.egeozdemirr.corebank.aml.support.TopicClient;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
@@ -21,6 +24,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -43,6 +47,7 @@ import org.testcontainers.kafka.KafkaContainer;
 @Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
 class RiskScoreIT {
 
+    private static final int MODEL_VERSION = 2;
     private static final Duration STORED = Duration.ofSeconds(60);
     private static final String ALERTS = EventCatalog.AML_ALERT_RAISED_V1.topic();
     private static final String OPENINGS = EventCatalog.ACCOUNT_OPENED_V1.topic();
@@ -96,7 +101,7 @@ class RiskScoreIT {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(score(customer)).isEqualByComparingTo(sum.setScale(2, RoundingMode.HALF_EVEN));
         assertThat(jdbc.sql("SELECT model_version FROM customer_risk_score WHERE customer_id = ?").param(customer)
-                .query(Integer.class).single()).isEqualTo(1);
+                .query(Integer.class).single()).isEqualTo(MODEL_VERSION);
     }
 
     /** What the AML API answers: the stored score and its breakdown, in the order they were stored. */
@@ -111,12 +116,35 @@ class RiskScoreIT {
         RiskScore read = riskScores.find(new CustomerId(customer)).orElseThrow();
 
         assertThat(read.score()).isEqualByComparingTo(score(customer));
-        assertThat(read.modelVersion()).isEqualTo(1);
+        assertThat(read.modelVersion()).isEqualTo(MODEL_VERSION);
         assertThat(read.contributions()).extracting(contribution -> contribution.alert().alertId().value())
                 .containsExactlyInAnyOrder(firstAlert, secondAlert);
         assertThat(read.contributions()).extracting(RiskContribution::contribution)
                 .isSortedAccordingTo((left, right) -> right.compareTo(left));
         assertThat(riskScores.find(new CustomerId(UUID.randomUUID()))).isEmpty();
+    }
+
+    /** The latest repeat counts, whichever is stored last; the same entry on another account is another match. */
+    @Test
+    void repeatsOfASanctionsMatch_countOnceByTheirLatest() {
+        UUID customer = UUID.randomUUID();
+        UUID account = open(customer);
+        UUID otherAccount = open(customer);
+        Instant latest = TestAlerts.DETECTED_AT;
+        raiseMatch(account, latest.minus(Duration.ofDays(200)));
+        UUID counted = raiseMatch(account, latest);
+        raiseMatch(account, latest.minus(Duration.ofDays(100)));
+        UUID onOtherAccount = raiseMatch(otherAccount, latest);
+
+        riskScoreJob.run();
+
+        RiskScore score = riskScores.find(new CustomerId(customer)).orElseThrow();
+        assertThat(score.contributions()).extracting(contribution -> contribution.alert().alertId().value())
+                .containsExactlyInAnyOrder(counted, onOtherAccount);
+        assertThat(score.contributions()).extracting(contribution -> contribution.alert().detectedAt())
+                .containsOnly(latest);
+        assertThat(score.score()).isEqualByComparingTo(score.contributions().getFirst().contribution()
+                .add(score.contributions().getLast().contribution()).setScale(2, RoundingMode.HALF_EVEN));
     }
 
     /** An opening that arrives after its account's alerts: the alerts count from the next run on. */
@@ -163,7 +191,19 @@ class RiskScoreIT {
     private UUID raise(RuleDefinition rule, UUID account) {
         UUID alertId = UUID.randomUUID();
         UUID eventId = UUID.randomUUID();
-        topics.publish(ALERTS, account.toString(), alertRaised(eventId, payload(rule, alertId, account)), eventId);
+        return store(account, alertId, eventId, alertRaised(eventId, payload(rule, alertId, account)));
+    }
+
+    /** An R05 alert on the account, always for the same listed entry. */
+    private UUID raiseMatch(UUID account, Instant detectedAt) {
+        UUID alertId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        return store(account, alertId, eventId, alertRaised(eventId, sanctionsPayload(
+                rulesInForce.definitionOf(SanctionsScreeningParameters.RULE), alertId, account), detectedAt));
+    }
+
+    private UUID store(UUID account, UUID alertId, UUID eventId, String alert) {
+        topics.publish(ALERTS, account.toString(), alert, eventId);
         await().atMost(STORED).until(() -> jdbc.sql("SELECT count(*) FROM aml_alert WHERE alert_id = ?")
                 .param(alertId).query(Long.class).single() == 1);
         return alertId;

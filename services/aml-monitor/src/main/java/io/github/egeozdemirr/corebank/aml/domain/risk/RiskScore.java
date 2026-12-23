@@ -10,8 +10,8 @@ import java.util.Objects;
 
 /**
  * A customer's risk score at a point in time, with its breakdown (ADR-0028, decision K20): the sum of what each alert
- * on the customer's accounts still contributes. The breakdown is kept with the score, so every score can be explained
- * alert by alert and recomputed from them.
+ * on the customer's accounts still contributes, repeats of one sanctions match counted once. The breakdown is kept with
+ * the score, so every score can be explained alert by alert and recomputed from them.
  *
  * @param contributions the alerts' contributions, the largest first
  */
@@ -31,8 +31,8 @@ public record RiskScore(CustomerId customer, int modelVersion, Instant calculate
     }
 
     /** The customer's score as of the given time, from the alerts on their accounts. */
-    public static RiskScore of(CustomerId customer, RiskScoreModel model, Instant asOf, List<ScoredAlert> alerts) {
-        List<RiskContribution> contributions = alerts.stream()
+    public static RiskScore of(CustomerId customer, RiskScoreModel model, Instant asOf, List<CustomerAlert> alerts) {
+        List<RiskContribution> contributions = CustomerAlert.counted(alerts).stream()
                 .map(alert -> RiskContribution.of(alert, model.decayAfter(Duration.between(alert.detectedAt(), asOf))))
                 .sorted(LARGEST_FIRST)
                 .toList();

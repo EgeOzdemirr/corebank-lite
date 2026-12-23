@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerAlert;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.risk.RiskScore;
 import io.github.egeozdemirr.corebank.aml.domain.risk.RiskScoreModel;
@@ -84,16 +85,16 @@ class RiskScoreServicesTest {
         assertThat(calculateService.countAlertsWithoutCustomer()).isEqualTo(3);
     }
 
-    private static ScoredAlert alert(Instant detectedAt) {
-        return new ScoredAlert(new AlertId(UUID.randomUUID()), new RuleReference(new RuleId("R01"),
-                new RuleVersion(1)), new RuleWeight(BigDecimal.ONE), detectedAt);
+    private static CustomerAlert alert(Instant detectedAt) {
+        return new CustomerAlert(new ScoredAlert(new AlertId(UUID.randomUUID()), new RuleReference(new RuleId("R01"),
+                new RuleVersion(1)), new RuleWeight(BigDecimal.ONE), detectedAt), Optional.empty());
     }
 
     private static final class InMemoryRiskData implements AccountCustomers, ScoredAlerts, RiskScores,
             RiskScoreModels {
 
         private final Map<AccountId, CustomerId> customers = new ConcurrentHashMap<>();
-        private final Map<CustomerId, List<ScoredAlert>> alerts = new ConcurrentHashMap<>();
+        private final Map<CustomerId, List<CustomerAlert>> alerts = new ConcurrentHashMap<>();
         private final Map<CustomerId, RiskScore> scores = new ConcurrentHashMap<>();
         private final Map<Integer, RiskScoreModel> models = new ConcurrentHashMap<>();
         private long withoutCustomer;
@@ -109,7 +110,7 @@ class RiskScoreServicesTest {
         }
 
         @Override
-        public List<ScoredAlert> alertsOf(CustomerId customer) {
+        public List<CustomerAlert> alertsOf(CustomerId customer) {
             return alerts.getOrDefault(customer, List.of());
         }
 

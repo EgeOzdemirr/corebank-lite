@@ -478,7 +478,8 @@ are. The number of alerts is reported beside the number of pairs. The other rule
 
 The plan's step 14 and decision K20: a customer's risk score from the rules' weights, with a stored breakdown.
 
-- **Model.** Every alert on any of a customer's accounts adds its rule version's weight, halved every half-life since
+- **Model.** Every alert on any of a customer's accounts (since model version 2 a sanctions match once, see the last
+  amendment) adds its rule version's weight, halved every half-life since
   the alert's window ended: weight × 2^(−age ÷ half-life), six decimal places for the decay, computed with
   `StrictMath` so that a score can be recomputed to the same digits. An alert whose window ends after the time asked
   about counts in full. The model has a version and a half-life in `aml-rules.yml` (`corebank.aml.risk-score.model`,
@@ -544,3 +545,21 @@ ADR-0031 describes the sanctions whitelist. What it changes here:
   grants Read and Write on the alert and whitelist topics, and only Write on the other two.
 - **A second repartition topic,** `corebank.aml-monitor.detection-sanctions-matches-repartition`, and a table of the
   whitelist in Streams' state. Both hold ids, codes and times, no name.
+
+## Amendment: a sanctions match counts once in the risk score (2026-12-23)
+
+Every payment to a matched party is an R05 alert of its own (ADR-0031), so before the whitelist covered it, one false
+match repeated twenty times added twenty weights to a customer's score. The owner's decision:
+
+- **Once per match.** The alerts on one account and one list entry (R05's grouping key) add the weight once. Another
+  account, another entry, and every other rule's alerts count as before. It is the unit in which R05's precision is
+  measured (`docs/aml-evaluation.md`) and in which an analyst decides.
+- **Decay from the latest repeat.** The match counts with its latest alert: that alert's time, rule version and
+  weight. A match that keeps recurring stays fresh; one that stopped fades from its last occurrence.
+- **The breakdown names that latest alert** and not the repeats, which are found by the grouping key in
+  `aml_alert_sanctions_match`.
+- **Model version 2**, with version 1's half-life of 90 days: which alerts count is part of the model, so a stored
+  score says by which rule it was made. The service calculates with the version in force only; the hourly run replaces
+  every score made with version 1.
+
+A whitelisted match raises no further alerts, so its last one fades. Tests: `RiskScoreTest`, `RiskScoreIT`.
