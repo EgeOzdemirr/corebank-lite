@@ -39,7 +39,9 @@ public enum EventCatalog {
     AML_WHITELIST_NOTE_REVEALED_V1("AmlWhitelistNoteRevealed", 1, "banking.aml.whitelist-note-revealed.v1",
             "aml/aml-whitelist-note-revealed.v1.json"),
     AML_MATCH_SUPPRESSED_V1("AmlMatchSuppressed", 1, "banking.aml.suppressions.v1",
-            "aml/aml-match-suppressed.v1.json");
+            "aml/aml-match-suppressed.v1.json"),
+    AML_ALERT_TRIAGED_V1("AmlAlertTriaged", 1, "banking.aml.alert-triage.v1", "aml/aml-alert-triaged.v1.json"),
+    AML_CASE_CHANGED_V1("AmlCaseChanged", 1, "banking.aml.cases.v1", "aml/aml-case-changed.v1.json");
 
     /** Base of every schema {@code $id}; schemas are packaged on the classpath under {@link #SCHEMA_CLASSPATH_ROOT}. */
     public static final String SCHEMA_ID_BASE = "https://egeozdemirr.github.io/corebank-lite/schemas/";

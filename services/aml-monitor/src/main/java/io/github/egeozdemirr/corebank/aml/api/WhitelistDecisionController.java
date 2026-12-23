@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.api;
 
 import io.github.egeozdemirr.corebank.aml.application.DecideWhitelistEntryService;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.StaffId;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
 import java.security.Principal;

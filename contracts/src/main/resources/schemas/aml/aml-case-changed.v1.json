@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-case-changed.v1.json",
+  "title": "AmlCaseChanged v1",
+  "description": "Published to banking.aml.cases.v1 for every step of an AML case (ADR-0032), with the case's state after it. The envelope's actorUserId is who took the step, or system:aml-case-collection when repeats of a sanctions match joined the case. A closure names three people: assignedTo and proposedBy, and closedBy, who never worked on the case. Partition key: payload.accountId. Identifiers and codes only: notes stay in aml-monitor's database, encrypted.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlCaseChanged"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedPayloadV1",
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The case."
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The account all of the case's alerts are on."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number of this step; a case's steps have no gaps."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "OPENED",
+            "ALERTS_ADDED",
+            "REPEATS_COLLECTED",
+            "ASSIGNED",
+            "NOTE_ADDED",
+            "CLOSURE_PROPOSED",
+            "CLOSURE_RETURNED",
+            "CLOSED"
+          ],
+          "description": "What this step did."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OPEN",
+            "UNDER_REVIEW",
+            "PENDING_CLOSURE",
+            "CLOSED"
+          ],
+          "description": "Where the case stands after it."
+        },
+        "alertIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "The alerts that joined the case in this step; empty for other steps."
+        },
+        "reasonCode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Z_]{1,32}$",
+          "description": "Why the closure was proposed, approved or sent back; null for other steps."
+        },
+        "openedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The analyst who opened the case."
+        },
+        "assignedTo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The analyst who works on the case; null while OPEN."
+        },
+        "outcome": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "FALSE_POSITIVE",
+            "TRUE_POSITIVE_NO_REPORT",
+            "STR_DRAFTED",
+            null
+          ],
+          "description": "What the case concluded, as proposed; null unless PENDING_CLOSURE or CLOSED."
+        },
+        "proposedBy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The analyst who proposed the closure; null unless PENDING_CLOSURE or CLOSED."
+        },
+        "closedBy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The supervisor who approved the closure; null unless CLOSED."
+        }
+      },
+      "required": [
+        "caseId",
+        "accountId",
+        "version",
+        "action",
+        "status",
+        "alertIds",
+        "reasonCode",
+        "openedBy",
+        "assignedTo",
+        "outcome",
+        "proposedBy",
+        "closedBy"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "OPEN"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "assignedTo": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "assignedTo": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "PENDING_CLOSURE",
+                  "CLOSED"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "type": "string"
+              },
+              "proposedBy": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "outcome": {
+                "type": "null"
+              },
+              "proposedBy": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "CLOSED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "closedBy": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "closedBy": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": [
+                  "CLOSURE_PROPOSED",
+                  "CLOSURE_RETURNED",
+                  "CLOSED"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reasonCode": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reasonCode": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

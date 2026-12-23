@@ -67,6 +67,8 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.aml.alerts.v1` | `AmlAlertRaised` | account id | P4's own: a rule matched (rule version, triggering event ids, facts, score; ids only). An R05 alert also has `sanctionsMatch`: list, list version, entry id, similarity (a name that matches several entries raises one alert for each), and the `groupingKey` shared by all alerts on one account and entry |
 | `banking.aml.whitelist.v1` | `AmlWhitelistEntryChanged` | account id, list and list entry id | P4's own: a sanctions whitelist entry was proposed, approved, rejected or revoked; the entry's whole state, never its note (ADR-0031) |
 | `banking.aml.whitelist-note-revealed.v1` | `AmlWhitelistNoteRevealed` | account id, list and list entry id | P4's own: AML staff opened an entry's note, with a reason code; never the note |
+| `banking.aml.alert-triage.v1` | `AmlAlertTriaged` | account id | P4's own: an analyst dismissed an alert with a reason code, or a supervisor reviewed a sampled dismissal; never the note (ADR-0032) |
+| `banking.aml.cases.v1` | `AmlCaseChanged` | account id | P4's own: a step of a case with the case's state after it: alerts, assigned analyst, outcome and reason code, proposer and approver; never a note (ADR-0032) |
 | `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
@@ -141,7 +143,9 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
   `corebank.aml-monitor.alert-store`);
 - Read and Write on `banking.aml.whitelist.v1`, which its outbox writes and its detection reads, and Write on
   `banking.aml.suppressions.v1` and `banking.aml.whitelist-note-revealed.v1` (ADR-0031). No other service may write
-  the whitelist: a forged entry would keep a sanctions match from raising its alert.
+  the whitelist: a forged entry would keep a sanctions match from raising its alert;
+- Write on `banking.aml.alert-triage.v1` and `banking.aml.cases.v1`, where its outbox records what is decided about
+  alerts and cases (ADR-0032). ITGC-APP-02 tests second approvers on the latter.
 
 Its party hold (ADR-0030) reads `banking.transfers.posted.v1` as well, in the group `corebank.aml-monitor.party-hold`;
 the topic and the prefix are granted above, so it needs no grant of its own. It holds every transfer's IBANs and
@@ -180,7 +184,9 @@ P4's own API, the AML API of `aml-monitor` (ADR-0028), is routed by the gateway 
 tokens that name `aml-monitor` in their audience (the command-line client's do; the panel's will with its AML screens).
 So far it serves `GET /api/v1/aml/customers/{customerId}/risk-score`, a customer's score and breakdown, for
 `AML_ANALYST` and `AML_SUPERVISOR`, and the sanctions whitelist under `/api/v1/aml/sanctions-whitelist` (ADR-0031),
-whose notes `AUDIT_READ` may open too; every other role gets 403. aml-monitor has no service account: it calls no other
+whose notes `AUDIT_READ` may open too. Alerts, their dismissal and its review, and cases are under `/api/v1/aml/alerts`,
+`/api/v1/aml/dismissal-reviews` and `/api/v1/aml/cases` (ADR-0032), for the two AML roles only; every other role gets
+403. aml-monitor has no service account: it calls no other
 service with a token.
 
 **Realm roles** (ADR-0012), fixed names, conflicting roles never on one person:

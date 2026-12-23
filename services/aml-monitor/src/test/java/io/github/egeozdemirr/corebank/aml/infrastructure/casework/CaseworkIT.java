@@ -1,0 +1,354 @@
+package io.github.egeozdemirr.corebank.aml.infrastructure.casework;
+
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.ANALYST;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.COLLEAGUE;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.NOTE;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.SUPERVISOR;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.TEXT;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.account;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
+import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
+import io.github.egeozdemirr.corebank.aml.application.Page;
+import io.github.egeozdemirr.corebank.aml.application.PageQuery;
+import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
+import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService.CaseFile;
+import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
+import io.github.egeozdemirr.corebank.aml.application.StoreAlertService;
+import io.github.egeozdemirr.corebank.aml.application.WorkCaseService;
+import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
+import io.github.egeozdemirr.corebank.aml.domain.alert.Alert;
+import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.alert.DetectionWindow;
+import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
+import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseAction;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
+import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
+import io.github.egeozdemirr.corebank.aml.domain.casework.DismissalReason;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ReturnReason;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ReviewVerdict;
+import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
+import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
+import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
+import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
+import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
+import io.github.egeozdemirr.corebank.aml.domain.rule.StructuringParameters;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsAlert;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsMatch;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.Similarity;
+import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistSubject;
+import io.github.egeozdemirr.corebank.aml.infrastructure.persistence.JdbcPersonalDataKeys;
+import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
+import io.github.egeozdemirr.corebank.aml.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.aml.support.TestRules;
+import io.github.egeozdemirr.corebank.aml.support.TestWhitelist;
+import io.github.egeozdemirr.corebank.aml.support.TopicClient;
+import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
+import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.testcontainers.kafka.KafkaContainer;
+
+/**
+ * Triage and cases against a real database and broker (ADR-0032): what is stored is read back, repeats of a sanctions
+ * match meet their case even while it is being opened, every step is published, notes are stored encrypted only, and
+ * the database refuses what the domain would refuse.
+ */
+@SpringBootTest
+@Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
+class CaseworkIT {
+
+    private static final int REPEATS = 12;
+    private static final int WRITERS = 4;
+    private static final PageQuery FIRST_PAGE = new PageQuery(0, 100);
+
+    @Autowired
+    private KafkaContainer kafka;
+    @Autowired
+    private JdbcClient jdbc;
+    @Autowired
+    private RuleSet rulesInForce;
+    @Autowired
+    private StoreAlertService alertStore;
+    @Autowired
+    private DismissAlertService dismissals;
+    @Autowired
+    private ReviewDismissalService reviews;
+    @Autowired
+    private WorkCaseService work;
+    @Autowired
+    private DecideClosureService closures;
+    @Autowired
+    private ReadCaseworkService reads;
+    @Autowired
+    private JdbcPersonalDataKeys keys;
+    @Autowired
+    private Clock clock;
+
+    private final ContractSchemaValidator contracts = new ContractSchemaValidator();
+    private final AccountId account = account();
+
+    @Test
+    void aSanctionsCase_isReadBackAsItWasDecided_andEveryStepIsPublished() {
+        AlertId first = sanctionsAlert();
+        AmlCase opened = work.open(first, ANALYST);
+        AlertId repeat = sanctionsAlert();
+        work.assign(opened.id(), COLLEAGUE);
+        AmlCase pending = work.proposeClosure(opened.id(), ClosureOutcome.FALSE_POSITIVE,
+                ClosureReason.NOT_THE_LISTED_PARTY, NOTE, COLLEAGUE);
+        AmlCase returned = closures.sendBack(opened.id(), pending.version(), ReturnReason.INSUFFICIENT_EVIDENCE, NOTE,
+                SUPERVISOR);
+        work.recordNote(opened.id(), NOTE, COLLEAGUE);
+        AmlCase again = work.proposeClosure(opened.id(), ClosureOutcome.FALSE_POSITIVE,
+                ClosureReason.NOT_THE_LISTED_PARTY, NOTE, COLLEAGUE);
+        AmlCase closed = closures.approve(opened.id(), again.version(), SUPERVISOR);
+
+        CaseFile file = reads.caseFile(opened.id());
+        assertThat(file.amlCase()).isEqualTo(closed);
+        assertThat(closed.analysts()).containsExactlyInAnyOrder(ANALYST, COLLEAGUE);
+        assertThat(returned.proposal()).isEmpty();
+        assertThat(file.steps()).extracting(CaseStep::action).containsExactly(CaseAction.OPENED,
+                CaseAction.REPEATS_COLLECTED, CaseAction.ASSIGNED, CaseAction.CLOSURE_PROPOSED,
+                CaseAction.CLOSURE_RETURNED, CaseAction.NOTE_ADDED, CaseAction.CLOSURE_PROPOSED, CaseAction.CLOSED);
+        assertThat(file.steps().get(1).alerts()).containsExactly(repeat);
+        assertThat(file.steps().get(4).reason()).contains(ReturnReason.INSUFFICIENT_EVIDENCE);
+        assertThat(reads.alert(first).inCase()).contains(opened.id());
+        assertThat(reads.casesWithStatus(CaseStatus.CLOSED, FIRST_PAGE).items()).contains(closed);
+
+        List<String> events = published(EventCatalog.AML_CASE_CHANGED_V1, file.steps().size());
+        assertThat(events).hasSize(file.steps().size());
+        assertThat(events.getLast()).contains("\"status\":\"CLOSED\"", "\"closedBy\":\"" + SUPERVISOR.value() + "\"",
+                "\"proposedBy\":\"" + COLLEAGUE.value() + "\"");
+        assertThat(events.get(1)).contains("system:aml-case-collection", repeat.toString());
+    }
+
+    @Test
+    void aDismissal_isReadBack_reviewed_andPublished() {
+        AlertId alert = alert();
+        Dismissal dismissal = dismissals.dismiss(alert, DismissalReason.EXPECTED_ACTIVITY, NOTE, ANALYST);
+
+        assertThat(reads.alert(alert).dismissal()).contains(dismissal);
+        assertThat(reads.alertsWithStatus(AlertStatus.DISMISSED, FIRST_PAGE).items()).extracting(TriagedAlert::id)
+                .contains(alert);
+        assertThat(published(EventCatalog.AML_ALERT_TRIAGED_V1, 1)).singleElement().asString()
+                .contains("\"decision\":\"DISMISSED\"", alert.toString());
+    }
+
+    @Test
+    void anOverturnedDismissal_isQueuedAgain_andJoinsACase() {
+        AlertId alert = sampledDismissal();
+        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE).items()).extracting(TriagedAlert::id).contains(alert);
+
+        Dismissal reviewed = reviews.review(alert, ReviewVerdict.OVERTURNED, SUPERVISOR);
+
+        assertThat(reads.alert(alert).dismissal()).contains(reviewed);
+        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE).items()).extracting(TriagedAlert::id)
+                .doesNotContain(alert);
+        assertThat(reads.alert(alert).status()).isEqualTo(AlertStatus.NEW);
+        work.open(alert, COLLEAGUE);
+        assertThat(reads.alert(alert).status()).isEqualTo(AlertStatus.IN_CASE);
+        assertThat(published(EventCatalog.AML_ALERT_TRIAGED_V1, dismissalsOnAccount() + 1)).last().asString()
+                .contains("DISMISSAL_OVERTURNED", SUPERVISOR.value());
+    }
+
+    /** Without the lock on the match, an alert stored while the case opens would stay in the queue for good. */
+    @Test
+    void repeatsThatArriveWhileTheCaseIsOpened_allMeetIt() throws Exception {
+        AlertId first = sanctionsAlert();
+        try (ExecutorService writers = Executors.newFixedThreadPool(WRITERS)) {
+            List<Future<AlertId>> arriving = IntStream.range(0, REPEATS)
+                    .mapToObj(repeat -> writers.submit(() -> sanctionsAlert(account))).toList();
+            AmlCase opened = work.open(first, ANALYST);
+            for (Future<AlertId> alert : arriving) {
+                assertThat(reads.alert(alert.get()).inCase()).contains(opened.id());
+            }
+            assertThat(reads.caseFile(opened.id()).steps()).flatExtracting(CaseStep::alerts).hasSize(REPEATS + 1);
+        }
+    }
+
+    @Test
+    void anAlertDismissedAndOpenedAtOnce_getsOneOfTheTwo() throws Exception {
+        AlertId alert = alert();
+        try (ExecutorService analysts = Executors.newFixedThreadPool(2)) {
+            Future<Boolean> dismissed = analysts.submit(() -> succeeds(() -> dismissals.dismiss(alert,
+                    DismissalReason.DATA_ERROR, NOTE, ANALYST)));
+            Future<Boolean> opened = analysts.submit(() -> succeeds(() -> work.open(alert, COLLEAGUE)));
+
+            assertThat(dismissed.get()).isNotEqualTo(opened.get());
+            assertThat(reads.alert(alert).status())
+                    .isEqualTo(dismissed.get() ? AlertStatus.DISMISSED : AlertStatus.IN_CASE);
+        }
+    }
+
+    @Test
+    void notes_areStoredEncryptedOnly_andCountedForTheirKey() {
+        long protectedBefore = protectedRows();
+        AlertId alert = alert();
+        dismissals.dismiss(alert, DismissalReason.EXPECTED_ACTIVITY, NOTE, ANALYST);
+        AmlCase opened = work.open(alert(), ANALYST);
+        work.recordNote(opened.id(), NOTE, ANALYST);
+
+        assertThat(protectedRows()).isGreaterThanOrEqualTo(protectedBefore + 2);
+        assertThat(jdbc.sql("""
+                        SELECT note FROM aml_alert_dismissal WHERE alert_id = :alert
+                        UNION ALL SELECT note FROM aml_case_step WHERE case_id = :case AND note IS NOT NULL""")
+                .param("alert", alert.value()).param("case", opened.id().value()).query(byte[].class).list())
+                .hasSize(2).noneSatisfy(note -> assertThat(new String(note, StandardCharsets.ISO_8859_1))
+                        .contains("contract"));
+    }
+
+    @Test
+    void theDatabase_refusesWhatOnePersonMayNotDo() {
+        AlertId sanctions = sanctionsAlert();
+        AmlCase opened = work.open(sanctions, ANALYST);
+        work.assign(opened.id(), COLLEAGUE);
+        AmlCase pending = work.proposeClosure(opened.id(), ClosureOutcome.FALSE_POSITIVE,
+                ClosureReason.NOT_THE_LISTED_PARTY, NOTE, COLLEAGUE);
+
+        assertRefused("UPDATE aml_case SET status = 'CLOSED', version = version + 1, closed_by = opened_by, "
+                + "closed_at = now() WHERE case_id = ?", opened.id().value());
+        assertRefused("UPDATE aml_case SET status = 'CLOSED', version = version + 1, closed_by = 'someone', "
+                + "closed_at = now(), proposed_reason = 'DATA_ERROR' WHERE case_id = ?", opened.id().value());
+        assertRefused("INSERT INTO aml_case_step (step_id, case_id, number, action, actor, occurred_at, reason_code) "
+                + "SELECT gen_random_uuid(), case_id, 99, 'CLOSED', opened_by, now(), 'DATA_ERROR' FROM aml_case "
+                + "WHERE case_id = ?", opened.id().value());
+        assertRefused("INSERT INTO aml_alert_dismissal (alert_id, reason_code, note, dismissed_by, dismissed_at, "
+                + "sampled) VALUES (?, 'DATA_ERROR', '\\x00', 'someone', now(), false)", sanctionsAlertElsewhere());
+        assertThat(reads.caseFile(opened.id()).amlCase()).isEqualTo(pending);
+    }
+
+    @Test
+    void theDatabase_keepsTheRecordAsItWasMade() {
+        AlertId dismissed = alert();
+        dismissals.dismiss(dismissed, DismissalReason.DATA_ERROR, NOTE, ANALYST);
+        AmlCase opened = work.open(alert(), ANALYST);
+        UUID caseId = opened.id().value();
+
+        assertRefused("UPDATE aml_case_step SET actor = 'someone' WHERE case_id = ?", caseId);
+        assertRefused("DELETE FROM aml_case_step WHERE case_id = ?", caseId);
+        assertRefused("DELETE FROM aml_case_alert WHERE case_id = ?", caseId);
+        assertRefused("DELETE FROM aml_case WHERE case_id = ?", caseId);
+        assertRefused("UPDATE aml_case SET account_id = gen_random_uuid(), version = 2 WHERE case_id = ?", caseId);
+        assertRefused("UPDATE aml_case SET version = 3 WHERE case_id = ?", caseId);
+        assertRefused("UPDATE aml_alert_dismissal SET reason_code = 'ALREADY_REVIEWED' WHERE alert_id = ?",
+                dismissed.value());
+        assertRefused("DELETE FROM aml_alert_dismissal WHERE alert_id = ?", dismissed.value());
+        assertRefused("INSERT INTO aml_case_alert (alert_id, case_id, step_id) SELECT ?, case_id, step_id "
+                + "FROM aml_case_step LIMIT 1", dismissed.value());
+    }
+
+    @Test
+    void theQueue_countsWhatIsNew() {
+        long before = reads.alertsWithStatus(AlertStatus.NEW, FIRST_PAGE).totalItems();
+        AlertId waiting = alert();
+        work.open(alert(), ANALYST);
+
+        Page<TriagedAlert> queue = reads.alertsWithStatus(AlertStatus.NEW, new PageQuery(0, 1));
+
+        assertThat(queue.totalItems()).isEqualTo(before + 1);
+        assertThat(queue.items()).hasSize(1);
+        assertThat(reads.alert(waiting).status()).isEqualTo(AlertStatus.NEW);
+        assertThat(reads.alertsWithStatus(AlertStatus.IN_CASE, FIRST_PAGE).totalItems()).isPositive();
+    }
+
+    /** The draw is random, so alerts are dismissed until one is in the sample: one in ten, as configured. */
+    private AlertId sampledDismissal() {
+        while (true) {
+            AlertId alert = alert();
+            if (dismissals.dismiss(alert, DismissalReason.KNOWN_COUNTERPARTY, NOTE, ANALYST).sampled()) {
+                return alert;
+            }
+        }
+    }
+
+    private int dismissalsOnAccount() {
+        return jdbc.sql("SELECT count(*) FROM aml_alert_dismissal JOIN aml_alert USING (alert_id) WHERE account_id = ?")
+                .param(account.value()).query(Integer.class).single();
+    }
+
+    private AlertId alert() {
+        Alert alert = alert(rulesInForce.definitionOf(StructuringParameters.RULE), account);
+        assertThat(alertStore.store(new EventId(UUID.randomUUID()), alert)).isTrue();
+        return alert.alertId();
+    }
+
+    private AlertId sanctionsAlert() {
+        return sanctionsAlert(account);
+    }
+
+    private UUID sanctionsAlertElsewhere() {
+        return sanctionsAlert(account()).value();
+    }
+
+    private AlertId sanctionsAlert(AccountId on) {
+        WhitelistSubject listed = TestWhitelist.subject(on, ListEntryDigest.of(TestWhitelist.listedEntry()));
+        Alert alert = alert(rulesInForce.definitionOf(SanctionsScreeningParameters.RULE), on);
+        assertThat(alertStore.store(new EventId(UUID.randomUUID()), new SanctionsAlert(alert, new SanctionsMatch(
+                listed.match().source(), listed.listVersion(), listed.match().entry(), Similarity.SAME)))).isTrue();
+        return alert.alertId();
+    }
+
+    private Alert alert(RuleDefinition rule, AccountId on) {
+        Instant now = clock.instant();
+        return new Alert(new AlertId(UUID.randomUUID()), rule.reference(), rule.digest(), on,
+                List.of(new EventId(UUID.randomUUID()), new EventId(UUID.randomUUID())),
+                List.of(new TransferId(UUID.randomUUID())), new DetectionWindow(now, now), 1,
+                TestRules.lira("98000"), TestRules.lira("50000"), rule.weight(), now);
+    }
+
+    /** The events on this test's account, each valid under its contract and without the note. */
+    private List<String> published(EventCatalog definition, int count) {
+        List<String> events = new TopicClient(kafka.getBootstrapServers()).readUntil(definition.topic(),
+                        received -> received.stream().filter(this::isOnAccount).count() >= count).stream()
+                .filter(this::isOnAccount).map(message -> TopicClient.text(message.value())).toList();
+        assertThat(events).allSatisfy(event -> {
+            assertThat(contracts.validate(definition, event)).isEmpty();
+            assertThat(event).doesNotContain(TEXT);
+        });
+        return events;
+    }
+
+    private boolean isOnAccount(ConsumerRecord<byte[], byte[]> message) {
+        return account.toString().equals(TopicClient.text(message.key()));
+    }
+
+    private long protectedRows() {
+        return keys.rowsByKey().values().stream().mapToLong(Long::longValue).sum();
+    }
+
+    private static boolean succeeds(Runnable decision) {
+        try {
+            decision.run();
+            return true;
+        } catch (TriageRefusedException refused) {
+            return false;
+        }
+    }
+
+    private void assertRefused(String change, UUID id) {
+        assertThatThrownBy(() -> jdbc.sql(change).param(id).update()).isInstanceOf(DataAccessException.class);
+    }
+}

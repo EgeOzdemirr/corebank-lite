@@ -1,5 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.domain.whitelist;
 
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;

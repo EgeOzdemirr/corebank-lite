@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.domain.whitelist;
 
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import java.util.Objects;
 
 /** That someone opened a whitelist entry's note, and why; never the note. */

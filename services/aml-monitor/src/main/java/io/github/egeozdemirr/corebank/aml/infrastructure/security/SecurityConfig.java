@@ -11,9 +11,10 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Who may call which part of the AML API (ADR-0028): AML analysts and supervisors read a customer's risk score and the
- * sanctions whitelist, analysts propose whitelist entries and supervisors decide on them (ADR-0031, K15); that nobody
- * decides on their own proposal is the domain's rule. Both may open an entry's note, which is recorded.
+ * Who may call which part of the AML API (ADR-0028): AML analysts and supervisors read a customer's risk score, the
+ * sanctions whitelist, alerts and cases. Analysts propose whitelist entries (ADR-0031, K15), dismiss alerts and work
+ * cases; supervisors decide on whitelist entries and closures and review the sampled dismissals (ADR-0032). That nobody
+ * decides on their own work is the domain's rule. Both may open a whitelist entry's note, which is recorded.
  * Tokens must name aml-monitor in their audience and a user (libs/security). The roles are checked here: the gateway
  * checks only that a token is valid. Anything not listed is denied. The Kafka consumers and Kafka Streams are no HTTP
  * endpoints and are unaffected.
@@ -24,6 +25,11 @@ public class SecurityConfig {
     static final String RISK_SCORE = "/api/v1/aml/customers/*/risk-score";
     static final String WHITELIST = "/api/v1/aml/sanctions-whitelist";
     static final String WHITELIST_ENTRY = WHITELIST + "/*";
+    static final String ALERTS = "/api/v1/aml/alerts";
+    static final String ALERT = ALERTS + "/*";
+    static final String DISMISSAL_REVIEWS = "/api/v1/aml/dismissal-reviews";
+    static final String CASES = "/api/v1/aml/cases";
+    static final String CASE = CASES + "/*";
     static final String NOTE_REVEALS = WHITELIST_ENTRY + "/note-reveals";
 
     @Bean
@@ -33,11 +39,16 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(HttpMethod.GET, RISK_SCORE, WHITELIST, WHITELIST_ENTRY)
+                        .requestMatchers(HttpMethod.GET, RISK_SCORE, WHITELIST, WHITELIST_ENTRY, ALERTS, ALERT,
+                                CASES, CASE)
                         .hasAnyAuthority(Roles.AML_ANALYST, Roles.AML_SUPERVISOR)
-                        .requestMatchers(HttpMethod.POST, WHITELIST).hasAuthority(Roles.AML_ANALYST)
+                        .requestMatchers(HttpMethod.GET, DISMISSAL_REVIEWS).hasAuthority(Roles.AML_SUPERVISOR)
+                        .requestMatchers(HttpMethod.POST, WHITELIST, ALERT + "/dismissal", CASES, CASE + "/alerts",
+                                CASE + "/assignment", CASE + "/notes", CASE + "/closure-proposal")
+                        .hasAuthority(Roles.AML_ANALYST)
                         .requestMatchers(HttpMethod.POST, WHITELIST_ENTRY + "/approval",
-                                WHITELIST_ENTRY + "/rejection", WHITELIST_ENTRY + "/revocation")
+                                WHITELIST_ENTRY + "/rejection", WHITELIST_ENTRY + "/revocation",
+                                ALERT + "/dismissal-review", CASE + "/closure-approval", CASE + "/closure-return")
                         .hasAuthority(Roles.AML_SUPERVISOR)
                         .requestMatchers(HttpMethod.POST, NOTE_REVEALS)
                         .hasAnyAuthority(Roles.AML_ANALYST, Roles.AML_SUPERVISOR, Roles.AUDIT_READ)

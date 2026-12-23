@@ -570,3 +570,8 @@ R05 now raises an alert for every listed entry a name matches, not for the best 
 formula is the same, each match once by its latest alert, but the same traffic can score higher: a party on two lists
 has two matches. Scores from before and after are therefore not comparable, and the model becomes **version 3**, with
 the half-life still at 90 days. The hourly run replaces every score made with version 2.
+
+## Amendment: triage and cases (2026-12-23)
+
+ADR-0032 describes how alerts are dismissed or worked as cases, and gives aml-monitor two more topics to write,
+`banking.aml.alert-triage.v1` and `banking.aml.cases.v1`, both keyed by the account.

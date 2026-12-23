@@ -22,6 +22,7 @@ import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsListVersionI
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsMatch;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsSource;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.Similarity;
+import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryProcessedEvents;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -46,8 +47,10 @@ class StoreAlertServiceTest {
     private final InMemoryAlerts alerts = new InMemoryAlerts();
     private final InMemoryProcessedEvents processed = new InMemoryProcessedEvents();
     private final InMemoryRuleVersions ruleVersions = new InMemoryRuleVersions();
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final InMemoryCasework casework = new InMemoryCasework();
     private final StoreAlertService service = new StoreAlertService(alerts, processed, ruleVersions, alerts,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            new CollectRepeatsService(casework, casework, casework, casework, clock), clock);
 
     @Test
     void storesAnAlertOfARegisteredRuleVersionAndRemembersItsEvent() {

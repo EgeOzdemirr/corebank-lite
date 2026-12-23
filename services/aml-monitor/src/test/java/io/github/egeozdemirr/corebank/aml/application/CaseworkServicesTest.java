@@ -1,0 +1,229 @@
+package io.github.egeozdemirr.corebank.aml.application;
+
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.ANALYST;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.COLLEAGUE;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.NOTE;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.NOW;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.SUPERVISOR;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.account;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.alertOn;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.sanctionsAlertOn;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
+import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
+import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseAction;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
+import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
+import io.github.egeozdemirr.corebank.aml.domain.casework.DismissalReason;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ReturnReason;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ReviewVerdict;
+import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
+import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryId;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsSource;
+import io.github.egeozdemirr.corebank.aml.domain.staff.ActorId;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
+import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
+import java.time.Clock;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.Test;
+
+/** Triage and cases through the use cases (ADR-0032), above all where a sanctions match's repeats go. */
+class CaseworkServicesTest {
+
+    private static final String ENTRY = "SDN-1001";
+    private static final PageQuery FIRST_PAGE = new PageQuery(0, 10);
+
+    private final InMemoryCasework casework = new InMemoryCasework();
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final CollectRepeatsService collection = new CollectRepeatsService(casework, casework, casework, casework,
+            clock);
+    private final WorkCaseService work = new WorkCaseService(new CaseAlerts(casework, casework), casework, casework,
+            casework, clock);
+    private final DecideClosureService closures = new DecideClosureService(casework, casework, casework, casework,
+            collection, clock);
+    private final DismissAlertService dismissals = new DismissAlertService(casework, casework, casework, casework,
+            clock);
+    private final ReviewDismissalService reviews = new ReviewDismissalService(casework, casework, casework, clock);
+    private final ReadCaseworkService reads = new ReadCaseworkService(casework, casework);
+    private final AccountId account = account();
+
+    @Test
+    void aDismissal_keepsItsNote_isAnnounced_andLeavesTheQueue() {
+        AlertId alert = casework.store(alertOn(account));
+
+        Dismissal dismissal = dismissals.dismiss(alert, DismissalReason.EXPECTED_ACTIVITY, NOTE, ANALYST);
+
+        assertThat(dismissal.dismissed()).isEqualTo(new StaffAction(ANALYST, NOW));
+        assertThat(casework.notes()).containsExactly(NOTE);
+        assertThat(casework.decisions()).containsExactly(dismissal);
+        assertThat(reads.alertsWithStatus(AlertStatus.NEW, FIRST_PAGE).items()).isEmpty();
+        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE).totalItems()).as("not sampled").isZero();
+        assertThatThrownBy(() -> work.open(alert, ANALYST)).isInstanceOf(TriageRefusedException.class);
+    }
+
+    @Test
+    void anOverturnedDismissal_goesBackToTheQueue_andIntoACase() {
+        AlertId alert = casework.store(alertOn(account));
+        casework.sampleNext(true);
+        dismissals.dismiss(alert, DismissalReason.EXPECTED_ACTIVITY, NOTE, ANALYST);
+        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE).items()).extracting(TriagedAlert::id)
+                .containsExactly(alert);
+
+        reviews.review(alert, ReviewVerdict.OVERTURNED, SUPERVISOR);
+
+        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE).items()).isEmpty();
+        assertThat(casework.statusOf(alert)).isEqualTo(AlertStatus.NEW);
+        assertThat(casework.decisions()).hasSize(2);
+        work.open(alert, COLLEAGUE);
+        assertThat(casework.statusOf(alert)).isEqualTo(AlertStatus.IN_CASE);
+    }
+
+    @Test
+    void aCase_opensWithEveryRepeatOfItsSanctionsMatch_andNothingElse() {
+        AlertId first = casework.store(sanctionsAlertOn(account, ENTRY));
+        AlertId repeat = casework.store(sanctionsAlertOn(account, ENTRY));
+        AlertId otherEntry = casework.store(sanctionsAlertOn(account, "SDN-1002"));
+        AlertId otherAccount = casework.store(sanctionsAlertOn(account(), ENTRY));
+
+        AmlCase opened = work.open(first, ANALYST);
+
+        assertThat(reads.caseFile(opened.id()).steps()).singleElement().extracting(CaseStep::alerts).asInstanceOf(
+                InstanceOfAssertFactories.LIST).containsExactly(first, repeat);
+        assertThat(casework.statusOf(otherEntry)).isEqualTo(AlertStatus.NEW);
+        assertThat(casework.statusOf(otherAccount)).isEqualTo(AlertStatus.NEW);
+    }
+
+    @Test
+    void aRepeatThatArrivesLater_joinsTheCase_byItself() {
+        AmlCase opened = work.open(casework.store(sanctionsAlertOn(account, ENTRY)), ANALYST);
+
+        AlertId repeat = arrives();
+
+        assertThat(casework.statusOf(repeat)).isEqualTo(AlertStatus.IN_CASE);
+        assertThat(casework.changes().getLast().step().actor()).isEqualTo(ActorId.CASE_COLLECTION);
+        assertThat(casework.changes().getLast().after().version()).isEqualTo(opened.version() + 1);
+    }
+
+    @Test
+    void whileAClosureWaits_repeatsStayInTheQueue_andJoinWhenTheCaseIsSentBack() {
+        AmlCase pending = pendingSanctionsCase();
+        AlertId repeat = arrives();
+        assertThat(casework.statusOf(repeat)).isEqualTo(AlertStatus.NEW);
+        assertRefused(() -> work.open(repeat, COLLEAGUE), "MATCH_AWAITS_CLOSURE");
+
+        AmlCase returned = closures.sendBack(pending.id(), pending.version(), ReturnReason.MORE_ALERTS_TO_EXAMINE,
+                NOTE, SUPERVISOR);
+
+        assertThat(casework.statusOf(repeat)).isEqualTo(AlertStatus.IN_CASE);
+        assertThat(returned.status()).isEqualTo(CaseStatus.UNDER_REVIEW);
+        assertThat(returned.version()).as("sent back, then collected").isEqualTo(pending.version() + 2);
+    }
+
+    @Test
+    void aRepeatAfterTheClosure_isNew_andOpensACaseOfItsOwn() {
+        AmlCase pending = pendingSanctionsCase();
+        AlertId waiting = arrives();
+        closures.approve(pending.id(), pending.version(), SUPERVISOR);
+        AlertId later = arrives();
+
+        assertThat(casework.statusOf(waiting)).isEqualTo(AlertStatus.NEW);
+        AmlCase next = work.open(later, COLLEAGUE);
+
+        assertThat(next.id()).isNotEqualTo(pending.id());
+        assertThat(casework.statusOf(waiting)).isEqualTo(AlertStatus.IN_CASE);
+        assertThat(reads.casesWithStatus(CaseStatus.CLOSED, FIRST_PAGE).totalItems()).isOne();
+    }
+
+    @Test
+    void anAlertWithoutAWaitingRepeat_changesNothing() {
+        AmlCase pending = pendingSanctionsCase();
+        int changesBefore = casework.changes().size();
+
+        closures.sendBack(pending.id(), pending.version(), ReturnReason.WRONG_OUTCOME, NOTE, SUPERVISOR);
+        collection.collect(new MatchGroupingKey(account(), SanctionsSource.OFAC_SDN, new ListEntryId(ENTRY)));
+
+        assertThat(casework.changes()).hasSize(changesBefore + 1);
+    }
+
+    @Test
+    void aCase_collectsAlertsOnItsAccountOnly() {
+        AmlCase opened = work.open(casework.store(alertOn(account)), ANALYST);
+        AlertId sameAccount = casework.store(alertOn(account));
+        AlertId otherAccount = casework.store(alertOn(account()));
+
+        work.includeAlert(opened.id(), sameAccount, COLLEAGUE);
+
+        assertThat(casework.statusOf(sameAccount)).isEqualTo(AlertStatus.IN_CASE);
+        assertRefused(() -> work.includeAlert(opened.id(), otherAccount, ANALYST), "ALERT_ON_OTHER_ACCOUNT");
+        assertThat(casework.statusOf(otherAccount)).isEqualTo(AlertStatus.NEW);
+    }
+
+    @Test
+    void notes_areKeptWithTheirSteps_andEveryStepIsAnnounced() {
+        AmlCase opened = work.open(casework.store(alertOn(account)), ANALYST);
+        work.recordNote(opened.id(), NOTE, ANALYST);
+        work.assign(opened.id(), ANALYST);
+        AmlCase pending = work.proposeClosure(opened.id(), ClosureOutcome.TRUE_POSITIVE_NO_REPORT,
+                ClosureReason.PURPOSE_DOCUMENTED, NOTE, ANALYST);
+        closures.approve(opened.id(), pending.version(), SUPERVISOR);
+
+        assertThat(casework.notes()).hasSize(2);
+        assertThat(casework.changes()).extracting(change -> change.step().action()).containsExactly(
+                CaseAction.OPENED, CaseAction.NOTE_ADDED, CaseAction.ASSIGNED, CaseAction.CLOSURE_PROPOSED,
+                CaseAction.CLOSED);
+        assertThat(reads.caseFile(opened.id()).steps()).hasSize(5);
+    }
+
+    @Test
+    void whatDoesNotExist_isNotFound() {
+        AlertId noAlert = new AlertId(UUID.randomUUID());
+        CaseId noCase = new CaseId(UUID.randomUUID());
+        AlertId undecided = casework.store(alertOn(account));
+
+        assertThatThrownBy(() -> reads.alert(noAlert)).isInstanceOf(TriageRefusedException.class);
+        assertThatThrownBy(() -> dismissals.dismiss(noAlert, DismissalReason.DATA_ERROR, NOTE, ANALYST))
+                .isInstanceOf(TriageRefusedException.class);
+        assertThatThrownBy(() -> reviews.review(noAlert, ReviewVerdict.UPHELD, SUPERVISOR))
+                .isInstanceOf(TriageRefusedException.class);
+        assertThatThrownBy(() -> reviews.review(undecided, ReviewVerdict.UPHELD, SUPERVISOR))
+                .hasMessageContaining("has not been dismissed");
+        assertThatThrownBy(() -> work.open(noAlert, ANALYST)).isInstanceOf(TriageRefusedException.class);
+        assertRefused(() -> reads.caseFile(noCase), "CASE_NOT_FOUND");
+        assertRefused(() -> work.assign(noCase, ANALYST), "CASE_NOT_FOUND");
+        assertRefused(() -> closures.approve(noCase, 1, SUPERVISOR), "CASE_NOT_FOUND");
+    }
+
+    private AmlCase pendingSanctionsCase() {
+        AmlCase opened = work.open(casework.store(sanctionsAlertOn(account, ENTRY)), ANALYST);
+        work.assign(opened.id(), ANALYST);
+        return work.proposeClosure(opened.id(), ClosureOutcome.FALSE_POSITIVE, ClosureReason.NOT_THE_LISTED_PARTY,
+                NOTE, ANALYST);
+    }
+
+    /** Another alert on the account and entry, as the alert store takes it in. */
+    private AlertId arrives() {
+        TriagedAlert repeat = sanctionsAlertOn(account, ENTRY);
+        casework.store(repeat);
+        collection.collect(repeat.groupingKey().orElseThrow());
+        return repeat.id();
+    }
+
+    private static void assertRefused(ThrowingCallable step, String errorCode) {
+        assertThatThrownBy(step).isInstanceOfSatisfying(CaseRefusedException.class,
+                refused -> assertThat(refused.errorCode()).isEqualTo(errorCode));
+    }
+}

@@ -1,9 +1,9 @@
-package io.github.egeozdemirr.corebank.aml.domain.whitelist;
+package io.github.egeozdemirr.corebank.aml.domain.staff;
 
 import java.time.Instant;
 import java.util.Objects;
 
-/** Who did something to a whitelist entry, and when. */
+/** Who of the AML staff did something, and when. */
 public record StaffAction(StaffId by, Instant at) {
 
     public StaffAction {

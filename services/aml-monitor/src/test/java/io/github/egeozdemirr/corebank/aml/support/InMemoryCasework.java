@@ -1,0 +1,188 @@
+package io.github.egeozdemirr.corebank.aml.support;
+
+import io.github.egeozdemirr.corebank.aml.application.CaseRecord;
+import io.github.egeozdemirr.corebank.aml.application.Cases;
+import io.github.egeozdemirr.corebank.aml.application.CaseworkEvents;
+import io.github.egeozdemirr.corebank.aml.application.Dismissals;
+import io.github.egeozdemirr.corebank.aml.application.Page;
+import io.github.egeozdemirr.corebank.aml.application.PageQuery;
+import io.github.egeozdemirr.corebank.aml.application.ReviewSample;
+import io.github.egeozdemirr.corebank.aml.application.SanctionsRepeats;
+import io.github.egeozdemirr.corebank.aml.application.TriagedAlerts;
+import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
+import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseChange;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
+import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
+import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+
+/** Every port of triage and cases in memory, with every announced event. */
+public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases, CaseRecord, SanctionsRepeats,
+        CaseworkEvents, ReviewSample {
+
+    private final Map<AlertId, TriagedAlert> alerts = new LinkedHashMap<>();
+    private final Map<CaseId, AmlCase> cases = new LinkedHashMap<>();
+    private final Map<CaseId, List<CaseStep>> steps = new LinkedHashMap<>();
+    private final List<JustificationNote> notes = new ArrayList<>();
+    private final List<Dismissal> decisions = new ArrayList<>();
+    private final List<CaseChange> changes = new ArrayList<>();
+    private boolean nextIsSampled;
+
+    public void clear() {
+        alerts.clear();
+        cases.clear();
+        steps.clear();
+        notes.clear();
+        decisions.clear();
+        changes.clear();
+        nextIsSampled = false;
+    }
+
+    public AlertId store(TriagedAlert alert) {
+        alerts.put(alert.id(), alert);
+        return alert.id();
+    }
+
+    public void sampleNext(boolean sampled) {
+        nextIsSampled = sampled;
+    }
+
+    public List<JustificationNote> notes() {
+        return List.copyOf(notes);
+    }
+
+    public List<Dismissal> decisions() {
+        return List.copyOf(decisions);
+    }
+
+    public List<CaseChange> changes() {
+        return List.copyOf(changes);
+    }
+
+    public AlertStatus statusOf(AlertId id) {
+        return alerts.get(id).status();
+    }
+
+    @Override
+    public Optional<TriagedAlert> find(AlertId id) {
+        return Optional.ofNullable(alerts.get(id));
+    }
+
+    @Override
+    public Optional<TriagedAlert> findForChange(AlertId id) {
+        return find(id);
+    }
+
+    @Override
+    public Page<TriagedAlert> withStatus(AlertStatus status, PageQuery page) {
+        return page(alerts.values(), alert -> alert.status() == status, page);
+    }
+
+    @Override
+    public Page<TriagedAlert> awaitingReview(PageQuery page) {
+        return page(alerts.values(), alert -> alert.dismissal()
+                .filter(dismissal -> dismissal.sampled() && dismissal.review().isEmpty()).isPresent(), page);
+    }
+
+    @Override
+    public void add(Dismissal dismissal, JustificationNote note) {
+        notes.add(note);
+        addReview(dismissal);
+    }
+
+    @Override
+    public void addReview(Dismissal reviewed) {
+        alerts.computeIfPresent(reviewed.alert(), (id, alert) -> new TriagedAlert(alert.alert(), alert.match(),
+                Optional.of(reviewed), alert.inCase()));
+    }
+
+    @Override
+    public Optional<AmlCase> find(CaseId id) {
+        return Optional.ofNullable(cases.get(id));
+    }
+
+    @Override
+    public Optional<AmlCase> findForChange(CaseId id) {
+        return find(id);
+    }
+
+    @Override
+    public Page<AmlCase> withStatus(CaseStatus status, PageQuery page) {
+        return page(cases.values(), found -> found.status() == status, page);
+    }
+
+    @Override
+    public List<CaseStep> stepsOf(CaseId id) {
+        return List.copyOf(steps.getOrDefault(id, List.of()));
+    }
+
+    @Override
+    public void add(CaseChange change, Optional<JustificationNote> note) {
+        CaseId id = change.after().id();
+        cases.put(id, change.after());
+        steps.computeIfAbsent(id, first -> new ArrayList<>()).add(change.step());
+        note.ifPresent(notes::add);
+        change.step().alerts().forEach(joining -> alerts.computeIfPresent(joining, (alertId, alert) ->
+                new TriagedAlert(alert.alert(), alert.match(), alert.dismissal(), Optional.of(id))));
+    }
+
+    @Override
+    public void lock(MatchGroupingKey match) {
+        // One thread: nothing to wait for. CaseworkIT shows the lock against a real database.
+    }
+
+    @Override
+    public List<AlertId> outsideCases(MatchGroupingKey match) {
+        return onMatch(match).filter(alert -> alert.inCase().isEmpty()).map(TriagedAlert::id).toList();
+    }
+
+    @Override
+    public Optional<CaseId> unclosedCaseOf(MatchGroupingKey match) {
+        return onMatch(match).flatMap(alert -> alert.inCase().stream())
+                .filter(id -> cases.get(id).status() != CaseStatus.CLOSED).findFirst();
+    }
+
+    @Override
+    public List<MatchGroupingKey> examinedBy(CaseId id) {
+        return alerts.values().stream().filter(alert -> alert.inCase().filter(id::equals).isPresent())
+                .flatMap(alert -> alert.groupingKey().stream()).distinct().toList();
+    }
+
+    @Override
+    public void decided(Dismissal dismissal) {
+        decisions.add(dismissal);
+    }
+
+    @Override
+    public void changed(CaseChange change) {
+        changes.add(change);
+    }
+
+    @Override
+    public boolean drawNext() {
+        return nextIsSampled;
+    }
+
+    private Stream<TriagedAlert> onMatch(MatchGroupingKey match) {
+        return alerts.values().stream().filter(alert -> alert.groupingKey().filter(match::equals).isPresent());
+    }
+
+    private static <T> Page<T> page(Collection<T> all, Predicate<T> condition, PageQuery query) {
+        List<T> matching = all.stream().filter(condition).toList();
+        return new Page<>(matching.stream().skip(query.offset()).limit(query.size()).toList(), query,
+                matching.size());
+    }
+}

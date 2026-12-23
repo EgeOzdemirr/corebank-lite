@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.application;
 
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.StaffAction;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistConflictException;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;

@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.application;
 
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.JustificationNote;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import java.time.Instant;
 

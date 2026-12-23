@@ -229,6 +229,8 @@ services:
         banking.aml.alerts.v1
         banking.aml.suppressions.v1
         banking.aml.whitelist-note-revealed.v1
+        banking.aml.alert-triage.v1
+        banking.aml.cases.v1
       # Keeps the latest state of every key for good (ADR-0031); each change stays at least RETENTION_MS.
       COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: >-

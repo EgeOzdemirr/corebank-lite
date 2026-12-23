@@ -3,7 +3,7 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.persistence;
 import io.github.egeozdemirr.corebank.aml.application.WhitelistNotes;
 import io.github.egeozdemirr.corebank.aml.application.WhitelistProposals;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.JustificationNote;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistConflictException;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
@@ -91,7 +91,8 @@ class JdbcWhitelistNotes implements WhitelistProposals, WhitelistNotes {
     @Override
     public Optional<JustificationNote> findNote(WhitelistEntryId id) {
         return jdbc.sql(FIND_NOTE).param("entryId", id.value()).query(byte[].class).optional()
-                .map(note -> new JustificationNote(cipher.decrypt(note, ProtectedColumn.WHITELIST_NOTE, id.value())));
+                .map(note -> JustificationNote.stored(
+                        cipher.decrypt(note, ProtectedColumn.WHITELIST_NOTE, id.value())));
     }
 
     @Override

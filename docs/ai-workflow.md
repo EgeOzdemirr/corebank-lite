@@ -1802,3 +1802,11 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   every other entry the same name reached. No test failed, because each step did what its own description said. **Found**
   while re-screening (PR 12c) needed every match, by asking what a whitelisted best match leaves unsaid; fixed in a
   change of its own, with a test for a whitelisted entry beside a second one.
+- **Alert triage and cases (P4, PR 16a, 2026-12-23).**
+  - A search and replace that turned constructor calls into a factory method also changed the factory itself, which then
+    called itself without end. It compiled. **Caught by** the first unit test that made a note.
+  - An integration run reported success without running a test: `-DskipTests` skips Failsafe's tests as well as
+    Surefire's. Noticed because the log had no "Tests run" line; the tests then ran, and two of them failed, both
+    because of the tests' own data. A green exit code is read together with the number of tests that ran.
+  - **Decided by asking, not by assuming:** the plan let one analyst dismiss any alert. For sanctions alerts that would
+    have been a way around the whitelist's second person, so the owner was asked before any code was written.

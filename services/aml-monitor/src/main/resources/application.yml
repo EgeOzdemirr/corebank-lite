@@ -136,6 +136,10 @@ corebank:
     whitelist:
       maximum-validity-days: 365
       note-retention: 2922d
+    # Triage and cases (ADR-0032): of every hundred alerts one analyst dismisses, about how many a supervisor reviews
+    # (K10). The draw is random and is not shown to analysts.
+    casework:
+      dismissal-review-percent: 10
     # Comparing every account holder with the lists again when a list or R05's version changed (ADR-0031, K7). The settle
     # time leaves out holders whose opening detection may still be alerting on. A run with nothing new does nothing.
     rescreening:
@@ -166,7 +170,7 @@ corebank:
         aml-rescreening: 1h     # every 10 minutes
         outbox-relay: 5m        # runs every 500 ms
         outbox-cleanup: 3h      # hourly
-  # The whitelist's events, from the outbox to Kafka (ADR-0007, ADR-0031).
+  # The events of the whitelist, triage and cases, from the outbox to Kafka (ADR-0007, ADR-0031, ADR-0032).
   outbox:
     relay:
       enabled: true

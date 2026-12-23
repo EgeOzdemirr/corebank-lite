@@ -36,6 +36,8 @@ class KafkaAccessControlE2EIT {
     private static final String ALERTS = "banking.aml.alerts.v1";
     private static final String WHITELIST = "banking.aml.whitelist.v1";
     private static final String SUPPRESSIONS = "banking.aml.suppressions.v1";
+    private static final String ALERT_TRIAGE = "banking.aml.alert-triage.v1";
+    private static final String CASES = "banking.aml.cases.v1";
     /** Another service's internal topic name: aml-monitor may create topics only under its own prefix. */
     private static final String FOREIGN_INTERNAL_TOPIC = "corebank.audit-service.e2e-access-check";
     /** The topic detection repartitions by account; Kafka Streams creates it once aml-monitor's detection starts. */
@@ -170,6 +172,15 @@ class KafkaAccessControlE2EIT {
     void nobodyButAmlMonitorWritesTheWhitelist() {
         assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), WHITELIST));
         assertRefused(client.produce(as(CorebankEnvironment.AUDIT_SERVICE), WHITELIST));
+    }
+
+    /** The control on second approvers reads these topics (ADR-0032), so nobody else may put a closure into them. */
+    @Test
+    void onlyAmlMonitorWritesWhatIsDecidedAboutAlertsAndCases() {
+        assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), ALERT_TRIAGE));
+        assertAllowed(client.produce(as(CorebankEnvironment.AML_MONITOR), CASES));
+        assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), ALERT_TRIAGE));
+        assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), CASES));
     }
 
     /** It records its suppressions for the audit trail; nothing of its own reads them back. */

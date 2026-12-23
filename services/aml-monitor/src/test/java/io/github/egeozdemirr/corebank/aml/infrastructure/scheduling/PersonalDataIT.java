@@ -240,6 +240,8 @@ class PersonalDataIT {
                         Timestamp.from(TestMessages.OCCURRED_AT), Timestamp.from(TestMessages.OCCURRED_AT),
                         Timestamp.from(recordedAt))
                 .update();
+        jdbc.sql("INSERT INTO aml_alert_trigger (alert_id, position, event_id) VALUES (?, 0, ?)")
+                .params(alertId, UUID.randomUUID()).update();
         jdbc.sql("INSERT INTO aml_alert_transfer (alert_id, position, transfer_id) VALUES (?, 0, ?)")
                 .params(alertId, transfer.value()).update();
     }
