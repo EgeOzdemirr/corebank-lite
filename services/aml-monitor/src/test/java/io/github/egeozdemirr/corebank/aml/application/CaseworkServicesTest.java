@@ -30,6 +30,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ReviewVerdict;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.casework.UndecidedAlertsException;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
@@ -37,6 +38,9 @@ import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsSource;
 import io.github.egeozdemirr.corebank.aml.domain.staff.ActorId;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
+import io.github.egeozdemirr.corebank.aml.support.InMemoryEvidence;
+import io.github.egeozdemirr.corebank.aml.support.TestCasework;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -57,8 +61,11 @@ class CaseworkServicesTest {
             clock);
     private final WorkCaseService work = new WorkCaseService(new CaseAlerts(casework, casework), casework, casework,
             casework, clock);
+    private final InMemoryEvidence evidence = InMemoryEvidence.withKnownRules();
+    private final KeepEvidenceService evidencePacks = new KeepEvidenceService(casework, casework, evidence, evidence,
+            evidence, evidence);
     private final DecideClosureService closures = new DecideClosureService(casework, casework, casework, casework,
-            clock);
+            evidencePacks, clock);
     private final DismissAlertService dismissals = new DismissAlertService(casework, casework, casework, casework,
             clock);
     private final ReviewDismissalService reviews = new ReviewDismissalService(casework, casework, casework, clock);
@@ -120,6 +127,33 @@ class CaseworkServicesTest {
         assertThat(casework.statusOf(repeat)).isEqualTo(AlertStatus.IN_CASE);
         assertThat(casework.changes().getLast().step().actor()).isEqualTo(ActorId.CASE_COLLECTION);
         assertThat(casework.changes().getLast().after().version()).isEqualTo(opened.version() + 1);
+    }
+
+    /** Nobody asks for a pack and nobody can leave one out: the approval makes it, once, with the whole record. */
+    @Test
+    void anApprovedClosure_leavesAnEvidencePack_andNothingElseDoes() {
+        AlertId alert = casework.store(sanctionsAlertOn(account, ENTRY));
+        CaseId opened = work.open(alert, ANALYST).id();
+        work.assign(opened, ANALYST);
+        AmlCase pending = propose(opened);
+        AmlCase returned = closures.sendBack(opened, pending.version(), ReturnReason.INSUFFICIENT_EVIDENCE, NOTE,
+                SUPERVISOR);
+        assertThat(evidence.announced()).isEmpty();
+        assertThatThrownBy(() -> evidencePacks.packOf(returned.id())).isInstanceOf(CaseRefusedException.class);
+
+        AmlCase closed = closures.approve(opened, propose(opened).version(), SUPERVISOR);
+
+        EvidencePack pack = evidencePacks.packOf(opened);
+        assertThat(evidence.announced()).containsExactly(pack);
+        assertThat(pack.caseVersion()).isEqualTo(closed.version());
+        assertThat(pack.approval()).isEqualTo(new StaffAction(SUPERVISOR, NOW));
+        assertThat(new String(pack.content(), StandardCharsets.UTF_8)).contains(alert.toString(), "R05")
+                .doesNotContain("R01").doesNotContain(TestCasework.TEXT);
+    }
+
+    private AmlCase propose(CaseId id) {
+        return work.proposeClosure(id, ClosureOutcome.FALSE_POSITIVE, ClosureReason.NOT_THE_LISTED_PARTY, NOTE,
+                ANALYST);
     }
 
     /** Paid by a listed name every day: the closure is approved all the same, and the record shows every repeat. */

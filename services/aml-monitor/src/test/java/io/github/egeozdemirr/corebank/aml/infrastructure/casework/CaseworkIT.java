@@ -17,6 +17,7 @@ import io.github.egeozdemirr.corebank.aml.application.ClosureBacklog;
 import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
 import io.github.egeozdemirr.corebank.aml.application.DraftReportService;
+import io.github.egeozdemirr.corebank.aml.application.KeepEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.Page;
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService.CaseFile;
@@ -47,6 +48,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.casework.UndecidedAlertsException;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
 import io.github.egeozdemirr.corebank.aml.domain.party.TransferParties;
@@ -126,6 +128,8 @@ class CaseworkIT {
     private AccountCustomers customers;
     @Autowired
     private DraftReportService reports;
+    @Autowired
+    private KeepEvidenceService evidence;
     @Autowired
     private ClosureBacklog backlog;
     @Autowired
@@ -279,6 +283,28 @@ class CaseworkIT {
                 repeat);
         assertThat(backlog.oldestProposal()).hasValueSatisfying(oldest -> assertThat(oldest)
                 .isBeforeOrEqualTo(proposed.proposal().orElseThrow().proposed().at()));
+    }
+
+    /** The digest in the audit trail is that of the pack the database keeps, and neither can be changed afterwards. */
+    @Test
+    void aClosure_keepsItsEvidence_andAnnouncesTheDigest() {
+        AlertId alert = alert();
+        AmlCase opened = work.open(alert, ANALYST);
+        work.assign(opened.id(), ANALYST);
+        AmlCase pending = work.proposeClosure(opened.id(), ClosureOutcome.STR_DRAFTED,
+                ClosureReason.UNEXPLAINED_ACTIVITY, NOTE, ANALYST);
+        assertRefused("INSERT INTO aml_evidence_pack (case_id, case_version, manifest_sha256, content) "
+                + "SELECT case_id, version, repeat('a', 64), '\\x01' FROM aml_case WHERE case_id = ?",
+                opened.id().value());
+        AmlCase closed = closures.approve(opened.id(), pending.version(), SUPERVISOR);
+
+        EvidencePack pack = evidence.packOf(opened.id());
+        assertThat(pack.caseVersion()).isEqualTo(closed.version());
+        assertThat(pack.approval()).isEqualTo(closed.closed().orElseThrow());
+        assertThat(published(EventCatalog.AML_EVIDENCE_PACK_GENERATED_V1, 1)).singleElement().asString()
+                .contains(opened.id().toString(), "\"manifestSha256\":\"" + pack.manifestDigest() + "\"");
+        assertRefused("UPDATE aml_evidence_pack SET content = '\\x01' WHERE case_id = ?", opened.id().value());
+        assertRefused("DELETE FROM aml_evidence_pack WHERE case_id = ?", opened.id().value());
     }
 
     /** A customer paid by a listed name every day: the closure is approved as proposed, the repeats are on record. */

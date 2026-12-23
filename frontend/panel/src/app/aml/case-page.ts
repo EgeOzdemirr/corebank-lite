@@ -200,6 +200,17 @@ import { ReportDraftView } from './report-draft';
         </table>
       </div>
 
+      @if (summary.status === 'CLOSED') {
+        <h2>Evidence</h2>
+        <p>
+          The record, the alerts and the rule versions as they were at the closure, without parties
+          and notes. The audit trail holds the digest that proves a copy unchanged.
+        </p>
+        <button type="button" [disabled]="busy()" (click)="downloadEvidence()">
+          Download the evidence pack
+        </button>
+      }
+
       @if (summary.closure?.outcome === 'STR_DRAFTED') {
         <h2>Report draft</h2>
         @if (draftShown()) {
@@ -312,6 +323,19 @@ export class CasePage {
     }
     return result.done;
   };
+
+  protected async downloadEvidence(): Promise<void> {
+    const caseId = this.caseId();
+    this.busy.set(true);
+    try {
+      const result = await this.actions.save(`${this.url()}/evidence-pack`, `case-${caseId}.zip`);
+      if (caseId === this.caseId()) {
+        this.lastResult.set(result);
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
 
   /** Whatever the answer, the case may have changed: both lists are read again. */
   private async act(path: string, body: object | null, done: string): Promise<boolean> {

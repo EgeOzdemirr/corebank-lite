@@ -46,14 +46,14 @@ export class AmlPageTest<T> {
   }
 
   /** Waits for the read of an address, which a page sends again after each action, and answers it. */
-  async answer(url: string, body: object): Promise<TestRequest> {
+  async answer(url: string, body: object | Blob): Promise<TestRequest> {
     const request = await this.answerFirst(url, body);
     await this.fixture.whenStable();
     return request;
   }
 
   /** The same, without waiting for the page to settle: it still waits for another answer. */
-  async answerFirst(url: string, body: object): Promise<TestRequest> {
+  async answerFirst(url: string, body: object | Blob): Promise<TestRequest> {
     const request = await vi.waitFor(() => {
       TestBed.tick();
       return this.http.expectOne((sent) => sent.method === 'GET' && sent.url === url);

@@ -66,6 +66,8 @@ configMapGenerator:
   - name: aml-monitor
     literals:
       - AML_DB_URL=jdbc:postgresql://postgres:5432/corebank_aml
+      # The commit evidence packs name (ADR-0034); scripts/kind-up.sh writes the one it builds from.
+      - COREBANK_REVISION=unknown
   - name: gateway
     literals:
       - REDIS_HOST=redis

@@ -25,6 +25,12 @@ public final class CaseRefusedException extends DomainException {
                 "A case collects alerts on one customer's accounts, as far as their openings have arrived");
     }
 
+    /** The case is not closed, or was closed before packs were made. */
+    public static CaseRefusedException noEvidencePack() {
+        return new CaseRefusedException(ErrorCategory.NOT_FOUND, "EVIDENCE_PACK_NOT_FOUND",
+                "The case has no evidence pack; one is made when a case is closed");
+    }
+
     public static CaseRefusedException transferNotExamined() {
         return new CaseRefusedException(ErrorCategory.NOT_FOUND, "TRANSFER_NOT_IN_CASE",
                 "No alert of the case names this transfer");

@@ -21,8 +21,6 @@ public record ReportDraftResponse(String notice, UUID caseId, int caseVersion, @
                                   String draftedBy, Instant draftedAt, @Nullable String approvedBy,
                                   @Nullable Instant approvedAt, List<AlertResponse> alerts) {
 
-    static final String NOTICE = "SIMULATED DRAFT - sent to no authority";
-
     public ReportDraftResponse {
         alerts = List.copyOf(alerts);
     }
@@ -30,7 +28,7 @@ public record ReportDraftResponse(String notice, UUID caseId, int caseVersion, @
     static ReportDraftResponse from(ReportDraft draft) {
         AmlCase reported = draft.reported();
         ClosureProposal conclusion = draft.conclusion();
-        return new ReportDraftResponse(NOTICE, reported.id().value(), reported.version(),
+        return new ReportDraftResponse(ReportDraft.NOTICE, reported.id().value(), reported.version(),
                 reported.customer().map(CustomerId::value).orElse(null), reported.account().value(),
                 reported.closed().isPresent() ? Status.APPROVED : Status.AWAITING_APPROVAL, conclusion.reason(),
                 draft.activityFrom(), draft.activityUntil(), conclusion.proposed().by().value(),

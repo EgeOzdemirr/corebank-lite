@@ -42,6 +42,13 @@ function approveButton(page: AmlPageTest<CasePage>): HTMLButtonElement | undefin
   );
 }
 
+async function shows(page: AmlPageTest<CasePage>, text: string): Promise<void> {
+  await vi.waitFor(() => {
+    TestBed.tick();
+    expect(page.text).toContain(text);
+  });
+}
+
 describe('CasePage', () => {
   it('lets a supervisor approve the version they see, when nothing is undecided', async () => {
     const page = await open(['AML_SUPERVISOR'], pendingCase());
@@ -187,6 +194,43 @@ describe('CasePage', () => {
 
     expect(page.text).toContain('SIMULATED DRAFT - sent to no authority');
     expect(page.text).toContain('A*** S***');
+  });
+
+  it('downloads the evidence of a closed case, and says why it cannot', async () => {
+    const save = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    // jsdom has neither.
+    const createObjectURL = vi.fn(() => 'blob:evidence');
+    Object.assign(globalThis.URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    const page = await open(['AML_SUPERVISOR'], { ...pendingCase(), status: 'CLOSED' });
+    const pack = new Blob(['pack']);
+
+    await page.click('Download the evidence pack', false);
+    await page.answer(`${URL}/evidence-pack`, pack);
+    await shows(page, `case-${CASE_ID}.zip downloaded.`);
+    expect(createObjectURL).toHaveBeenCalledWith(pack);
+    expect(save).toHaveBeenCalledOnce();
+
+    await page.click('Download the evidence pack', false);
+    page.http
+      .expectOne(`${URL}/evidence-pack`)
+      .flush(new Blob(['{"errorCode":"EVIDENCE_PACK_NOT_FOUND"}']), {
+        status: 404,
+        statusText: 'Not Found',
+      });
+    await shows(page, 'The case has no evidence pack');
+
+    await page.click('Download the evidence pack', false);
+    page.http
+      .expectOne(`${URL}/evidence-pack`)
+      .flush(new Blob(['no JSON']), { status: 502, statusText: 'Bad Gateway' });
+    await shows(page, 'No answer from the service (HTTP 502)');
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it('offers no evidence before the closure', async () => {
+    const page = await open(['AML_SUPERVISOR'], pendingCase());
+
+    expect(page.buttons()).not.toContain('Download the evidence pack');
   });
 
   it('says that a case without a known customer takes alerts on one account only', async () => {

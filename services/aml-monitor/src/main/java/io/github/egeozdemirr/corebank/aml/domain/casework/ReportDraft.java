@@ -11,10 +11,13 @@ import java.util.stream.Stream;
 /**
  * The draft of a suspicious transaction report (ADR-0032): what a case that ended in {@link
  * ClosureOutcome#STR_DRAFTED} concluded, with the alerts it rests on. It is put together from the case record and never
- * stored: from the proposal on nothing joins the case, so what a supervisor reads is what they approve. The report is
+ * stored on its own: from the proposal on, only repeats of a match the case already examines join it. The report is
  * simulated and is sent nowhere.
  */
 public record ReportDraft(AmlCase reported, List<ReportedAlert> alerts) {
+
+    /** Every form of the draft says so itself. */
+    public static final String NOTICE = "SIMULATED DRAFT - sent to no authority";
 
     public ReportDraft {
         Objects.requireNonNull(reported, "reported");

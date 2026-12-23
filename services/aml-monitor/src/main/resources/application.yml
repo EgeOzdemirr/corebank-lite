@@ -146,6 +146,9 @@ corebank:
       true-positive-retention: 2922d
       # A proposed closure that waits longer for a supervisor fires CorebankAmlCaseAwaitingApproval.
       closure-approval-alert-after: 1d
+    # Evidence packs of closed cases (ADR-0034). The commit the build was made from, which the deployment knows.
+    evidence:
+      application-revision: ${COREBANK_REVISION:unknown}
     # Comparing every account holder with the lists again when a list or R05's version changed (ADR-0031, K7). The settle
     # time leaves out holders whose opening detection may still be alerting on. A run with nothing new does nothing.
     rescreening:

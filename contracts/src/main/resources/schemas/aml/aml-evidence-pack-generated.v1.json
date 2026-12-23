@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-evidence-pack-generated.v1.json",
+  "title": "AmlEvidencePackGenerated v1",
+  "description": "Published to banking.aml.evidence-pack-generated.v1 when a case is closed and its evidence pack is stored, in the same transaction (ADR-0034). The digest in the audit trail proves later that a copy of the pack is the one made then. The envelope's actorUserId is the supervisor who closed the case. Partition key: payload.accountId, as for the case's steps. Identifiers and the digest only.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidencePackGeneratedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlEvidencePackGenerated"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidencePackGeneratedPayloadV1",
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The closed case."
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The account of the alert the case was opened with."
+        },
+        "caseVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number of the step that closed the case, the last one in the pack."
+        },
+        "manifestSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the pack's manifest.json, which names every other file with its own SHA-256."
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the pack was made: the time of the closure."
+        }
+      },
+      "required": [
+        "caseId",
+        "accountId",
+        "caseVersion",
+        "manifestSha256",
+        "generatedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

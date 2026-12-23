@@ -104,6 +104,14 @@ its closure with a reason and a note. Sign in as `amlsupervisor1`: **Cases** ope
 parties for a reason if you need them, then approve or send back. A case about Zeynep's R01 alert cannot be closed while
 her R04 alerts are undecided: add them to the case or dismiss them.
 
+A closed case has an evidence pack (ADR-0034): **Download the evidence pack** on its page saves it. This command checks
+the downloaded file against the digest in the audit trail, which it reads as `auditor1`:
+
+```bash
+COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
+  scripts/verify-evidence-pack.sh ~/Downloads/case-<case id>.zip
+```
+
 ## Architecture
 
 ```mermaid
@@ -161,7 +169,7 @@ flowchart LR
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
 | `services/open-banking-service` | done | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, account information (accounts, balances, transactions) checked again against the consent and account-service on every read, and payment initiation: payments the customer authorises become transfers through transfer-service's payment initiation API, followed live, with the payee encrypted and erased once final (ADR-0026) |
 | `frontend/panel` | done | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
-| `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, dead-letters invalid events, and raises and stores the alerts of rules R01-R06 (structuring, pass-through, dormant and new accounts, sanctions screening, round trips) with their rule versions, and keeps each customer's risk score with its breakdown, which AML staff (`AML_ANALYST`, `AML_SUPERVISOR`) read through the gateway. A false sanctions match can be whitelisted: an analyst proposes, a supervisor approves, and later matches are recorded as suppressed; when a list changes, every account holder is screened again (ADR-0031). An alert is dismissed by one analyst with a reason (a sample is reviewed; never a sanctions alert) or worked as a case, whose closure a supervisor who has not worked on it approves (ADR-0032); parties are shown masked and opened in full only for a recorded reason. A case may end in the draft of a suspicious transaction report, which is simulated and sent nowhere. AML staff do all of this in the panel |
+| `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, dead-letters invalid events, and raises and stores the alerts of rules R01-R06 (structuring, pass-through, dormant and new accounts, sanctions screening, round trips) with their rule versions, and keeps each customer's risk score with its breakdown, which AML staff (`AML_ANALYST`, `AML_SUPERVISOR`) read through the gateway. A false sanctions match can be whitelisted: an analyst proposes, a supervisor approves, and later matches are recorded as suppressed; when a list changes, every account holder is screened again (ADR-0031). An alert is dismissed by one analyst with a reason (a sample is reviewed; never a sanctions alert) or worked as a case, whose closure a supervisor who has not worked on it approves (ADR-0032); parties are shown masked and opened in full only for a recorded reason. A case may end in the draft of a suspicious transaction report, which is simulated and sent nowhere. A closure leaves an evidence pack (PDF and CSV) whose digest is in the audit trail (ADR-0034). AML staff do all of this in the panel |
 | `services/itgc-controls` | planned (P4) | IT general controls of P1 and of the monitoring, independent of what they test, with evidence packs (ADR-0028) |
 | `tools/synthetic-generator` | in progress (P4) | Synthetic events with labelled suspicious patterns, so P4 runs and is measured without P1 (ADR-0028). It writes accounts and posted transfers, checked against the schemas and the same for a seed, with structuring, pass-through, dormant and new account patterns and their near misses, to files or to Kafka |
 | `infra/k8s` | done | Kustomize manifests of the services, run locally on kind (ADR-0027) |
@@ -358,6 +366,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0030: Personal data in transaction monitoring](docs/adr/0030-personal-data-in-transaction-monitoring.md)
 - [ADR-0031: Sanctions screening against synthetic lists in the publishers' formats](docs/adr/0031-sanctions-screening.md)
 - [ADR-0032: Alert triage and cases with a second person's approval](docs/adr/0032-alert-triage-and-cases.md)
+- [ADR-0034: Evidence packs whose digest is in the audit trail](docs/adr/0034-evidence-packs.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -573,7 +582,7 @@ criteria:
 | Precision and recall of every rule, measured on labelled synthetic data, in a table here | in progress: R01-R06 measured in every build ([docs/aml-evaluation.md](docs/aml-evaluation.md)); the table comes here when P4 closes |
 | An alert's detail shows the transactions that triggered it and the version of its rule | met: the panel's alert page and `GET /api/v1/aml/alerts/{id}` show both |
 | Every segregation of duties conflict and unapproved change added on purpose is found by the controls | open |
-| An evidence pack's digest matches when it is computed again | open |
+| An evidence pack's digest matches when it is computed again | met for cases: [`scripts/verify-evidence-pack.sh`](scripts/verify-evidence-pack.sh) compares a pack with the digest in the audit trail, on a closed case in every CI run (ADR-0034); the packs of the IT general controls are open |
 
 P4 also runs without P1, on synthetic traffic, in a compose project of its own (`corebank-p4`, beside or instead of
 the stack above). With the same `.env`:

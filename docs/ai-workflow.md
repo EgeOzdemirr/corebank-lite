@@ -1829,3 +1829,6 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   approval takes nothing, and no closure is approved over an undecided alert. A customer paid by a listed name every day
   could never have had a case closed. No test failed, because each rule had its own; **found** by the owner reading the
   PR's summary. Repeats join the waiting case now, and a test runs the two rules together.
+- **Evidence packs (P4, PR 18, 2026-12-23).** The report's line wrapping never ended on a word longer than a line: it
+  broke at the last space, found the one in its own indent, and made no progress until the memory was full. No id or
+  digest is that long, so no case would have shown it. **Caught by** a unit test with a word of 250 letters.
