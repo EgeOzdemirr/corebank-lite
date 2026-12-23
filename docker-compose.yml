@@ -630,10 +630,25 @@ services:
       COREBANK_DEMO_USER_PASSWORD: ${COREBANK_DEMO_USER_PASSWORD:?set COREBANK_DEMO_USER_PASSWORD in .env}
     volumes:
       - ./scripts/demo-data.sh:/opt/demo/demo-data.sh:ro
+      - ./scripts/demo-client.sh:/opt/demo/demo-client.sh:ro
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+
+  # Transfers that raise transaction monitoring alerts, in the same way: `docker compose --profile demo run --rm
+  # demo-alerts`. It reads the alert queue as amlanalyst1, through the gateway, to wait for them.
+  demo-alerts:
+    extends:
+      service: demo-data
+    entrypoint: [bash, /opt/demo/demo-alerts.sh]
+    depends_on:
+      aml-monitor:
+        condition: service_healthy
+    environment:
+      COREBANK_AML_USER_PASSWORD: ${COREBANK_AML_USER_PASSWORD:?set COREBANK_AML_USER_PASSWORD in .env}
+    volumes:
+      - ./scripts/demo-alerts.sh:/opt/demo/demo-alerts.sh:ro
 
 volumes:
   postgres-data:

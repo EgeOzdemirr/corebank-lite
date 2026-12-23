@@ -250,7 +250,8 @@ aml-monitor has read every event, none dead-lettered. CI runs it in the job "P4 
 never creates the generator's user (`KafkaSecurityE2EIT`), so synthetic transfers cannot reach its audit trail.
 
 P1's compose stack can feed `aml-monitor` too: `docker compose --profile demo run --rm demo-data` and the k6 load test
-(`scripts/load-test.sh`, its own compose project) produce real events through the gateway.
+(`scripts/load-test.sh`, its own compose project) produce real events through the gateway, and
+`docker compose --profile demo run --rm demo-alerts` makes transfers that raise alerts of R01, R04 and R05.
 
 ## Left open by P1
 

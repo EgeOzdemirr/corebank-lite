@@ -86,6 +86,24 @@ curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconcil
 
 Delete the `RECONCILIATION_CRON` line from `.env` and recreate account-service to go back to the nightly run.
 
+**9. Work a money laundering case (ADR-0028, ADR-0032).** A second command makes transfers that transaction monitoring
+notices ([scripts/demo-alerts.sh](scripts/demo-alerts.sh)), waits for the alerts and prints them:
+
+```bash
+docker compose --profile demo run --rm demo-alerts
+```
+
+Zeynep sends 46500.00, 48000.00 and 49000.00 TRY from a new account, each just below the approval threshold: one alert
+for structuring (R01), and one for each large transfer from a new account (R04). Mehmet sends 40000.00 TRY from an
+account opened moments ago (R04). Another account is opened in a name from the synthetic EU sanctions list and gets a
+payment from Mehmet: two alerts on the same listed entry (R05). Each run opens new accounts and adds another set.
+
+In the panel, sign in as `amlanalyst1` with the AML staff's password (`COREBANK_AML_USER_PASSWORD`). **Alerts** lists the
+queue. Open an R05 alert and then a case from it: the other alert on the entry comes along. Take the case on and propose
+its closure with a reason and a note. Sign in as `amlsupervisor1`: **Cases** opens with the closures that wait; open the
+parties for a reason if you need them, then approve or send back. A case about Zeynep's R01 alert cannot be closed while
+her R04 alerts are undecided: add them to the case or dismiss them.
+
 ## Architecture
 
 ```mermaid
