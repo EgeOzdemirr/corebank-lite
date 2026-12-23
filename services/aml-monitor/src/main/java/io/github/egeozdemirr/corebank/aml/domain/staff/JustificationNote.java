@@ -5,7 +5,8 @@ import java.util.Objects;
 /**
  * Why a member of the AML staff decided something, in their own words (ADR-0031, ADR-0032). It may describe a person,
  * so it is stored only encrypted, enters no event or log, and {@link #toString()} hides it. It never contains an IBAN
- * or a TCKN: the alerts lead to the parties, whose data is erased on its own schedule (ADR-0030).
+ * or a TCKN: the alerts lead to the parties, whose data is erased on its own schedule (ADR-0030). Nor does it name
+ * them, which {@link PartyNameCheck} makes sure of where the parties are known.
  */
 public final class JustificationNote {
 

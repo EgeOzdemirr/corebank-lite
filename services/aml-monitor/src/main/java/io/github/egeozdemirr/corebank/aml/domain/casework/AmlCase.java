@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.staff.ActorId;
+import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import java.time.Instant;
@@ -130,7 +131,7 @@ public record AmlCase(CaseId id, AccountId account, Optional<CustomerId> custome
     }
 
     /** What the case protects is opened by the analyst who has it, or by who oversees cases. */
-    public void requireOpenableBy(CaseReader reader) {
+    public void requireOpenableBy(DataReader reader) {
         if (!reader.oversees() && assignee.filter(reader.staff()::equals).isEmpty()) {
             throw CaseRefusedException.notReadable();
         }

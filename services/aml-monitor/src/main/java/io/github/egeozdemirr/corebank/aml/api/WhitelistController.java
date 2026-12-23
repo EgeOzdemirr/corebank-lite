@@ -22,6 +22,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -82,9 +83,10 @@ public class WhitelistController {
     /** A POST, because it leaves a record: who opened the note, when and why. */
     @PostMapping("/{entryId}/note-reveals")
     public WhitelistNoteResponse revealNote(@PathVariable UUID entryId,
-                                            @Valid @RequestBody RevealWhitelistNoteRequest body, Principal reader) {
+                                            @Valid @RequestBody RevealWhitelistNoteRequest body,
+                                            Authentication reader) {
         JustificationNote note = notes.reveal(new WhitelistEntryId(entryId), body.reasonCode(),
-                new StaffId(reader.getName()));
+                DataReaders.ofNotes(reader));
         LOG.info("Note of whitelist entry {} opened by {} for {}", entryId, reader.getName(), body.reasonCode());
         return new WhitelistNoteResponse(entryId, note.value());
     }

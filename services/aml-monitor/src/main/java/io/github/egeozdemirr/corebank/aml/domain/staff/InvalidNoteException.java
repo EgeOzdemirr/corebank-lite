@@ -4,7 +4,7 @@ import io.github.egeozdemirr.corebank.aml.domain.exception.DomainException;
 import io.github.egeozdemirr.corebank.aml.domain.exception.ErrorCategory;
 import java.io.Serial;
 
-/** A note that is too short, too long or names somebody by a number. The message never quotes the note. */
+/** A note that is too short, too long or says who somebody is. The message never quotes the note or a name. */
 public final class InvalidNoteException extends DomainException {
 
     @Serial
@@ -22,5 +22,10 @@ public final class InvalidNoteException extends DomainException {
     static InvalidNoteException personalNumber() {
         return new InvalidNoteException("NOTE_NAMES_PERSONAL_NUMBER",
                 "The note must not contain an IBAN or a TCKN; the alert already names the transfers");
+    }
+
+    static InvalidNoteException partyName() {
+        return new InvalidNoteException("NOTE_NAMES_PARTY", "The note must not contain the name of a party of the alert"
+                + " or the case; write their part in it, such as the customer or the beneficiary");
     }
 }

@@ -21,14 +21,16 @@ public class DismissAlertService {
 
     private final TriagedAlerts alerts;
     private final Dismissals dismissals;
+    private final CheckNoteService noteCheck;
     private final ReviewSample sample;
     private final CaseworkEvents events;
     private final Clock clock;
 
-    public DismissAlertService(TriagedAlerts alerts, Dismissals dismissals, ReviewSample sample,
-                               CaseworkEvents events, Clock clock) {
+    public DismissAlertService(TriagedAlerts alerts, Dismissals dismissals, CheckNoteService noteCheck,
+                               ReviewSample sample, CaseworkEvents events, Clock clock) {
         this.alerts = alerts;
         this.dismissals = dismissals;
+        this.noteCheck = noteCheck;
         this.sample = sample;
         this.events = events;
         this.clock = clock;
@@ -38,6 +40,7 @@ public class DismissAlertService {
     public Dismissal dismiss(AlertId id, DismissalReason reason, JustificationNote note, StaffId analyst) {
         TriagedAlert alert = alerts.findForChange(id).orElseThrow(() -> TriageRefusedException.noAlert(id));
         Dismissal dismissal = alert.dismiss(reason, new StaffAction(analyst, clock.instant()), sample.drawNext());
+        noteCheck.requireNoPartyOf(id, note);
         dismissals.add(dismissal, note);
         events.decided(dismissal);
         return dismissal;

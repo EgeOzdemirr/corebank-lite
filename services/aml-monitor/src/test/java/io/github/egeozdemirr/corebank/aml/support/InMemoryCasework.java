@@ -8,6 +8,7 @@ import io.github.egeozdemirr.corebank.aml.application.CaseworkNotes;
 import io.github.egeozdemirr.corebank.aml.application.Dismissals;
 import io.github.egeozdemirr.corebank.aml.application.Page;
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
+import io.github.egeozdemirr.corebank.aml.application.PartyNames;
 import io.github.egeozdemirr.corebank.aml.application.ReviewSample;
 import io.github.egeozdemirr.corebank.aml.application.SanctionsRepeats;
 import io.github.egeozdemirr.corebank.aml.application.TriagedAlerts;
@@ -26,6 +27,8 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.StepNote;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
+import io.github.egeozdemirr.corebank.aml.domain.party.PartyDetails;
+import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
@@ -35,12 +38,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Every port of triage and cases in memory, with every announced event. */
 public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases, CaseRecord, SanctionsRepeats,
-        CaseworkEvents, ReviewSample, AlertedPartyReader, CaseworkNotes {
+        CaseworkEvents, ReviewSample, AlertedPartyReader, CaseworkNotes, PartyNames {
 
     private final Map<AlertId, TriagedAlert> alerts = new LinkedHashMap<>();
     private final Map<CaseId, AmlCase> cases = new LinkedHashMap<>();
@@ -49,6 +54,7 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
     private final List<Dismissal> decisions = new ArrayList<>();
     private final List<CaseChange> changes = new ArrayList<>();
     private final Map<TransferId, AlertedParties> parties = new LinkedHashMap<>();
+    private final Map<AccountId, PartyName> holders = new LinkedHashMap<>();
     private final Map<AlertId, JustificationNote> dismissalNotes = new LinkedHashMap<>();
     private final Map<CaseId, List<StepNote>> stepNotes = new LinkedHashMap<>();
     private final List<DataReveal> reveals = new ArrayList<>();
@@ -62,6 +68,7 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
         decisions.clear();
         changes.clear();
         parties.clear();
+        holders.clear();
         dismissalNotes.clear();
         stepNotes.clear();
         reveals.clear();
@@ -242,6 +249,28 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
     @Override
     public List<StepNote> ofCase(CaseId id) {
         return List.copyOf(stepNotes.getOrDefault(id, List.of()));
+    }
+
+    public void holdBy(AccountId account, PartyName holder) {
+        holders.put(account, holder);
+    }
+
+    @Override
+    public Set<PartyName> ofPartiesOf(AlertId alert) {
+        return namesIn(List.of(alerts.get(alert)));
+    }
+
+    @Override
+    public Set<PartyName> ofPartiesOf(CaseId examined) {
+        return namesIn(examinedIn(examined));
+    }
+
+    private Set<PartyName> namesIn(List<TriagedAlert> examined) {
+        Stream<PartyName> beneficiaries = examined.stream().flatMap(alert -> alert.alert().transfers().stream())
+                .flatMap(transfer -> partiesOf(transfer).parties().stream()).map(PartyDetails::beneficiaryName);
+        Stream<PartyName> accountHolders = examined.stream()
+                .flatMap(alert -> Optional.ofNullable(holders.get(alert.alert().accountId())).stream());
+        return Stream.concat(beneficiaries, accountHolders).collect(Collectors.toSet());
     }
 
     private AlertedParties partiesOf(TransferId transfer) {

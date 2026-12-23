@@ -10,10 +10,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.exception.DomainException;
+import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
+import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistReason;
@@ -22,6 +25,7 @@ import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistStatus;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistSubject;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistValidity;
 import io.github.egeozdemirr.corebank.aml.infrastructure.sanctions.ShippedLists;
+import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryWhitelist;
 import io.github.egeozdemirr.corebank.aml.support.MutableClock;
 import io.github.egeozdemirr.corebank.aml.support.TestWhitelist;
@@ -36,6 +40,7 @@ class WhitelistServicesTest {
 
     private static final Duration NOTE_RETENTION = Duration.ofDays(30);
     private static final int BATCH = 10;
+    private static final DataReader OVERSEER = new DataReader(SUPERVISOR, true);
 
     private final MutableClock clock = new MutableClock(PROPOSED_AT);
     private final InMemoryWhitelist whitelist = new InMemoryWhitelist();
@@ -43,7 +48,8 @@ class WhitelistServicesTest {
     private final ListedEntries withoutLists = new ListedEntries(List.of());
     private final WhitelistRules rules = new WhitelistRules(new WhitelistValidity(VALIDITY_DAYS), NOTE_RETENTION);
     private final ProposeWhitelistEntryService proposals = new ProposeWhitelistEntryService(whitelist, whitelist,
-            whitelist, inForce, rules, clock);
+            new RecordWhitelistProposalService(whitelist, ConfiguredNameMatching.noteCheck(whitelist), whitelist),
+            inForce, rules, clock);
     private final DecideWhitelistEntryService decisions = new DecideWhitelistEntryService(whitelist, whitelist,
             inForce, clock);
     private final RevealWhitelistNoteService notes = new RevealWhitelistNoteService(whitelist, whitelist, whitelist,
@@ -121,7 +127,7 @@ class WhitelistServicesTest {
     void openingANote_isAnnouncedWithItsReaderAndReason() {
         WhitelistEntry proposed = propose();
 
-        assertThat(notes.reveal(proposed.id(), RevealReason.DECISION_REVIEW, SUPERVISOR).value()).isEqualTo(NOTE);
+        assertThat(notes.reveal(proposed.id(), RevealReason.DECISION_REVIEW, OVERSEER).value()).isEqualTo(NOTE);
 
         assertThat(whitelist.reveals()).singleElement().satisfies(reveal -> {
             assertThat(reveal.entry()).isEqualTo(proposed.id());
@@ -129,6 +135,28 @@ class WhitelistServicesTest {
             assertThat(reveal.reason()).isEqualTo(RevealReason.DECISION_REVIEW);
             assertThat(reveal.opened().by()).isEqualTo(SUPERVISOR);
         });
+    }
+
+    @Test
+    void anAuditor_opensANoteForAnAuditSampleOnly() {
+        WhitelistEntry proposed = propose();
+        DataReader auditor = DataReader.auditor(new StaffId("auditor-1"));
+
+        for (RevealReason notTheirs : List.of(RevealReason.DECISION_REVIEW, RevealReason.INVESTIGATION)) {
+            assertRefused("AUDIT_REASON_REQUIRED", () -> notes.reveal(proposed.id(), notTheirs, auditor));
+        }
+        assertThat(whitelist.reveals()).isEmpty();
+        assertThat(notes.reveal(proposed.id(), RevealReason.AUDIT_SAMPLING, auditor).value()).isEqualTo(NOTE);
+    }
+
+    @Test
+    void aNoteThatNamesTheAlertsParty_isRefused_andNothingIsProposed() {
+        AlertId alert = whitelist.alertOn(TestWhitelist.subject());
+        whitelist.nameParty(alert, new PartyName("Passport Shows"));
+
+        assertRefused("NOTE_NAMES_PARTY", () -> propose(alert, VALIDITY_DAYS));
+
+        assertThat(whitelist.changes()).isEmpty();
     }
 
     @Test
@@ -142,7 +170,7 @@ class WhitelistServicesTest {
 
         assertThat(erasure.eraseDue(BATCH)).isOne();
         assertRefused("WHITELIST_NOTE_ERASED",
-                () -> notes.reveal(approved.id(), RevealReason.AUDIT_SAMPLING, SUPERVISOR));
+                () -> notes.reveal(approved.id(), RevealReason.AUDIT_SAMPLING, OVERSEER));
         assertThat(whitelist.reveals()).isEmpty();
         assertThat(reads.entry(approved.id())).isEqualTo(approved);
         assertThat(whitelist.findNote(waiting.id())).isPresent();

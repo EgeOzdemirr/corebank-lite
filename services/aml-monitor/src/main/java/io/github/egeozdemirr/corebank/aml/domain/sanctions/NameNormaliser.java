@@ -55,9 +55,13 @@ public final class NameNormaliser {
     }
 
     public NormalisedName normalise(String name) {
-        Objects.requireNonNull(name, "name");
-        List<String> tokens = withoutIgnoredPhrases(foldedTokens(name));
-        return new NormalisedName(tokens.stream().sorted().toList());
+        return new NormalisedName(words(name).stream().sorted().toList());
+    }
+
+    /** The words of a text folded as those of a name are, titles and company suffixes left out, in their order. */
+    public List<String> words(String text) {
+        Objects.requireNonNull(text, "text");
+        return withoutIgnoredPhrases(foldedTokens(text));
     }
 
     private static List<String> foldedTokens(String name) {

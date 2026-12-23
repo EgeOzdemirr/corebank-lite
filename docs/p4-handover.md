@@ -194,8 +194,7 @@ So far it serves `GET /api/v1/aml/customers/{customerId}/risk-score`, a customer
 `AML_ANALYST` and `AML_SUPERVISOR`, and the sanctions whitelist under `/api/v1/aml/sanctions-whitelist` (ADR-0031),
 whose notes `AUDIT_READ` may open too. Alerts, their dismissal and its review, and cases are under `/api/v1/aml/alerts`,
 `/api/v1/aml/dismissal-reviews` and `/api/v1/aml/cases` (ADR-0032), for the two AML roles only, except that `AUDIT_READ`
-may open notes; every other role gets
-403. aml-monitor has no service account: it calls no other
+may open notes, for the reason `AUDIT_SAMPLING` only; every other role gets 403. aml-monitor has no service account: it calls no other
 service with a token.
 
 **Realm roles** (ADR-0012), fixed names, conflicting roles never on one person:
@@ -207,7 +206,7 @@ service with a token.
 | `TRANSFER_REVERSE` | Staff: requests a reversal |
 | `ACCOUNT_ADMIN` | Staff: opens and reads accounts |
 | `USER_ADMIN` | Staff: manages customer logins, cannot grant roles |
-| `AUDIT_READ` | Staff or auditor: audit trail, chain verification, reconciliation runs; in aml-monitor, opening the note of a whitelist entry for a reason code (ADR-0031) |
+| `AUDIT_READ` | Staff or auditor: audit trail, chain verification, reconciliation runs; in aml-monitor, opening notes for the reason `AUDIT_SAMPLING` and downloading evidence packs (ADR-0031, ADR-0032, ADR-0034) |
 | `LEDGER_POSTING`, `ACCOUNT_LOOKUP`, `PAYMENT_INITIATION` | Service accounts only, never a person |
 | `OB_TPP` | Third party providers' clients |
 | `AML_ANALYST` | P4 staff: reads alerts and risk scores, triages alerts, works cases (`amlanalyst1`, `amlanalyst2`) |

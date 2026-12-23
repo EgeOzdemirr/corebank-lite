@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import io.github.egeozdemirr.corebank.aml.application.AccountHolders;
 import io.github.egeozdemirr.corebank.aml.application.DecideWhitelistEntryService;
 import io.github.egeozdemirr.corebank.aml.application.EraseWhitelistNotesService;
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
@@ -17,9 +18,15 @@ import io.github.egeozdemirr.corebank.aml.application.ProposeWhitelistEntryServi
 import io.github.egeozdemirr.corebank.aml.application.ReadWhitelistService;
 import io.github.egeozdemirr.corebank.aml.application.RevealWhitelistNoteService;
 import io.github.egeozdemirr.corebank.aml.application.WhitelistNotes;
+import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
+import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.AccountHolder;
+import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
+import io.github.egeozdemirr.corebank.aml.domain.staff.InvalidNoteException;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistConflictException;
@@ -41,6 +48,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Currency;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.LongStream;
@@ -65,6 +73,7 @@ class WhitelistIT {
 
     private static final Duration WAIT = Duration.ofSeconds(60);
     private static final int VALIDITY_DAYS = 30;
+    private static final DataReader OVERSEER = new DataReader(SUPERVISOR, true);
     private static final PageQuery FIRST_PAGE = new PageQuery(0, 100);
     private static final String ALERTS = EventCatalog.AML_ALERT_RAISED_V1.topic();
     private static final String WHITELIST = EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1.topic();
@@ -90,6 +99,8 @@ class WhitelistIT {
     private WhitelistNotes storedNotes;
     @Autowired
     private JdbcPersonalDataKeys keys;
+    @Autowired
+    private AccountHolders holders;
     @Autowired
     private Clock clock;
 
@@ -133,7 +144,7 @@ class WhitelistIT {
                 .param(proposed.id().value()).query().singleRow().values();
         assertThat(row).noneSatisfy(value -> assertThat(value instanceof byte[] bytes
                 ? new String(bytes, StandardCharsets.ISO_8859_1) : String.valueOf(value)).contains("Passport"));
-        assertThat(notes.reveal(proposed.id(), RevealReason.DECISION_REVIEW, SUPERVISOR).value()).isEqualTo(NOTE);
+        assertThat(notes.reveal(proposed.id(), RevealReason.DECISION_REVIEW, OVERSEER).value()).isEqualTo(NOTE);
         assertThat(published(EventCatalog.AML_WHITELIST_NOTE_REVEALED_V1.topic(),
                 proposed.subject().match().toString(), 1)).singleElement().satisfies(event -> {
                     assertThat(contracts.validate(EventCatalog.AML_WHITELIST_NOTE_REVEALED_V1, event)).isEmpty();
@@ -192,9 +203,22 @@ class WhitelistIT {
 
         assertThat(erased).isPositive();
         assertThat(protectedRows()).isEqualTo(protectedBefore - erased);
-        assertThatThrownBy(() -> notes.reveal(rejected.id(), RevealReason.AUDIT_SAMPLING, SUPERVISOR))
+        assertThatThrownBy(() -> notes.reveal(rejected.id(), RevealReason.AUDIT_SAMPLING, OVERSEER))
                 .isInstanceOf(WhitelistNotFoundException.class);
         assertThat(reads.entry(rejected.id())).isEqualTo(rejected);
+    }
+
+    @Test
+    void aProposalsNote_mayNotNameTheAccountsHolder() {
+        UUID account = UUID.randomUUID();
+        AlertId alert = alertOn(account);
+        holders.addIfAbsent(new AccountHolder(new AccountId(account), new EventId(UUID.randomUUID()),
+                Currency.getInstance("TRY"), new PartyName("Passport Shows")), clock.instant());
+
+        assertThatThrownBy(() -> propose(alert)).isInstanceOf(InvalidNoteException.class);
+
+        assertThat(jdbc.sql("SELECT count(*) FROM sanctions_whitelist WHERE account_id = ?").param(account)
+                .query(Integer.class).single()).isZero();
     }
 
     @Test

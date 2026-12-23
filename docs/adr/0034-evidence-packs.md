@@ -140,7 +140,7 @@ trail.
 
 `POST /api/v1/aml/cases/{id}/evidence-notes-key-reveals` and `.../evidence-parties-key-reveals`, with a reason code. An
 auditor's only reason is `AUDIT_SAMPLING`; any other is refused with `AUDIT_REASON_REQUIRED`, so the trail never shows them
-as if they had worked on a case. Each time is an `AmlEvidenceKeyRevealed` event with the part, stored in the transaction
+as if they had worked on a case. The same holds when they open a note over the API (ADR-0030): one rule for the same data. Each time is an `AmlEvidenceKeyRevealed` event with the part, stored in the transaction
 that reads the key. A destroyed key is answered with `EVIDENCE_KEY_NOT_KEPT`.
 
 ### The digest goes into the audit trail
@@ -180,7 +180,13 @@ and amounts, and a pack holds no free text.
   encrypted file and no key. Packs made between V13 and V15 have both parts in `personal-data.json.enc`; their key opens
   names and IBANs, so it is a parties' key in every respect, and `--open parties` opens the file.
 - **A note is treated as no personal data, and nothing proves that it is none.** Notes are refused if they hold an IBAN
-  or a TCKN (ADR-0032), but a name in free text is not recognised. It would stay readable for 8 years, for auditors too.
+  or a TCKN, or the name of a party of their alert or case (ADR-0032). What is left, readable for 8 years and for auditors
+  too: **the name of a third person**, whom nothing here knows; one word of a party's name, such as the surname alone; a
+  Turkish suffix written without its apostrophe; and a name this service did not connect with the alert when the
+  note was written, above all the sender's of an incoming transfer: P1's events name the beneficiary only.
+- **A refused note confirms a guess.** An analyst who writes a name into a note learns whether it is a party's, without
+  the recorded opening. The refusal is logged by its code only. Accepted: an analyst who takes the case on may open the
+  parties anyway, and the alternative, a warning instead of a refusal, would let the name in.
 - **A key that was given out can be kept.** Whoever was given one and stored it, with a copy of the pack, can read the
   file after the key was destroyed here. The audit trail says who was given it.
 - **A database backup holds the keys** until the backup is gone or the `AML_PII_KEYS` key that encrypted them is retired

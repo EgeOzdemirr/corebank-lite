@@ -2,12 +2,15 @@ package io.github.egeozdemirr.corebank.aml.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.aml.application.CheckNoteService;
 import io.github.egeozdemirr.corebank.aml.application.DecideWhitelistEntryService;
 import io.github.egeozdemirr.corebank.aml.application.ProposeWhitelistEntryService;
 import io.github.egeozdemirr.corebank.aml.application.ReadWhitelistService;
+import io.github.egeozdemirr.corebank.aml.application.RecordWhitelistProposalService;
 import io.github.egeozdemirr.corebank.aml.application.RevealWhitelistNoteService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
+import io.github.egeozdemirr.corebank.aml.domain.staff.PartyNameCheck;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistRules;
@@ -15,6 +18,7 @@ import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistStatus;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistValidity;
 import io.github.egeozdemirr.corebank.aml.infrastructure.sanctions.ShippedLists;
 import io.github.egeozdemirr.corebank.aml.infrastructure.security.SecurityConfig;
+import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryWhitelist;
 import io.github.egeozdemirr.corebank.aml.support.MutableClock;
 import io.github.egeozdemirr.corebank.aml.support.TestTokenConfiguration;
@@ -188,6 +192,9 @@ class WhitelistApiTest {
         });
         assertThat(log).contains("opened by auditor-1 for AUDIT_SAMPLING").doesNotContain(TestWhitelist.NOTE);
         assertThat(post(entry + "/note-reveals", "{}", auditor)).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(post(entry + "/note-reveals", "{\"reasonCode\":\"INVESTIGATION\"}", auditor))
+                .hasStatus(HttpStatus.UNPROCESSABLE_CONTENT).bodyJson().extractingPath("$.errorCode")
+                .isEqualTo("AUDIT_REASON_REQUIRED");
         assertThat(whitelist.reveals()).hasSize(1);
     }
 
@@ -234,12 +241,17 @@ class WhitelistApiTest {
     @EnableConfigurationProperties(TokenProperties.class)
     @Import({SecurityConfig.class, ProblemDetailSecurityHandler.class, TestTokenConfiguration.class,
             ProposeWhitelistEntryService.class, DecideWhitelistEntryService.class, ReadWhitelistService.class,
-            RevealWhitelistNoteService.class})
+            RevealWhitelistNoteService.class, RecordWhitelistProposalService.class, CheckNoteService.class})
     static class Configuration {
 
         @Bean
         InMemoryWhitelist inMemoryWhitelist() {
             return new InMemoryWhitelist();
+        }
+
+        @Bean
+        PartyNameCheck partyNameCheck() {
+            return new PartyNameCheck(new ConfiguredNameMatching().normaliser());
         }
 
         @Bean

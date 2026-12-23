@@ -1,8 +1,11 @@
 package io.github.egeozdemirr.corebank.aml.support;
 
+import io.github.egeozdemirr.corebank.aml.application.CheckNoteService;
+import io.github.egeozdemirr.corebank.aml.application.PartyNames;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.NameMatcher;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.NameNormaliser;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.Similarity;
+import io.github.egeozdemirr.corebank.aml.domain.staff.PartyNameCheck;
 import io.github.egeozdemirr.corebank.aml.infrastructure.sanctions.JaroWinklerTokenSimilarity;
 import io.github.egeozdemirr.corebank.aml.infrastructure.sanctions.SanctionsListsProperties;
 
@@ -15,6 +18,11 @@ public final class ConfiguredNameMatching {
 
     public NameNormaliser normaliser() {
         return normaliser;
+    }
+
+    /** The check of notes against the names somebody knows (ADR-0034). */
+    public static CheckNoteService noteCheck(PartyNames names) {
+        return new CheckNoteService(names, new PartyNameCheck(new ConfiguredNameMatching().normaliser()));
     }
 
     public NameMatcher matcher() {

@@ -1,7 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.application;
 
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
-import io.github.egeozdemirr.corebank.aml.domain.casework.CaseChange;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReturnReason;
@@ -11,7 +10,6 @@ import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import java.time.Clock;
-import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,17 +25,15 @@ public class DecideClosureService {
 
     private final Cases cases;
     private final TriagedAlerts alerts;
-    private final CaseRecord record;
-    private final CaseworkEvents events;
+    private final RecordCaseStepService steps;
     private final KeepEvidenceService evidence;
     private final Clock clock;
 
-    public DecideClosureService(Cases cases, TriagedAlerts alerts, CaseRecord record, CaseworkEvents events,
+    public DecideClosureService(Cases cases, TriagedAlerts alerts, RecordCaseStepService steps,
                                 KeepEvidenceService evidence, Clock clock) {
         this.cases = cases;
         this.alerts = alerts;
-        this.record = record;
-        this.events = events;
+        this.steps = steps;
         this.evidence = evidence;
         this.clock = clock;
     }
@@ -45,8 +41,7 @@ public class DecideClosureService {
     @Transactional
     public AmlCase approve(CaseId id, int reviewedVersion, StaffId supervisor) {
         AmlCase waiting = forChange(id);
-        AmlCase closed = store(waiting.approveClosure(reviewedVersion, undecided(waiting), now(supervisor)),
-                Optional.empty());
+        AmlCase closed = steps.record(waiting.approveClosure(reviewedVersion, undecided(waiting), now(supervisor)));
         evidence.keep(closed);
         return closed;
     }
@@ -54,8 +49,7 @@ public class DecideClosureService {
     @Transactional
     public AmlCase sendBack(CaseId id, int reviewedVersion, ReturnReason reason, JustificationNote note,
                             StaffId supervisor) {
-        return store(forChange(id).returnToReview(reviewedVersion, reason, now(supervisor)),
-                Optional.of(note));
+        return steps.record(forChange(id).returnToReview(reviewedVersion, reason, now(supervisor)), note);
     }
 
     private UndecidedAlerts undecided(AmlCase waiting) {
@@ -65,12 +59,6 @@ public class DecideClosureService {
 
     private AmlCase forChange(CaseId id) {
         return cases.findForChange(id).orElseThrow(() -> CaseRefusedException.noCase(id));
-    }
-
-    private AmlCase store(CaseChange change, Optional<JustificationNote> note) {
-        record.add(change, note);
-        events.changed(change);
-        return change.after();
     }
 
     private StaffAction now(StaffId supervisor) {

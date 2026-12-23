@@ -126,7 +126,8 @@ Context for AI assistants (and humans) working in this repository.
   also while a closure waits, and never hold up its approval; any other alert of the customer does. Code that decides
   where a sanctions alert belongs takes `SanctionsRepeats.lock` before any row lock. Every step is a row of the
   append-only `aml_case_step` and an event on `banking.aml.cases.v1`; notes are encrypted and refused if they hold an
-  IBAN or a TCKN.
+  IBAN, a TCKN or a party's name (`PartyNameCheck`; every note is stored through `CheckNoteService`). Whoever opens
+  protected data is a `DataReader`, whose `requireOwnReason` holds auditors to `AUDIT_SAMPLING` at every way to a note.
   Views show parties masked; `RevealCaseDataService` alone opens parties and notes, for a reason, with an
   `AmlPersonalDataRevealed` event in the same transaction. When parties are erased is derived by the retention job from
   every alert on the transfer (view `aml_alert_decision`), never written at closure. A report draft is put together
