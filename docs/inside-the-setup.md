@@ -116,7 +116,7 @@ transaction monitoring:
 | `reverser1` | `TRANSFER_REVERSE` | |
 | `accountadmin1` | `ACCOUNT_ADMIN` | |
 | `useradmin1` | `USER_ADMIN` | manages members of `customers` only; cannot grant roles |
-| `auditor1` | `AUDIT_READ` | |
+| `auditor1` | `AUDIT_READ` | opens the notes of whitelist entries in the AML API too, on the record (ADR-0031) |
 | `amlanalyst1`, `amlanalyst2` | `AML_ANALYST` | P4 (ADR-0028); no panel login until the panel has AML screens |
 | `amlsupervisor1` | `AML_SUPERVISOR` | P4 (ADR-0028); never also an analyst or a transfer role |
 

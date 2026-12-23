@@ -8,6 +8,12 @@ final class Roles {
     /** Approves what an analyst proposes; never the same person (segregation of duties). */
     static final String AML_SUPERVISOR = "AML_SUPERVISOR";
 
+    /**
+     * Internal audit, which must not depend on the people it audits: opens the notes of whitelist decisions (ADR-0031)
+     * and reads nothing else here; it finds the decisions in the audit trail.
+     */
+    static final String AUDIT_READ = "AUDIT_READ";
+
     private Roles() {
     }
 }

@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Test;
 class RiskScoreModelSettingsTest {
 
     @Test
-    void version1HalvesAnAlertsWeightEvery90Days() {
+    void version2HalvesAnAlertsWeightEvery90Days() {
         RiskScoreModel model = YamlSettings.bind("aml-rules.yml", "corebank.aml.risk-score.model",
                 RiskScoreProperties.Model.class).toModel();
 
-        assertThat(model).isEqualTo(new RiskScoreModel(1, Duration.ofDays(90)));
+        assertThat(model).isEqualTo(new RiskScoreModel(2, Duration.ofDays(90)));
     }
 }

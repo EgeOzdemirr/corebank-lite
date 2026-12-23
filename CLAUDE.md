@@ -98,7 +98,7 @@ Context for AI assistants (and humans) working in this repository.
   only, each in its publisher's XML format (OFAC SDN, UN consolidated, EU FSF), read by `SanctionsListSource`s that
   refuse a DOCTYPE, loaded at start-up into the append-only `sanctions_list_version` (a version per file SHA-256); an
   invalid list stops the start. Never add a real list or a command that downloads one. The customer risk score
-  (K20) adds every alert's rule weight, halved every half-life (`corebank.aml.risk-score.model`, versioned in
+  (K20) adds every alert's rule weight, a sanctions match once by its latest alert, halved every half-life (`corebank.aml.risk-score.model`, versioned in
   `aml-rules.yml`, registered in the append-only `risk_score_model`); the customer comes from `AccountOpened`, read
   by its own consumer (`corebank.aml-monitor.account-customers`, ids only), and an hourly job (`aml-risk-score`)
   stores each customer's score with its breakdown per alert. Names are compared after
@@ -112,7 +112,8 @@ Context for AI assistants (and humans) working in this repository.
   it from an alert, a supervisor who is somebody else approves. The database is the source of truth; `libs/outbox`
   feeds the compacted topic `banking.aml.whitelist.v1` (only aml-monitor may write it), which detection joins as a
   `KTable`, never a `GlobalKTable` (its thread cannot be replaced). A suppression is always published and counted, and
-  whatever is unclear raises the alert. The note is encrypted and enters no event, log or reply but its recorded opening.
+  whatever is unclear raises the alert. The note is encrypted and enters no event, log or reply but its recorded opening,
+  which `AUDIT_READ` may do too, and nothing else here: audit does not depend on the staff it audits.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and

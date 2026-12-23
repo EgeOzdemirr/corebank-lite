@@ -1,8 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.whitelist;
 
 import static io.github.egeozdemirr.corebank.aml.support.TestAlerts.alertRaised;
-import static io.github.egeozdemirr.corebank.aml.support.TestAlerts.payload;
-import static io.github.egeozdemirr.corebank.aml.support.TestAlerts.with;
+import static io.github.egeozdemirr.corebank.aml.support.TestAlerts.sanctionsPayload;
 import static io.github.egeozdemirr.corebank.aml.support.TestWhitelist.ANALYST;
 import static io.github.egeozdemirr.corebank.aml.support.TestWhitelist.NOTE;
 import static io.github.egeozdemirr.corebank.aml.support.TestWhitelist.SUPERVISOR;
@@ -28,7 +27,6 @@ import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistNotFoundException;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistStatus;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistSubject;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistValidity;
 import io.github.egeozdemirr.corebank.aml.infrastructure.persistence.JdbcPersonalDataKeys;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
@@ -44,7 +42,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.LongStream;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -215,14 +212,8 @@ class WhitelistIT {
     private AlertId alertOn(UUID account) {
         UUID alert = UUID.randomUUID();
         UUID event = UUID.randomUUID();
-        WhitelistSubject listed = TestWhitelist.subject();
-        Map<String, Object> sanctionsMatch = Map.of(
-                "groupingKey", account + "/" + listed.match().source() + "/" + listed.match().entry(),
-                "listSource", listed.match().source().name(), "listVersionId", listed.listVersion().toString(),
-                "listEntryId", listed.match().entry().value(), "similarity", "0.9312");
-        topics.publish(ALERTS, account.toString(), alertRaised(event, with(payload(
-                rulesInForce.definitionOf(SanctionsScreeningParameters.RULE), alert, account), "sanctionsMatch",
-                sanctionsMatch)), event);
+        topics.publish(ALERTS, account.toString(), alertRaised(event, sanctionsPayload(
+                rulesInForce.definitionOf(SanctionsScreeningParameters.RULE), alert, account)), event);
         await().atMost(WAIT).until(() -> jdbc.sql("SELECT count(*) FROM aml_alert_sanctions_match WHERE alert_id = ?")
                 .param(alert).query(Long.class).single() == 1);
         return new AlertId(alert);

@@ -19,7 +19,7 @@ import org.testcontainers.containers.Container.ExecResult;
  * A false sanctions match from its alert to its suppression (ADR-0031, K15), with the real services, rights and logins:
  * a payment to a name on the synthetic list raises an alert, an analyst proposes it for the whitelist, only a
  * supervisor can approve it, and later payments are suppressed on the record instead of raising alerts. The decisions
- * and the opening of the note reach the audit trail; the note reaches no log and no topic.
+ * and the openings of the note, an auditor's too, reach the audit trail; the note reaches no log and no topic.
  */
 class SanctionsWhitelistE2EIT {
 
@@ -30,6 +30,7 @@ class SanctionsWhitelistE2EIT {
     private static final String NOTE = "Synthetic passport shows 1991, the listed person was born in 1962.";
     private static final String ANALYST = "amlanalyst1";
     private static final String SUPERVISOR = "amlsupervisor1";
+    private static final String AUDITOR = "auditor1";
     private static final String SUPPRESSIONS = "banking.aml.suppressions.v1";
     private static final String KAFKA_ADMIN = "admin";
     private static final int CREATED = 201;
@@ -60,17 +61,30 @@ class SanctionsWhitelistE2EIT {
         assertThat(proposed.status()).as(proposed.body().toString()).isEqualTo(CREATED);
         String entry = proposed.text("whitelistEntryId");
         assertThat(client.approveWhitelistEntryAs(ANALYST, entry).status()).isEqualTo(FORBIDDEN);
-        Response note = client.revealWhitelistNoteAs(SUPERVISOR, entry);
+        Response note = client.revealWhitelistNoteAs(SUPERVISOR, entry, "DECISION_REVIEW");
         assertThat(note.text("note")).isEqualTo(NOTE);
         Response approved = client.approveWhitelistEntryAs(SUPERVISOR, entry);
         assertThat(approved.status()).as(approved.body().toString()).isEqualTo(OK);
 
         assertSuppressed(source, target, entry);
+        Response audited = assertAuditorOpensTheNoteOfTheRecordedDecision(approved, entry);
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.auditRecordsOfCorrelations(
-                proposed.correlationId(), note.correlationId(), approved.correlationId()))
+                proposed.correlationId(), note.correlationId(), approved.correlationId(),
+                audited.correlationId()))
                 .extracting(record -> record.get("event_type")).containsExactlyInAnyOrder("AmlWhitelistEntryChanged",
-                        "AmlWhitelistNoteRevealed", "AmlWhitelistEntryChanged"));
+                        "AmlWhitelistNoteRevealed", "AmlWhitelistEntryChanged", "AmlWhitelistNoteRevealed"));
         personalData.assertNotLogged(environment);
+    }
+
+    /** The auditor needs nobody of the AML staff: the audit trail names the entry, and its note opens by that id. */
+    private Response assertAuditorOpensTheNoteOfTheRecordedDecision(Response approved, String entry) {
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(client.auditRecordsOf(approved.correlationId()).body()
+                .toString()).contains(entry));
+        assertThat(client.approveWhitelistEntryAs(AUDITOR, entry).status()).isEqualTo(FORBIDDEN);
+        Response opened = client.revealWhitelistNoteAs(AUDITOR, entry, "AUDIT_SAMPLING");
+        assertThat(opened.status()).as(opened.body().toString()).isEqualTo(OK);
+        assertThat(opened.text("note")).isEqualTo(NOTE);
+        return opened;
     }
 
     /** Detection reads the approval from Kafka on its own, so payments go out until one meets it. */

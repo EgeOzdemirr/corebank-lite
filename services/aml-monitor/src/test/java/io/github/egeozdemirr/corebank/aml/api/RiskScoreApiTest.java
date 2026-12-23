@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.egeozdemirr.corebank.aml.application.ReadRiskScoreService;
 import io.github.egeozdemirr.corebank.aml.application.RiskScoreReader;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerAlert;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.risk.RiskScore;
 import io.github.egeozdemirr.corebank.aml.domain.risk.RiskScoreModel;
@@ -141,10 +142,10 @@ class RiskScoreApiTest {
         return "/api/v1/aml/customers/" + customer + "/risk-score";
     }
 
-    private static ScoredAlert alert(String rule, String weight, Instant detectedAt) {
-        return new ScoredAlert(new AlertId(UUID.randomUUID()),
+    private static CustomerAlert alert(String rule, String weight, Instant detectedAt) {
+        return new CustomerAlert(new ScoredAlert(new AlertId(UUID.randomUUID()),
                 new RuleReference(new RuleId(rule), new RuleVersion(1)), new RuleWeight(new BigDecimal(weight)),
-                detectedAt);
+                detectedAt), Optional.empty());
     }
 
     /** The production security and use case over a score kept in memory. */

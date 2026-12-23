@@ -32,8 +32,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The sanctions whitelist for AML staff (ADR-0031): proposing an entry, reading entries and opening a note, which takes
- * a reason and is logged and audited (ADR-0030). Supervisors decide in {@link WhitelistDecisionController}. Log lines
- * name ids and codes, never a note.
+ * a reason and is logged and audited (ADR-0030). Internal auditors may open a note too, and nothing else here.
+ * Supervisors decide in {@link WhitelistDecisionController}. Log lines name ids and codes, never a note.
  */
 @RestController
 @RequestMapping(WhitelistController.PATH)

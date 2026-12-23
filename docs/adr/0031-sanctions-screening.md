@@ -251,7 +251,7 @@ follow.
 Known limits:
 
 - **The weight, 2.00, is an assumption** for compliance to confirm. Every alert adds its weight to the customer's risk
-  score (ADR-0028), so repeats of one match, a false one included, raise the score each time.
+  score (ADR-0028); since 2026-12-23 the repeats of one match count once.
 - **Only the best match is reported.** A name that reaches the threshold against several entries, or against one person
   on several lists, names the most similar entry; at equal similarity, the first in the order OFAC, UN, EU.
 - **A payer's name is not screened with the payment.** Transfer events carry no payer name; the payer's own account was
@@ -293,7 +293,7 @@ A proposal needs a reason code and a note of 20 to 1000 characters (owner's deci
 take a sample of the decisions and make them again, and a code alone is not enough for that. The note can describe a
 person, so it is stored only in aml-monitor's database, encrypted under `AML_PII_KEYS`, and never enters an event or a
 log. No reply contains it except that of `POST .../note-reveals`, which needs a reason code, logs the opening and
-publishes `AmlWhitelistNoteRevealed`. The note is erased, in place, 8 years after its entry ended
+publishes `AmlWhitelistNoteRevealed`. AML staff may open a note, and so may internal audit (see the amendment below). The note is erased, in place, 8 years after its entry ended
 (`corebank.aml.whitelist.note-retention`); the decision stays.
 
 ### From the database to detection
@@ -330,9 +330,24 @@ line).
   found in the source system by the transfer id.
 - **The lists do not say why a person differs.** Dates of birth and nationalities are not stored here, so the analyst
   compares them in the publication itself.
-- **Auditors do not read notes.** `AUDIT_READ` opens nothing in aml-monitor; an audit sample is drawn from the audit
-  trail and its notes opened by AML staff.
 - **For compliance to confirm:** 365 days, 8 years, and the list of reason codes.
 
 Tests: `WhitelistEntryTest`, `WhitelistValuesTest`, `ListEntryDigestTest`, `WhitelistServicesTest`, `WhitelistApiTest`,
 `ScreeningTopologyTest`, `SanctionsAlertJsonTest`, `WhitelistIT`, `KafkaAccessControlE2EIT`, `SanctionsWhitelistE2EIT`.
+
+## Amendment: auditors open notes themselves (2026-12-23)
+
+The owner changed the whitelist's first version, in which only AML staff could open a note. **Internal audit is
+independent: an auditor's evidence must not depend on the people whose decisions are audited opening it.**
+
+- `AUDIT_READ` may call `POST /api/v1/aml/sanctions-whitelist/{id}/note-reveals`, as AML staff may. The same conditions
+  hold for everyone: a reason code is mandatory (`AUDIT_SAMPLING` for an audit sample), and each opening is logged and
+  published as `AmlWhitelistNoteRevealed`, so the audit trail shows the auditors' openings too.
+- **Nothing else.** Auditors read no whitelist entry, risk score or alert here and decide nothing. They draw their
+  sample from the audit trail, where every `AmlWhitelistEntryChanged` gives the entry's id, reason code, people and
+  times (ADR-0021), and open its note by that id.
+- **Known limit.** `auditor1`, the synthetic auditor, logs in with P1's demo password, not the AML staff's own
+  (ADR-0028). Whoever knows the demo password can therefore open a synthetic note, on the record. A real deployment
+  has no shared passwords.
+
+Tests: `WhitelistApiTest`, `SanctionsWhitelistE2EIT`.
