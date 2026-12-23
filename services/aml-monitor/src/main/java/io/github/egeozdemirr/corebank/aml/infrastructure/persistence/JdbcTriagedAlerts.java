@@ -27,14 +27,19 @@ class JdbcTriagedAlerts implements TriagedAlerts {
             " ORDER BY alert.detected_at, alert.alert_id LIMIT :limit OFFSET :offset";
     private static final String DISMISSED_FIRST =
             " ORDER BY dismissal.dismissed_at, alert.alert_id LIMIT :limit OFFSET :offset";
-    private static final String AWAITING_REVIEW = " dismissal.sampled AND dismissal.verdict IS NULL";
-    private static final Map<AlertStatus, String> CONDITIONS = Map.of(
-            AlertStatus.NEW,
-            " joined.alert_id IS NULL AND (dismissal.alert_id IS NULL OR dismissal.verdict = 'OVERTURNED')",
-            AlertStatus.DISMISSED,
-            " dismissal.alert_id IS NOT NULL AND dismissal.verdict IS DISTINCT FROM 'OVERTURNED'",
-            AlertStatus.IN_CASE,
-            " joined.alert_id IS NOT NULL");
+    private static final String NEW =
+            " joined.alert_id IS NULL AND (dismissal.alert_id IS NULL OR dismissal.verdict = 'OVERTURNED')";
+    private static final String DISMISSED =
+            " dismissal.alert_id IS NOT NULL AND dismissal.verdict IS DISTINCT FROM 'OVERTURNED'";
+    private static final String IN_CASE = " joined.alert_id IS NOT NULL";
+    private static final String TO_REVIEW = " dismissal.sampled AND dismissal.verdict IS NULL";
+    private static final String SELECT_WHERE = TriagedAlertRow.SELECT + " WHERE";
+    private static final Map<AlertStatus, Listing> LISTINGS = Map.of(
+            AlertStatus.NEW, new Listing(SELECT_WHERE + NEW + DETECTED_FIRST, COUNT + NEW),
+            AlertStatus.DISMISSED, new Listing(SELECT_WHERE + DISMISSED + DETECTED_FIRST, COUNT + DISMISSED),
+            AlertStatus.IN_CASE, new Listing(SELECT_WHERE + IN_CASE + DETECTED_FIRST, COUNT + IN_CASE));
+    private static final Listing AWAITING_REVIEW =
+            new Listing(SELECT_WHERE + TO_REVIEW + DISMISSED_FIRST, COUNT + TO_REVIEW);
 
     private final JdbcClient jdbc;
 
@@ -56,19 +61,23 @@ class JdbcTriagedAlerts implements TriagedAlerts {
 
     @Override
     public Page<TriagedAlert> withStatus(AlertStatus status, PageQuery page) {
-        return page(CONDITIONS.get(status), DETECTED_FIRST, page);
+        return page(LISTINGS.get(status), page);
     }
 
     @Override
     public Page<TriagedAlert> awaitingReview(PageQuery page) {
-        return page(AWAITING_REVIEW, DISMISSED_FIRST, page);
+        return page(AWAITING_REVIEW, page);
     }
 
-    private Page<TriagedAlert> page(String condition, String order, PageQuery page) {
-        List<TriagedAlert> alerts = jdbc.sql(TriagedAlertRow.SELECT + " WHERE" + condition + order)
+    private Page<TriagedAlert> page(Listing listing, PageQuery page) {
+        List<TriagedAlert> alerts = jdbc.sql(listing.page())
                 .param("limit", page.size())
                 .param("offset", page.offset())
                 .query(TriagedAlertRow::read).list();
-        return new Page<>(alerts, page, jdbc.sql(COUNT + condition).query(Long.class).single());
+        return new Page<>(alerts, page, jdbc.sql(listing.count()).query(Long.class).single());
+    }
+
+    /** The two fixed statements of one list: a page of it, and how many alerts it has. */
+    private record Listing(String page, String count) {
     }
 }
