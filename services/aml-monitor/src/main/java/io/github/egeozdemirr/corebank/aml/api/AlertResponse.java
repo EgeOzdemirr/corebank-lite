@@ -6,7 +6,6 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsMatch;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -42,11 +41,11 @@ public record AlertResponse(AlertSummaryResponse summary, String parameterDigest
 
     /** The listed entry a name matched, by its list's own id, and how alike the names are. */
     public record SanctionsMatchResponse(String listSource, String listEntryId, UUID listVersionId,
-                                         BigDecimal similarity) {
+                                         String similarity) {
 
         static SanctionsMatchResponse from(SanctionsMatch match) {
             return new SanctionsMatchResponse(match.source().name(), match.entry().value(),
-                    match.listVersion().value(), match.similarity().value());
+                    match.listVersion().value(), match.similarity().value().toPlainString());
         }
     }
 }

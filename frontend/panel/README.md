@@ -46,7 +46,9 @@ CI runs all of them in the job "Panel (Angular)".
 - `src/app/approvals/`, `src/app/reversals/`: the checkers' queue and the reversal queue.
 - `src/app/audit/`: the audit trail and the chain verification. Its page path is `/audit-trail`, because `/audit/`
   belongs to the gateway; a test checks every page path against the gateway paths and `proxy.conf.json`.
-- `src/app/transfers/transfer-decisions.ts`: every write, with its Idempotency-Key and the reading of the answer.
+- `src/app/aml/`: alerts, cases, dismissal reviews, the sanctions whitelist and a customer's risk score (ADR-0032).
+  `aml-actions.ts` sends the decisions, `reason-form.ts` asks for a reason code and a note.
+- `src/app/transfers/transfer-decisions.ts`: every write on transfers and reversals, with its Idempotency-Key and the reading of the answer.
 - `src/app/shared/`: paging, error messages (never a response body), amounts (decimal strings only grouped by
   thousands), the confirming button and the Idempotency-Keys.
 - `src/app/app.config.ts`: Keycloak, the token for gateway calls only, the router.

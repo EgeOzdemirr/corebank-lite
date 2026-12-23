@@ -187,12 +187,27 @@ Under `/api/v1/aml`, through the gateway:
 | `POST /cases/{id}/party-reveals` | analyst (assigned), supervisor |
 | `POST /cases/{id}/note-reveals`, `POST /alerts/{id}/dismissal-note-reveals` | analyst, supervisor, auditor |
 
+Amounts, scores and similarities are strings, so that their places survive a browser's numbers.
+
 An alert's detail names the version of its rule, the digest of its parameters, and the events and transfers that
 triggered it.
 
+### In the panel
+
+The panel has a page for the alert queue and each alert, for cases and each case, for the sampled dismissals, for the
+sanctions whitelist and for a customer's risk score (ADR-0022). A supervisor's list of cases opens with the closures
+that wait. A case shows the customer's undecided alerts above every decision, and its approval button stays disabled
+while there is one or while the list is not known; the service refuses in any case. Whether to offer an action is
+decided from the token's roles and the person's id, and the service decides again.
+
+Parties are masked until they are opened for a reason, transfer by transfer, and so are notes. What was opened lives in
+the page only and is gone with the next alert or case. Note fields turn the browser's spelling check off, because some
+browsers send what they check to their maker. These calls carry no `Idempotency-Key`: after an unknown outcome the panel
+says to reload and look, not to try again.
+
 ## Not in this step
 
-- **The panel's screens** (step 17) and **evidence packs** (step 18).
+- **Evidence packs** (step 18).
 
 ## Consequences
 

@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 /** A case as it stands. A decision on its closure names this version. */
 public record CaseResponse(UUID caseId, UUID accountId, @Nullable UUID customerId, CaseStatus status, int version,
                            String openedBy, Instant openedAt, @Nullable String assignedTo,
-                                   @Nullable ClosureResponse closure) {
+                           @Nullable ClosureResponse closure) {
 
     static CaseResponse from(AmlCase found) {
         return new CaseResponse(found.id().value(), found.account().value(),

@@ -1822,3 +1822,6 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   a closure could be approved while new alerts on the same customer waited unseen. The ADR listed both as consequences;
   no test could fail, because the code did what it said. **Found by** the owner's review of the decisions. The reason
   given turned out to be weak: reading the customer when it is needed, instead of storing it, answers it.
+- **AML screens (P4, PR 17, 2026-12-23).** The AML API returned amounts as JSON numbers, so a browser would have shown
+  `1500.00` as `1500`; its tests compared numbers and passed. **Found** when the panel's rule for amounts (strings only)
+  met the API. Amounts, scores and similarities are strings now.

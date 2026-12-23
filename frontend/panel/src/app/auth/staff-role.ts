@@ -7,6 +7,8 @@ export const STAFF_ROLES = [
   'TRANSFER_REVERSE',
   'ACCOUNT_ADMIN',
   'AUDIT_READ',
+  'AML_ANALYST',
+  'AML_SUPERVISOR',
 ] as const;
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -16,6 +18,8 @@ export const STAFF_ROLE_DUTIES: Readonly<Record<StaffRole, string>> = {
   TRANSFER_REVERSE: 'Request the reversal of a posted transfer',
   ACCOUNT_ADMIN: 'See every account and its balance',
   AUDIT_READ: 'Read the audit records, with IBANs and names masked',
+  AML_ANALYST: 'Dismiss alerts, work cases and propose how they close',
+  AML_SUPERVISOR: 'Approve what an analyst proposes, and review a sample of dismissed alerts',
 };
 
 export function staffRolesAmong(grantedRoles: readonly string[]): StaffRole[] {

@@ -80,6 +80,7 @@ Context for AI assistants (and humans) working in this repository.
   topic, an event field, a role or an ACL updates it. `docs/inside-the-setup.md`: how the compose setup works.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
   which forwards `/api/` and `/audit/` to the gateway (ADR-0020, ADR-0022). npm, not Maven; Node >= 24.15.
+  Its AML pages (`src/app/aml`, ADR-0032) keep opened parties and notes in the page only, never in storage or an address.
 - P4 (ADR-0028), added step by step: `services/aml-monitor/` (transaction monitoring: Kafka Streams detection, a
   plain consumer that stores alerts under ADR-0010, sanctions screening, risk score, cases; HTTP 8085, management
   8096, database `corebank_aml`, JDBC only), `services/itgc-controls/` (IT general controls, independent of the systems it
