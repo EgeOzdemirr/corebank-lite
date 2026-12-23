@@ -112,6 +112,15 @@ COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d
   scripts/verify-evidence-pack.sh ~/Downloads/case-<case id>.zip
 ```
 
+The notes, names and IBANs are in the pack encrypted, under a key that is destroyed when their retention period ends;
+the pack can be checked before and after. `--open` asks for the key as `amlsupervisor1`, on record, and prints them:
+
+```bash
+COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
+  COREBANK_AML_USER_PASSWORD=$(grep '^COREBANK_AML_USER_PASSWORD=' .env | cut -d= -f2-) \
+  scripts/verify-evidence-pack.sh --open ~/Downloads/case-<case id>.zip
+```
+
 ## Architecture
 
 ```mermaid

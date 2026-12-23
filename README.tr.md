@@ -116,6 +116,15 @@ COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d
   scripts/verify-evidence-pack.sh ~/Downloads/case-<vaka kimliği>.zip
 ```
 
+Notlar, adlar ve IBAN'lar pakette şifreli durur; anahtarları, saklama süreleri dolunca imha edilir. Paket bundan önce de
+sonra da doğrulanabilir. `--open`, anahtarı kayda geçerek `amlsupervisor1` olarak ister ve içeriği yazdırır:
+
+```bash
+COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
+  COREBANK_AML_USER_PASSWORD=$(grep '^COREBANK_AML_USER_PASSWORD=' .env | cut -d= -f2-) \
+  scripts/verify-evidence-pack.sh --open ~/Downloads/case-<vaka kimliği>.zip
+```
+
 ## Mimari
 
 ```mermaid

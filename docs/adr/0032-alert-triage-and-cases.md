@@ -228,7 +228,7 @@ says to reload and look, not to try again.
 ## Alternatives
 
 - **Storing the report draft.** Needed if it could be edited or sent. A copy would hold the parties a second time and
-  need its own erasure; the evidence pack with its digest (ADR-0034) is the fixed copy, without the parties.
+  need its own erasure; the evidence pack with its digest (ADR-0034) is the fixed copy, with the parties encrypted.
 - **A status column on the alert.** One query less, but the append-only table would need updates, and a status could
   contradict the decision behind it.
 - **A second person for every dismissal (K10 b).** The strongest control, and most of the supervisor's day spent on

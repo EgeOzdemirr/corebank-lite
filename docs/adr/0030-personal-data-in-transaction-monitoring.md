@@ -200,3 +200,10 @@ a report is kept as long as one with a report draft. The view `aml_alert_decisio
 
 Full values are opened through a case, by its assigned analyst or a supervisor, with a reason code; each opening is
 logged and is an event in the audit trail.
+
+## Amendment: the copy in evidence packs (2026-12-23)
+
+ADR-0034 puts a closed case's notes and parties into its evidence pack, which must never change. They are encrypted there
+with a key of the case's own, and that key is destroyed at the same time as the parties here are erased: 90 days after a
+false positive, 8 years after any other outcome. It is stored under `AML_PII_KEYS` in `aml_evidence_key.encrypted_key`,
+bound to the case's id, and counted by the gauge that says which key still protects something.
