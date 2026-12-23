@@ -59,13 +59,40 @@ in any copy.
 
 - **The manifest names the encrypted file's digest**, like every other file's. It does not have the digest of the text:
   with it, anyone could test a guess of a name or a note for ever.
-- **The format is OpenSSL's** (`openssl enc -aes-256-ctr -pbkdf2 -iter 600000`; the manifest says so), so a holder of
-  the key needs neither this service nor its code to read a pack years later. The key is 256 random bits. The mode does
-  not detect changes, which the manifest's digest does before anything is decrypted.
+- **The format is OpenSSL's**, so a holder of the key needs neither this service nor its code to read a pack years later:
+  `openssl enc -d -aes-256-ctr -pbkdf2 -md sha256 -iter 600000`. The manifest names the cipher and the iterations.
+
+  | Parameter | Value |
+  | --- | --- |
+  | Cipher | AES-256 in counter mode (CTR) |
+  | Pass phrase | the case's key: 256 random bits, as 64 hexadecimal digits |
+  | Derivation | PBKDF2 with HMAC-SHA-256, 600 000 iterations; not OpenSSL's old `EVP_BytesToKey` |
+  | Salt | 8 random bytes for every file, in its header after `Salted__` (the length the format fixes) |
+  | Derived | 48 bytes: the AES key (32) and the initialisation vector (16) |
+
+  `OpenSslEncryptionTest` opens a file with the real `openssl` and these parameters, and with no others.
+- **The vector is derived, not drawn at random**, because the format has no place for another one. SonarCloud's rule S3329
+  objects; the exception is in the code, on that one method, with its reason. No pair of AES key and vector is used twice:
+  each file has a new salt and each key one file. A random vector would need `openssl -K`, which shows the key in the
+  process list of the machine that opens the pack.
 - **The key** is in `aml_evidence_key` (V13), encrypted with `AML_PII_KEYS` and bound to its case (ADR-0014).
 - The parties are those the case could show at its closure. Parties the hold job had not kept yet are read from the
   hold; a transfer without parties says why (`UNAVAILABLE`, `ERASED`). The name of an account's holder is not a
   transfer's party and is not in the pack.
+
+### Compensating control: `openssl enc` does not authenticate
+
+**The encryption keeps the file secret and does not prove it unchanged.** `openssl enc` offers no authenticated mode.
+In CTR mode, whoever changes a bit of the file changes that bit of the text, without the key, and `openssl` decrypts it
+without an error. The integrity of the encrypted part comes from two other controls, and only from them:
+
+1. **The manifest has the SHA-256 of the encrypted file.** A changed file does not match it.
+2. **The manifest's own SHA-256 is in the audit trail's hash chain**, in a database aml-monitor cannot reach. A forger
+   who also writes a new manifest and new sums has a pack that agrees with itself and not with the trail.
+
+`scripts/verify-evidence-pack.sh` checks both before it decrypts anything, and prints nothing of a pack that fails.
+`VerifyEvidencePackScriptTest` shows both cases, with and without a new manifest. Whoever decrypts the file by hand,
+without the script, has to check the digests first; without that, what they read proves nothing.
 
 ### When the key is destroyed
 
@@ -139,7 +166,7 @@ and amounts, and a pack holds no free text.
   decided and not why.
 - **Encrypting with `AML_PII_KEYS`.** No second key, but one key for many cases can only be destroyed for all of them.
 - **An encrypted ZIP entry or PDF.** Common tools open them, but their key handling is weaker or differs by tool.
-- **AES-GCM.** Detects changes by itself, but `openssl enc` cannot read it, and the manifest's digest detects them.
+- **AES-GCM.** Detects changes by itself, but `openssl enc` cannot read it; the compensating control above detects them.
 - **Masked parties in the pack.** A masked name with a transfer id and a date is still personal data, and could not be
   erased.
 - **Object storage with a retention lock.** The usual choice for many large files; one more system for a few kilobytes

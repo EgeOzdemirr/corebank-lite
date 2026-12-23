@@ -42,6 +42,9 @@ class VerifyEvidencePackScriptTest {
     private static final int CONFLICT = 409;
     private static final String NOT_KEPT = "{\"errorCode\":\"EVIDENCE_KEY_NOT_KEPT\"}";
 
+    private static final String MANIFEST = "manifest.json";
+    private static final String SUMS = "SHA256SUMS";
+
     private final EvidenceKey key = EvidenceKey.random();
     private final EvidencePack pack = new ZipEvidencePackFormat(JsonMapper.builder().build(), "unknown").pack(
             TestEvidence.of(ClosureOutcome.STR_DRAFTED, ClosureReason.LISTED_PARTY), key);
@@ -97,6 +100,36 @@ class VerifyEvidencePackScriptTest {
         assertThat(directory.getParent().resolve("outside.csv")).doesNotExist();
     }
 
+    /**
+     * The encryption does not notice a change (OpenSslEncryptionTest), so these two do: the manifest's digest of the
+     * encrypted file and, for a forger who makes a new manifest too, the manifest's own digest in the audit trail.
+     */
+    @Test
+    void aChangedEncryptedPart_isCaughtByTheManifest_andWithANewManifestByTheAuditTrail() throws IOException {
+        Map<String, byte[]> forged = PackFiles.of(pack);
+        String original = Sha256Digest.of(forged.get(PersonalDataFile.NAME)).hex();
+        forged.get(PersonalDataFile.NAME)[forged.get(PersonalDataFile.NAME).length - 1] ^= 1;
+        Map<String, String> environment = gateway(OK, "{\"key\":\"" + key.hex() + "\"}");
+
+        Result oldManifest = script.run(environment, OPEN, script.save(PackFiles.zip(forged)).toString());
+        assertThat(oldManifest.exitCode()).isEqualTo(MISMATCH);
+        assertThat(oldManifest.output()).contains(PersonalDataFile.NAME).doesNotContain(TestCasework.TEXT);
+
+        String changed = Sha256Digest.of(forged.get(PersonalDataFile.NAME)).hex();
+        replace(forged, MANIFEST, original, changed);
+        String forgedDigest = Sha256Digest.of(forged.get(MANIFEST)).hex();
+        replace(forged, SUMS, original, changed);
+        replace(forged, SUMS, digest, forgedDigest);
+        String forgery = script.save(PackFiles.zip(forged)).toString();
+
+        assertThat(script.run(Map.of(), forgery, forgedDigest).exitCode())
+                .as("the forged pack agrees with itself").isEqualTo(VERIFIED);
+        Result newManifest = script.run(environment, OPEN, forgery);
+        assertThat(newManifest.exitCode()).as("but not with the audit trail").isEqualTo(MISMATCH);
+        assertThat(newManifest.output()).contains("not the one the audit trail recorded")
+                .doesNotContain(TestCasework.TEXT);
+    }
+
     @Test
     void theKey_opensTheNotesAndTheParties() {
         Result opened = script.run(Map.of(KEY, key.hex()), OPEN, file, digest);
@@ -146,6 +179,12 @@ class VerifyEvidencePackScriptTest {
 
         assertThat(failed.exitCode()).isEqualTo(MISMATCH);
         assertThat(failed.output()).contains("SOMETHING_ELSE").doesNotContain("cannot be read any more");
+    }
+
+    private static void replace(Map<String, byte[]> files, String name, String old, String replacement) {
+        String text = PackFiles.text(files, name);
+        assertThat(text).contains(old);
+        files.put(name, text.replace(old, replacement).getBytes(StandardCharsets.UTF_8));
     }
 
     /** Keycloak, the audit trail with this pack's digest, and aml-monitor answering for the key. */
