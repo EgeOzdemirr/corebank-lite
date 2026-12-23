@@ -45,6 +45,9 @@ class TransactionMonitoringE2EIT {
     /** The consumer that records each account's customer for the risk score (ADR-0028), on P1's opening topic. */
     private static final Pattern ACCOUNT_CUSTOMERS_CONSUMING = Pattern.compile(
             "^corebank_consumer_consuming\\{[^}]*listener=\"account-customers\"[^}]*} 1\\.0$", Pattern.MULTILINE);
+    /** The consumer that keeps each account's holder for re-screening (ADR-0031), on the same topic. */
+    private static final Pattern ACCOUNT_HOLDERS_CONSUMING = Pattern.compile(
+            "^corebank_consumer_consuming\\{[^}]*listener=\"account-holders\"[^}]*} 1\\.0$", Pattern.MULTILINE);
     /** The deduplication store's changelog (ADR-0010), named after the application id. */
     private static final String SEEN_EVENT_IDS = "corebank.aml-monitor.detection-seen-event-ids-changelog";
     private static final String REPARTITION = "corebank.aml-monitor.detection-account-activity-repartition";
@@ -83,6 +86,12 @@ class TransactionMonitoringE2EIT {
     void accountCustomers_consumeTheOpeningsAsItsOwnUser() {
         await().atMost(EVENTUAL).untilAsserted(() -> assertThat(prometheus())
                 .containsPattern(ACCOUNT_CUSTOMERS_CONSUMING));
+    }
+
+    @Test
+    void accountHolders_areReadFromTheOpeningsAsItsOwnUser() {
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(prometheus())
+                .containsPattern(ACCOUNT_HOLDERS_CONSUMING));
     }
 
     @Test

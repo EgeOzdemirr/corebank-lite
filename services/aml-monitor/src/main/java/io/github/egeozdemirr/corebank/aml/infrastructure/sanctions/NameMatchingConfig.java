@@ -2,10 +2,13 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.sanctions;
 
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.HolderRescreening;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.NameMatcher;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.NameNormaliser;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.PartyScreening;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsScreening;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ScreeningBasis;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -32,5 +35,13 @@ class NameMatchingConfig {
                                   NameMatcher nameMatcher) {
         return new PartyScreening(rulesInForce.definitionOf(SanctionsScreeningParameters.RULE),
                 new SanctionsScreening(nameNormaliser, nameMatcher, lists.inOrder()));
+    }
+
+    /** Account holders again, with the same rule version and lists (ADR-0031, K7). */
+    @Bean
+    HolderRescreening holderRescreening(PartyScreening partyScreening, ListedEntries listedEntries,
+                                        RuleSet rulesInForce, SanctionsListsInForce lists) {
+        return new HolderRescreening(partyScreening, listedEntries, ScreeningBasis.of(
+                rulesInForce.definitionOf(SanctionsScreeningParameters.RULE), lists.inOrder()));
     }
 }

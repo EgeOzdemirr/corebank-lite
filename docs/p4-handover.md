@@ -147,7 +147,10 @@ Its party hold (ADR-0030) reads `banking.transfers.posted.v1` as well, in the gr
 the topic and the prefix are granted above, so it needs no grant of its own. It holds every transfer's IBANs and
 beneficiary name for 96 hours, encrypted under `AML_PII_KEYS`, and keeps those of alerted transfers. Its risk score
 reads `banking.accounts.opened.v1` in the group `corebank.aml-monitor.account-customers` and keeps only each account's
-customer id, never the holder's name or the IBAN; it needs no grant of its own either.
+customer id, never the holder's name or the IBAN; it needs no grant of its own either. Sanctions re-screening reads the
+same topic in the group `corebank.aml-monitor.account-holders` and keeps each account holder's name, encrypted under
+`AML_PII_KEYS`, to compare it with a new list version (ADR-0031). P1 publishes no event for a closed account or a
+changed name, so a stored name is neither erased nor updated yet (ADR-0030).
 
 audit-service reads the prefix `banking.aml.`, so P4's events enter the hash chain. A rule that needs another topic
 adds its grant in the change that uses it.
