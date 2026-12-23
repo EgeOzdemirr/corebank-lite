@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.application;
 
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.JustificationNote;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
 import java.time.Instant;
 import java.util.Optional;

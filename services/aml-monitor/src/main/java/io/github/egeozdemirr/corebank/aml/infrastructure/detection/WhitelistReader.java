@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.StaffId;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistApproval;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
 import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.CheckedEvents;

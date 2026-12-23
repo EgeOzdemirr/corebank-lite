@@ -1,8 +1,8 @@
 package io.github.egeozdemirr.corebank.aml.application;
 
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.JustificationNote;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.StaffId;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistValidity;
 

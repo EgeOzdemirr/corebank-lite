@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-alert-triaged.v1.json",
+  "title": "AmlAlertTriaged v1",
+  "description": "Published to banking.aml.alert-triage.v1 when an analyst dismisses an alert and when a supervisor reviews a sampled dismissal (ADR-0032), with the dismissal's whole state. An alert that goes into a case is announced by AmlCaseChanged. The envelope's actorUserId is who decided. Partition key: payload.accountId. Identifiers and codes only: the analyst's note stays in aml-monitor's database, encrypted.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlAlertTriaged"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedPayloadV1",
+      "type": "object",
+      "properties": {
+        "alertId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The alert decided about; never a sanctions alert."
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The account the alert is on."
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "DISMISSED",
+            "DISMISSAL_UPHELD",
+            "DISMISSAL_OVERTURNED"
+          ],
+          "description": "What was decided now; after DISMISSAL_OVERTURNED the alert can only go into a case."
+        },
+        "reasonCode": {
+          "type": "string",
+          "enum": [
+            "EXPECTED_ACTIVITY",
+            "KNOWN_COUNTERPARTY",
+            "ALREADY_REVIEWED",
+            "DATA_ERROR"
+          ],
+          "description": "Why the alert was dismissed."
+        },
+        "sampledForReview": {
+          "type": "boolean",
+          "description": "Whether a supervisor has to review the dismissal."
+        },
+        "dismissedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The analyst who dismissed the alert."
+        },
+        "dismissedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it was dismissed."
+        },
+        "reviewedBy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The supervisor who reviewed the dismissal, never who made it; null until then."
+        },
+        "reviewedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "When it was reviewed; null until then."
+        }
+      },
+      "required": [
+        "alertId",
+        "accountId",
+        "decision",
+        "reasonCode",
+        "sampledForReview",
+        "dismissedBy",
+        "dismissedAt",
+        "reviewedBy",
+        "reviewedAt"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "DISMISSED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reviewedBy": {
+                "type": "null"
+              },
+              "reviewedAt": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reviewedBy": {
+                "type": "string"
+              },
+              "reviewedAt": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

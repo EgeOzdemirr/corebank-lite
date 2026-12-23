@@ -22,14 +22,16 @@ public class StoreAlertService {
     private final ProcessedEvents processedEvents;
     private final RuleVersionStore ruleVersions;
     private final SanctionsMatches sanctionsMatches;
+    private final CollectRepeatsService repeats;
     private final Clock clock;
 
     public StoreAlertService(AlertStore alerts, ProcessedEvents processedEvents, RuleVersionStore ruleVersions,
-                             SanctionsMatches sanctionsMatches, Clock clock) {
+                             SanctionsMatches sanctionsMatches, CollectRepeatsService repeats, Clock clock) {
         this.alerts = alerts;
         this.sanctionsMatches = sanctionsMatches;
         this.processedEvents = processedEvents;
         this.ruleVersions = ruleVersions;
+        this.repeats = repeats;
         this.clock = clock;
     }
 
@@ -42,7 +44,7 @@ public class StoreAlertService {
         return add(eventId, alert);
     }
 
-    /** An R05 alert, stored with the listed entry it matched (ADR-0031). */
+    /** An R05 alert, stored with the listed entry it matched (ADR-0031); it joins the case on that match, if any. */
     @Transactional
     public boolean store(EventId eventId, SanctionsAlert sanctionsAlert) {
         Alert alert = sanctionsAlert.alert();
@@ -52,6 +54,7 @@ public class StoreAlertService {
         boolean added = add(eventId, alert);
         if (added) {
             sanctionsMatches.add(sanctionsAlert);
+            repeats.collect(sanctionsAlert.groupingKey());
         }
         return added;
     }

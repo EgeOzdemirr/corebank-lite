@@ -20,7 +20,7 @@ import io.github.egeozdemirr.corebank.aml.application.WhitelistNotes;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.JustificationNote;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.NoteRevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistConflictException;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
@@ -205,7 +205,7 @@ class WhitelistIT {
 
     private WhitelistEntry propose(AlertId alert) {
         return proposals.propose(new ProposeWhitelistEntryCommand(alert, WhitelistReason.DIFFERENT_BIRTH_DATE,
-                new JustificationNote(NOTE), new WhitelistValidity(VALIDITY_DAYS), ANALYST));
+                JustificationNote.of(NOTE), new WhitelistValidity(VALIDITY_DAYS), ANALYST));
     }
 
     /** A stored alert on the account and the first shipped entry, as detection raises it. */

@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.aml.domain.whitelist;
+package io.github.egeozdemirr.corebank.aml.domain.staff;
 
 import java.util.Objects;
 

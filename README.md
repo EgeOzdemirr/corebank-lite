@@ -143,7 +143,7 @@ flowchart LR
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
 | `services/open-banking-service` | done | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, account information (accounts, balances, transactions) checked again against the consent and account-service on every read, and payment initiation: payments the customer authorises become transfers through transfer-service's payment initiation API, followed live, with the payee encrypted and erased once final (ADR-0026) |
 | `frontend/panel` | done | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
-| `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, dead-letters invalid events, and raises and stores the alerts of rules R01-R06 (structuring, pass-through, dormant and new accounts, sanctions screening, round trips) with their rule versions, and keeps each customer's risk score with its breakdown, which AML staff (`AML_ANALYST`, `AML_SUPERVISOR`) read through the gateway. A false sanctions match can be whitelisted: an analyst proposes, a supervisor approves, and later matches are recorded as suppressed; when a list changes, every account holder is screened again (ADR-0031) |
+| `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, dead-letters invalid events, and raises and stores the alerts of rules R01-R06 (structuring, pass-through, dormant and new accounts, sanctions screening, round trips) with their rule versions, and keeps each customer's risk score with its breakdown, which AML staff (`AML_ANALYST`, `AML_SUPERVISOR`) read through the gateway. A false sanctions match can be whitelisted: an analyst proposes, a supervisor approves, and later matches are recorded as suppressed; when a list changes, every account holder is screened again (ADR-0031). An alert is dismissed by one analyst with a reason (a sample is reviewed; never a sanctions alert) or worked as a case, whose closure a supervisor who has not worked on it approves (ADR-0032) |
 | `services/itgc-controls` | planned (P4) | IT general controls of P1 and of the monitoring, independent of what they test, with evidence packs (ADR-0028) |
 | `tools/synthetic-generator` | in progress (P4) | Synthetic events with labelled suspicious patterns, so P4 runs and is measured without P1 (ADR-0028). It writes accounts and posted transfers, checked against the schemas and the same for a seed, with structuring, pass-through, dormant and new account patterns and their near misses, to files or to Kafka |
 | `infra/k8s` | done | Kustomize manifests of the services, run locally on kind (ADR-0027) |
@@ -339,6 +339,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0029: A database role per service](docs/adr/0029-a-database-role-per-service.md)
 - [ADR-0030: Personal data in transaction monitoring](docs/adr/0030-personal-data-in-transaction-monitoring.md)
 - [ADR-0031: Sanctions screening against synthetic lists in the publishers' formats](docs/adr/0031-sanctions-screening.md)
+- [ADR-0032: Alert triage and cases with a second person's approval](docs/adr/0032-alert-triage-and-cases.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -552,7 +553,7 @@ criteria:
 | Criterion | State |
 | --- | --- |
 | Precision and recall of every rule, measured on labelled synthetic data, in a table here | in progress: R01-R06 measured in every build ([docs/aml-evaluation.md](docs/aml-evaluation.md)); the table comes here when P4 closes |
-| An alert's detail shows the transactions that triggered it and the version of its rule | open |
+| An alert's detail shows the transactions that triggered it and the version of its rule | in progress: `GET /api/v1/aml/alerts/{id}` does; the panel's screen follows |
 | Every segregation of duties conflict and unapproved change added on purpose is found by the controls | open |
 | An evidence pack's digest matches when it is computed again | open |
 

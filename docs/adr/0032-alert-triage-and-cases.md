@@ -1,0 +1,150 @@
+# ADR-0032: Alert triage and cases with a second person's approval
+
+- **Status:** Accepted (triage, cases and their events)
+- **Date:** 2026-12-23
+- **Builds on:** ADR-0007 (outbox), ADR-0028 (aml-monitor), ADR-0030 (personal data), ADR-0031 (sanctions screening)
+
+## Context
+
+Detection raises alerts and stores them for good (ADR-0028). Someone has to say what each of them means, and that
+decision is what a regulator or an auditor asks about later: who looked at it, what they concluded, why, and who else
+agreed. The P4 guide asks for the way from an alert to a case, its review and its closure, with a mandatory reason and
+a second person's approval, or a draft of a suspicious transaction report.
+
+Two facts shape the design. A name that matches a sanctions list raises an alert on every payment (the owner's decision
+of 2026-12-22), so one customer can fill the queue with repeats of one question. And false positives are the normal
+result of screening, so closing them must be cheap where that is safe and controlled where it is not.
+
+## Decision
+
+### An alert has no status of its own
+
+`aml_alert` stays append-only. Where an alert stands follows from the decisions about it, in tables of their own (V9):
+
+| Status | When |
+| --- | --- |
+| `NEW` | nothing was decided, or a supervisor overturned its dismissal |
+| `DISMISSED` | one analyst dismissed it (`aml_alert_dismissal`) |
+| `IN_CASE` | it joined a case (`aml_case_alert`) |
+
+An alert is dismissed or in one case, never both. Both decisions lock the alert's row first, and triggers refuse the
+combination.
+
+### Dismissal by one analyst, with a sample for the supervisor (K10)
+
+An analyst dismisses an alert with a reason code and a note. About one dismissal in ten
+(`corebank.aml.casework.dismissal-review-percent`) is drawn for a supervisor's review when it is made. The draw is
+random and not derived from the alert, and no answer to an analyst says whether an alert was drawn. The supervisor, who
+is never the analyst, upholds the dismissal or overturns it. An overturned dismissal stays on record, and its alert can
+only go into a case: the same shortcut is not offered twice.
+
+**A sanctions alert (R05) is never dismissed by one person** (the owner's decision of 2026-12-23). It is closed only
+through a case. Whitelisting a match takes two people (K15); a dismissal by one would have been the way around that.
+
+### Cases
+
+A case examines alerts on **one account**. An analyst opens it from an alert and may add others on the same account.
+
+```
+OPEN --assignment--> UNDER_REVIEW --closure proposal--> PENDING_CLOSURE --approval--> CLOSED
+                          ^                                    |
+                          +--------------- return -------------+
+```
+
+- **Assignment.** An analyst takes a case on, or over from a colleague; nobody assigns one to somebody else. aml-monitor
+  cannot ask Keycloak who is an analyst, and does not need to: the caller's token says so.
+- **Closure proposal.** Only the assigned analyst proposes one, with an outcome, a reason code of that outcome and a
+  note.
+- **Approval or return.** A supervisor approves, or sends the case back with a reason code and a note. Both name the
+  version of the case they looked at; if it has changed since, the answer is 409 `CASE_CHANGED`.
+
+| Outcome | Reason codes |
+| --- | --- |
+| `FALSE_POSITIVE` | `EXPECTED_ACTIVITY`, `NOT_THE_LISTED_PARTY`, `DATA_ERROR` |
+| `TRUE_POSITIVE_NO_REPORT` | `SOURCE_OF_FUNDS_DOCUMENTED`, `PURPOSE_DOCUMENTED` |
+| `STR_DRAFTED` | `UNEXPLAINED_ACTIVITY`, `LISTED_PARTY` |
+
+The codes are proposals, to be confirmed by the bank's compliance function, as the whitelist's are.
+
+**The second person.** Whoever approves or returns a closure has not worked on the case: not opened it, had it, added an
+alert or a note, or proposed the closure, at any time. That is stricter than "not the proposer": with both roles in one
+hand, handing the case to a colleague and approving their proposal would otherwise pass. Returning a case is not work on
+it, so the same supervisor may approve it later. The domain enforces this, and so does a trigger on the case's steps.
+
+**The record.** Every step is a row of `aml_case_step`, numbered without gaps, append-only. `aml_case` holds the state
+after the latest step; its version is that step's number, and a trigger allows only the paths above.
+
+### Repeats of a sanctions match
+
+Alerts on one account and one listed entry share a grouping key (ADR-0031).
+
+- Opening a case from such an alert takes every other open alert with the key along.
+- An alert that arrives later joins the unclosed case on its key by itself, in the transaction that stores it, as the
+  step `REPEATS_COLLECTED` by `system:aml-case-collection`.
+- **While a closure waits, the case takes nothing.** The supervisor approves exactly what the analyst concluded about.
+  A repeat waits in the queue; it joins if the case is sent back, and opens a case of its own once the case is closed.
+  Until then opening a second case on the key is refused (`MATCH_AWAITS_CLOSURE`).
+
+Opening a case and storing an alert take the same transaction-level advisory lock on the key, before any row lock, so an
+alert that arrives while its case is being opened always meets it.
+
+A closed false positive does not stop later alerts: only an approved whitelist entry does (ADR-0031).
+
+### Notes
+
+A note may describe a person. It is encrypted under `AML_PII_KEYS`, bound to its table, column and row (ADR-0030), and
+appears in no log, event or answer of this API. A note that contains a Turkish IBAN, a compact IBAN of another country
+or a TCKN with valid check digits is refused (`NOTE_NAMES_PERSONAL_NUMBER`), for whitelist entries too: the alerts lead
+to the parties, whose data is erased on its own schedule. Names cannot be recognised and are not refused.
+
+### Events
+
+Both go through the outbox, keyed by the account, and into the audit trail:
+
+- `AmlAlertTriaged` on `banking.aml.alert-triage.v1`: a dismissal, or its review.
+- `AmlCaseChanged` on `banking.aml.cases.v1`: every step of a case, with the state after it. A closure names the
+  assigned analyst, the proposer and the approver, which is what the control on second approvers (ITGC-APP-02) tests.
+
+They carry ids and codes only. Only aml-monitor may write the topics.
+
+### API
+
+Under `/api/v1/aml`, through the gateway:
+
+| Endpoint | Role |
+| --- | --- |
+| `GET /alerts?status=`, `GET /alerts/{id}`, `GET /cases?status=`, `GET /cases/{id}` | analyst, supervisor |
+| `POST /alerts/{id}/dismissal`, `POST /cases`, `POST /cases/{id}/alerts`, `/assignment`, `/notes`, `/closure-proposal` | analyst |
+| `GET /dismissal-reviews`, `POST /alerts/{id}/dismissal-review`, `POST /cases/{id}/closure-approval`, `/closure-return` | supervisor |
+
+An alert's detail names the version of its rule, the digest of its parameters, and the events and transfers that
+triggered it.
+
+## Not in this step
+
+- **Opening notes and parties.** Until they can be opened for a recorded reason (plan step 16b), a supervisor decides on
+  the codes and the alerts alone. The same step sets when the parties of a closed case are erased: 90 days for a false
+  positive, 8 years for the other two outcomes (the owner's decision; legal confirmation is open).
+- **The report draft.** `STR_DRAFTED` records the conclusion; the draft and the alarm for closures that wait too long
+  come with step 16c. The report is simulated and is sent nowhere.
+- **The panel's screens** (step 17) and **evidence packs** (step 18).
+
+## Consequences
+
+- A case per account keeps a customer's accounts apart. Activity split across them (a known blind spot of detection,
+  ADR-0028) is not brought together by a case either.
+- The case record, notes included, is kept for good for now. It is due for deletion 8 years after the closure (K6); no
+  case can reach that age before a job for it exists, and the job is not written.
+- Closing a case does not change the customer's risk score (ADR-0028).
+- Reviewing one dismissal in ten finds a careless habit, not every wrong dismissal.
+
+## Alternatives
+
+- **A status column on the alert.** One query less, but the append-only table would need updates, and a status could
+  contradict the decision behind it.
+- **A second person for every dismissal (K10 b).** The strongest control, and most of the supervisor's day spent on
+  alerts that are plainly wrong.
+- **Repeats join a case that waits for approval and withdraw the proposal.** A customer paid every day could keep a case
+  from ever closing.
+- **A case per customer.** Closer to how investigators think, but an alert can arrive before the event that names the
+  account's customer, and such an alert could then belong to no case.

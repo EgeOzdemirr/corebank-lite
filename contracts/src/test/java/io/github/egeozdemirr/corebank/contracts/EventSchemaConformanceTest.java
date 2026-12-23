@@ -4,15 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedV1;
-import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlCaseChangedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedV1;
+import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
+import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
+import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
+import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1;
@@ -22,9 +29,6 @@ import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedPay
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentInitiatedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentInitiatedV1;
-import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
-import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
-import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferApprovedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferApprovedV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferFailedPayloadV1;
@@ -382,6 +386,35 @@ class EventSchemaConformanceTest {
                         jsonMapper.writeValueAsString(event))).isNotEmpty());
     }
 
+    @Test
+    void amlCaseworkEvents_generatedDtos_conformToTheirSchemas() {
+        assertThat(validator.validate(EventCatalog.AML_ALERT_TRIAGED_V1,
+                jsonMapper.writeValueAsString(reviewedDismissal()))).isEmpty();
+        assertThat(validator.validate(EventCatalog.AML_CASE_CHANGED_V1,
+                jsonMapper.writeValueAsString(closedCase()))).isEmpty();
+    }
+
+    /** ITGC-APP-02 reads who closed a case and who proposed it: a closure without either is no event. */
+    @Test
+    void amlCaseworkEvents_factsThatDoNotFitTheDecision_areRejected() {
+        AmlCaseChangedV1 closedByNobody = closedCase();
+        closedByNobody.getPayload().setClosedBy(null);
+        AmlCaseChangedV1 proposedByNobody = closedCase();
+        proposedByNobody.getPayload().setProposedBy(null);
+        AmlCaseChangedV1 closedWithoutReason = closedCase();
+        closedWithoutReason.getPayload().setReasonCode(null);
+        AmlCaseChangedV1 openWithOutcome = closedCase();
+        openWithOutcome.getPayload().setStatus(AmlCaseChangedPayloadV1.Status.OPEN);
+        AmlAlertTriagedV1 reviewedByNobody = reviewedDismissal();
+        reviewedByNobody.getPayload().setReviewedBy(null);
+
+        assertThat(List.of(closedByNobody, proposedByNobody, closedWithoutReason, openWithOutcome))
+                .allSatisfy(event -> assertThat(validator.validate(EventCatalog.AML_CASE_CHANGED_V1,
+                        jsonMapper.writeValueAsString(event))).isNotEmpty());
+        assertThat(validator.validate(EventCatalog.AML_ALERT_TRIAGED_V1,
+                jsonMapper.writeValueAsString(reviewedByNobody))).isNotEmpty();
+    }
+
     /** The analyst's note stays in aml-monitor's database: no event has a place for it (ADR-0031). */
     @Test
     void amlWhitelistEvents_withTheNote_areRejected() {
@@ -606,6 +639,49 @@ class EventSchemaConformanceTest {
                         .withDecidedBy("aml-supervisor-1")
                         .withDecidedAt(NOW)
                         .withEndsAt(NOW.plusSeconds(86_400)));
+    }
+
+    private static AmlAlertTriagedV1 reviewedDismissal() {
+        return new AmlAlertTriagedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_ALERT_TRIAGED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_ALERT_TRIAGED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("aml-supervisor-1")
+                .withPayload(new AmlAlertTriagedPayloadV1()
+                        .withAlertId(UUID.randomUUID())
+                        .withAccountId(UUID.randomUUID())
+                        .withDecision(AmlAlertTriagedPayloadV1.Decision.DISMISSAL_UPHELD)
+                        .withReasonCode(AmlAlertTriagedPayloadV1.ReasonCode.EXPECTED_ACTIVITY)
+                        .withSampledForReview(true)
+                        .withDismissedBy("aml-analyst-1")
+                        .withDismissedAt(NOW)
+                        .withReviewedBy("aml-supervisor-1")
+                        .withReviewedAt(NOW));
+    }
+
+    private static AmlCaseChangedV1 closedCase() {
+        return new AmlCaseChangedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_CASE_CHANGED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_CASE_CHANGED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("aml-supervisor-1")
+                .withPayload(new AmlCaseChangedPayloadV1()
+                        .withCaseId(UUID.randomUUID())
+                        .withAccountId(UUID.randomUUID())
+                        .withVersion(4)
+                        .withAction(AmlCaseChangedPayloadV1.Action.CLOSED)
+                        .withStatus(AmlCaseChangedPayloadV1.Status.CLOSED)
+                        .withAlertIds(List.of())
+                        .withReasonCode("EXPECTED_ACTIVITY")
+                        .withOpenedBy("aml-analyst-1")
+                        .withAssignedTo("aml-analyst-1")
+                        .withOutcome(AmlCaseChangedPayloadV1.Outcome.FALSE_POSITIVE)
+                        .withProposedBy("aml-analyst-1")
+                        .withClosedBy("aml-supervisor-1"));
     }
 
     private static AmlWhitelistNoteRevealedV1 whitelistNoteRevealed() {

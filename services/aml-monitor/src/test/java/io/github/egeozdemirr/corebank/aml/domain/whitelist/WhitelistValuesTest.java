@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -11,28 +12,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class WhitelistValuesTest {
-
-    private static final String LONG_ENOUGH = "n".repeat(JustificationNote.MINIMUM_LENGTH);
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "                              ", "not the same", "   padded but short      "})
-    void aBlankOrShortNote_isRefused_withoutQuotingIt(String text) {
-        assertThatThrownBy(() -> new JustificationNote(text))
-                .isInstanceOf(InvalidWhitelistProposalException.class)
-                .hasMessage("The note must have 20 to 1000 characters");
-    }
-
-    @Test
-    void aNote_isStripped_bounded_andHidesItself() {
-        JustificationNote note = new JustificationNote("  " + LONG_ENOUGH + "\n");
-
-        assertThat(note.value()).isEqualTo(LONG_ENOUGH);
-        assertThat(note).isEqualTo(new JustificationNote(LONG_ENOUGH)).hasSameHashCodeAs(
-                new JustificationNote(LONG_ENOUGH)).isNotEqualTo(new JustificationNote(LONG_ENOUGH + "n"));
-        assertThat(note).hasToString("JustificationNote[hidden]");
-        assertThatThrownBy(() -> new JustificationNote("n".repeat(JustificationNote.MAXIMUM_LENGTH + 1)))
-                .isInstanceOf(InvalidWhitelistProposalException.class);
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "system:aml-retention"})

@@ -1,0 +1,21 @@
+package io.github.egeozdemirr.corebank.aml.application;
+
+import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
+import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import java.util.Optional;
+
+/** The stored alerts with what became of them (ADR-0032). */
+public interface TriagedAlerts {
+
+    Optional<TriagedAlert> find(AlertId id);
+
+    /** Locks the alert until the transaction ends, so that it is not dismissed and put into a case at once. */
+    Optional<TriagedAlert> findForChange(AlertId id);
+
+    /** Alerts with the status, the one detected first at the top. */
+    Page<TriagedAlert> withStatus(AlertStatus status, PageQuery page);
+
+    /** Dismissed alerts in the sample that no supervisor has reviewed yet, the one dismissed first at the top. */
+    Page<TriagedAlert> awaitingReview(PageQuery page);
+}

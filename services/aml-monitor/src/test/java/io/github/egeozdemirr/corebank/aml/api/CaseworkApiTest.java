@@ -1,0 +1,243 @@
+package io.github.egeozdemirr.corebank.aml.api;
+
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.ANALYST;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.NOW;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.SUPERVISOR;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.TEXT;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.account;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.alertOn;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.sanctionsAlertOn;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.egeozdemirr.corebank.aml.application.CaseAlerts;
+import io.github.egeozdemirr.corebank.aml.application.CollectRepeatsService;
+import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
+import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
+import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
+import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
+import io.github.egeozdemirr.corebank.aml.application.WorkCaseService;
+import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.infrastructure.security.SecurityConfig;
+import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
+import io.github.egeozdemirr.corebank.aml.support.TestTokenConfiguration;
+import io.github.egeozdemirr.corebank.aml.support.TestTokens;
+import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
+import io.github.egeozdemirr.corebank.security.TokenProperties;
+import java.time.Clock;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+/**
+ * Triage and cases over HTTP with the production security rules (ADR-0032): analysts dismiss and work, supervisors who
+ * did not work on a case decide on it, nobody else gets in, and no reply or log line contains a note.
+ */
+@WebMvcTest({AlertController.class, DismissalReviewController.class, CaseController.class,
+    CaseClosureController.class})
+@Import(CaseworkApiTest.Configuration.class)
+@ExtendWith(OutputCaptureExtension.class)
+class CaseworkApiTest {
+
+    private static final String ALERTS = "/api/v1/aml/alerts";
+    private static final String CASES = "/api/v1/aml/cases";
+    private static final String REVIEWS = "/api/v1/aml/dismissal-reviews";
+    private static final String DISMISSAL = "{\"reasonCode\":\"EXPECTED_ACTIVITY\",\"note\":\"" + TEXT + "\"}";
+    private static final String PROPOSAL = "{\"outcome\":\"FALSE_POSITIVE\",\"reasonCode\":\"EXPECTED_ACTIVITY\","
+            + "\"note\":\"" + TEXT + "\"}";
+    private static final String ANALYST_TOKEN = TestTokens.staff(ANALYST.value(), "AML_ANALYST");
+    private static final String SUPERVISOR_TOKEN = TestTokens.staff(SUPERVISOR.value(), "AML_SUPERVISOR");
+
+    @Autowired
+    private MockMvcTester mvc;
+
+    @Autowired
+    private InMemoryCasework casework;
+
+    @BeforeEach
+    void emptyQueue() {
+        casework.clear();
+    }
+
+    @Test
+    void theQueue_isReadInPages_andAnAlertShowsWhatTriggeredIt() {
+        casework.store(alertOn(account()));
+        TriagedAlert second = sanctionsAlertOn(account(), "SDN-1001");
+        casework.store(second);
+
+        MvcTestResult page = get(ALERTS + "?status=NEW&page=1&size=1", ANALYST_TOKEN);
+        MvcTestResult detail = get(ALERTS + "/" + second.id(), SUPERVISOR_TOKEN);
+
+        assertThat(page).hasStatusOk().bodyJson().extractingPath("$.items[0].alertId")
+                .isEqualTo(second.id().toString());
+        assertThat(page).bodyJson().extractingPath("$.totalItems").isEqualTo(2);
+        assertThat(detail).hasStatusOk().bodyJson().extractingPath("$.summary.ruleVersion").isEqualTo(1);
+        assertThat(detail).bodyJson().extractingPath("$.transferIds[0]")
+                .isEqualTo(second.alert().transfers().getFirst().toString());
+        assertThat(detail).bodyJson().extractingPath("$.sanctionsMatch.listEntryId").isEqualTo("SDN-1001");
+        assertThat(get(ALERTS + "?status=NEW&size=101", ANALYST_TOKEN)).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(get(ALERTS + "/" + UUID.randomUUID(), ANALYST_TOKEN)).hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void aDismissal_takesAReasonAndANote_andTheAnalystIsNotToldItIsSampled() {
+        casework.sampleNext(true);
+        AlertId alert = casework.store(alertOn(account()));
+
+        MvcTestResult dismissed = post(ALERTS + "/" + alert + "/dismissal", DISMISSAL, ANALYST_TOKEN);
+
+        assertThat(dismissed).hasStatusOk().bodyJson().extractingPath("$.dismissedBy").isEqualTo(ANALYST.value());
+        assertThat(dismissed).bodyText().doesNotContain(TEXT).doesNotContainIgnoringCase("sampl");
+        assertThat(get(ALERTS + "/" + alert, ANALYST_TOKEN)).bodyText().doesNotContainIgnoringCase("sampl");
+        assertThat(get(REVIEWS, ANALYST_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(get(REVIEWS, SUPERVISOR_TOKEN)).hasStatusOk().bodyJson()
+                .extractingPath("$.items[0].dismissal.reasonCode").isEqualTo("EXPECTED_ACTIVITY");
+        assertThat(post(ALERTS + "/" + alert + "/dismissal-review", "{\"verdict\":\"UPHELD\"}", SUPERVISOR_TOKEN))
+                .hasStatusOk().bodyJson().extractingPath("$.reviewedBy").isEqualTo(SUPERVISOR.value());
+    }
+
+    @Test
+    void aSanctionsAlert_isNotDismissed_andANoteWithAnIbanIsNotTaken() {
+        AlertId sanctions = casework.store(sanctionsAlertOn(account(), "SDN-1001"));
+        AlertId other = casework.store(alertOn(account()));
+
+        assertThat(post(ALERTS + "/" + sanctions + "/dismissal", DISMISSAL, ANALYST_TOKEN))
+                .hasStatus(HttpStatus.UNPROCESSABLE_CONTENT).bodyJson().extractingPath("$.errorCode")
+                .isEqualTo("SANCTIONS_ALERT_NEEDS_CASE");
+        MvcTestResult refused = post(ALERTS + "/" + other + "/dismissal",
+                DISMISSAL.replace("The customer", "TR330999990519786457841326"), ANALYST_TOKEN);
+        assertThat(refused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT).bodyJson().extractingPath("$.errorCode")
+                .isEqualTo("NOTE_NAMES_PERSONAL_NUMBER");
+        assertThat(refused).bodyText().doesNotContain("TR3309");
+        assertThat(post(ALERTS + "/" + other + "/dismissal", "{\"note\":\"" + TEXT + "\"}", ANALYST_TOKEN))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void aCase_goesFromItsAlertToASecondPersonsApproval(CapturedOutput output) {
+        String location = openCase();
+
+        assertThat(post(location + "/assignment", "", ANALYST_TOKEN)).hasStatusOk();
+        assertThat(post(location + "/notes", "{\"note\":\"" + TEXT + "\"}", ANALYST_TOKEN)).hasStatusOk();
+        assertThat(post(location + "/closure-proposal", PROPOSAL, ANALYST_TOKEN)).hasStatusOk().bodyJson()
+                .extractingPath("$.status").isEqualTo("PENDING_CLOSURE");
+        MvcTestResult closed = post(location + "/closure-approval", "{\"version\":4}", SUPERVISOR_TOKEN);
+        assertThat(closed).hasStatusOk().bodyJson().extractingPath("$.closure.closedBy")
+                .isEqualTo(SUPERVISOR.value());
+
+        MvcTestResult file = get(location, SUPERVISOR_TOKEN);
+        assertThat(file).hasStatusOk().bodyJson().extractingPath("$.steps.length()").isEqualTo(5);
+        assertThat(file).bodyJson().extractingPath("$.steps[4].action").isEqualTo("CLOSED");
+        assertThat(file).bodyText().doesNotContain(TEXT);
+        assertThat(get(CASES + "?status=CLOSED", ANALYST_TOKEN)).hasStatusOk().bodyJson()
+                .extractingPath("$.totalItems").isEqualTo(1);
+        assertThat(output).contains("changed by " + ANALYST.value()).doesNotContain(TEXT);
+    }
+
+    @Test
+    void aSupervisor_sendsACaseBack_withAReason() {
+        String location = openCase();
+        post(location + "/assignment", "", ANALYST_TOKEN);
+        post(location + "/closure-proposal", PROPOSAL, ANALYST_TOKEN);
+        String body = "{\"version\":3,\"reasonCode\":\"INSUFFICIENT_EVIDENCE\",\"note\":\"" + TEXT + "\"}";
+
+        assertThat(post(location + "/closure-return", body.replace("3", "2"), SUPERVISOR_TOKEN))
+                .hasStatus(HttpStatus.CONFLICT).bodyJson().extractingPath("$.errorCode").isEqualTo("CASE_CHANGED");
+        assertThat(post(location + "/closure-return", body, SUPERVISOR_TOKEN)).hasStatusOk().bodyJson()
+                .extractingPath("$.status").isEqualTo("UNDER_REVIEW");
+        AlertId another = casework.store(new TriagedAlert(alertOn(casework.changes().getFirst().after().account())
+                .alert(), Optional.empty(), Optional.empty(), Optional.empty()));
+        assertThat(post(location + "/alerts", "{\"alertId\":\"" + another + "\"}", ANALYST_TOKEN)).hasStatusOk();
+    }
+
+    /** Someone who holds both roles still cannot approve a case they worked on. */
+    @Test
+    void bothRoles_doNotMakeASecondPerson() {
+        String both = TestTokens.staff(ANALYST.value(), "AML_ANALYST", "AML_SUPERVISOR");
+        String location = openCase();
+        post(location + "/assignment", "", ANALYST_TOKEN);
+        post(location + "/closure-proposal", PROPOSAL, ANALYST_TOKEN);
+
+        assertThat(post(location + "/closure-approval", "{\"version\":3}", both)).hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("CASE_SELF_APPROVAL");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/dismissal", "/dismissal-review"})
+    void nobodyElse_decidesAboutAlerts(String decision) {
+        String path = ALERTS + "/" + casework.store(alertOn(account())) + decision;
+
+        assertThat(post(path, "{}", TestTokens.staff("staff-1", "TRANSFER_APPROVE", "ACCOUNT_ADMIN")))
+                .hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(post(path, "{}", TestTokens.staff("auditor-1", "AUDIT_READ"))).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(mvc.post().uri(path).exchange()).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(post(path, "{}", "/dismissal".equals(decision) ? SUPERVISOR_TOKEN : ANALYST_TOKEN))
+                .hasStatus(HttpStatus.FORBIDDEN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/closure-approval", "/closure-return"})
+    void anAnalyst_decidesOnNoClosure(String decision) {
+        assertThat(post(openCase() + decision, "{}", ANALYST_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/alerts", "/assignment", "/notes", "/closure-proposal"})
+    void aSupervisor_worksOnNoCase(String step) {
+        String path = step.isEmpty() ? CASES : openCase() + step;
+
+        assertThat(post(path, "{}", SUPERVISOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
+    }
+
+    private String openCase() {
+        AlertId alert = casework.store(alertOn(account()));
+        MvcTestResult opened = post(CASES, "{\"alertId\":\"" + alert + "\"}", ANALYST_TOKEN);
+        assertThat(opened).hasStatus(HttpStatus.CREATED);
+        return opened.getResponse().getHeader(HttpHeaders.LOCATION);
+    }
+
+    private MvcTestResult get(String path, String token) {
+        return mvc.get().uri(path).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
+    }
+
+    private MvcTestResult post(String path, String body, String token) {
+        return mvc.post().uri(path).contentType(MediaType.APPLICATION_JSON).content(body)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
+    }
+
+    @TestConfiguration
+    @EnableConfigurationProperties(TokenProperties.class)
+    @Import({SecurityConfig.class, ProblemDetailSecurityHandler.class, TestTokenConfiguration.class,
+        ReadCaseworkService.class, DismissAlertService.class, ReviewDismissalService.class, CaseAlerts.class,
+        WorkCaseService.class, CollectRepeatsService.class, DecideClosureService.class})
+    static class Configuration {
+
+        @Bean
+        InMemoryCasework inMemoryCasework() {
+            return new InMemoryCasework();
+        }
+
+        @Bean
+        Clock clock() {
+            return Clock.fixed(NOW, ZoneOffset.UTC);
+        }
+    }
+}

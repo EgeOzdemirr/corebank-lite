@@ -12,7 +12,7 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.exception.DomainException;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.JustificationNote;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.NoteRevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
@@ -154,7 +154,7 @@ class WhitelistServicesTest {
 
     private WhitelistEntry propose(AlertId alert, int validityDays) {
         return proposals.propose(new ProposeWhitelistEntryCommand(alert, WhitelistReason.DIFFERENT_BIRTH_DATE,
-                new JustificationNote(NOTE), new WhitelistValidity(validityDays), ANALYST));
+                JustificationNote.of(NOTE), new WhitelistValidity(validityDays), ANALYST));
     }
 
     private static void assertRefused(String errorCode, ThrowingCallable call) {

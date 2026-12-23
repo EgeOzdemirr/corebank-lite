@@ -1,6 +1,6 @@
 # ADR-0030: Personal data in transaction monitoring
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-23)
 - **Date:** 2026-12-18
 - **Builds on:** ADR-0014 (field encryption and keys), ADR-0028 ("Personal data stays where it is needed")
 
@@ -183,3 +183,10 @@ no reply or event contains it, and the domain's value object masks itself in a l
   row yet**. The event and the erasure that follows it have to come before accounts can close; this is an open limit.
 - **For legal and compliance to confirm,** with the periods above: keeping holders' names in the monitoring system for
   the life of the account.
+
+## Amendment: notes of dismissals and cases (2026-12-23)
+
+ADR-0032 adds two encrypted columns under `AML_PII_KEYS`: `aml_alert_dismissal.note`, bound to the alert's id, and
+`aml_case_step.note`, bound to the step's id. They are part of the case record and are kept as long as it is. The key
+usage metric counts them, so a key that still protects a note is not taken for unused. A new note, a whitelist entry's
+included, is refused if it contains an IBAN or a TCKN. Notes accepted before this rule stay readable.

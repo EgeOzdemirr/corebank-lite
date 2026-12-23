@@ -2,16 +2,16 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.outbox;
 
 import io.github.egeozdemirr.corebank.aml.application.WhitelistEvents;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.NoteReveal;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.StaffAction;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistSubject;
 import io.github.egeozdemirr.corebank.aml.infrastructure.context.RequestContext;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
-import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1.ReasonCode;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1.Status;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedV1;

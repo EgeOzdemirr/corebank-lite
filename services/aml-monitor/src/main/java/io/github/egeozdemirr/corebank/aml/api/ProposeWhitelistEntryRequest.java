@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.api;
 
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.JustificationNote;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistReason;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

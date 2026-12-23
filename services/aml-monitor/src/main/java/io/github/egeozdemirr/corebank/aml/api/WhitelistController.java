@@ -6,8 +6,8 @@ import io.github.egeozdemirr.corebank.aml.application.ProposeWhitelistEntryServi
 import io.github.egeozdemirr.corebank.aml.application.ReadWhitelistService;
 import io.github.egeozdemirr.corebank.aml.application.RevealWhitelistNoteService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.JustificationNote;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.StaffId;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistStatus;
@@ -59,7 +59,7 @@ public class WhitelistController {
     public ResponseEntity<WhitelistEntryResponse> propose(@Valid @RequestBody ProposeWhitelistEntryRequest body,
                                                           Principal analyst) {
         WhitelistEntry proposed = proposals.propose(new ProposeWhitelistEntryCommand(new AlertId(body.alertId()),
-                body.reasonCode(), new JustificationNote(body.note()), new WhitelistValidity(body.validityDays()),
+                body.reasonCode(), JustificationNote.of(body.note()), new WhitelistValidity(body.validityDays()),
                 new StaffId(analyst.getName())));
         LOG.info("Whitelist entry {} proposed for alert {} by {}", proposed.id(), body.alertId(), analyst.getName());
         return ResponseEntity.created(URI.create(PATH + "/" + proposed.id()))
