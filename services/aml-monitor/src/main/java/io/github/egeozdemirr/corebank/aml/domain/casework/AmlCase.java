@@ -102,6 +102,13 @@ public record AmlCase(CaseId id, AccountId account, CaseStatus status, int versi
                 CaseAction.CLOSURE_RETURNED, supervisor, List.of(), Optional.of(reason)));
     }
 
+    /** What the case protects is opened by the analyst who has it, or by who oversees cases. */
+    public void requireOpenableBy(CaseReader reader) {
+        if (!reader.oversees() && assignee.filter(reader.staff()::equals).isEmpty()) {
+            throw CaseRefusedException.notReadable();
+        }
+    }
+
     private void requireWorkedOn() {
         if (!status.isWorkedOn()) {
             throw CaseRefusedException.notWorkedOn(status);

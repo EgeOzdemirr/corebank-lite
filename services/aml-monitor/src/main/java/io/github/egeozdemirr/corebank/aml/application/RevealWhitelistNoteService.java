@@ -1,10 +1,10 @@
 package io.github.egeozdemirr.corebank.aml.application;
 
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
+import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.NoteReveal;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.NoteRevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistNotFoundException;
@@ -33,7 +33,7 @@ public class RevealWhitelistNoteService {
     }
 
     @Transactional
-    public JustificationNote reveal(WhitelistEntryId id, NoteRevealReason reason, StaffId reader) {
+    public JustificationNote reveal(WhitelistEntryId id, RevealReason reason, StaffId reader) {
         WhitelistEntry entry = entries.find(id).orElseThrow(() -> WhitelistNotFoundException.entry(id));
         JustificationNote note = notes.findNote(id).orElseThrow(() -> WhitelistNotFoundException.note(id));
         events.noteRevealed(new NoteReveal(id, entry.subject().match(), reason,

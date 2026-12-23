@@ -1,8 +1,10 @@
 package io.github.egeozdemirr.corebank.aml.support;
 
+import io.github.egeozdemirr.corebank.aml.application.AlertedPartyReader;
 import io.github.egeozdemirr.corebank.aml.application.CaseRecord;
 import io.github.egeozdemirr.corebank.aml.application.Cases;
 import io.github.egeozdemirr.corebank.aml.application.CaseworkEvents;
+import io.github.egeozdemirr.corebank.aml.application.CaseworkNotes;
 import io.github.egeozdemirr.corebank.aml.application.Dismissals;
 import io.github.egeozdemirr.corebank.aml.application.Page;
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
@@ -10,14 +12,18 @@ import io.github.egeozdemirr.corebank.aml.application.ReviewSample;
 import io.github.egeozdemirr.corebank.aml.application.SanctionsRepeats;
 import io.github.egeozdemirr.corebank.aml.application.TriagedAlerts;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseChange;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
+import io.github.egeozdemirr.corebank.aml.domain.casework.DataReveal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
+import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import java.util.ArrayList;
@@ -31,7 +37,7 @@ import java.util.stream.Stream;
 
 /** Every port of triage and cases in memory, with every announced event. */
 public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases, CaseRecord, SanctionsRepeats,
-        CaseworkEvents, ReviewSample {
+        CaseworkEvents, ReviewSample, AlertedPartyReader, CaseworkNotes {
 
     private final Map<AlertId, TriagedAlert> alerts = new LinkedHashMap<>();
     private final Map<CaseId, AmlCase> cases = new LinkedHashMap<>();
@@ -39,6 +45,10 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
     private final List<JustificationNote> notes = new ArrayList<>();
     private final List<Dismissal> decisions = new ArrayList<>();
     private final List<CaseChange> changes = new ArrayList<>();
+    private final Map<TransferId, AlertedParties> parties = new LinkedHashMap<>();
+    private final Map<AlertId, JustificationNote> dismissalNotes = new LinkedHashMap<>();
+    private final Map<CaseId, List<StepNote>> stepNotes = new LinkedHashMap<>();
+    private final List<DataReveal> reveals = new ArrayList<>();
     private boolean nextIsSampled;
 
     public void clear() {
@@ -48,6 +58,10 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
         notes.clear();
         decisions.clear();
         changes.clear();
+        parties.clear();
+        dismissalNotes.clear();
+        stepNotes.clear();
+        reveals.clear();
         nextIsSampled = false;
     }
 
@@ -70,6 +84,14 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
 
     public List<CaseChange> changes() {
         return List.copyOf(changes);
+    }
+
+    public List<DataReveal> reveals() {
+        return List.copyOf(reveals);
+    }
+
+    public void keepParties(AlertedParties known) {
+        parties.put(known.transfer(), known);
     }
 
     public AlertStatus statusOf(AlertId id) {
@@ -100,6 +122,7 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
     @Override
     public void add(Dismissal dismissal, JustificationNote note) {
         notes.add(note);
+        dismissalNotes.put(dismissal.alert(), note);
         addReview(dismissal);
     }
 
@@ -134,7 +157,11 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
         CaseId id = change.after().id();
         cases.put(id, change.after());
         steps.computeIfAbsent(id, first -> new ArrayList<>()).add(change.step());
-        note.ifPresent(notes::add);
+        note.ifPresent(written -> {
+            notes.add(written);
+            stepNotes.computeIfAbsent(id, first -> new ArrayList<>())
+                    .add(new StepNote(change.step().number(), written));
+        });
         change.step().alerts().forEach(joining -> alerts.computeIfPresent(joining, (alertId, alert) ->
                 new TriagedAlert(alert.alert(), alert.match(), alert.dismissal(), Optional.of(id))));
     }
@@ -169,6 +196,37 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
     @Override
     public void changed(CaseChange change) {
         changes.add(change);
+    }
+
+    @Override
+    public void revealed(DataReveal reveal) {
+        reveals.add(reveal);
+    }
+
+    @Override
+    public List<AlertedParties> ofAlert(AlertId alert) {
+        return alerts.get(alert).alert().transfers().stream().map(this::partiesOf).toList();
+    }
+
+    @Override
+    public Optional<AlertedParties> inCase(CaseId caseId, TransferId transfer) {
+        return alerts.values().stream().filter(alert -> alert.inCase().filter(caseId::equals).isPresent())
+                .filter(alert -> alert.alert().transfers().contains(transfer)).findFirst()
+                .map(alert -> partiesOf(transfer));
+    }
+
+    @Override
+    public Optional<JustificationNote> ofDismissal(AlertId alert) {
+        return Optional.ofNullable(dismissalNotes.get(alert));
+    }
+
+    @Override
+    public List<StepNote> ofCase(CaseId id) {
+        return List.copyOf(stepNotes.getOrDefault(id, List.of()));
+    }
+
+    private AlertedParties partiesOf(TransferId transfer) {
+        return parties.getOrDefault(transfer, AlertedParties.without(transfer, AlertPartyState.PENDING));
     }
 
     @Override

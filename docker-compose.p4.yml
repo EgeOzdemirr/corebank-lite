@@ -110,6 +110,7 @@ services:
       TOPICS: >-
         banking.accounts.opened.v1 banking.transfers.posted.v1 banking.aml.alerts.v1 banking.aml.suppressions.v1
         banking.aml.whitelist-note-revealed.v1 banking.aml.alert-triage.v1 banking.aml.cases.v1
+        banking.aml.personal-data-revealed.v1
       COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: banking.dlt.aml-monitor
       PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}

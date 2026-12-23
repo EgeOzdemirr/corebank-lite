@@ -7,6 +7,10 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.DetectionWindow;
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
+import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
+import io.github.egeozdemirr.corebank.aml.domain.party.Iban;
+import io.github.egeozdemirr.corebank.aml.domain.party.PartyDetails;
+import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsListVersionId;
@@ -32,6 +36,9 @@ public final class TestCasework {
     public static final String TEXT = "The customer showed the sale contract of a flat for this amount.";
     public static final JustificationNote NOTE = JustificationNote.of(TEXT);
 
+    public static final PartyDetails PARTIES = new PartyDetails(new Iban(TestMessages.SOURCE_IBAN),
+            new Iban(TestMessages.TARGET_IBAN), new PartyName(TestMessages.BENEFICIARY_NAME));
+
     private static final RuleDefinition STRUCTURING = TestRules.structuring(1, "1.00");
     private static final RuleDefinition SCREENING = TestRules.sanctionsScreening(1);
 
@@ -52,6 +59,11 @@ public final class TestCasework {
         return triaged(SCREENING, account, Optional.of(new SanctionsMatch(SanctionsSource.OFAC_SDN,
                 new SanctionsListVersionId(new UUID(0, 1)), new ListEntryId(listEntry),
                 new Similarity(new BigDecimal("0.9312")))));
+    }
+
+    /** The parties of the alert's first transfer, as the hold job keeps them. */
+    public static AlertedParties keptPartiesOf(TriagedAlert alert) {
+        return AlertedParties.kept(alert.alert().transfers().getFirst(), PARTIES);
     }
 
     public static AccountId account() {

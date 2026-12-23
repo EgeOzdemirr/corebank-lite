@@ -38,11 +38,12 @@ public class DismissalReviewController {
     }
 
     @GetMapping(QUEUE)
-    public PageResponse<AlertResponse> awaitingReview(
+    public PageResponse<DismissalToReviewResponse> awaitingReview(
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
             @RequestParam(defaultValue = AlertController.DEFAULT_PAGE_SIZE)
             @Min(1) @Max(AlertController.MAX_PAGE_SIZE) int size) {
-        return PageResponse.from(casework.dismissalsAwaitingReview(new PageQuery(page, size)), AlertResponse::from);
+        return PageResponse.from(casework.dismissalsAwaitingReview(new PageQuery(page, size)),
+                DismissalToReviewResponse::from);
     }
 
     @PostMapping(AlertController.PATH + "/{alertId}/dismissal-review")

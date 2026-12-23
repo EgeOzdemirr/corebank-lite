@@ -13,7 +13,7 @@ import io.github.egeozdemirr.corebank.aml.domain.exception.DomainException;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.NoteRevealReason;
+import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistReason;
@@ -121,12 +121,12 @@ class WhitelistServicesTest {
     void openingANote_isAnnouncedWithItsReaderAndReason() {
         WhitelistEntry proposed = propose();
 
-        assertThat(notes.reveal(proposed.id(), NoteRevealReason.DECISION_REVIEW, SUPERVISOR).value()).isEqualTo(NOTE);
+        assertThat(notes.reveal(proposed.id(), RevealReason.DECISION_REVIEW, SUPERVISOR).value()).isEqualTo(NOTE);
 
         assertThat(whitelist.reveals()).singleElement().satisfies(reveal -> {
             assertThat(reveal.entry()).isEqualTo(proposed.id());
             assertThat(reveal.match()).isEqualTo(proposed.subject().match());
-            assertThat(reveal.reason()).isEqualTo(NoteRevealReason.DECISION_REVIEW);
+            assertThat(reveal.reason()).isEqualTo(RevealReason.DECISION_REVIEW);
             assertThat(reveal.opened().by()).isEqualTo(SUPERVISOR);
         });
     }
@@ -142,7 +142,7 @@ class WhitelistServicesTest {
 
         assertThat(erasure.eraseDue(BATCH)).isOne();
         assertRefused("WHITELIST_NOTE_ERASED",
-                () -> notes.reveal(approved.id(), NoteRevealReason.AUDIT_SAMPLING, SUPERVISOR));
+                () -> notes.reveal(approved.id(), RevealReason.AUDIT_SAMPLING, SUPERVISOR));
         assertThat(whitelist.reveals()).isEmpty();
         assertThat(reads.entry(approved.id())).isEqualTo(approved);
         assertThat(whitelist.findNote(waiting.id())).isPresent();

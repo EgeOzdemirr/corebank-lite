@@ -3,18 +3,22 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.casework;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.ANALYST;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.COLLEAGUE;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.NOTE;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.PARTIES;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.SUPERVISOR;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.TEXT;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.aml.application.AlertParties;
+import io.github.egeozdemirr.corebank.aml.application.CaseworkNotes.StepNote;
 import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
 import io.github.egeozdemirr.corebank.aml.application.Page;
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
-import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService.CaseFile;
+import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
+import io.github.egeozdemirr.corebank.aml.application.RevealCaseDataService;
 import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
 import io.github.egeozdemirr.corebank.aml.application.StoreAlertService;
 import io.github.egeozdemirr.corebank.aml.application.WorkCaseService;
@@ -26,6 +30,7 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseAction;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReader;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
@@ -37,6 +42,9 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ReviewVerdict;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
+import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
+import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
+import io.github.egeozdemirr.corebank.aml.domain.party.TransferParties;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
@@ -45,6 +53,7 @@ import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsAlert;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsMatch;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.Similarity;
+import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistSubject;
 import io.github.egeozdemirr.corebank.aml.infrastructure.persistence.JdbcPersonalDataKeys;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
@@ -103,6 +112,10 @@ class CaseworkIT {
     private DecideClosureService closures;
     @Autowired
     private ReadCaseworkService reads;
+    @Autowired
+    private RevealCaseDataService reveals;
+    @Autowired
+    private AlertParties alertParties;
     @Autowired
     private JdbcPersonalDataKeys keys;
     @Autowired
@@ -172,6 +185,35 @@ class CaseworkIT {
         assertThat(reads.alert(alert).status()).isEqualTo(AlertStatus.IN_CASE);
         assertThat(published(EventCatalog.AML_ALERT_TRIAGED_V1, dismissalsOnAccount() + 1)).last().asString()
                 .contains("DISMISSAL_OVERTURNED", SUPERVISOR.value());
+    }
+
+    @Test
+    void whatACaseProtects_isOpenedInFull_andTheOpeningPublished() {
+        AlertId alert = alert();
+        TransferId transfer = reads.alert(alert).alert().transfers().getFirst();
+        AmlCase opened = work.open(alert, ANALYST);
+        work.assign(opened.id(), ANALYST);
+        AmlCase noted = work.recordNote(opened.id(), NOTE, ANALYST);
+        CaseReader analyst = new CaseReader(ANALYST, false);
+        assertThat(reads.partiesOf(alert)).containsExactly(AlertedParties.without(transfer, AlertPartyState.PENDING));
+        alertParties.keep(new TransferParties(transfer, clock.instant(), PARTIES.sourceIban(), PARTIES.targetIban(),
+                PARTIES.beneficiaryName()), clock.instant());
+
+        assertThat(reads.partiesOf(alert)).containsExactly(AlertedParties.kept(transfer, PARTIES));
+        assertThat(reveals.revealParties(opened.id(), transfer, RevealReason.INVESTIGATION, analyst))
+                .isEqualTo(PARTIES);
+        assertThat(reveals.revealCaseNotes(opened.id(), RevealReason.INVESTIGATION, analyst))
+                .containsExactly(new StepNote(noted.version(), NOTE));
+        AlertId dismissed = alert();
+        dismissals.dismiss(dismissed, DismissalReason.DATA_ERROR, NOTE, ANALYST);
+        assertThat(reveals.revealDismissalNote(dismissed, RevealReason.AUDIT_SAMPLING, SUPERVISOR)).isEqualTo(NOTE);
+
+        List<String> events = published(EventCatalog.AML_PERSONAL_DATA_REVEALED_V1, 3);
+        assertThat(events).hasSize(3).noneSatisfy(event -> assertThat(event)
+                .contains(PARTIES.beneficiaryName().value()));
+        assertThat(events.getFirst()).contains("TRANSFER_PARTIES", transfer.toString(), ANALYST.value());
+        assertThat(events.get(1)).contains("CASE_NOTES");
+        assertThat(events.getLast()).contains("DISMISSAL_NOTE", dismissed.toString(), SUPERVISOR.value());
     }
 
     /** Without the lock on the match, an alert stored while the case opens would stay in the queue for good. */

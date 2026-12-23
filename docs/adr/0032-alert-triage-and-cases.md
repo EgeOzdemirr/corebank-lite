@@ -1,6 +1,6 @@
 # ADR-0032: Alert triage and cases with a second person's approval
 
-- **Status:** Accepted (triage, cases and their events)
+- **Status:** Accepted (triage, cases, their events, and opening parties and notes)
 - **Date:** 2026-12-23
 - **Builds on:** ADR-0007 (outbox), ADR-0028 (aml-monitor), ADR-0030 (personal data), ADR-0031 (sanctions screening)
 
@@ -93,17 +93,51 @@ A closed false positive does not stop later alerts: only an approved whitelist e
 ### Notes
 
 A note may describe a person. It is encrypted under `AML_PII_KEYS`, bound to its table, column and row (ADR-0030), and
-appears in no log, event or answer of this API. A note that contains a Turkish IBAN, a compact IBAN of another country
+appears in no log or event, and in no answer but its recorded opening. A note that contains a Turkish IBAN, a compact IBAN of another country
 or a TCKN with valid check digits is refused (`NOTE_NAMES_PERSONAL_NUMBER`), for whitelist entries too: the alerts lead
 to the parties, whose data is erased on its own schedule. Names cannot be recognised and are not refused.
 
+### Opening parties and notes
+
+An alert's detail shows the parties of its transfers masked, as the audit viewer does (ADR-0021), or says why there are
+none: `PENDING` (the hold job keeps them within minutes), `ERASED` or `UNAVAILABLE`. The full values and the notes are
+opened with a reason code (`DECISION_REVIEW`, `AUDIT_SAMPLING`, `INVESTIGATION`), which is a POST because it leaves a
+record:
+
+| What | Who |
+| --- | --- |
+| The parties of one transfer of a case | the case's assigned analyst, any supervisor |
+| All notes of a case, as of its version | the case's assigned analyst, any supervisor, `AUDIT_READ` |
+| The note of a dismissal | any analyst or supervisor, `AUDIT_READ` |
+
+An analyst who only opened a case, or gave it up, opens nothing: taking a case on is what makes its data their
+business. Parties are opened only inside a case. Auditors open notes, as they do for the whitelist, and never parties.
+Each opening is an `AmlPersonalDataRevealed` event, stored in the transaction that reads the value: if the record
+cannot be written, the value is not shown.
+
+### When the parties are erased
+
+The retention job works the time out from the decisions; nothing writes it when a case closes. The parties of a
+transfer are erased once **every** alert that names it is decided and the latest of these times has passed:
+
+| Decision | Kept after it |
+| --- | --- |
+| Case closed as `FALSE_POSITIVE`; dismissal not sampled, or upheld | 90 days (`false-positive-retention`) |
+| Case closed as `TRUE_POSITIVE_NO_REPORT` or `STR_DRAFTED` | 8 years (`true-positive-retention`) |
+
+An alert in the queue or in an unclosed case, an overturned dismissal and a sampled dismissal nobody has reviewed yet are
+undecided. A new alert on a transfer whose time has already come keeps its parties until it is decided too. Writing the
+time at closure would have missed parties kept after it and transfers two cases share.
+
 ### Events
 
-Both go through the outbox, keyed by the account, and into the audit trail:
+All go through the outbox, keyed by the account, and into the audit trail:
 
 - `AmlAlertTriaged` on `banking.aml.alert-triage.v1`: a dismissal, or its review.
 - `AmlCaseChanged` on `banking.aml.cases.v1`: every step of a case, with the state after it. A closure names the
   assigned analyst, the proposer and the approver, which is what the control on second approvers (ITGC-APP-02) tests.
+
+- `AmlPersonalDataRevealed` on `banking.aml.personal-data-revealed.v1`: who opened which parties or notes, and why.
 
 They carry ids and codes only. Only aml-monitor may write the topics.
 
@@ -116,15 +150,14 @@ Under `/api/v1/aml`, through the gateway:
 | `GET /alerts?status=`, `GET /alerts/{id}`, `GET /cases?status=`, `GET /cases/{id}` | analyst, supervisor |
 | `POST /alerts/{id}/dismissal`, `POST /cases`, `POST /cases/{id}/alerts`, `/assignment`, `/notes`, `/closure-proposal` | analyst |
 | `GET /dismissal-reviews`, `POST /alerts/{id}/dismissal-review`, `POST /cases/{id}/closure-approval`, `/closure-return` | supervisor |
+| `POST /cases/{id}/party-reveals` | analyst (assigned), supervisor |
+| `POST /cases/{id}/note-reveals`, `POST /alerts/{id}/dismissal-note-reveals` | analyst, supervisor, auditor |
 
 An alert's detail names the version of its rule, the digest of its parameters, and the events and transfers that
 triggered it.
 
 ## Not in this step
 
-- **Opening notes and parties.** Until they can be opened for a recorded reason (plan step 16b), a supervisor decides on
-  the codes and the alerts alone. The same step sets when the parties of a closed case are erased: 90 days for a false
-  positive, 8 years for the other two outcomes (the owner's decision; legal confirmation is open).
 - **The report draft.** `STR_DRAFTED` records the conclusion; the draft and the alarm for closures that wait too long
   come with step 16c. The report is simulated and is sent nowhere.
 - **The panel's screens** (step 17) and **evidence packs** (step 18).
@@ -136,6 +169,8 @@ triggered it.
 - The case record, notes included, is kept for good for now. It is due for deletion 8 years after the closure (K6); no
   case can reach that age before a job for it exists, and the job is not written.
 - Closing a case does not change the customer's risk score (ADR-0028).
+- The two retention periods are the owner's decision of 2026-12-23; legal confirmation is open.
+- Notes outlive the parties: a false positive's parties go after 90 days, its notes stay with the case record.
 - Reviewing one dismissal in ten finds a careless habit, not every wrong dismissal.
 
 ## Alternatives

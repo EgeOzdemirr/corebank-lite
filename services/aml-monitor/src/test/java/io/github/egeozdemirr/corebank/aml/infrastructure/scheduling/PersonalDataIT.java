@@ -26,10 +26,13 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +53,8 @@ import org.testcontainers.kafka.KafkaContainer;
 @Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
 class PersonalDataIT {
 
+    private static final Duration FALSE_POSITIVES_KEPT = Duration.ofDays(90);
+    private static final Duration TRUE_POSITIVES_KEPT = Duration.ofDays(2922);
     private static final Duration HELD = Duration.ofSeconds(60);
     private static final Duration LONGER_THAN_THE_HOLD = Duration.ofDays(5);
     private static final String TRANSFERS = EventCatalog.TRANSFER_POSTED_V1.topic();
@@ -172,9 +177,11 @@ class PersonalDataIT {
     void retention_erasesDuePartiesInPlace_andCountsRowsByKey() {
         TransferParties due = parties();
         hold(due);
-        insertAlert(Instant.now(), due.transferId());
+        UUID alert = insertAlert(Instant.now(), due.transferId());
         holdJob.run();
-        setEraseAfter(due.transferId(), Instant.now().minusSeconds(1));
+        retentionJob.run();
+        assertThat(eraseAfter(due.transferId())).as("an open alert keeps its parties").isNull();
+        dismiss(alert, Instant.now().minus(FALSE_POSITIVES_KEPT).minusSeconds(1), false);
 
         retentionJob.run();
 
@@ -187,6 +194,47 @@ class PersonalDataIT {
         assertThat(counter(PersonalDataMetrics.ERASED)).isGreaterThanOrEqualTo(1);
         assertThat(meters.find(PersonalDataMetrics.ROWS_BY_KEY)
                 .tag(PersonalDataMetrics.KEY_TAG, TestKeys.FIELD_KEY_ID).gauge()).isNotNull();
+    }
+
+    /** The latest decision counts, whichever case or dismissal it was. */
+    @Test
+    void partiesAreKept_asLongAsTheLastDecisionOnTheirTransferSays() {
+        TransferParties shared = parties();
+        hold(shared);
+        UUID first = insertAlert(Instant.now(), shared.transferId());
+        UUID second = insertAlert(Instant.now(), shared.transferId());
+        holdJob.run();
+        Instant dismissedAt = Instant.now().minus(FALSE_POSITIVES_KEPT).minusSeconds(1).truncatedTo(ChronoUnit.MICROS);
+        dismiss(first, dismissedAt, false);
+        retentionJob.run();
+        assertThat(eraseAfter(shared.transferId())).as("the second alert is open").isNull();
+
+        Instant closedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        closeCase(second, "TRUE_POSITIVE_NO_REPORT", closedAt);
+        retentionJob.run();
+
+        assertThat(eraseAfter(shared.transferId())).isEqualTo(closedAt.plus(TRUE_POSITIVES_KEPT));
+        assertThat(state(shared.transferId())).isEqualTo("KEPT");
+    }
+
+    @Test
+    void anUndecidedAlert_keepsPartiesThatWereDue() {
+        TransferParties due = parties();
+        hold(due);
+        Instant longAgo = Instant.now().minus(FALSE_POSITIVES_KEPT).minusSeconds(1);
+        dismiss(insertAlert(Instant.now(), due.transferId()), longAgo, false);
+        UUID sampled = insertAlert(Instant.now(), due.transferId());
+        holdJob.run();
+        dismiss(sampled, longAgo, true);
+        setEraseAfter(due.transferId(), Instant.now().minusSeconds(1));
+
+        retentionJob.run();
+        assertThat(state(due.transferId())).as("the sampled dismissal is not reviewed yet").isEqualTo("KEPT");
+
+        jdbc.sql("UPDATE aml_alert_dismissal SET verdict = 'UPHELD', reviewed_by = 'supervisor', reviewed_at = ? "
+                + "WHERE alert_id = ?").params(Timestamp.from(longAgo), sampled).update();
+        retentionJob.run();
+        assertThat(state(due.transferId())).isEqualTo("ERASED");
     }
 
     @Test
@@ -227,7 +275,7 @@ class PersonalDataIT {
     }
 
     /** Alerts are append-only, so one recorded in the past is inserted as such rather than stored and aged. */
-    private void insertAlert(Instant recordedAt, TransferId transfer) {
+    private UUID insertAlert(Instant recordedAt, TransferId transfer) {
         RuleDefinition rule = rulesInForce.definitions().getFirst();
         UUID alertId = UUID.randomUUID();
         jdbc.sql("""
@@ -244,6 +292,40 @@ class PersonalDataIT {
                 .params(alertId, UUID.randomUUID()).update();
         jdbc.sql("INSERT INTO aml_alert_transfer (alert_id, position, transfer_id) VALUES (?, 0, ?)")
                 .params(alertId, transfer.value()).update();
+        return alertId;
+    }
+
+    private void dismiss(UUID alert, Instant at, boolean sampled) {
+        jdbc.sql("INSERT INTO aml_alert_dismissal (alert_id, reason_code, note, dismissed_by, dismissed_at, sampled) "
+                        + "VALUES (?, 'EXPECTED_ACTIVITY', ?, 'analyst', ?, ?)")
+                .params(alert, cipher.encrypt("A note", ProtectedColumn.DISMISSAL_NOTE, alert), Timestamp.from(at),
+                        sampled).update();
+    }
+
+    /** Through the states the database allows. */
+    private void closeCase(UUID alert, String outcome, Instant at) {
+        UUID caseId = UUID.randomUUID();
+        UUID step = UUID.randomUUID();
+        jdbc.sql("INSERT INTO aml_case (case_id, account_id, status, version, opened_by, opened_at) "
+                + "SELECT ?, account_id, 'OPEN', 1, 'analyst', now() FROM aml_alert WHERE alert_id = ?")
+                .params(caseId, alert).update();
+        jdbc.sql("INSERT INTO aml_case_step (step_id, case_id, number, action, actor, occurred_at) "
+                + "VALUES (?, ?, 1, 'OPENED', 'analyst', now())").params(step, caseId).update();
+        jdbc.sql("INSERT INTO aml_case_alert (alert_id, case_id, step_id) VALUES (?, ?, ?)")
+                .params(alert, caseId, step).update();
+        jdbc.sql("UPDATE aml_case SET status = 'UNDER_REVIEW', version = 2, assigned_to = 'analyst' WHERE case_id = ?")
+                .param(caseId).update();
+        jdbc.sql("UPDATE aml_case SET status = 'PENDING_CLOSURE', version = 3, proposed_outcome = ?, "
+                + "proposed_reason = 'PURPOSE_DOCUMENTED', proposed_by = 'analyst', proposed_at = now() "
+                + "WHERE case_id = ?").params(outcome, caseId).update();
+        jdbc.sql("UPDATE aml_case SET status = 'CLOSED', version = 4, closed_by = 'supervisor', closed_at = ? "
+                + "WHERE case_id = ?").params(Timestamp.from(at), caseId).update();
+    }
+
+    private @Nullable Instant eraseAfter(TransferId transfer) {
+        return jdbc.sql("SELECT erase_after FROM aml_alert_party WHERE transfer_id = ?").param(transfer.value())
+                .query((row, number) -> Optional.ofNullable(row.getTimestamp(1)).map(Timestamp::toInstant)).single()
+                .orElse(null);
     }
 
     private void age(TransferId... transfers) {

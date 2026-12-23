@@ -53,8 +53,11 @@ public class AlertController {
     }
 
     @GetMapping("/{alertId}")
-    public AlertResponse alert(@PathVariable UUID alertId) {
-        return AlertResponse.from(casework.alert(new AlertId(alertId)));
+    public AlertResponse alert(@PathVariable UUID alertId, Principal reader) {
+        AlertId id = new AlertId(alertId);
+        AlertResponse response = AlertResponse.from(casework.alert(id), casework.partiesOf(id));
+        LOG.info("Alert {} read by {}, parties masked", alertId, reader.getName());
+        return response;
     }
 
     @PostMapping("/{alertId}/dismissal")

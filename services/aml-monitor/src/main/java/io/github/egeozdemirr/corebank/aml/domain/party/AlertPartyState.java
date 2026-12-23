@@ -2,6 +2,8 @@ package io.github.egeozdemirr.corebank.aml.domain.party;
 
 /** What is known of the parties of a transfer an alert names (ADR-0030). */
 public enum AlertPartyState {
+    /** Not kept yet: the hold job does it within minutes. Never stored. */
+    PENDING,
 
     /** Kept, encrypted, until the case's retention period ends. */
     KEPT,

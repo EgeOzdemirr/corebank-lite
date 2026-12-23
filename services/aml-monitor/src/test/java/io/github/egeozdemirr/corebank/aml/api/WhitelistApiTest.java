@@ -8,7 +8,7 @@ import io.github.egeozdemirr.corebank.aml.application.ReadWhitelistService;
 import io.github.egeozdemirr.corebank.aml.application.RevealWhitelistNoteService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.NoteRevealReason;
+import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistRules;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistStatus;
@@ -184,7 +184,7 @@ class WhitelistApiTest {
         assertThat(opened).hasStatusOk().bodyJson().extractingPath("$.note").isEqualTo(TestWhitelist.NOTE);
         assertThat(whitelist.reveals()).singleElement().satisfies(reveal -> {
             assertThat(reveal.opened().by().value()).isEqualTo("auditor-1");
-            assertThat(reveal.reason()).isEqualTo(NoteRevealReason.AUDIT_SAMPLING);
+            assertThat(reveal.reason()).isEqualTo(RevealReason.AUDIT_SAMPLING);
         });
         assertThat(log).contains("opened by auditor-1 for AUDIT_SAMPLING").doesNotContain(TestWhitelist.NOTE);
         assertThat(post(entry + "/note-reveals", "{}", auditor)).hasStatus(HttpStatus.BAD_REQUEST);

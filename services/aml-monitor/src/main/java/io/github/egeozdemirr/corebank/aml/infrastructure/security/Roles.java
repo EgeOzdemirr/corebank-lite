@@ -9,8 +9,8 @@ final class Roles {
     static final String AML_SUPERVISOR = "AML_SUPERVISOR";
 
     /**
-     * Internal audit, which must not depend on the people it audits: opens the notes of whitelist decisions (ADR-0031)
-     * and reads nothing else here; it finds the decisions in the audit trail.
+     * Internal audit, which must not depend on the people it audits: opens the notes of whitelist entries, dismissals
+     * and cases (ADR-0031, ADR-0032) and reads nothing else here; it finds the decisions in the audit trail.
      */
     static final String AUDIT_READ = "AUDIT_READ";
 

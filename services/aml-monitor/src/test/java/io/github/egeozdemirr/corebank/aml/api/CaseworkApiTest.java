@@ -1,11 +1,14 @@
 package io.github.egeozdemirr.corebank.aml.api;
 
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.ANALYST;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.COLLEAGUE;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.NOW;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.PARTIES;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.SUPERVISOR;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.TEXT;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.account;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.alertOn;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.keptPartiesOf;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.sanctionsAlertOn;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,6 +17,7 @@ import io.github.egeozdemirr.corebank.aml.application.CollectRepeatsService;
 import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
+import io.github.egeozdemirr.corebank.aml.application.RevealCaseDataService;
 import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
 import io.github.egeozdemirr.corebank.aml.application.WorkCaseService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
@@ -25,6 +29,7 @@ import io.github.egeozdemirr.corebank.aml.support.TestTokens;
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
 import io.github.egeozdemirr.corebank.security.TokenProperties;
 import java.time.Clock;
+import java.util.List;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,7 +57,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * did not work on a case decide on it, nobody else gets in, and no reply or log line contains a note.
  */
 @WebMvcTest({AlertController.class, DismissalReviewController.class, CaseController.class,
-    CaseClosureController.class})
+    CaseClosureController.class, CaseDataRevealController.class})
 @Import(CaseworkApiTest.Configuration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class CaseworkApiTest {
@@ -65,6 +70,9 @@ class CaseworkApiTest {
             + "\"note\":\"" + TEXT + "\"}";
     private static final String ANALYST_TOKEN = TestTokens.staff(ANALYST.value(), "AML_ANALYST");
     private static final String SUPERVISOR_TOKEN = TestTokens.staff(SUPERVISOR.value(), "AML_SUPERVISOR");
+
+    private static final String AUDITOR_TOKEN = TestTokens.staff("auditor-1", "AUDIT_READ");
+    private static final String REASON = "{\"reasonCode\":\"DECISION_REVIEW\"}";
 
     @Autowired
     private MockMvcTester mvc;
@@ -207,8 +215,81 @@ class CaseworkApiTest {
         assertThat(post(path, "{}", SUPERVISOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
     }
 
+    @Test
+    void anAlertShowsItsPartiesMasked_andWhereTheyStand() {
+        TriagedAlert known = alertOn(account());
+        casework.store(known);
+        casework.keepParties(keptPartiesOf(known));
+        AlertId pending = casework.store(alertOn(account()));
+
+        MvcTestResult detail = get(ALERTS + "/" + known.id(), ANALYST_TOKEN);
+
+        assertThat(detail).hasStatusOk().bodyJson().extractingPath("$.parties[0].sourceIban")
+                .isEqualTo(PARTIES.sourceIban().masked());
+        assertThat(detail).bodyJson().extractingPath("$.parties[0].beneficiaryName")
+                .isEqualTo(PARTIES.beneficiaryName().masked());
+        assertThat(detail).bodyText().satisfies(CaseworkApiTest::hasNoParty);
+        assertThat(get(ALERTS + "/" + pending, ANALYST_TOKEN)).bodyJson().extractingPath("$.parties[0].state")
+                .isEqualTo("PENDING");
+    }
+
+    @Test
+    void parties_areOpenedInFull_byTheAssignedAnalystOrASupervisor(CapturedOutput output) {
+        TriagedAlert alert = alertOn(account());
+        casework.keepParties(keptPartiesOf(alert));
+        String location = openCase(alert);
+        String body = "{\"transferId\":\"" + alert.alert().transfers().getFirst()
+                + "\",\"reasonCode\":\"INVESTIGATION\"}";
+
+        assertThat(post(location + "/party-reveals", body, ANALYST_TOKEN)).hasStatus(HttpStatus.FORBIDDEN).bodyJson()
+                .extractingPath("$.errorCode").isEqualTo("CASE_NOT_ASSIGNED_TO_YOU");
+        post(location + "/assignment", "", ANALYST_TOKEN);
+        MvcTestResult opened = post(location + "/party-reveals", body, ANALYST_TOKEN);
+        assertThat(opened).hasStatusOk().bodyJson().extractingPath("$.sourceIban")
+                .isEqualTo(PARTIES.sourceIban().value());
+        assertThat(opened).bodyJson().extractingPath("$.beneficiaryName").isEqualTo(PARTIES.beneficiaryName().value());
+        assertThat(post(location + "/party-reveals", body, SUPERVISOR_TOKEN)).hasStatusOk();
+        assertThat(post(location + "/party-reveals", body, AUDITOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(post(location + "/party-reveals", body.replace("INVESTIGATION", "CURIOSITY"), SUPERVISOR_TOKEN))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(output).contains("opened by " + ANALYST.value() + " for INVESTIGATION");
+        assertThat(output.toString()).satisfies(CaseworkApiTest::hasNoParty);
+    }
+
+    @Test
+    void notes_areOpenedForAReason_byAuditorsToo(CapturedOutput output) {
+        String location = openCase();
+        post(location + "/assignment", "", ANALYST_TOKEN);
+        post(location + "/notes", "{\"note\":\"" + TEXT + "\"}", ANALYST_TOKEN);
+        AlertId dismissed = casework.store(alertOn(account()));
+        post(ALERTS + "/" + dismissed + "/dismissal", DISMISSAL, ANALYST_TOKEN);
+        String colleague = TestTokens.staff(COLLEAGUE.value(), "AML_ANALYST");
+
+        for (String reader : List.of(ANALYST_TOKEN, SUPERVISOR_TOKEN, AUDITOR_TOKEN)) {
+            MvcTestResult notes = post(location + "/note-reveals", REASON, reader);
+            assertThat(notes).hasStatusOk().bodyJson().extractingPath("$.notes[0].note").isEqualTo(TEXT);
+            assertThat(notes).bodyJson().extractingPath("$.notes[0].step").isEqualTo(3);
+            assertThat(post(ALERTS + "/" + dismissed + "/dismissal-note-reveals", REASON, reader)).hasStatusOk()
+                    .bodyJson().extractingPath("$.note").isEqualTo(TEXT);
+        }
+        assertThat(post(location + "/note-reveals", REASON, colleague)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(post(location + "/note-reveals", "{}", AUDITOR_TOKEN)).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(get(location, AUDITOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(casework.reveals()).hasSize(6);
+        assertThat(output).doesNotContain(TEXT);
+    }
+
+    private static void hasNoParty(String text) {
+        assertThat(text).doesNotContain(PARTIES.sourceIban().value(), PARTIES.targetIban().value(),
+                PARTIES.beneficiaryName().value());
+    }
+
     private String openCase() {
-        AlertId alert = casework.store(alertOn(account()));
+        return openCase(alertOn(account()));
+    }
+
+    private String openCase(TriagedAlert triaged) {
+        AlertId alert = casework.store(triaged);
         MvcTestResult opened = post(CASES, "{\"alertId\":\"" + alert + "\"}", ANALYST_TOKEN);
         assertThat(opened).hasStatus(HttpStatus.CREATED);
         return opened.getResponse().getHeader(HttpHeaders.LOCATION);
@@ -227,7 +308,7 @@ class CaseworkApiTest {
     @EnableConfigurationProperties(TokenProperties.class)
     @Import({SecurityConfig.class, ProblemDetailSecurityHandler.class, TestTokenConfiguration.class,
         ReadCaseworkService.class, DismissAlertService.class, ReviewDismissalService.class, CaseAlerts.class,
-        WorkCaseService.class, CollectRepeatsService.class, DecideClosureService.class})
+        WorkCaseService.class, CollectRepeatsService.class, DecideClosureService.class, RevealCaseDataService.class})
     static class Configuration {
 
         @Bean

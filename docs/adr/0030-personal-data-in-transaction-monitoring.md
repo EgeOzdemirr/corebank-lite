@@ -190,3 +190,13 @@ ADR-0032 adds two encrypted columns under `AML_PII_KEYS`: `aml_alert_dismissal.n
 `aml_case_step.note`, bound to the step's id. They are part of the case record and are kept as long as it is. The key
 usage metric counts them, so a key that still protects a note is not taken for unused. A new note, a whitelist entry's
 included, is refused if it contains an IBAN or a TCKN. Notes accepted before this rule stay readable.
+
+## Amendment: erase times and openings (2026-12-23)
+
+This replaces "When a case closes, PR 16 sets the time" above. The retention job sets `erase_after` from the decisions
+about all alerts on a transfer (ADR-0032): 90 days after the last one if all were false positives, else 8 years after
+the latest of the others, and it erases nothing while one of them is undecided. A case closed as a true positive without
+a report is kept as long as one with a report draft. The view `aml_alert_decision` says when each alert was decided.
+
+Full values are opened through a case, by its assigned analyst or a supervisor, with a reason code; each opening is
+logged and is an event in the audit trail.

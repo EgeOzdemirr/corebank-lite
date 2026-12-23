@@ -1810,3 +1810,10 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     because of the tests' own data. A green exit code is read together with the number of tests that ran.
   - **Decided by asking, not by assuming:** the plan let one analyst dismiss any alert. For sanctions alerts that would
     have been a way around the whitelist's second person, so the owner was asked before any code was written.
+- **Opening personal data and erasing it (P4, PR 16b, 2026-12-23).**
+  - ADR-0030 said that closing a case sets when its parties are erased. Written that way, parties kept after the closure
+    would never have been erased, and a transfer named by a second, open alert would have lost its parties under the
+    analyst's hands. **Found** while designing the change; the time is now derived from all decisions, with a test for
+    each of the two cases.
+  - A first version passed the end of the alert's window as the time of the transfer, because the class it reused wanted
+    one and the table has none. Replaced by a value that has no time, before anything could read the wrong one.

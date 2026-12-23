@@ -46,6 +46,7 @@ configMapGenerator:
         banking.consents.granted.v1 banking.consents.closed.v1 banking.payments.initiated.v1
         banking.payments.closed.v1 banking.aml.alerts.v1 banking.aml.suppressions.v1
         banking.aml.whitelist-note-revealed.v1 banking.aml.alert-triage.v1 banking.aml.cases.v1
+        banking.aml.personal-data-revealed.v1
       - COMPACTED_TOPICS=banking.aml.whitelist.v1
       - DEAD_LETTER_TOPICS=banking.dlt.audit-service banking.dlt.notification-service banking.dlt.aml-monitor
       - PARTITIONS=3

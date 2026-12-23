@@ -21,7 +21,7 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
-import io.github.egeozdemirr.corebank.aml.domain.whitelist.NoteRevealReason;
+import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistConflictException;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistNotFoundException;
@@ -133,7 +133,7 @@ class WhitelistIT {
                 .param(proposed.id().value()).query().singleRow().values();
         assertThat(row).noneSatisfy(value -> assertThat(value instanceof byte[] bytes
                 ? new String(bytes, StandardCharsets.ISO_8859_1) : String.valueOf(value)).contains("Passport"));
-        assertThat(notes.reveal(proposed.id(), NoteRevealReason.DECISION_REVIEW, SUPERVISOR).value()).isEqualTo(NOTE);
+        assertThat(notes.reveal(proposed.id(), RevealReason.DECISION_REVIEW, SUPERVISOR).value()).isEqualTo(NOTE);
         assertThat(published(EventCatalog.AML_WHITELIST_NOTE_REVEALED_V1.topic(),
                 proposed.subject().match().toString(), 1)).singleElement().satisfies(event -> {
                     assertThat(contracts.validate(EventCatalog.AML_WHITELIST_NOTE_REVEALED_V1, event)).isEmpty();
@@ -192,7 +192,7 @@ class WhitelistIT {
 
         assertThat(erased).isPositive();
         assertThat(protectedRows()).isEqualTo(protectedBefore - erased);
-        assertThatThrownBy(() -> notes.reveal(rejected.id(), NoteRevealReason.AUDIT_SAMPLING, SUPERVISOR))
+        assertThatThrownBy(() -> notes.reveal(rejected.id(), RevealReason.AUDIT_SAMPLING, SUPERVISOR))
                 .isInstanceOf(WhitelistNotFoundException.class);
         assertThat(reads.entry(rejected.id())).isEqualTo(rejected);
     }

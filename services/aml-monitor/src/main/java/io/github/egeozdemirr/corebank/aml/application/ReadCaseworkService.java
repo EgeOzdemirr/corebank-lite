@@ -9,25 +9,37 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Alerts and cases for AML staff: ids, codes, amounts and times, never a note or a party (ADR-0030, ADR-0032). */
+/**
+ * Alerts and cases for AML staff: ids, codes, amounts and times, and the parties as
+ * they mask themselves; never a note (ADR-0030, ADR-0032).
+ */
 @Service
 public class ReadCaseworkService {
 
     private final TriagedAlerts alerts;
     private final Cases cases;
+    private final AlertedPartyReader parties;
 
-    public ReadCaseworkService(TriagedAlerts alerts, Cases cases) {
+    public ReadCaseworkService(TriagedAlerts alerts, Cases cases, AlertedPartyReader parties) {
         this.alerts = alerts;
         this.cases = cases;
+        this.parties = parties;
     }
 
     @Transactional(readOnly = true)
     public TriagedAlert alert(AlertId id) {
         return alerts.find(id).orElseThrow(() -> TriageRefusedException.noAlert(id));
+    }
+
+    /** Who the alert's transfers were between; callers show it masked. */
+    @Transactional(readOnly = true)
+    public List<AlertedParties> partiesOf(AlertId id) {
+        return parties.ofAlert(id);
     }
 
     @Transactional(readOnly = true)
