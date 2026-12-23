@@ -228,7 +228,8 @@ rule's precision or recall, and no bound applies to them. All five seeds togethe
 - **What each blind spot is:**
   - *Structuring over a longer window:* four transfers in the band, 30 hours apart, so no day holds three.
   - *Structuring across accounts:* four transfers in the band within a day, taken in turn by three accounts of one
-    customer (opened 30 days earlier, so none is new or quiet). R01 sees one account at a time.
+    customer (opened 30 days earlier, so none is new or quiet). R01 sees one account at a time. If one of the accounts
+    raises an alert for another reason, a case brings the customer's accounts together (ADR-0032).
   - *Structuring below the band:* four transfers at 80 to 89% of the approval threshold within a day.
   - *Slow pass through:* 90 to 100% of a large incoming amount leaves after 48 to 72 hours, beyond R02's day.
   - *Large into a dormant account* and *large into a new account:* a large transfer into the account, which stays

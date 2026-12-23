@@ -7,6 +7,7 @@ import static io.github.egeozdemirr.corebank.aml.support.TestCasework.NOW;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.SUPERVISOR;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.account;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.alertOn;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.heldBy;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.sanctionsAlertOn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,6 +29,8 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ReturnReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReviewVerdict;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.casework.UndecidedAlertsException;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsSource;
@@ -136,15 +139,13 @@ class CaseworkServicesTest {
     @Test
     void aRepeatAfterTheClosure_isNew_andOpensACaseOfItsOwn() {
         AmlCase pending = pendingSanctionsCase();
-        AlertId waiting = arrives();
         closures.approve(pending.id(), pending.version(), SUPERVISOR);
         AlertId later = arrives();
 
-        assertThat(casework.statusOf(waiting)).isEqualTo(AlertStatus.NEW);
+        assertThat(casework.statusOf(later)).isEqualTo(AlertStatus.NEW);
         AmlCase next = work.open(later, COLLEAGUE);
 
         assertThat(next.id()).isNotEqualTo(pending.id());
-        assertThat(casework.statusOf(waiting)).isEqualTo(AlertStatus.IN_CASE);
         assertThat(reads.casesWithStatus(CaseStatus.CLOSED, FIRST_PAGE).totalItems()).isOne();
     }
 
@@ -159,8 +160,47 @@ class CaseworkServicesTest {
         assertThat(casework.changes()).hasSize(changesBefore + 1);
     }
 
+    /** What arrived since the proposal could change it, so the supervisor cannot approve past it. */
     @Test
-    void aCase_collectsAlertsOnItsAccountOnly() {
+    void aRepeatThatWaits_keepsTheClosureFromBeingApproved_untilTheCaseHasExaminedIt() {
+        AmlCase pending = pendingSanctionsCase();
+        arrives();
+
+        assertThatThrownBy(() -> closures.approve(pending.id(), pending.version(), SUPERVISOR))
+                .isInstanceOf(UndecidedAlertsException.class);
+        AmlCase returned = closures.sendBack(pending.id(), pending.version(), ReturnReason.MORE_ALERTS_TO_EXAMINE,
+                NOTE, SUPERVISOR);
+        AmlCase again = work.proposeClosure(returned.id(), ClosureOutcome.FALSE_POSITIVE,
+                ClosureReason.NOT_THE_LISTED_PARTY, NOTE, ANALYST);
+
+        assertThat(closures.approve(again.id(), again.version(), SUPERVISOR).status()).isEqualTo(CaseStatus.CLOSED);
+    }
+
+    /** Structuring split across accounts comes together here: no single account shows it. */
+    @Test
+    void aCase_examinesAllAccountsOfItsCustomer_andClosesOnlyWhenNoneHasAnUndecidedAlert() {
+        CustomerId customer = new CustomerId(UUID.randomUUID());
+        AlertId first = casework.store(heldBy(customer, alertOn(account)));
+        AlertId second = casework.store(heldBy(customer, alertOn(account())));
+        AlertId third = casework.store(heldBy(customer, alertOn(account())));
+        casework.store(heldBy(new CustomerId(UUID.randomUUID()), alertOn(account())));
+        AmlCase opened = work.open(first, ANALYST);
+        work.includeAlert(opened.id(), second, ANALYST);
+        work.assign(opened.id(), ANALYST);
+        AmlCase pending = work.proposeClosure(opened.id(), ClosureOutcome.TRUE_POSITIVE_NO_REPORT,
+                ClosureReason.PURPOSE_DOCUMENTED, NOTE, ANALYST);
+
+        assertThat(reads.undecidedAlerts(opened.id(), FIRST_PAGE).items()).extracting(TriagedAlert::id)
+                .containsExactly(third);
+        assertThatThrownBy(() -> closures.approve(opened.id(), pending.version(), SUPERVISOR))
+                .isInstanceOf(UndecidedAlertsException.class);
+        dismissals.dismiss(third, DismissalReason.EXPECTED_ACTIVITY, NOTE, COLLEAGUE);
+
+        assertThat(closures.approve(opened.id(), pending.version(), SUPERVISOR).customer()).contains(customer);
+    }
+
+    @Test
+    void aCaseOfAnUnknownCustomer_collectsAlertsOnItsAccountOnly() {
         AmlCase opened = work.open(casework.store(alertOn(account)), ANALYST);
         AlertId sameAccount = casework.store(alertOn(account));
         AlertId otherAccount = casework.store(alertOn(account()));
@@ -168,7 +208,7 @@ class CaseworkServicesTest {
         work.includeAlert(opened.id(), sameAccount, COLLEAGUE);
 
         assertThat(casework.statusOf(sameAccount)).isEqualTo(AlertStatus.IN_CASE);
-        assertRefused(() -> work.includeAlert(opened.id(), otherAccount, ANALYST), "ALERT_ON_OTHER_ACCOUNT");
+        assertRefused(() -> work.includeAlert(opened.id(), otherAccount, ANALYST), "ALERT_OF_OTHER_CUSTOMER");
         assertThat(casework.statusOf(otherAccount)).isEqualTo(AlertStatus.NEW);
     }
 
@@ -203,6 +243,7 @@ class CaseworkServicesTest {
                 .hasMessageContaining("has not been dismissed");
         assertThatThrownBy(() -> work.open(noAlert, ANALYST)).isInstanceOf(TriageRefusedException.class);
         assertRefused(() -> reads.caseFile(noCase), "CASE_NOT_FOUND");
+        assertRefused(() -> reads.undecidedAlerts(noCase, FIRST_PAGE), "CASE_NOT_FOUND");
         assertRefused(() -> work.assign(noCase, ANALYST), "CASE_NOT_FOUND");
         assertRefused(() -> closures.approve(noCase, 1, SUPERVISOR), "CASE_NOT_FOUND");
     }

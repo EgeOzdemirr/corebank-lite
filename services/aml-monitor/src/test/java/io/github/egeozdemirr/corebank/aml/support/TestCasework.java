@@ -11,6 +11,7 @@ import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
 import io.github.egeozdemirr.corebank.aml.domain.party.Iban;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyDetails;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
+import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsListVersionId;
@@ -70,11 +71,17 @@ public final class TestCasework {
         return new AccountId(UUID.randomUUID());
     }
 
+    /** The alert as it is read once the opening of its account has named the customer. */
+    public static TriagedAlert heldBy(CustomerId customer, TriagedAlert alert) {
+        return new TriagedAlert(alert.alert(), Optional.of(customer), alert.match(), alert.dismissal(),
+                alert.inCase());
+    }
+
     private static TriagedAlert triaged(RuleDefinition rule, AccountId account, Optional<SanctionsMatch> match) {
         Alert alert = new Alert(new AlertId(UUID.randomUUID()), rule.reference(), rule.digest(), account,
                 List.of(new EventId(UUID.randomUUID())), List.of(new TransferId(UUID.randomUUID())),
                 new DetectionWindow(NOW, NOW), 1, TestRules.lira("98000"), TestRules.lira("50000"), rule.weight(),
                 NOW);
-        return new TriagedAlert(alert, match, Optional.empty(), Optional.empty());
+        return new TriagedAlert(alert, Optional.empty(), match, Optional.empty(), Optional.empty());
     }
 }

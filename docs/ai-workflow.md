@@ -1817,3 +1817,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
     each of the two cases.
   - A first version passed the end of the alert's window as the time of the transfer, because the class it reused wanted
     one and the table has none. Replaced by a value that has no time, before anything could read the wrong one.
+- **A case that saw too little (P4, 2026-12-23).** PR 16a made a case about one account and named the reason: an alert
+  can arrive before its account's customer is known. That kept a blind spot of detection alive in the investigation, and
+  a closure could be approved while new alerts on the same customer waited unseen. The ADR listed both as consequences;
+  no test could fail, because the code did what it said. **Found by** the owner's review of the decisions. The reason
+  given turned out to be weak: reading the customer when it is needed, instead of storing it, answers it.

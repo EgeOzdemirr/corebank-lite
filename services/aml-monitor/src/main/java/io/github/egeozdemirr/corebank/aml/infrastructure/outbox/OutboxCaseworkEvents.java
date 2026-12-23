@@ -158,6 +158,7 @@ class OutboxCaseworkEvents implements CaseworkEvents {
                 .withStatus(AmlCaseChangedPayloadV1.Status.valueOf(after.status().name()))
                 .withAlertIds(step.alerts().stream().map(AlertId::value).toList())
                 .withOpenedBy(after.opened().by().value());
+        after.customer().ifPresent(customer -> payload.setCustomerId(customer.value()));
         step.reason().ifPresent(reason -> payload.setReasonCode(reason.name()));
         after.assignee().ifPresent(assignee -> payload.setAssignedTo(assignee.value()));
         after.proposal().ifPresent(proposal -> payload

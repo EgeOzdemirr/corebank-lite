@@ -20,9 +20,9 @@ public final class CaseRefusedException extends DomainException {
         return new CaseRefusedException(ErrorCategory.NOT_FOUND, "CASE_NOT_FOUND", "No case " + id);
     }
 
-    public static CaseRefusedException otherAccount() {
-        return new CaseRefusedException(ErrorCategory.RULE_VIOLATION, "ALERT_ON_OTHER_ACCOUNT",
-                "A case collects alerts on one account");
+    public static CaseRefusedException otherCustomer() {
+        return new CaseRefusedException(ErrorCategory.RULE_VIOLATION, "ALERT_OF_OTHER_CUSTOMER",
+                "A case collects alerts on one customer's accounts, as far as their openings have arrived");
     }
 
     /** The match's case waits for a supervisor, and nothing joins it until then. */

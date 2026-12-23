@@ -43,8 +43,10 @@ final class TriagedAlertRow {
                           WHERE moved.alert_id = alert.alert_id ORDER BY position) AS transfers,
                    list.source, matched.list_version_id, matched.list_entry_id, matched.similarity,
                    dismissal.reason_code, dismissal.dismissed_by, dismissal.dismissed_at, dismissal.sampled,
-                   dismissal.verdict, dismissal.reviewed_by, dismissal.reviewed_at, joined.case_id
+                   dismissal.verdict, dismissal.reviewed_by, dismissal.reviewed_at, joined.case_id,
+                   holder.customer_id
               FROM aml_alert alert
+              LEFT JOIN aml_account holder ON holder.account_id = alert.account_id
               LEFT JOIN aml_alert_sanctions_match matched ON matched.alert_id = alert.alert_id
               LEFT JOIN sanctions_list_version list ON list.version_id = matched.list_version_id
               LEFT JOIN aml_alert_dismissal dismissal ON dismissal.alert_id = alert.alert_id
@@ -56,7 +58,7 @@ final class TriagedAlertRow {
 
     static TriagedAlert read(ResultSet row, int number) throws SQLException {
         Alert alert = alert(row);
-        return new TriagedAlert(alert, match(row), dismissal(row, alert),
+        return new TriagedAlert(alert, Rows.customer(row), match(row), dismissal(row, alert),
                 Optional.ofNullable(row.getObject("case_id", UUID.class)).map(CaseId::new));
     }
 

@@ -1,7 +1,7 @@
 # ADR-0032: Alert triage and cases with a second person's approval
 
 - **Status:** Accepted
-- **Date:** 2026-12-23
+- **Date:** 2026-12-23; cases per customer and the check on undecided alerts added the same day
 - **Builds on:** ADR-0007 (outbox), ADR-0028 (aml-monitor), ADR-0030 (personal data), ADR-0031 (sanctions screening)
 
 ## Context
@@ -43,7 +43,15 @@ through a case. Whitelisting a match takes two people (K15); a dismissal by one 
 
 ### Cases
 
-A case examines alerts on **one account**. An analyst opens it from an alert and may add others on the same account.
+A case examines **one customer** (the owner's decision of 2026-12-23): alerts on any of their accounts may join it. An AML
+review is about a person, and so is the risk score. Structuring split across several accounts, a known blind spot of
+detection (`docs/aml-evaluation.md`), comes together at least here. An analyst opens a case from an alert and adds others
+by hand; an alert of somebody else is refused (`ALERT_OF_OTHER_CUSTOMER`).
+
+The case keeps the account of the alert it was opened with. Its customer is looked up in `aml_account`, which the
+account openings fill (ADR-0028), and is not stored a second time. An alert can arrive before the opening of its
+account: the case can be opened all the same, takes alerts on that one account, and takes the customer's other accounts
+as soon as the opening has arrived.
 
 ```
 OPEN --assignment--> UNDER_REVIEW --closure proposal--> PENDING_CLOSURE --approval--> CLOSED
@@ -57,6 +65,11 @@ OPEN --assignment--> UNDER_REVIEW --closure proposal--> PENDING_CLOSURE --approv
   note.
 - **Approval or return.** A supervisor approves, or sends the case back with a reason code and a note. Both name the
   version of the case they looked at; if it has changed since, the answer is 409 `CASE_CHANGED`.
+- **No approval over undecided alerts.** While an alert on any of the customer's accounts is `NEW`, the approval is
+  refused with 409 `CUSTOMER_HAS_UNDECIDED_ALERTS`: a new alert could change the conclusion. The answer lists the alerts
+  (`undecidedAlertIds`, the first 100, and `undecidedAlertCount`), and `GET /cases/{id}/undecided-alerts` shows them
+  before anyone tries. The supervisor sends the case back so that they can join it, or an analyst decides on them
+  elsewhere. An alert in another case and a dismissal that waits for its sampled review are decided.
 
 | Outcome | Reason codes |
 | --- | --- |
@@ -100,8 +113,9 @@ Alerts on one account and one listed entry share a grouping key (ADR-0031).
 - An alert that arrives later joins the unclosed case on its key by itself, in the transaction that stores it, as the
   step `REPEATS_COLLECTED` by `system:aml-case-collection`.
 - **While a closure waits, the case takes nothing.** The supervisor approves exactly what the analyst concluded about.
-  A repeat waits in the queue; it joins if the case is sent back, and opens a case of its own once the case is closed.
-  Until then opening a second case on the key is refused (`MATCH_AWAITS_CLOSURE`).
+  A repeat waits in the queue, and like any undecided alert of the customer it keeps the closure from being approved. It
+  joins when the case is sent back, and the analyst proposes again. Opening a second case on the key is refused
+  meanwhile (`MATCH_AWAITS_CLOSURE`). A repeat that arrives after the closure is new and opens a case of its own.
 
 Opening a case and storing an alert take the same transaction-level advisory lock on the key, before any row lock, so an
 alert that arrives while its case is being opened always meets it.
@@ -149,10 +163,12 @@ time at closure would have missed parties kept after it and transfers two cases 
 
 ### Events
 
-All go through the outbox, keyed by the account, and into the audit trail:
+All go through the outbox and into the audit trail, keyed by the account; a case's by the account it was opened with, so
+that its steps stay in order even if its customer becomes known on the way:
 
 - `AmlAlertTriaged` on `banking.aml.alert-triage.v1`: a dismissal, or its review.
-- `AmlCaseChanged` on `banking.aml.cases.v1`: every step of a case, with the state after it. A closure names the
+- `AmlCaseChanged` on `banking.aml.cases.v1`: every step of a case, with the state after it and its
+  customer (`customerId`, null while not known). A closure names the
   assigned analyst, the proposer and the approver, which is what the control on second approvers (ITGC-APP-02) tests.
 
 - `AmlPersonalDataRevealed` on `banking.aml.personal-data-revealed.v1`: who opened which parties or notes, and why.
@@ -165,7 +181,7 @@ Under `/api/v1/aml`, through the gateway:
 
 | Endpoint | Role |
 | --- | --- |
-| `GET /alerts?status=`, `GET /alerts/{id}`, `GET /cases?status=`, `GET /cases/{id}`, `GET /cases/{id}/report-draft` | analyst, supervisor |
+| `GET /alerts?status=`, `GET /alerts/{id}`, `GET /cases?status=`, `GET /cases/{id}`, `GET /cases/{id}/undecided-alerts`, `GET /cases/{id}/report-draft` | analyst, supervisor |
 | `POST /alerts/{id}/dismissal`, `POST /cases`, `POST /cases/{id}/alerts`, `/assignment`, `/notes`, `/closure-proposal` | analyst |
 | `GET /dismissal-reviews`, `POST /alerts/{id}/dismissal-review`, `POST /cases/{id}/closure-approval`, `/closure-return` | supervisor |
 | `POST /cases/{id}/party-reveals` | analyst (assigned), supervisor |
@@ -180,10 +196,14 @@ triggered it.
 
 ## Consequences
 
-- A case per account keeps a customer's accounts apart. Activity split across them (a known blind spot of detection,
-  ADR-0028) is not brought together by a case either.
+- A customer who is paid by a listed name every day can hold up a closure: each payment is a new alert. Sending the case
+  back collects them in one step, and a whitelist entry ends the repeats (ADR-0031).
+- An alert on an account whose opening has not arrived is nobody's yet: it holds up no closure of the customer it will
+  turn out to belong to. `aml_alerts_without_customer` counts such alerts.
+- A customer can have more than one unclosed case; nothing merges them.
 - The case record, notes included, is kept for good for now. It is due for deletion 8 years after the closure (K6); no
-  case can reach that age before a job for it exists, and the job is not written.
+  case can reach that age before a job for it exists, and the job is not written. It is planned as a step of its own,
+  with an event for each deleted record, so that the IT general controls can test the claim.
 - Closing a case does not change the customer's risk score (ADR-0028).
 - The two retention periods are the owner's decision of 2026-12-23; legal confirmation is open.
 - Notes outlive the parties: a false positive's parties go after 90 days, its notes stay with the case record.
@@ -199,5 +219,10 @@ triggered it.
   alerts that are plainly wrong.
 - **Repeats join a case that waits for approval and withdraw the proposal.** A customer paid every day could keep a case
   from ever closing.
-- **A case per customer.** Closer to how investigators think, but an alert can arrive before the event that names the
-  account's customer, and such an alert could then belong to no case.
+- **A case per account.** The first version of this ADR, because an alert can arrive before the event that names the
+  account's customer. Reading the customer when it is needed solves that, and a case per account would have carried a
+  blind spot of detection into the investigation.
+- **The customer stored on the case.** It would need a job that fills it in once an opening arrives, and could
+  contradict `aml_account`.
+- **Only a warning before the approval.** A supervisor could overlook it, and the record would not show whether they
+  had seen the alerts.

@@ -39,18 +39,15 @@ public class WorkCaseService {
     @Transactional
     public AmlCase open(AlertId alert, StaffId analyst) {
         CaseAlerts.Joining joining = caseAlerts.joining(alert);
-        return store(AmlCase.open(new CaseId(UUID.randomUUID()), joining.account(), joining.alerts(),
-                now(analyst)), Optional.empty());
+        return store(AmlCase.open(new CaseId(UUID.randomUUID()), joining.account(),
+                joining.customer(), joining.alerts(), now(analyst)), Optional.empty());
     }
 
     @Transactional
     public AmlCase includeAlert(CaseId id, AlertId alert, StaffId analyst) {
         CaseAlerts.Joining joining = caseAlerts.joining(alert);
-        AmlCase found = forChange(id);
-        if (!found.account().equals(joining.account())) {
-            throw CaseRefusedException.otherAccount();
-        }
-        return store(found.addAlerts(joining.alerts(), now(analyst)), Optional.empty());
+        return store(forChange(id).addAlerts(joining.account(), joining.customer(), joining.alerts(), now(analyst)),
+                Optional.empty());
     }
 
     /** The analyst takes the case on, or over from a colleague. */

@@ -57,6 +57,13 @@ public class ReadCaseworkService {
         return new CaseFile(cases.find(id).orElseThrow(() -> CaseRefusedException.noCase(id)), cases.stepsOf(id));
     }
 
+    /** What keeps the case's closure from being approved: undecided alerts on its customer's accounts. */
+    @Transactional(readOnly = true)
+    public Page<TriagedAlert> undecidedAlerts(CaseId id, PageQuery page) {
+        AmlCase found = cases.find(id).orElseThrow(() -> CaseRefusedException.noCase(id));
+        return alerts.undecidedOfHolderOf(found.account(), page);
+    }
+
     @Transactional(readOnly = true)
     public Page<AmlCase> casesWithStatus(CaseStatus status, PageQuery page) {
         return cases.withStatus(status, page);

@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +21,7 @@ class ReportDraftTest {
     @Test
     void aCaseThatConcludedAReportIsNeeded_hasADraft_beforeAndAfterTheApproval() {
         AmlCase proposed = proposed(ClosureOutcome.STR_DRAFTED, ClosureReason.UNEXPLAINED_ACTIVITY);
-        AmlCase closed = proposed.approveClosure(proposed.version(), by(SUPERVISOR)).after();
+        AmlCase closed = proposed.approveClosure(proposed.version(), UndecidedAlerts.NONE, by(SUPERVISOR)).after();
 
         assertThat(draft(proposed).conclusion().reason()).isEqualTo(ClosureReason.UNEXPLAINED_ACTIVITY);
         assertThat(draft(closed).activityFrom()).isEqualTo(alert.alert().window().from());
@@ -30,8 +31,8 @@ class ReportDraftTest {
     @Test
     void anyOtherConclusion_orNone_hasNoDraft() {
         AmlCase falsePositive = proposed(ClosureOutcome.FALSE_POSITIVE, ClosureReason.DATA_ERROR);
-        AmlCase opened = AmlCase.open(new CaseId(UUID.randomUUID()), alert.alert().accountId(), List.of(alert.id()),
-                by(ANALYST)).after();
+        AmlCase opened = AmlCase.open(new CaseId(UUID.randomUUID()), alert.alert().accountId(), Optional.empty(),
+                List.of(alert.id()), by(ANALYST)).after();
 
         assertThatThrownBy(() -> draft(falsePositive)).isInstanceOf(CaseRefusedException.class);
         assertThatThrownBy(() -> draft(opened)).isInstanceOf(CaseRefusedException.class);
@@ -42,8 +43,8 @@ class ReportDraftTest {
     }
 
     private AmlCase proposed(ClosureOutcome outcome, ClosureReason reason) {
-        AmlCase opened = AmlCase.open(new CaseId(UUID.randomUUID()), alert.alert().accountId(), List.of(alert.id()),
-                by(ANALYST)).after();
+        AmlCase opened = AmlCase.open(new CaseId(UUID.randomUUID()), alert.alert().accountId(), Optional.empty(),
+                List.of(alert.id()), by(ANALYST)).after();
         return opened.assignTo(by(ANALYST)).after()
                 .proposeClosure(new ClosureProposal(outcome, reason, by(ANALYST))).after();
     }

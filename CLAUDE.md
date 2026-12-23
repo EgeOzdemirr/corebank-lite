@@ -119,7 +119,8 @@ Context for AI assistants (and humans) working in this repository.
   matches without an earlier alert on the entry as it is described now.
   Triage and cases (ADR-0032): an alert's status is derived from the decisions about it, never stored on it. One analyst
   dismisses an alert (a random sample is reviewed, and no answer to an analyst says which), but never a sanctions alert.
-  A case is about one account; whoever worked on it, at any time, does not decide on its closure (domain and trigger).
+  A case is about one customer (looked up in `aml_account`, never stored on the case; its account only until the
+  opening arrives), and no closure is approved while one of their alerts is undecided. Whoever worked on it, at any time, does not decide on its closure (domain and trigger).
   Repeats of a match join its unclosed case by themselves, except while a closure waits. Code that decides where a
   sanctions alert belongs takes `SanctionsRepeats.lock` before any row lock. Every step is a row of the append-only
   `aml_case_step` and an event on `banking.aml.cases.v1`; notes are encrypted and refused if they hold an IBAN or a TCKN.

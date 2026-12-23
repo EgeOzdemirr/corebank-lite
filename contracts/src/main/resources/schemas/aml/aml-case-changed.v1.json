@@ -36,7 +36,15 @@
         "accountId": {
           "type": "string",
           "format": "uuid",
-          "description": "The account all of the case's alerts are on."
+          "description": "The account of the alert the case was opened with; the same for every step, so all steps of a case share a partition."
+        },
+        "customerId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The customer the case examines, on any of whose accounts its alerts are; null or absent while the account's opening has not reached aml-monitor."
         },
         "version": {
           "type": "integer",

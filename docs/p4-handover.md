@@ -68,7 +68,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.aml.whitelist.v1` | `AmlWhitelistEntryChanged` | account id, list and list entry id | P4's own: a sanctions whitelist entry was proposed, approved, rejected or revoked; the entry's whole state, never its note (ADR-0031) |
 | `banking.aml.whitelist-note-revealed.v1` | `AmlWhitelistNoteRevealed` | account id, list and list entry id | P4's own: AML staff opened an entry's note, with a reason code; never the note |
 | `banking.aml.alert-triage.v1` | `AmlAlertTriaged` | account id | P4's own: an analyst dismissed an alert with a reason code, or a supervisor reviewed a sampled dismissal; never the note (ADR-0032) |
-| `banking.aml.cases.v1` | `AmlCaseChanged` | account id | P4's own: a step of a case with the case's state after it: alerts, assigned analyst, outcome and reason code, proposer and approver; never a note (ADR-0032) |
+| `banking.aml.cases.v1` | `AmlCaseChanged` | account id (of the alert the case was opened with) | P4's own: a step of a customer's case with the case's state after it: customer, alerts, assigned analyst, outcome and reason code, proposer and approver; never a note (ADR-0032) |
 | `banking.aml.personal-data-revealed.v1` | `AmlPersonalDataRevealed` | account id | P4's own: someone opened a transfer's parties, a case's notes or a dismissal's note, with a reason code; ids only (ADR-0030, ADR-0032) |
 | `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |
 

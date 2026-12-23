@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.persistence;
 import io.github.egeozdemirr.corebank.aml.application.Page;
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
 import io.github.egeozdemirr.corebank.aml.application.TriagedAlerts;
+import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
@@ -40,6 +41,15 @@ class JdbcTriagedAlerts implements TriagedAlerts {
             AlertStatus.NEW, new Listing(SELECT_WHERE + NEW + DETECTED_FIRST, COUNT + NEW),
             AlertStatus.DISMISSED, new Listing(SELECT_WHERE + DISMISSED + DETECTED_FIRST, COUNT + DISMISSED),
             AlertStatus.IN_CASE, new Listing(SELECT_WHERE + IN_CASE + DETECTED_FIRST, COUNT + IN_CASE));
+    private static final String OF_HOLDER = """
+             AND alert.account_id IN (
+                 SELECT CAST(:accountId AS uuid)
+                 UNION ALL
+                 SELECT other.account_id FROM aml_account own
+                   JOIN aml_account other ON other.customer_id = own.customer_id
+                  WHERE own.account_id = :accountId)""";
+    private static final String UNDECIDED_OF_HOLDER = SELECT_WHERE + NEW + OF_HOLDER + DETECTED_FIRST;
+    private static final String COUNT_UNDECIDED_OF_HOLDER = COUNT + NEW + OF_HOLDER;
     private static final Listing AWAITING_REVIEW =
             new Listing(SELECT_WHERE + TO_REVIEW + DISMISSED_FIRST, COUNT + TO_REVIEW);
 
@@ -65,6 +75,17 @@ class JdbcTriagedAlerts implements TriagedAlerts {
     public List<TriagedAlert> examinedIn(CaseId id) {
         return jdbc.sql(TriagedAlertRow.SELECT + OF_CASE).param("caseId", id.value()).query(TriagedAlertRow::read)
                 .list();
+    }
+
+    @Override
+    public Page<TriagedAlert> undecidedOfHolderOf(AccountId account, PageQuery page) {
+        List<TriagedAlert> alerts = jdbc.sql(UNDECIDED_OF_HOLDER)
+                .param("accountId", account.value())
+                .param("limit", page.size())
+                .param("offset", page.offset())
+                .query(TriagedAlertRow::read).list();
+        return new Page<>(alerts, page, jdbc.sql(COUNT_UNDECIDED_OF_HOLDER).param("accountId", account.value())
+                .query(Long.class).single());
     }
 
     @Override
