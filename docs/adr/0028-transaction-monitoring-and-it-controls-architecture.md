@@ -479,7 +479,7 @@ are. The number of alerts is reported beside the number of pairs. The other rule
 The plan's step 14 and decision K20: a customer's risk score from the rules' weights, with a stored breakdown.
 
 - **Model.** Every alert on any of a customer's accounts (since model version 2 a sanctions match once, see the last
-  amendment) adds its rule version's weight, halved every half-life since
+  amendments) adds its rule version's weight, halved every half-life since
   the alert's window ended: weight × 2^(−age ÷ half-life), six decimal places for the decay, computed with
   `StrictMath` so that a score can be recomputed to the same digits. An alert whose window ends after the time asked
   about counts in full. The model has a version and a half-life in `aml-rules.yml` (`corebank.aml.risk-score.model`,
@@ -563,3 +563,10 @@ match repeated twenty times added twenty weights to a customer's score. The owne
   every score made with version 1.
 
 A whitelisted match raises no further alerts, so its last one fades. Tests: `RiskScoreTest`, `RiskScoreIT`.
+
+## Amendment: every matched entry scores (2026-12-23)
+
+R05 now raises an alert for every listed entry a name matches, not for the best one only (ADR-0031). The score's
+formula is the same, each match once by its latest alert, but the same traffic can score higher: a party on two lists
+has two matches. Scores from before and after are therefore not comparable, and the model becomes **version 3**, with
+the half-life still at 90 days. The hourly run replaces every score made with version 2.

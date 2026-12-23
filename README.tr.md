@@ -626,3 +626,8 @@ kullanıcı P1'in yığınında hiç yoktur) ve aml-monitor her olayı okuyana k
   konsolide, AB FSF): biçim gerçek, isimler uydurmadır. Gerçek listeler gerçek kişilerin adlarını taşıdığı için hiçbir
   gerçek liste depoya, CI'a ya da demoya girmez (ADR-0031). aml-monitor her listeyi başlarken yapılandırılmış
   dosyasından yükler.
+- Bir transferin alıcı adı bir kez, transfer işlendiğinde taranır. Sonradan bir liste değişirse hesap sahipleri yeniden
+  taranır, geçmiş transferlerin alıcı adları taranmaz (ADR-0031).
+- `auditor1`, AML personeli dışındaki bütün demo kullanıcılarının paylaştığı demo parolasıyla girer. Bu yalnız demo
+  içindir: bu rol yaptırım beyaz listesi kayıtlarının notlarını açabildiğinden, gerçek bir kurulumda denetçilerin
+  kendi hesapları ve ikinci bir doğrulama adımı olur.

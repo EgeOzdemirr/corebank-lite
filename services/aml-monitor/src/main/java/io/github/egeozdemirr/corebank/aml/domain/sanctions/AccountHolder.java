@@ -3,7 +3,10 @@ package io.github.egeozdemirr.corebank.aml.domain.sanctions;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
+import io.github.egeozdemirr.corebank.aml.domain.rule.Money;
+import java.time.Instant;
 import java.util.Currency;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -18,5 +21,10 @@ public record AccountHolder(AccountId account, EventId opening, Currency currenc
         Objects.requireNonNull(opening, "opening");
         Objects.requireNonNull(currency, "currency");
         Objects.requireNonNull(name, "name");
+    }
+
+    /** The name as its opening gave it, to be screened again at the given time. */
+    ScreenedParty screenedAt(Instant at) {
+        return new ScreenedParty(opening, at, account, List.of(), Money.zero(currency), name);
     }
 }

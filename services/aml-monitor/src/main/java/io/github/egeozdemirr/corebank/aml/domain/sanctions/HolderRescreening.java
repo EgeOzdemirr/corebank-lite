@@ -36,7 +36,7 @@ public final class HolderRescreening {
      */
     public Result screen(AccountHolder holder, Function<MatchGroupingKey, Collection<ListEntryDigest>> alertedAs,
                          Instant at) {
-        Map<Boolean, List<SanctionsAlert>> byKnown = screening.screenHolder(holder, at).stream()
+        Map<Boolean, List<SanctionsAlert>> byKnown = screening.screen(holder.screenedAt(at)).stream()
                 .collect(Collectors.partitioningBy(alert -> isKnown(alert.groupingKey(), alertedAs)));
         return new Result(byKnown.get(false), byKnown.get(true).size());
     }

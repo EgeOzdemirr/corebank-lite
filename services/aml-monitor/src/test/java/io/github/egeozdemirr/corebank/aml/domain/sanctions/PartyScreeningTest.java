@@ -15,7 +15,6 @@ import io.github.egeozdemirr.corebank.aml.support.TestRules;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -30,17 +29,18 @@ class PartyScreeningTest {
     private final PartyScreening screening = new PartyScreening(RULE, new SanctionsScreening(matching.normaliser(),
             matching.matcher(), List.of(
                     inForce(FIRST_VERSION, SanctionsSource.OFAC_SDN, entry("SDN-1", "Kerem Ali YAPTIRIMOĞLU"),
-                            entry("SDN-2", "Şehriban KARAÇALIKUŞ", "Sehriban KARACALIKUS")),
+                            entry("SDN-2", "Şehriban KARAÇALIKUŞ", "Sehriban KARACALIKUS"),
+                            entry("SDN-3", "Kerem Ali YAPTIRIMCI")),
                     inForce(SECOND_VERSION, SanctionsSource.EU_FSF, entry("EU-7", "Kerem Ali Yaptırımoğlu")))));
 
     @Test
-    void aListedName_isAnAlertOnItsAccount_namingItsEventTransferAndTheBestEntry() {
+    void aListedName_isAnAlertOnItsAccount_namingItsEventTransferAndTheEntry() {
         AccountId account = new AccountId(UUID.randomUUID());
         EventId event = new EventId(UUID.randomUUID());
         TransferId transfer = new TransferId(UUID.randomUUID());
 
         SanctionsAlert alert = screening.screen(new ScreenedParty(event, AT, account, List.of(transfer),
-                lira("12000.00"), new PartyName("Sehriban Karacalikus"))).orElseThrow();
+                lira("12000.00"), new PartyName("Sehriban Karacalikus"))).getFirst();
 
         Alert raised = alert.alert();
         assertThat(raised.accountId()).isEqualTo(account);
@@ -62,33 +62,35 @@ class PartyScreeningTest {
         ScreenedParty opening = party(account, "Sehriban Karacalikus");
         ScreenedParty payment = party(account, "Şehriban Karaçalıkuş");
 
-        SanctionsAlert first = screening.screen(opening).orElseThrow();
-        SanctionsAlert second = screening.screen(payment).orElseThrow();
+        SanctionsAlert first = screening.screen(opening).getFirst();
+        SanctionsAlert second = screening.screen(payment).getFirst();
 
         assertThat(first.alert().alertId()).isNotEqualTo(second.alert().alertId());
         assertThat(first.groupingKey()).isEqualTo(second.groupingKey())
                 .hasToString(account + "/OFAC_SDN/SDN-2");
-        assertThat(screen("Sehriban Karacalikus").orElseThrow().groupingKey()).isNotEqualTo(first.groupingKey());
+        assertThat(screen("Sehriban Karacalikus").getFirst().groupingKey()).isNotEqualTo(first.groupingKey());
+    }
+
+    /** A better match may be a namesake somebody whitelisted; the other entry must still be decided about. */
+    @Test
+    void aNameThatMatchesSeveralEntries_isAnAlertForEach_howeverAlikeTheyAre() {
+        List<SanctionsAlert> alerts = screen("Kerem Ali Yaptırımoğlu");
+
+        assertThat(alerts).extracting(alert -> alert.groupingKey().entry().value())
+                .containsExactly("SDN-1", "SDN-3", "EU-7");
+        assertThat(alerts).extracting(alert -> alert.alert().alertId()).doesNotHaveDuplicates();
+        assertThat(alerts.get(0).match().similarity()).isEqualTo(Similarity.SAME);
+        assertThat(alerts.get(1).match().similarity().value()).isLessThan(Similarity.SAME.value());
+        assertThat(alerts).extracting(alert -> alert.alert().triggeringEvents()).containsOnly(
+                alerts.getFirst().alert().triggeringEvents());
     }
 
     @Test
-    void ofEntriesEquallyAlike_theFirstInTheListsOrderIsTheMatch() {
-        SanctionsAlert alert = screen("Kerem Ali Yaptırımoğlu").orElseThrow();
-
-        assertThat(alert.match().listVersion()).isEqualTo(FIRST_VERSION);
-        assertThat(alert.match().entry()).isEqualTo(new ListEntryId("SDN-1"));
-    }
-
-    @Test
-    void aNameBelowTheThreshold_isNoAlert_andTheSameEventIsTheSameAlert() {
+    void aNameBelowTheThreshold_isNoAlert_andTheSameEventGivesTheSameAlerts() {
         assertThat(screen("Kerem Kumtepeli")).isEmpty();
-        EventId event = new EventId(UUID.randomUUID());
-        AccountId account = new AccountId(UUID.randomUUID());
-        ScreenedParty party = new ScreenedParty(event, AT, account, List.of(), lira("0.00"),
-                new PartyName("Kerem Ali Yaptırımoğlu"));
+        ScreenedParty party = party(new AccountId(UUID.randomUUID()), "Kerem Ali Yaptırımoğlu");
 
-        assertThat(screening.screen(party).orElseThrow().alert().alertId())
-                .isEqualTo(screening.screen(party).orElseThrow().alert().alertId());
+        assertThat(screening.screen(party)).isEqualTo(screening.screen(party));
     }
 
     @Test
@@ -104,7 +106,7 @@ class PartyScreeningTest {
                 List.of(), lira("0.00"), new PartyName("Ali Veli")).toString()).doesNotContain("Veli");
     }
 
-    private Optional<SanctionsAlert> screen(String name) {
+    private List<SanctionsAlert> screen(String name) {
         return screening.screen(party(new AccountId(UUID.randomUUID()), name));
     }
 

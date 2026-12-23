@@ -3,10 +3,15 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.detection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.aml.domain.alert.AccountId;
+import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListInForce;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.PartyScreening;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsListEntry;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsScreening;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsSource;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistScreening;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistSubject;
@@ -24,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -51,6 +57,8 @@ class ScreeningTopologyTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Instant AT = Instant.parse("2026-11-02T08:00:00Z");
     private static final String LISTED = "Kerem Ali Yaptirimoglu";
+    /** Listed by OFAC (entry 90005) and by the EU. */
+    private static final String ON_TWO_LISTS = "Mehmet Hacı Dörtyolkapı";
     private static final String UNLISTED = "Elif Kumtepeli";
 
     @TempDir
@@ -179,6 +187,41 @@ class ScreeningTopologyTest {
         assertThat(meters.get(SuppressionMetrics.SUPPRESSED).counter().count()).isOne();
     }
 
+    @Test
+    void aPartyOnTwoLists_isAnAlertPerEntry_onTheSameAccountAndEvent() {
+        UUID account = UUID.randomUUID();
+
+        payTo(account, ON_TWO_LISTS, AT);
+
+        List<JsonNode> raised = payloads(alerts);
+        assertThat(raised).extracting(payload -> payload.get("sanctionsMatch").get("groupingKey").stringValue())
+                .containsExactlyInAnyOrder(account + "/OFAC_SDN/90005", account + "/EU_FSF/" + euEntry());
+        assertThat(raised).extracting(payload -> payload.get("alertId").stringValue()).doesNotHaveDuplicates();
+        assertThat(raised).extracting(payload -> payload.get("triggeringEventIds").toString()).hasSize(2)
+                .containsOnly(raised.getFirst().get("triggeringEventIds").toString());
+    }
+
+    /** Before, only the first of the two was a match, and its approval silenced the second one too. */
+    @Test
+    void anApproval_suppressesItsOwnEntryOnly_andTheOtherEntryTheNameMatchesIsStillAnAlert() {
+        UUID account = UUID.randomUUID();
+        ListInForce ofac = ShippedLists.inForce().getFirst();
+        SanctionsListEntry whitelisted = ofac.list().entries().stream()
+                .filter(entry -> entry.entryId().value().equals("90005")).findFirst().orElseThrow();
+        publish(TestWhitelist.proposed(new WhitelistSubject(new MatchGroupingKey(new AccountId(account),
+                SanctionsSource.OFAC_SDN, whitelisted.entryId()), new AlertId(UUID.randomUUID()),
+                ofac.version().versionId(), ListEntryDigest.of(whitelisted)))
+                .approve(TestWhitelist.bySupervisor(AT)));
+
+        payTo(account, ON_TWO_LISTS, AT.plusSeconds(60));
+
+        assertThat(payloads(suppressions)).singleElement()
+                .satisfies(payload -> assertThat(payload.get("listEntryId").stringValue()).isEqualTo("90005"));
+        assertThat(payloads(alerts)).singleElement().satisfies(payload -> assertThat(
+                payload.get("sanctionsMatch").get("groupingKey").stringValue())
+                .isEqualTo(account + "/EU_FSF/" + euEntry()));
+    }
+
     /** Judged by when the payment occurred, not by when it is read. */
     @Test
     void aPaymentBeforeTheApprovalOrAfterItsEnd_isAnAlert() {
@@ -253,6 +296,24 @@ class ScreeningTopologyTest {
 
     private void pay(WhitelistEntry entry, Instant at) {
         payTo(entry, UUID.randomUUID(), UUID.randomUUID(), at);
+    }
+
+    private void payTo(UUID account, String beneficiary, Instant at) {
+        UUID source = UUID.randomUUID();
+        posted.pipeInput(new TestRecord<>(source.toString(), TestMessages.withPayloadField(TestMessages.transfer(
+                UUID.randomUUID(), UUID.randomUUID(), source, account, "12000.00", at), "beneficiaryName",
+                beneficiary), at));
+    }
+
+    private static List<JsonNode> payloads(TestOutputTopic<String, String> topic) {
+        return topic.readValuesToList().stream().map(event -> JSON.readTree(event).get("payload")).toList();
+    }
+
+    /** The EU list's entry for {@link #ON_TWO_LISTS}. */
+    private static String euEntry() {
+        return ShippedLists.inForce().getLast().list().entries().stream()
+                .filter(entry -> entry.primaryName().value().equals(ON_TWO_LISTS)).findFirst().orElseThrow()
+                .entryId().value();
     }
 
     private void payTo(WhitelistEntry entry, UUID eventId, UUID transferId, Instant at) {

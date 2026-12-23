@@ -12,9 +12,10 @@ import org.apache.kafka.streams.kstream.Produced;
 
 /**
  * Sanctions screening in detection (R05, ADR-0031): the names each checked, deduplicated event gives account holders
- * are screened as the event passes. A match no whitelist entry covers is an alert on the account the name belongs to,
- * keyed by it on {@code banking.aml.alerts.v1}. The name is gone once screening has answered: what is repartitioned,
- * kept or published after it holds the match's identifiers and similarity only.
+ * are screened as the event passes. Each listed entry a name matches goes its own way: a match no whitelist entry
+ * covers is an alert on the account the name belongs to, keyed by it on {@code banking.aml.alerts.v1}. The name is
+ * gone once screening has answered: what is repartitioned, kept or published after it holds the match's identifiers
+ * and similarity only.
  */
 final class ScreeningTopology {
 
@@ -31,7 +32,7 @@ final class ScreeningTopology {
     void screen(StreamsBuilder builder, KStream<String, MonitoredEvent> monitored) {
         KStream<String, SanctionsAlert> matches = monitored
                 .flatMapValues(MonitoredEvent::parties, Named.as("screened-parties"))
-                .flatMapValues(party -> screening.screen(party).stream().toList(), Named.as("sanctions-screening"));
+                .flatMapValues(screening::screen, Named.as("sanctions-screening"));
         whitelist.uncovered(builder, matches)
                 .selectKey((key, alert) -> alert.alert().accountId().toString(), Named.as("matched-accounts"))
                 .processValues(() -> new AlertPublication<SanctionsAlert>(AlertMessages::eventIdOf,

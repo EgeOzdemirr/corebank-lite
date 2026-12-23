@@ -612,3 +612,8 @@ removes it.
 - Sanctions screening (P4) uses synthetic lists only, each in its publisher's XML format (OFAC SDN, UN consolidated,
   EU FSF): the format is real, the names are invented. No real list enters the repository, CI or the demo, because
   real lists name real people (ADR-0031). aml-monitor loads each list from its configured file when it starts.
+- A transfer's beneficiary name is screened once, when the transfer is posted. When a list changes later, account
+  holders are screened again, but the beneficiary names of past transfers are not (ADR-0031).
+- `auditor1` signs in with the demo password, which every demo user but the AML staff shares. That is for the demo
+  only: the role can open the notes of sanctions whitelist entries, so a real deployment gives auditors their own
+  logins with a second factor.

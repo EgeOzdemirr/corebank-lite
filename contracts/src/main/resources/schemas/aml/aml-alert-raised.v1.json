@@ -89,7 +89,7 @@
         "sanctionsMatch": {
           "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlSanctionsMatchV1",
           "type": ["object", "null"],
-          "description": "R05 only (ADR-0031): the listed entry the name matched best, as identifiers and a similarity; never the party's name or the listed one. Null, or absent in alerts raised before it was added, for every other rule.",
+          "description": "R05 only (ADR-0031): the listed entry the name matched, as identifiers and a similarity; a name that matches several entries raises an alert for each; never the party's name or the listed one. Null, or absent in alerts raised before it was added, for every other rule.",
           "properties": {
             "groupingKey": { "type": "string", "maxLength": 128, "pattern": "^[0-9a-f-]{36}/[A-Z_]+/[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$", "description": "accountId/listSource/listEntryId: the same for every alert on this account and entry, whatever the list version, so a case can collect them. Each matching name is an alert of its own." },
             "listSource": { "type": "string", "pattern": "^[A-Z_]{1,32}$", "description": "The list, such as OFAC_SDN; an entry's id is unique only within its list." },

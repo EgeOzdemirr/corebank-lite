@@ -47,7 +47,7 @@ import org.testcontainers.kafka.KafkaContainer;
 @Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
 class RiskScoreIT {
 
-    private static final int MODEL_VERSION = 2;
+    private static final int MODEL_VERSION = 3;
     private static final Duration STORED = Duration.ofSeconds(60);
     private static final String ALERTS = EventCatalog.AML_ALERT_RAISED_V1.topic();
     private static final String OPENINGS = EventCatalog.ACCOUNT_OPENED_V1.topic();

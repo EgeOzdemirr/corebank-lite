@@ -87,6 +87,16 @@ class HolderRescreeningTest {
                 .doesNotContainAnyElementsOf(first.stream().map(alert -> alert.alert().alertId()).toList());
     }
 
+    /** Whichever stores it first, detection behind by more than the settle time adds no second alert. */
+    @Test
+    void theOpeningsAlertsAreTheSame_whetherDetectionOrTheRescreeningFindsThem() {
+        List<SanctionsAlert> detected = screeningOf(list).screen(holder.screenedAt(PUBLISHED));
+
+        assertThat(rescreening.screen(holder, match -> List.of(), AT).newMatches())
+                .extracting(alert -> alert.alert().alertId())
+                .containsExactlyElementsOf(detected.stream().map(alert -> alert.alert().alertId()).toList());
+    }
+
     @Test
     void theBasisChangesWithAListVersionOrTheRuleVersion_andWithNothingElse() {
         ScreeningBasis basis = ScreeningBasis.of(RULE, List.of(list));
@@ -102,9 +112,13 @@ class HolderRescreeningTest {
     }
 
     private HolderRescreening screeningWith(ListInForce inForce) {
-        return new HolderRescreening(new PartyScreening(RULE, new SanctionsScreening(matching.normaliser(),
-                matching.matcher(), List.of(inForce))), new ListedEntries(List.of(inForce)),
+        return new HolderRescreening(screeningOf(inForce), new ListedEntries(List.of(inForce)),
                 ScreeningBasis.of(RULE, List.of(inForce)));
+    }
+
+    private PartyScreening screeningOf(ListInForce inForce) {
+        return new PartyScreening(RULE, new SanctionsScreening(matching.normaliser(), matching.matcher(),
+                List.of(inForce)));
     }
 
     /** One earlier alert, raised while the list described the entry as given. */
