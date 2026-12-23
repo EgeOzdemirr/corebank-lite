@@ -31,11 +31,13 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.DismissalReason;
 import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
 import io.github.egeozdemirr.corebank.aml.domain.party.TransferParties;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.StructuringParameters;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.TestRules;
@@ -53,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,6 +79,7 @@ class CaseRetentionIT {
     private static final String NAME_CASE = "INSERT INTO aml_record_deletion (kind, record_id, decided_at, deleted_at) "
             + "SELECT 'CASE', case_id, closed_at, now() FROM aml_case WHERE case_id = ?";
     private static final CaseReader OVERSEER = new CaseReader(SUPERVISOR, true);
+    private static final CaseReader AUDITOR = CaseReader.auditor(new StaffId("auditor-1"));
 
     @Autowired
     private KafkaContainer kafka;
@@ -114,53 +118,73 @@ class CaseRetentionIT {
     private final ContractSchemaValidator contracts = new ContractSchemaValidator();
     private final AccountId account = account();
 
-    /** The same bytes before and after: what changes is that nobody can read the notes and parties in them any more. */
+    /** The same bytes before and after: what changes is that nobody can read the parties in them any more. */
     @Test
-    void aFalsePositivesKey_isDestroyedAfter90Days_andThePackStaysProvable() {
+    void aFalsePositivesPartiesKey_isDestroyedAfter90Days_whileItsNotesAndTheProofStay() {
         CaseId id = closedCase(ClosureOutcome.FALSE_POSITIVE, ClosureReason.DATA_ERROR);
         EvidencePack pack = evidence.packOf(id);
         VerificationScript script = new VerificationScript(directory);
         String file = script.save(pack.content()).toString();
         String digest = pack.manifestDigest().hex();
-        String key = reveals.reveal(id, RevealReason.DECISION_REVIEW, OVERSEER).hex();
-        Result opened = script.run(Map.of(VerificationScript.KEY, key), VerificationScript.OPEN, file, digest);
-        assertThat(opened.exitCode()).as(opened.output()).isEqualTo(VerificationScript.VERIFIED);
-        assertThat(opened.output()).as("the parties were still in the hold").contains(TEXT,
-                PARTIES.beneficiaryName().value());
+        String partiesKey = reveals.reveal(id, EvidencePart.PARTIES, RevealReason.DECISION_REVIEW, OVERSEER).hex();
+        String notesKey = reveals.reveal(id, EvidencePart.NOTES, RevealReason.AUDIT_SAMPLING, AUDITOR).hex();
+        Result parties = script.run(Map.of(VerificationScript.KEY, partiesKey), VerificationScript.OPEN, "parties",
+                file, digest);
+        assertThat(parties.exitCode()).as(parties.output()).isEqualTo(VerificationScript.VERIFIED);
+        assertThat(parties.output()).as("the parties were still in the hold")
+                .contains(PARTIES.beneficiaryName().value()).doesNotContain(TEXT);
 
         closedAgo(id, FALSE_POSITIVE_KEPT.minus(MOMENT));
         job.run();
-        assertThat(keys.keyOf(id)).as("a day too early").isPresent();
+        assertThat(keys.keyOf(id, EvidencePart.PARTIES)).as("a moment too early").isPresent();
         assertRefused("DELETE FROM aml_evidence_key WHERE case_id = ?", id);
 
         closedAgo(id, FALSE_POSITIVE_KEPT.plus(MOMENT));
         job.run();
 
-        assertThat(keys.keyOf(id)).isEmpty();
-        assertThatThrownBy(() -> reveals.reveal(id, RevealReason.DECISION_REVIEW, OVERSEER))
+        assertThat(keys.keyOf(id, EvidencePart.PARTIES)).isEmpty();
+        assertThatThrownBy(() -> reveals.reveal(id, EvidencePart.PARTIES, RevealReason.DECISION_REVIEW, OVERSEER))
                 .isInstanceOf(CaseRefusedException.class).hasMessageContaining("not kept");
+        assertThat(reveals.reveal(id, EvidencePart.NOTES, RevealReason.AUDIT_SAMPLING, AUDITOR).hex())
+                .isEqualTo(notesKey);
+        assertRefused("DELETE FROM aml_evidence_notes_key WHERE case_id = ?", id);
         assertThat(evidence.packOf(id).content()).isEqualTo(pack.content());
-        assertThat(script.run(Map.of(), script.save(evidence.packOf(id).content()).toString(), digest).exitCode())
-                .isEqualTo(VerificationScript.VERIFIED);
-        assertThat(published(EventCatalog.AML_EVIDENCE_KEY_REVEALED_V1)).singleElement().asString()
-                .contains(id.toString(), SUPERVISOR.value(), "DECISION_REVIEW").doesNotContain(key);
-        assertThat(published(EventCatalog.AML_EVIDENCE_KEY_DESTROYED_V1)).singleElement().asString()
-                .contains(id.toString(), "system:aml-case-retention", "FALSE_POSITIVE").doesNotContain(key);
+        Result notes = script.run(Map.of(VerificationScript.KEY, notesKey), VerificationScript.OPEN, "notes",
+                script.save(evidence.packOf(id).content()).toString(), digest);
+        assertThat(notes.exitCode()).as(notes.output()).isEqualTo(VerificationScript.VERIFIED);
+        assertThat(notes.output()).contains(TEXT).doesNotContain(PARTIES.beneficiaryName().value());
+
+        assertThat(published(EventCatalog.AML_EVIDENCE_KEY_REVEALED_V1, 3)).allSatisfy(event ->
+                assertThat(event).contains(id.toString()).doesNotContain(partiesKey, notesKey))
+                .anySatisfy(event -> assertThat(event).contains("\"PARTIES\"", SUPERVISOR.value()))
+                .anySatisfy(event -> assertThat(event).contains("\"NOTES\"", AUDITOR.staff().value()));
+        assertThat(published(EventCatalog.AML_EVIDENCE_KEY_DESTROYED_V1, 1)).singleElement().asString()
+                .contains(id.toString(), "system:aml-case-retention", "\"PARTIES\"", "FALSE_POSITIVE")
+                .doesNotContain(partiesKey);
     }
 
+    /** Both parts of any other case, and the notes of every case: the pack says why as long as the case record does. */
     @Test
-    void anyOtherKey_isKeptFor8Years() {
+    void everyOtherKey_isKeptFor8Years() {
         CaseId id = closedCase(ClosureOutcome.TRUE_POSITIVE_NO_REPORT, ClosureReason.PURPOSE_DOCUMENTED);
         closedAgo(id, OTHERS_KEPT.minus(MOMENT));
 
         job.run();
-        assertThat(keys.keyOf(id)).isPresent();
-        assertRefused("DELETE FROM aml_evidence_key WHERE case_id = ?", id);
-        assertRefused("UPDATE aml_evidence_key SET encrypted_key = '\\x01' WHERE case_id = ?", id);
+        for (EvidencePart part : EvidencePart.values()) {
+            assertThat(keys.keyOf(id, part)).as("%s", part).isPresent();
+        }
+        for (String table : List.of("aml_evidence_key", "aml_evidence_notes_key")) {
+            assertRefused("DELETE FROM " + table + " WHERE case_id = ?", id);
+            assertRefused("UPDATE " + table + " SET encrypted_key = '\\x01' WHERE case_id = ?", id);
+        }
 
         closedAgo(id, OTHERS_KEPT.plus(MOMENT));
         job.run();
-        assertThat(keys.keyOf(id)).isEmpty();
+        assertThat(keys.keyOf(id, EvidencePart.NOTES)).isEmpty();
+        assertThat(keys.keyOf(id, EvidencePart.PARTIES)).isEmpty();
+        assertThat(published(EventCatalog.AML_EVIDENCE_KEY_DESTROYED_V1, 2)).hasSize(2)
+                .anySatisfy(event -> assertThat(event).contains("\"NOTES\""))
+                .anySatisfy(event -> assertThat(event).contains("\"PARTIES\""));
     }
 
     @Test
@@ -182,7 +206,7 @@ class CaseRetentionIT {
         job.run();
 
         assertThat(rowsOf(id, alert)).as("no step, note, alert or pack is left").isZero();
-        assertThat(published(EventCatalog.AML_CASE_RECORD_DELETED_V1)).singleElement().asString()
+        assertThat(published(EventCatalog.AML_CASE_RECORD_DELETED_V1, 1)).singleElement().asString()
                 .contains(id.toString(), "system:aml-case-retention", "\"CASE\"");
         assertThat(script.run(Map.of(), copy, pack.manifestDigest().hex()).exitCode())
                 .as("a downloaded copy is still provable").isEqualTo(VerificationScript.VERIFIED);
@@ -235,7 +259,7 @@ class CaseRetentionIT {
         dismissedAgo(dismissed, OTHERS_KEPT.plus(MOMENT), false);
         job.run();
         assertThat(rowsOf(none, dismissed)).isZero();
-        assertThat(published(EventCatalog.AML_CASE_RECORD_DELETED_V1)).singleElement().asString()
+        assertThat(published(EventCatalog.AML_CASE_RECORD_DELETED_V1, 1)).singleElement().asString()
                 .contains(dismissed.toString(), "DISMISSED_ALERT");
     }
 
@@ -282,7 +306,8 @@ class CaseRetentionIT {
     /** Every row of the case and the alert, whatever the table. */
     private long rowsOf(CaseId id, AlertId alert) {
         long ofTheCase = Stream.of("aml_case", "aml_case_step", "aml_case_alert", "aml_evidence_pack",
-                "aml_evidence_key").mapToLong(table -> rows(table, "case_id", id.value())).sum();
+                "aml_evidence_key", "aml_evidence_notes_key")
+                .mapToLong(table -> rows(table, "case_id", id.value())).sum();
         return ofTheCase + Stream.of("aml_alert", "aml_alert_trigger", "aml_alert_transfer", "aml_alert_dismissal",
                 "aml_case_alert").mapToLong(table -> rows(table, "alert_id", alert.value())).sum();
     }
@@ -292,15 +317,17 @@ class CaseRetentionIT {
                 .query(Long.class).single();
     }
 
-    /** The first event of the type on this test's account, valid under its contract. */
-    private List<String> published(EventCatalog definition) {
+    /** The events of the type on this test's account once there are so many, each valid under its contract. */
+    private List<String> published(EventCatalog definition, int expected) {
         List<String> events = new TopicClient(kafka.getBootstrapServers()).readUntil(definition.topic(),
-                        received -> received.stream().anyMatch(message -> account.toString()
-                                .equals(TopicClient.text(message.key())))).stream()
-                .filter(message -> account.toString().equals(TopicClient.text(message.key())))
-                .map(message -> TopicClient.text(message.value())).toList();
+                        received -> received.stream().filter(this::isOnThisAccount).count() >= expected).stream()
+                .filter(this::isOnThisAccount).map(message -> TopicClient.text(message.value())).toList();
         assertThat(events).allSatisfy(event -> assertThat(contracts.validate(definition, event)).isEmpty());
         return events;
+    }
+
+    private boolean isOnThisAccount(ConsumerRecord<byte[], byte[]> message) {
+        return account.toString().equals(TopicClient.text(message.key()));
     }
 
     private void assertRefused(String change, CaseId id) {

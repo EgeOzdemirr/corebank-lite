@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * What ends with the retention periods of decided alerts (ADR-0034), named {@code system:aml-case-retention}, on one
- * instance at a time: the key of a closed case's evidence pack is destroyed ({@code
+ * instance at a time: the keys of a closed case's evidence pack are destroyed ({@code
  * aml_evidence_keys_destroyed_total}), then the records of cases and dismissals are deleted ({@code
  * aml_case_records_deleted_total}). In this order, because a case with a key is not deleted.
  */
@@ -53,7 +53,8 @@ class CaseRetentionJob {
     @SchedulerLock(name = LOCK_NAME, lockAtMostFor = "${corebank.aml.case-retention.lock-at-most-for}")
     void run() {
         jobMetrics.run(LOCK_NAME, () -> {
-            int destroyed = Batches.doAll(properties.batchSize(), keys::destroyDue);
+            int destroyed = Batches.doAll(properties.batchSize(), keys::destroyDueOfParties)
+                    + Batches.doAll(properties.batchSize(), keys::destroyDueOfNotes);
             keysDestroyed.increment(destroyed);
             int cases = Batches.doAll(properties.batchSize(), records::deleteDueCases);
             int dismissals = Batches.doAll(properties.batchSize(), records::deleteDueDismissals);

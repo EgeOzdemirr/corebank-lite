@@ -3,15 +3,15 @@ package io.github.egeozdemirr.corebank.aml.application;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
-import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Keeps the evidence of every closed case (ADR-0034). The pack is made in the transaction that closes the case: there
- * is no closed case without one, and nobody chooses which cases get one. Its notes and parties are encrypted with a key
- * of the case's own, which is stored beside it until {@link DestroyEvidenceKeysService} destroys it.
+ * is no closed case without one, and nobody chooses which cases get one. Its notes and its parties are encrypted
+ * with a key each, stored beside it until {@link DestroyEvidenceKeysService} destroys it.
  */
 @Service
 public class KeepEvidenceService {
@@ -41,10 +41,10 @@ public class KeepEvidenceService {
     public void keep(AmlCase closed) {
         boolean kept = false;
         try {
-            EvidenceKey key = EvidenceKey.random();
-            EvidencePack pack = format.pack(evidence.of(closed), key);
+            PackKeys packKeys = PackKeys.random();
+            EvidencePack pack = format.pack(evidence.of(closed), packKeys);
             packs.add(pack);
-            keys.add(closed.id(), key);
+            keys.add(closed.id(), packKeys);
             events.generated(pack);
             kept = true;
         } finally {

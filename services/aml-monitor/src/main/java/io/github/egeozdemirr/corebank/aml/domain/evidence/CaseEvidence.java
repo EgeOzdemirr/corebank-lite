@@ -17,18 +17,18 @@ import java.util.stream.Collectors;
 
 /**
  * What the pack of a closed case has to prove (ADR-0034): every step up to the closure, the alerts with what triggered
- * them, the rule versions that raised them, and why the people who worked on it decided as they did. The last part may
- * describe a person and is kept apart.
+ * them, the rule versions that raised them, and why the people who worked on it decided as they did. The last part is
+ * confidential and kept apart.
  */
 public record CaseEvidence(AmlCase closedCase, List<CaseStep> steps, List<TriagedAlert> alerts,
-                           List<RegisteredRuleVersion> rules, PersonalEvidence personal) {
+                           List<RegisteredRuleVersion> rules, ConfidentialEvidence confidential) {
 
     public CaseEvidence {
         Objects.requireNonNull(closedCase, "closedCase");
         steps = List.copyOf(steps);
         alerts = List.copyOf(alerts);
         rules = List.copyOf(rules);
-        Objects.requireNonNull(personal, "personal");
+        Objects.requireNonNull(confidential, "confidential");
         if (closedCase.status() != CaseStatus.CLOSED) {
             throw new IllegalArgumentException("evidence is kept of a closed case");
         }
@@ -39,7 +39,7 @@ public record CaseEvidence(AmlCase closedCase, List<CaseStep> steps, List<Triage
         if (alerts.isEmpty() || !alerts.stream().allMatch(alert -> known.contains(alert.alert().rule()))) {
             throw new IllegalArgumentException("evidence has the case's alerts, each with its rule version");
         }
-        if (!personal.hasNoteOf(proposalOf(steps))) {
+        if (!confidential.hasNoteOf(proposalOf(steps))) {
             throw new IllegalArgumentException("evidence says why the case was closed");
         }
     }

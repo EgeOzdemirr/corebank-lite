@@ -33,7 +33,12 @@ public final class CaseRefusedException extends DomainException {
 
     /** Destroyed at the end of the retention period, or the pack is older than encrypted parts. */
     public static CaseRefusedException noEvidenceKey() {
-        return conflict("EVIDENCE_KEY_NOT_KEPT", "The key of the case's evidence pack is not kept (any more)");
+        return conflict("EVIDENCE_KEY_NOT_KEPT", "This key of the case's evidence pack is not kept (any more)");
+    }
+
+    static CaseRefusedException notAnAuditorsReason() {
+        return new CaseRefusedException(ErrorCategory.RULE_VIOLATION, "AUDIT_REASON_REQUIRED",
+                "Auditors open evidence for AUDIT_SAMPLING only");
     }
 
     public static CaseRefusedException transferNotExamined() {

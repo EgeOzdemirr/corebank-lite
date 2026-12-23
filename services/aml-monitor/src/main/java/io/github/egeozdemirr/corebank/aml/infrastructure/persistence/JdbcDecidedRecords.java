@@ -47,6 +47,7 @@ class JdbcDecidedRecords implements DecidedRecords {
               FROM aml_case closed
              WHERE closed.status = 'CLOSED' AND closed.closed_at <= :decidedBefore
                AND NOT EXISTS (SELECT 1 FROM aml_evidence_key kept WHERE kept.case_id = closed.case_id)
+               AND NOT EXISTS (SELECT 1 FROM aml_evidence_notes_key kept WHERE kept.case_id = closed.case_id)
             """ + noPartiesToErase(
             "SELECT joined.alert_id FROM aml_case_alert joined WHERE joined.case_id = closed.case_id") + """
              ORDER BY closed.closed_at LIMIT :limit FOR UPDATE OF closed SKIP LOCKED""";

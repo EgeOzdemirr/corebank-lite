@@ -2,8 +2,9 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.evidence;
 
 import io.github.egeozdemirr.corebank.aml.application.EvidencePackFormat;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.CaseEvidence;
-import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
+import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import tools.jackson.databind.json.JsonMapper;
@@ -21,32 +23,32 @@ import tools.jackson.databind.json.JsonMapper;
  * A ZIP with the case's tables, its report and the manifest that names each of them with its size and digest
  * (ADR-0034). {@code SHA256SUMS} covers the manifest too, for {@code sha256sum -c}; it proves only that the files
  * fit together. That nobody replaced them all is what the manifest's digest in the audit trail proves.
- * Notes and parties are in {@link PersonalDataFile} only, encrypted; everything else is ids, codes and amounts.
+ * Notes and parties are in {@link EncryptedFiles} only; everything else is ids, codes and amounts.
  */
 final class ZipEvidencePackFormat implements EvidencePackFormat {
 
-    private static final int FORMAT_VERSION = 2;
+    private static final int FORMAT_VERSION = 3;
     private static final String MANIFEST = "manifest.json";
     private static final String SUMS = "SHA256SUMS";
 
     private final JsonMapper jsonMapper;
-    private final PersonalDataFile personalData;
+    private final EncryptedFiles encryptedFiles;
     private final String applicationRevision;
 
     ZipEvidencePackFormat(JsonMapper jsonMapper, String applicationRevision) {
         this.jsonMapper = jsonMapper;
-        this.personalData = new PersonalDataFile(jsonMapper);
+        this.encryptedFiles = new EncryptedFiles(jsonMapper);
         this.applicationRevision = applicationRevision;
     }
 
     @Override
-    public EvidencePack pack(CaseEvidence evidence, EvidenceKey key) {
+    public EvidencePack pack(CaseEvidence evidence, PackKeys keys) {
         List<PackFile> files = new ArrayList<>(EvidenceTables.of(evidence));
         files.add(EvidenceReports.caseReport(evidence));
         if (evidence.hasReportDraft()) {
             files.add(EvidenceReports.reportDraft(evidence));
         }
-        files.add(personalData.of(evidence, key));
+        files.addAll(encryptedFiles.of(evidence, keys));
         PackFile manifest = PackFile.text(MANIFEST, jsonMapper.writerWithDefaultPrettyPrinter()
                 .writeValueAsString(manifest(evidence, files)) + "\n");
         files.add(manifest);
@@ -60,7 +62,7 @@ final class ZipEvidencePackFormat implements EvidencePackFormat {
     private Manifest manifest(CaseEvidence evidence, List<PackFile> files) {
         return new Manifest(FORMAT_VERSION, "AML_CASE", evidence.closedCase().id().value(),
                 evidence.closedCase().version(), evidence.approval().at(), applicationRevision,
-                new Encryption(PersonalDataFile.NAME, OpenSslEncryption.CIPHER, OpenSslEncryption.ITERATIONS),
+                Stream.of(EvidencePart.values()).map(Encryption::of).toList(),
                 files.stream().map(file -> new ListedFile(file.path(), file.size(), file.digest().hex())).toList());
     }
 
@@ -84,17 +86,23 @@ final class ZipEvidencePackFormat implements EvidencePackFormat {
         return entry;
     }
 
-    /** What the pack is about, which build made it, how its encrypted file is opened, and its files. */
+    /** What the pack is about, which build made it, how its encrypted files are opened, and its files. */
     record Manifest(int formatVersion, String packType, UUID caseId, int caseVersion, Instant createdAt,
-                    String applicationRevision, Encryption encryption, List<ListedFile> files) {
+                    String applicationRevision, List<Encryption> encryption, List<ListedFile> files) {
 
         Manifest {
+            encryption = List.copyOf(encryption);
             files = List.copyOf(files);
         }
     }
 
-    /** The encrypted file and what openssl enc needs to open it with the case's key. */
-    record Encryption(String file, String cipher, int iterations) {
+    /** An encrypted file and what openssl enc needs to open it with the key of its part. */
+    record Encryption(EvidencePart part, String file, String cipher, int iterations) {
+
+        static Encryption of(EvidencePart part) {
+            return new Encryption(part, EncryptedFiles.nameOf(part), OpenSslEncryption.CIPHER,
+                    OpenSslEncryption.ITERATIONS);
+        }
     }
 
     /** A file of the pack as the manifest names it. */

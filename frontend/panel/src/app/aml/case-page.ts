@@ -204,8 +204,8 @@ import { ReportDraftView } from './report-draft';
         <h2>Evidence</h2>
         <p>
           The record, the alerts and the rule versions as they were at the closure. The notes and
-          the parties are in it encrypted, until their retention period ends. The audit trail holds
-          the digest that proves a copy unchanged.
+          the parties are in it encrypted, each under a key of its own that is destroyed when its
+          retention period ends. The audit trail holds the digest that proves a copy unchanged.
         </p>
         <button type="button" [disabled]="busy()" (click)="downloadEvidence()">
           Download the evidence pack

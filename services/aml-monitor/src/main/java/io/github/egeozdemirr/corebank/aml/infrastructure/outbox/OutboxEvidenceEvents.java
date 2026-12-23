@@ -83,6 +83,7 @@ class OutboxEvidenceEvents implements EvidenceEvents {
                 .withPayload(new AmlEvidenceKeyRevealedPayloadV1()
                         .withCaseId(reveal.caseId().value())
                         .withAccountId(reveal.account().value())
+                        .withPart(AmlEvidenceKeyRevealedPayloadV1.Part.valueOf(reveal.part().name()))
                         .withReasonCode(AmlEvidenceKeyRevealedPayloadV1.ReasonCode.valueOf(reveal.reason().name()))
                         .withRevealedAt(opened.at())), opened.at());
     }
@@ -102,6 +103,7 @@ class OutboxEvidenceEvents implements EvidenceEvents {
                 .withPayload(new AmlEvidenceKeyDestroyedPayloadV1()
                         .withCaseId(destruction.caseId().value())
                         .withAccountId(destruction.account().value())
+                        .withPart(AmlEvidenceKeyDestroyedPayloadV1.Part.valueOf(destruction.part().name()))
                         .withOutcome(AmlEvidenceKeyDestroyedPayloadV1.Outcome.valueOf(destruction.outcome().name()))
                         .withClosedAt(destruction.closedAt())
                         .withDestroyedAt(destruction.destroyedAt())), destruction.destroyedAt());

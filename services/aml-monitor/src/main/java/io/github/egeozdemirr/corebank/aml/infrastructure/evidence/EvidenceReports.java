@@ -18,8 +18,9 @@ import java.util.List;
  */
 final class EvidenceReports {
 
-    private static final String ENCRYPTED = "The notes, names and IBANs are in " + PersonalDataFile.NAME
-            + ", which opens with the case's key only. The key is destroyed when their retention period ends.";
+    private static final String ENCRYPTED = "The notes are in " + EncryptedFiles.NOTES + ", the names and IBANs in "
+            + EncryptedFiles.PARTIES + ". Each file opens with a key of its own only, which is destroyed when the"
+            + " retention period of the file ends.";
 
     private EvidenceReports() {
     }

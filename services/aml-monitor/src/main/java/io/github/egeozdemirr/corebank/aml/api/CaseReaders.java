@@ -19,7 +19,7 @@ final class CaseReaders {
     }
 
     static CaseReader ofNotes(Authentication caller) {
-        return new CaseReader(new StaffId(caller.getName()), hasRole(caller, SUPERVISOR) || hasRole(caller, AUDITOR));
+        return hasRole(caller, AUDITOR) ? CaseReader.auditor(new StaffId(caller.getName())) : ofParties(caller);
     }
 
     private static boolean hasRole(Authentication caller, String role) {

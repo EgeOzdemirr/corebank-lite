@@ -20,7 +20,8 @@ public enum ProtectedColumn implements EncryptedColumn {
     SCREENED_HOLDER_NAME(Tables.SCREENED, "holder_name"),
     DISMISSAL_NOTE(Tables.DISMISSAL, "note"),
     CASE_STEP_NOTE(Tables.CASE_STEP, "note"),
-    EVIDENCE_KEY(Tables.EVIDENCE_KEYS, "encrypted_key");
+    EVIDENCE_PARTIES_KEY(Tables.EVIDENCE_KEYS, "encrypted_key"),
+    EVIDENCE_NOTES_KEY(Tables.EVIDENCE_NOTES_KEYS, "encrypted_key");
 
     private final String tableName;
     private final String columnName;
@@ -54,5 +55,6 @@ public enum ProtectedColumn implements EncryptedColumn {
         static final String DISMISSAL = "aml_alert_dismissal";
         static final String CASE_STEP = "aml_case_step";
         static final String EVIDENCE_KEYS = "aml_evidence_key";
+        static final String EVIDENCE_NOTES_KEYS = "aml_evidence_notes_key";
     }
 }

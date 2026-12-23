@@ -431,11 +431,16 @@ class EventSchemaConformanceTest {
     }
 
     @Test
-    void amlEvidenceKeyEvents_generatedDtos_conformToTheirSchemas() {
+    void amlEvidenceKeyEvents_withAndWithoutThePart_conformToTheirSchemas() {
         assertThat(validator.validate(EventCatalog.AML_EVIDENCE_KEY_REVEALED_V1,
                 jsonMapper.writeValueAsString(evidenceKeyRevealed()))).isEmpty();
         assertThat(validator.validate(EventCatalog.AML_EVIDENCE_KEY_DESTROYED_V1,
                 jsonMapper.writeValueAsString(evidenceKeyDestroyed()))).isEmpty();
+        String ofBothParts = jsonMapper.writeValueAsString(evidenceKeyDestroyed())
+                .replace("\"part\":\"PARTIES\",", "");
+        assertThat(ofBothParts).doesNotContain("PARTIES");
+        assertThat(validator.validate(EventCatalog.AML_EVIDENCE_KEY_DESTROYED_V1, ofBothParts))
+                .as("as published before the parts were split").isEmpty();
     }
 
     @Test
@@ -766,6 +771,7 @@ class EventSchemaConformanceTest {
                 .withPayload(new AmlEvidenceKeyRevealedPayloadV1()
                         .withCaseId(UUID.randomUUID())
                         .withAccountId(UUID.randomUUID())
+                        .withPart(AmlEvidenceKeyRevealedPayloadV1.Part.NOTES)
                         .withReasonCode(AmlEvidenceKeyRevealedPayloadV1.ReasonCode.DECISION_REVIEW)
                         .withRevealedAt(NOW));
     }
@@ -804,6 +810,7 @@ class EventSchemaConformanceTest {
                 .withPayload(new AmlEvidenceKeyDestroyedPayloadV1()
                         .withCaseId(UUID.randomUUID())
                         .withAccountId(UUID.randomUUID())
+                        .withPart(AmlEvidenceKeyDestroyedPayloadV1.Part.PARTIES)
                         .withOutcome(AmlEvidenceKeyDestroyedPayloadV1.Outcome.FALSE_POSITIVE)
                         .withClosedAt(NOW.minusSeconds(90L * 86_400))
                         .withDestroyedAt(NOW));

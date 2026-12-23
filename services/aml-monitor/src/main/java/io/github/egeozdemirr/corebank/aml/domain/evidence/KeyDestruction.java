@@ -7,15 +7,16 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * That a case's evidence key was destroyed (crypto-shredding, ADR-0034), with what decides whether it was time: how the
- * case ended and when.
+ * That the key of one part of a case's evidence was destroyed (crypto-shredding, ADR-0034), with what decides whether
+ * it was time: which part, how the case ended and when.
  */
-public record KeyDestruction(CaseId caseId, AccountId account, ClosureOutcome outcome, Instant closedAt,
-                             Instant destroyedAt) {
+public record KeyDestruction(CaseId caseId, AccountId account, EvidencePart part, ClosureOutcome outcome,
+                             Instant closedAt, Instant destroyedAt) {
 
     public KeyDestruction {
         Objects.requireNonNull(caseId, "caseId");
         Objects.requireNonNull(account, "account");
+        Objects.requireNonNull(part, "part");
         Objects.requireNonNull(outcome, "outcome");
         Objects.requireNonNull(closedAt, "closedAt");
         Objects.requireNonNull(destroyedAt, "destroyedAt");

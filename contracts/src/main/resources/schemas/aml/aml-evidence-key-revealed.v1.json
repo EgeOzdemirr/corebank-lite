@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-evidence-key-revealed.v1.json",
   "title": "AmlEvidenceKeyRevealed v1",
-  "description": "Published to banking.aml.evidence-key-revealed.v1 each time someone is given the key of a case's evidence pack (ADR-0034), in the transaction that reads it. The key opens the notes and the parties in the pack. The envelope's actorUserId is who was given it. Partition key: payload.accountId. Identifiers and codes only, never the key.",
+  "description": "Published to banking.aml.evidence-key-revealed.v1 each time someone is given a key of a case's evidence pack (ADR-0034), in the transaction that reads it. The notes and the parties in a pack have a key each; payload.part says which one it was. The envelope's actorUserId is who was given it. Partition key: payload.accountId. Identifiers and codes only, never the key.",
   "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyRevealedV1",
   "type": "object",
   "extends": {
@@ -37,6 +37,14 @@
           "type": "string",
           "format": "uuid",
           "description": "The account of the alert the case was opened with."
+        },
+        "part": {
+          "type": "string",
+          "enum": [
+            "NOTES",
+            "PARTIES"
+          ],
+          "description": "Which encrypted file of the pack the key opens. Auditors are given NOTES only. Absent for a pack made before the notes and the parties had a file and a key each."
         },
         "reasonCode": {
           "type": "string",

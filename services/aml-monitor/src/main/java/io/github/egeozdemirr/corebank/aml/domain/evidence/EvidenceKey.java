@@ -6,8 +6,8 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * The key of one case's encrypted evidence (ADR-0034): 256 random bits as hexadecimal digits. Whoever has it can read
- * the notes and parties in the pack, and once it is destroyed nobody can. It masks itself.
+ * The key of one encrypted part of a case's evidence (ADR-0034): 256 random bits as hexadecimal digits. Whoever has it
+ * can read that part of the pack, and once it is destroyed nobody can. It masks itself.
  */
 public final class EvidenceKey {
 

@@ -319,7 +319,7 @@ evidence_directory=$(mktemp -d)
 aml "$auditor_token" GET "/cases/$case_id/evidence-pack" > "$evidence_directory/pack.zip"
 [[ "$(unzip -p "$evidence_directory/pack.zip" manifest.json | jq --raw-output .applicationRevision)" \
   == "$COREBANK_REVISION" ]] || fail "the evidence pack does not name the commit $COREBANK_REVISION"
-verify_pack() { # verify_pack [--open]
+verify_pack() { # verify_pack [--open notes|parties]
   COREBANK_DEMO_USER_PASSWORD=$(env_value COREBANK_DEMO_USER_PASSWORD '') \
     COREBANK_AML_USER_PASSWORD=$(env_value COREBANK_AML_USER_PASSWORD '') GATEWAY_URL=$gateway_url \
     KEYCLOAK_URL=$keycloak_url scripts/verify-evidence-pack.sh "$@" "$evidence_directory/pack.zip" 2>&1
@@ -331,7 +331,10 @@ until verified=$(verify_pack); do
   sleep 2
 done
 passed "a closed case's evidence pack matches the digest in the audit trail"
-opened=$(verify_pack --open) || fail "the notes and parties in the evidence pack do not open: $opened"
-[[ "$opened" == *"$closure_note"* && "$opened" == *'"beneficiaryName": "'* ]] \
-  || fail "the evidence pack does not hold the reason of the closure and the parties"
-passed "the case's key opens the notes and parties in its evidence pack"
+opened=$(verify_pack --open notes) || fail "the notes in the evidence pack do not open for the auditor: $opened"
+[[ "$opened" == *"$closure_note"* && "$opened" != *beneficiaryName* ]] \
+  || fail "the notes in the evidence pack are not the reason of the closure alone"
+opened=$(verify_pack --open parties) || fail "the parties in the evidence pack do not open for a supervisor: $opened"
+[[ "$opened" == *'"beneficiaryName": "'* && "$opened" != *"$closure_note"* ]] \
+  || fail "the parties in the evidence pack are not the parties alone"
+passed "the auditor opens the notes in the evidence pack, a supervisor the parties"

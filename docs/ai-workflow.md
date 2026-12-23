@@ -1840,3 +1840,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   if another alert still named its transfer. Two due cases on one transfer would each have pointed at the other, and the
   batch would have failed at the parties nobody had erased. **Found** by rereading the query before the first run; the
   condition asks for an alert that is not due itself now, and the case was tried on a scratch database.
+- **One key for two kinds of data (P4, 2026-12-24).** The encrypted part of an evidence pack had the notes and the parties
+  under one key, so the stricter rule of the parties applied to both: after 90 days a false positive's pack no longer said
+  why it was closed, although the case record did, and an auditor could read the reason only through the staff they audit.
+  Every test passed, and the summary even listed both effects. **Found by** the owner, who saw that they broke an earlier
+  decision (auditors open notes, never parties). The parts have a file and a key each now.

@@ -34,7 +34,7 @@ class CaseEvidenceTest {
     /** A code alone does not say why a case was closed. */
     @Test
     void evidence_hasTheNoteTheClosureWasProposedWith() {
-        PersonalEvidence withoutNotes = new PersonalEvidence(List.of(), evidence.personal().parties());
+        ConfidentialEvidence withoutNotes = new ConfidentialEvidence(List.of(), evidence.confidential().parties());
 
         assertThatIllegalArgumentException().isThrownBy(() -> new CaseEvidence(evidence.closedCase(),
                 evidence.steps(), evidence.alerts(), evidence.rules(), withoutNotes)).withMessageContaining("why");
@@ -63,6 +63,6 @@ class CaseEvidenceTest {
     private void assertRefused(AmlCase amlCase, List<CaseStep> steps, List<TriagedAlert> alerts,
                                List<RegisteredRuleVersion> rules, String why) {
         assertThatIllegalArgumentException().isThrownBy(() -> new CaseEvidence(amlCase, steps, alerts, rules,
-                evidence.personal())).withMessageContaining(why);
+                evidence.confidential())).withMessageContaining(why);
     }
 }
