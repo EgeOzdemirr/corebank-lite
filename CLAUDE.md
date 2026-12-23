@@ -145,7 +145,9 @@ Context for AI assistants (and humans) working in this repository.
   `docker compose up -d --build --force-recreate --wait` (Compose 2.38 keeps a container whose image alone changed).
   `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one, running
   `scripts/update-env.sh` (moves an older `.env`; never prints a secret) in between.
-  `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo).
+  `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo), and
+  `demo-alerts` in its place makes transfers that raise AML alerts (R01, R04, R05) and waits for them; both source
+  `scripts/demo-client.sh`. A changed rule parameter or synthetic list may change what `demo-alerts.sh` expects.
   `docker-compose.p4.yml` (project `corebank-p4`) runs P4 without P1, fed by the synthetic generator, whose Kafka user
   exists only there (`KAFKA_USERS` in kafka-init); `scripts/p4-standalone.sh` runs it and CI checks it. Its images are
   tagged `corebank-p4/*`, never a P1 tag.

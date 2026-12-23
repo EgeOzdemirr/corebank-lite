@@ -3,10 +3,10 @@
 # (ADR-0015, ADR-0024): everything healthy, a request with a token through the gateway, none without one, no service
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
 # gateway, account-service and Redis at new addresses and checks that the panel, the gateway, transfer-service's gRPC
-# channel and its Redis client find them again, stops and starts Kafka, and loads the demo data (README, Demo). Needs
-# a complete .env and curl and jq on the host; it leaves the containers running with two accounts and a few transfers
-# of its own and the demo data (CI removes everything with docker compose down -v). On Docker Engine for Linux,
-# holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
+# channel and its Redis client find them again, stops and starts Kafka, and loads the demo data and alerts (README,
+# Demo). Needs a complete .env and curl and jq on the host; it leaves the containers running with two accounts and a
+# few transfers of its own and the demo's (CI removes everything with docker compose down -v). On Docker Engine for
+# Linux, holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -271,3 +271,7 @@ passed "Kafka starts again after a stop, on its own storage"
 # The demo container is a client on the edge network; the script checks the status of every transfer it makes.
 docker compose --profile demo run --rm demo-data >/dev/null || fail "the demo data did not load (README, Demo)"
 passed "the demo data loads through the gateway"
+
+# It waits until every alert it means to raise is in the queue, as an analyst sees it (ADR-0028).
+docker compose --profile demo run --rm demo-alerts >/dev/null || fail "the demo alerts were not raised (README, Demo)"
+passed "the demo transfers raise their alerts"

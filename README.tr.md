@@ -90,6 +90,24 @@ curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconcil
 
 Gece koşusuna dönmek için `.env`'deki `RECONCILIATION_CRON` satırını silin ve account-service'i yeniden oluşturun.
 
+**9. Bir kara para vakası inceleyin (ADR-0028, ADR-0032).** İkinci bir komut, işlem izlemenin fark edeceği havaleler
+yapar ([scripts/demo-alerts.sh](scripts/demo-alerts.sh)), alarmları bekler ve yazar:
+
+```bash
+docker compose --profile demo run --rm demo-alerts
+```
+
+Zeynep yeni bir hesaptan her biri onay eşiğinin hemen altında 46500.00, 48000.00 ve 49000.00 TRY gönderir: parçalı işlem
+(structuring) için bir alarm (R01) ve yeni hesaptan çıkan her büyük havale için birer alarm (R04). Mehmet az önce açılmış
+bir hesaptan 40000.00 TRY gönderir (R04). Sentetik AB yaptırım listesindeki bir adla bir hesap daha açılır ve Mehmet'ten
+ödeme alır: aynı liste girişi için iki alarm (R05). Her koşu yeni hesaplar açar ve bir takım daha ekler.
+
+Panele AML personelinin parolasıyla (`COREBANK_AML_USER_PASSWORD`) `amlanalyst1` olarak girin. **Alerts** kuyruğu
+listeler. Bir R05 alarmını, sonra ondan bir vaka açın: aynı girişteki öteki alarm da vakaya gelir. Vakayı üstlenin ve bir
+gerekçe ve notla kapanışını önerin. `amlsupervisor1` olarak girin: **Cases** onay bekleyen kapanışlarla açılır; gerekirse
+tarafları bir gerekçeyle açın, sonra onaylayın ya da geri gönderin. Zeynep'in R01 alarmıyla açılan vaka, R04 alarmları
+karar beklerken kapatılamaz: onları vakaya ekleyin ya da reddedin.
+
 ## Mimari
 
 ```mermaid
