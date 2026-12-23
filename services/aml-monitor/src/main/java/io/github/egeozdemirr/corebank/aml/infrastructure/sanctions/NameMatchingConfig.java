@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.aml.domain.sanctions.NameNormaliser;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.PartyScreening;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsScreening;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ScreeningBasis;
+import io.github.egeozdemirr.corebank.aml.domain.staff.PartyNameCheck;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -22,6 +23,12 @@ class NameMatchingConfig {
     @Bean
     NameNormaliser nameNormaliser(SanctionsListsProperties properties) {
         return new NameNormaliser(properties.ignoredWords());
+    }
+
+    /** Notes are compared with the parties' names as screening reads names (ADR-0034). */
+    @Bean
+    PartyNameCheck partyNameCheck(NameNormaliser nameNormaliser) {
+        return new PartyNameCheck(nameNormaliser);
     }
 
     @Bean

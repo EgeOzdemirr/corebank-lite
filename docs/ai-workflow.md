@@ -1845,3 +1845,7 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   why it was closed, although the case record did, and an auditor could read the reason only through the staff they audit.
   Every test passed, and the summary even listed both effects. **Found by** the owner, who saw that they broke an earlier
   decision (auditors open notes, never parties). The parts have a file and a key each now.
+- **A rule at one of two doors (P4, 2026-12-24).** Auditors were held to `AUDIT_SAMPLING` for the key of a pack's notes, while
+  the API still opened the same notes to them for any reason; a test even pinned that. The AI had named the difference as
+  a remark instead of closing it. **Decided by** the owner: the same data, the same rule. The rule is now part of who
+  reads (`DataReader`), not of one endpoint.

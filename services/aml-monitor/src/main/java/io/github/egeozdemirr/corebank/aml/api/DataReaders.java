@@ -1,25 +1,25 @@
 package io.github.egeozdemirr.corebank.aml.api;
 
-import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReader;
+import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 
-/** Turns a caller's roles into what they may open (ADR-0030): supervisors any case, auditors its notes only. */
-final class CaseReaders {
+/** Turns a caller's roles into what they may open (ADR-0030): supervisors any case, auditors notes only. */
+final class DataReaders {
 
     private static final String SUPERVISOR = "AML_SUPERVISOR";
     private static final String AUDITOR = "AUDIT_READ";
 
-    private CaseReaders() {
+    private DataReaders() {
     }
 
-    static CaseReader ofParties(Authentication caller) {
-        return new CaseReader(new StaffId(caller.getName()), hasRole(caller, SUPERVISOR));
+    static DataReader ofParties(Authentication caller) {
+        return new DataReader(new StaffId(caller.getName()), hasRole(caller, SUPERVISOR));
     }
 
-    static CaseReader ofNotes(Authentication caller) {
-        return hasRole(caller, AUDITOR) ? CaseReader.auditor(new StaffId(caller.getName())) : ofParties(caller);
+    static DataReader ofNotes(Authentication caller) {
+        return hasRole(caller, AUDITOR) ? DataReader.auditor(new StaffId(caller.getName())) : ofParties(caller);
     }
 
     private static boolean hasRole(Authentication caller, String role) {

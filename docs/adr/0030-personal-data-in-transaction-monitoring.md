@@ -189,7 +189,9 @@ no reply or event contains it, and the domain's value object masks itself in a l
 ADR-0032 adds two encrypted columns under `AML_PII_KEYS`: `aml_alert_dismissal.note`, bound to the alert's id, and
 `aml_case_step.note`, bound to the step's id. They are part of the case record and are kept as long as it is. The key
 usage metric counts them, so a key that still protects a note is not taken for unused. A new note, a whitelist entry's
-included, is refused if it contains an IBAN or a TCKN. Notes accepted before this rule stay readable.
+included, is refused if it contains an IBAN or a TCKN, and since 2026-12-24 if it names a party of its alert or case
+(`NOTE_NAMES_PARTY`, ADR-0032). For that comparison the names are decrypted in memory and nothing of them is kept, logged
+or answered. Notes accepted before a rule stay readable.
 
 ## Amendment: erase times and openings (2026-12-23)
 
@@ -199,7 +201,8 @@ the latest of the others, and it erases nothing while one of them is undecided. 
 a report is kept as long as one with a report draft. The view `aml_alert_decision` says when each alert was decided.
 
 Full values are opened through a case, by its assigned analyst or a supervisor, with a reason code; each opening is
-logged and is an event in the audit trail.
+logged and is an event in the audit trail. Auditors open notes only, and only for `AUDIT_SAMPLING`, wherever the note is:
+a whitelist entry's, a dismissal's, a case's or the key of those in an evidence pack (`AUDIT_REASON_REQUIRED`).
 
 ## Amendment: the copy in evidence packs (2026-12-23)
 

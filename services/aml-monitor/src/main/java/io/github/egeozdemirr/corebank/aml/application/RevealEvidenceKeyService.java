@@ -2,12 +2,12 @@ package io.github.egeozdemirr.corebank.aml.application;
 
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
-import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReader;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.KeyReveal;
+import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import java.time.Clock;
@@ -34,7 +34,7 @@ public class RevealEvidenceKeyService {
     }
 
     @Transactional
-    public EvidenceKey reveal(CaseId id, EvidencePart part, RevealReason reason, CaseReader reader) {
+    public EvidenceKey reveal(CaseId id, EvidencePart part, RevealReason reason, DataReader reader) {
         reader.requireOwnReason(reason);
         AmlCase closed = cases.find(id).orElseThrow(() -> CaseRefusedException.noCase(id));
         closed.requireOpenableBy(reader);

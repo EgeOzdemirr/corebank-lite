@@ -5,7 +5,6 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
-import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReader;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.DataReveal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.RevealSubject;
@@ -14,6 +13,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyDetails;
+import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
@@ -49,7 +49,7 @@ public class RevealCaseDataService {
     }
 
     @Transactional
-    public PartyDetails revealParties(CaseId id, TransferId transfer, RevealReason reason, CaseReader reader) {
+    public PartyDetails revealParties(CaseId id, TransferId transfer, RevealReason reason, DataReader reader) {
         AmlCase examined = openableCase(id, reader);
         AlertedParties found = parties.inCase(id, transfer)
                 .orElseThrow(CaseRefusedException::transferNotExamined);
@@ -59,7 +59,8 @@ public class RevealCaseDataService {
     }
 
     @Transactional
-    public List<StepNote> revealCaseNotes(CaseId id, RevealReason reason, CaseReader reader) {
+    public List<StepNote> revealCaseNotes(CaseId id, RevealReason reason, DataReader reader) {
+        reader.requireOwnReason(reason);
         AmlCase examined = openableCase(id, reader);
         List<StepNote> written = notes.ofCase(id);
         announce(examined.account(), new RevealSubject.CaseNotes(id, examined.version()), reason, reader.staff());
@@ -68,15 +69,16 @@ public class RevealCaseDataService {
 
     /** A dismissal has no assignee: whoever may read dismissed alerts may open its note, as for the whitelist's. */
     @Transactional
-    public JustificationNote revealDismissalNote(AlertId alert, RevealReason reason, StaffId reader) {
+    public JustificationNote revealDismissalNote(AlertId alert, RevealReason reason, DataReader reader) {
+        reader.requireOwnReason(reason);
         TriagedAlert dismissed = alerts.find(alert).orElseThrow(() -> TriageRefusedException.noAlert(alert));
         JustificationNote note = notes.ofDismissal(alert)
                 .orElseThrow(() -> TriageRefusedException.noDismissal(alert));
-        announce(dismissed.alert().accountId(), new RevealSubject.DismissalNote(alert), reason, reader);
+        announce(dismissed.alert().accountId(), new RevealSubject.DismissalNote(alert), reason, reader.staff());
         return note;
     }
 
-    private AmlCase openableCase(CaseId id, CaseReader reader) {
+    private AmlCase openableCase(CaseId id, DataReader reader) {
         AmlCase found = cases.find(id).orElseThrow(() -> CaseRefusedException.noCase(id));
         found.requireOpenableBy(reader);
         return found;

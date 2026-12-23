@@ -11,11 +11,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.aml.application.AccountCustomers;
+import io.github.egeozdemirr.corebank.aml.application.AccountHolders;
 import io.github.egeozdemirr.corebank.aml.application.AlertParties;
 import io.github.egeozdemirr.corebank.aml.application.ClosureBacklog;
 import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
 import io.github.egeozdemirr.corebank.aml.application.DraftReportService;
+import io.github.egeozdemirr.corebank.aml.application.HeldParties;
 import io.github.egeozdemirr.corebank.aml.application.KeepEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.Page;
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
@@ -33,7 +35,6 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseAction;
-import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReader;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
@@ -51,16 +52,21 @@ import io.github.egeozdemirr.corebank.aml.domain.event.EventId;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
+import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.party.TransferParties;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.SanctionsScreeningParameters;
 import io.github.egeozdemirr.corebank.aml.domain.rule.StructuringParameters;
+import io.github.egeozdemirr.corebank.aml.domain.sanctions.AccountHolder;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsAlert;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsMatch;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.Similarity;
+import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
+import io.github.egeozdemirr.corebank.aml.domain.staff.InvalidNoteException;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistSubject;
 import io.github.egeozdemirr.corebank.aml.infrastructure.persistence.JdbcPersonalDataKeys;
@@ -74,6 +80,7 @@ import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Currency;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -124,6 +131,10 @@ class CaseworkIT {
     private RevealCaseDataService reveals;
     @Autowired
     private AlertParties alertParties;
+    @Autowired
+    private HeldParties heldParties;
+    @Autowired
+    private AccountHolders holders;
     @Autowired
     private AccountCustomers customers;
     @Autowired
@@ -210,7 +221,7 @@ class CaseworkIT {
         AmlCase opened = work.open(alert, ANALYST);
         work.assign(opened.id(), ANALYST);
         AmlCase noted = work.recordNote(opened.id(), NOTE, ANALYST);
-        CaseReader analyst = new CaseReader(ANALYST, false);
+        DataReader analyst = new DataReader(ANALYST, false);
         assertThat(reads.partiesOf(alert)).containsExactly(AlertedParties.without(transfer, AlertPartyState.PENDING));
         alertParties.keep(new TransferParties(transfer, clock.instant(), PARTIES.sourceIban(), PARTIES.targetIban(),
                 PARTIES.beneficiaryName()), clock.instant());
@@ -222,7 +233,8 @@ class CaseworkIT {
                 .containsExactly(new StepNote(noted.version(), NOTE));
         AlertId dismissed = alert();
         dismissals.dismiss(dismissed, DismissalReason.DATA_ERROR, NOTE, ANALYST);
-        assertThat(reveals.revealDismissalNote(dismissed, RevealReason.AUDIT_SAMPLING, SUPERVISOR)).isEqualTo(NOTE);
+        assertThat(reveals.revealDismissalNote(dismissed, RevealReason.AUDIT_SAMPLING,
+                new DataReader(SUPERVISOR, true))).isEqualTo(NOTE);
 
         List<String> events = published(EventCatalog.AML_PERSONAL_DATA_REVEALED_V1, 3);
         assertThat(events).hasSize(3).noneSatisfy(event -> assertThat(event)
@@ -230,6 +242,38 @@ class CaseworkIT {
         assertThat(events.getFirst()).contains("TRANSFER_PARTIES", transfer.toString(), ANALYST.value());
         assertThat(events.get(1)).contains("CASE_NOTES");
         assertThat(events.getLast()).contains("DISMISSAL_NOTE", dismissed.toString(), SUPERVISOR.value());
+    }
+
+    /** Kept, still held or an account's holder: a stored name is found wherever it is, and only this subject's. */
+    @Test
+    void aNote_isComparedWithTheStoredNamesOfItsOwnAlertOrCase() {
+        AlertId first = alert();
+        AlertId second = alert();
+        AlertId elsewhere = alert(account());
+        Instant now = clock.instant();
+        alertParties.keep(partiesOf(first, "Zeynep Örnek"), now);
+        heldParties.hold(partiesOf(second, "Mehmet Deneme"), now);
+        holders.addIfAbsent(new AccountHolder(account, new EventId(UUID.randomUUID()), Currency.getInstance("TRY"),
+                new PartyName("Ayşe Sentetik")), now);
+        AmlCase opened = work.open(first, ANALYST);
+        work.includeAlert(opened.id(), second, ANALYST);
+
+        for (String name : List.of("ZEYNEP ÖRNEK", "Deneme, Mehmet", "Ayse Sentetik'in")) {
+            JustificationNote named = JustificationNote.of("The sale contract was signed by " + name);
+            assertThatThrownBy(() -> work.recordNote(opened.id(), named, ANALYST)).as(name)
+                    .isInstanceOf(InvalidNoteException.class).hasMessageNotContaining(name);
+        }
+        JustificationNote ofAnother = JustificationNote.of("The sale contract was signed by Zeynep Örnek");
+        assertThat(dismissals.dismiss(elsewhere, DismissalReason.DATA_ERROR, ofAnother, ANALYST).alert())
+                .as("a name the alert does not know: the check's limit").isEqualTo(elsewhere);
+        work.recordNote(opened.id(), NOTE, ANALYST);
+        assertThat(jdbc.sql("SELECT count(*) FROM aml_case_step WHERE case_id = ? AND note IS NOT NULL")
+                .param(opened.id().value()).query(Integer.class).single()).as("the refused ones left nothing").isOne();
+    }
+
+    private TransferParties partiesOf(AlertId alert, String beneficiary) {
+        return new TransferParties(reads.alert(alert).alert().transfers().getFirst(), clock.instant(),
+                PARTIES.sourceIban(), PARTIES.targetIban(), new PartyName(beneficiary));
     }
 
     @Test

@@ -24,17 +24,17 @@ public class ProposeWhitelistEntryService {
 
     private final WhitelistSubjects subjects;
     private final WhitelistProposals proposals;
-    private final WhitelistEvents events;
+    private final RecordWhitelistProposalService record;
     private final ListedEntries listedEntries;
     private final WhitelistRules rules;
     private final Clock clock;
 
     public ProposeWhitelistEntryService(WhitelistSubjects subjects, WhitelistProposals proposals,
-                                        WhitelistEvents events, ListedEntries listedEntries, WhitelistRules rules,
-                                        Clock clock) {
+                                        RecordWhitelistProposalService record, ListedEntries listedEntries,
+                                        WhitelistRules rules, Clock clock) {
         this.subjects = subjects;
         this.proposals = proposals;
-        this.events = events;
+        this.record = record;
         this.listedEntries = listedEntries;
         this.rules = rules;
         this.clock = clock;
@@ -52,10 +52,8 @@ public class ProposeWhitelistEntryService {
         if (proposals.hasOpenEntry(subject.match(), now)) {
             throw WhitelistConflictException.alreadyOpen();
         }
-        WhitelistEntry proposal = WhitelistEntry.propose(new WhitelistEntryId(UUID.randomUUID()), subject,
-                command.reason(), command.validity(), new StaffAction(command.analyst(), now));
-        proposals.add(proposal, command.note());
-        events.changed(proposal);
-        return proposal;
+        return record.record(WhitelistEntry.propose(new WhitelistEntryId(UUID.randomUUID()), subject,
+                command.reason(), command.validity(), new StaffAction(command.analyst(), now)),
+                command.note());
     }
 }

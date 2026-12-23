@@ -341,8 +341,8 @@ Tests: `WhitelistEntryTest`, `WhitelistValuesTest`, `ListEntryDigestTest`, `Whit
 The owner changed the whitelist's first version, in which only AML staff could open a note. **Internal audit is
 independent: an auditor's evidence must not depend on the people whose decisions are audited opening it.**
 
-- `AUDIT_READ` may call `POST /api/v1/aml/sanctions-whitelist/{id}/note-reveals`, as AML staff may. The same conditions
-  hold for everyone: a reason code is mandatory (`AUDIT_SAMPLING` for an audit sample), and each opening is logged and
+- `AUDIT_READ` may call `POST /api/v1/aml/sanctions-whitelist/{id}/note-reveals`, as AML staff may. A reason
+  code is mandatory, for auditors `AUDIT_SAMPLING` and no other (since 2026-12-24), and each opening is logged and
   published as `AmlWhitelistNoteRevealed`, so the audit trail shows the auditors' openings too.
 - **Nothing else.** Auditors read no whitelist entry, risk score or alert here and decide nothing. They draw their
   sample from the audit trail, where every `AmlWhitelistEntryChanged` gives the entry's id, reason code, people and

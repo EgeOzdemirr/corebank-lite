@@ -34,6 +34,8 @@ const REASONS: Readonly<Record<string, string>> = {
   EVIDENCE_PACK_NOT_FOUND:
     'The case has no evidence pack: it is not closed, or was closed before packs were made.',
   NO_CLOSURE_PROPOSED: 'The case no longer waits for a decision.',
+  NOTE_NAMES_PARTY:
+    'The note names a party. Write “the customer” or “the beneficiary” instead and try again.',
   NOTE_NAMES_PERSONAL_NUMBER: 'The note contains an IBAN or a TCKN. Remove it and try again.',
   PARTIES_NOT_KEPT: 'The parties of this transfer are not kept.',
   SANCTIONS_ALERT_NEEDS_CASE: 'A sanctions alert is closed only through a case.',

@@ -24,7 +24,6 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.DetectionWindow;
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
-import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReader;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
@@ -36,6 +35,7 @@ import io.github.egeozdemirr.corebank.aml.domain.party.TransferParties;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleDefinition;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleSet;
 import io.github.egeozdemirr.corebank.aml.domain.rule.StructuringParameters;
+import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
@@ -78,8 +78,8 @@ class CaseRetentionIT {
     private static final Duration MOMENT = Duration.ofMinutes(5);
     private static final String NAME_CASE = "INSERT INTO aml_record_deletion (kind, record_id, decided_at, deleted_at) "
             + "SELECT 'CASE', case_id, closed_at, now() FROM aml_case WHERE case_id = ?";
-    private static final CaseReader OVERSEER = new CaseReader(SUPERVISOR, true);
-    private static final CaseReader AUDITOR = CaseReader.auditor(new StaffId("auditor-1"));
+    private static final DataReader OVERSEER = new DataReader(SUPERVISOR, true);
+    private static final DataReader AUDITOR = DataReader.auditor(new StaffId("auditor-1"));
 
     @Autowired
     private KafkaContainer kafka;

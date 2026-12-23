@@ -132,7 +132,17 @@ A closed false positive does not stop later alerts: only an approved whitelist e
 A note may describe a person. It is encrypted under `AML_PII_KEYS`, bound to its table, column and row (ADR-0030), and
 appears in no log or event, and in no answer but its recorded opening. A note that contains a Turkish IBAN, a compact IBAN of another country
 or a TCKN with valid check digits is refused (`NOTE_NAMES_PERSONAL_NUMBER`), for whitelist entries too: the alerts lead
-to the parties, whose data is erased on its own schedule. Names cannot be recognised and are not refused.
+to the parties, whose data is erased on its own schedule. Until
+2026-12-24 names were not refused, because free text does not show what a name is. The names of the parties are known,
+however, and a note outlives them by years.
+
+So a note is also refused if it names a party of its alert or case (`NOTE_NAMES_PARTY`): the beneficiary of a transfer,
+kept or still held, or the holder of an account. This holds for every note: a case's, a proposal's, a return's, a
+dismissal's and a whitelist entry's. Note and names are normalised as in sanctions screening (ADR-0031), so capitals,
+Turkish letters, titles and word order make no difference, and the suffix after an apostrophe (`Yılmaz'ın`) is left out.
+Two neighbouring words of one name are enough, because a middle name is easily left out. A single word is not, unless it
+is the whole name: many surnames are everyday words. The comparison is exact, not by similarity as in screening, which
+would refuse too many honest notes. The message does not repeat the name. ADR-0034 lists what is still not recognised.
 
 ### Opening parties and notes
 
@@ -144,8 +154,8 @@ record:
 | What | Who |
 | --- | --- |
 | The parties of one transfer of a case | the case's assigned analyst, any supervisor |
-| All notes of a case, as of its version | the case's assigned analyst, any supervisor, `AUDIT_READ` |
-| The note of a dismissal | any analyst or supervisor, `AUDIT_READ` |
+| All notes of a case, as of its version | the case's assigned analyst, any supervisor, `AUDIT_READ` for `AUDIT_SAMPLING` |
+| The note of a dismissal | any analyst or supervisor, `AUDIT_READ` for `AUDIT_SAMPLING` |
 
 An analyst who only opened a case, or gave it up, opens nothing: taking a case on is what makes its data their
 business. Parties are opened only inside a case. Auditors open notes, as they do for the whitelist, and never parties.

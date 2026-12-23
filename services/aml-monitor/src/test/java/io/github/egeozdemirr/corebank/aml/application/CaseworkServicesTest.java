@@ -8,6 +8,7 @@ import static io.github.egeozdemirr.corebank.aml.support.TestCasework.SUPERVISOR
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.account;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.alertOn;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.heldBy;
+import static io.github.egeozdemirr.corebank.aml.support.TestCasework.keptPartiesOf;
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.sanctionsAlertOn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,12 +32,16 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.casework.UndecidedAlertsException;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
+import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsSource;
 import io.github.egeozdemirr.corebank.aml.domain.staff.ActorId;
+import io.github.egeozdemirr.corebank.aml.domain.staff.InvalidNoteException;
+import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
+import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryEvidence;
 import io.github.egeozdemirr.corebank.aml.support.TestCasework;
@@ -59,15 +64,17 @@ class CaseworkServicesTest {
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final CollectRepeatsService collection = new CollectRepeatsService(casework, casework, casework, casework,
             clock);
-    private final WorkCaseService work = new WorkCaseService(new CaseAlerts(casework, casework), casework, casework,
-            casework, clock);
+    private final CheckNoteService noteCheck = ConfiguredNameMatching.noteCheck(casework);
+    private final RecordCaseStepService steps = new RecordCaseStepService(casework, noteCheck, casework);
+    private final WorkCaseService work = new WorkCaseService(new CaseAlerts(casework, casework), casework, steps,
+            clock);
     private final InMemoryEvidence evidence = InMemoryEvidence.withKnownRules();
     private final KeepEvidenceService evidencePacks = new KeepEvidenceService(new GatherEvidenceService(casework,
             casework, evidence, casework, casework), evidence, evidence, evidence, evidence, evidence);
-    private final DecideClosureService closures = new DecideClosureService(casework, casework, casework, casework,
+    private final DecideClosureService closures = new DecideClosureService(casework, casework, steps,
             evidencePacks, clock);
-    private final DismissAlertService dismissals = new DismissAlertService(casework, casework, casework, casework,
-            clock);
+    private final DismissAlertService dismissals = new DismissAlertService(casework, casework, noteCheck, casework,
+            casework, clock);
     private final ReviewDismissalService reviews = new ReviewDismissalService(casework, casework, casework, clock);
     private final ReadCaseworkService reads = new ReadCaseworkService(casework, casework, casework);
     private final AccountId account = account();
@@ -149,6 +156,41 @@ class CaseworkServicesTest {
         assertThat(pack.approval()).isEqualTo(new StaffAction(SUPERVISOR, NOW));
         assertThat(new String(pack.content(), StandardCharsets.UTF_8)).contains(alert.toString(), "R05")
                 .doesNotContain("R01").doesNotContain(TestCasework.TEXT);
+    }
+
+    /** Whoever a note is written about, its text outlives their data and is open to auditors (ADR-0034). */
+    @Test
+    void aNoteThatNamesAParty_isRefusedAtEveryStep_andNothingIsStored() {
+        TriagedAlert alert = alertOn(account);
+        TriagedAlert dismissible = alertOn(account);
+        casework.store(alert);
+        casework.store(dismissible);
+        casework.keepParties(keptPartiesOf(alert));
+        casework.holdBy(account, new PartyName("Zeynep Örnek"));
+        CaseId opened = work.open(alert.id(), ANALYST).id();
+        work.assign(opened, ANALYST);
+        JustificationNote beneficiary = JustificationNote.of("The sale contract names ALICI Sentetik as the seller.");
+        JustificationNote holder = JustificationNote.of("Örnek, Zeynep showed the sale contract of a flat.");
+
+        for (JustificationNote named : List.of(beneficiary, holder)) {
+            assertNamesParty(() -> work.recordNote(opened, named, ANALYST));
+            assertNamesParty(() -> work.proposeClosure(opened, ClosureOutcome.FALSE_POSITIVE,
+                    ClosureReason.DATA_ERROR, named, ANALYST));
+        }
+        assertNamesParty(() -> dismissals.dismiss(dismissible.id(), DismissalReason.DATA_ERROR, holder, ANALYST));
+        AmlCase pending = work.proposeClosure(opened, ClosureOutcome.FALSE_POSITIVE, ClosureReason.DATA_ERROR, NOTE,
+                ANALYST);
+        assertNamesParty(() -> closures.sendBack(opened, pending.version(), ReturnReason.INSUFFICIENT_EVIDENCE,
+                beneficiary, SUPERVISOR));
+
+        assertThat(casework.notes()).containsExactly(NOTE);
+        assertThat(casework.changes()).as("opened, assigned, proposed").hasSize(3);
+        assertThat(casework.statusOf(dismissible.id())).isEqualTo(AlertStatus.NEW);
+    }
+
+    private static void assertNamesParty(ThrowingCallable writing) {
+        assertThatThrownBy(writing).isInstanceOfSatisfying(InvalidNoteException.class,
+                refused -> assertThat(refused.errorCode()).isEqualTo("NOTE_NAMES_PARTY"));
     }
 
     private AmlCase propose(CaseId id) {

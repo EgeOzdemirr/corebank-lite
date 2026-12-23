@@ -14,7 +14,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
-import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReader;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
@@ -26,7 +25,10 @@ import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.KeyDestruction;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.KeyReveal;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
+import io.github.egeozdemirr.corebank.aml.domain.staff.AuditReasonRequiredException;
+import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
+import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryEvidence;
 import java.time.Clock;
@@ -38,18 +40,19 @@ import org.junit.jupiter.api.Test;
 /** A pack's key from the closure that makes it to its destruction (ADR-0034). */
 class EvidenceKeyServicesTest {
 
-    private static final CaseReader OVERSEER = new CaseReader(SUPERVISOR, true);
+    private static final DataReader OVERSEER = new DataReader(SUPERVISOR, true);
     private static final int BATCH = 10;
 
     private final InMemoryCasework casework = new InMemoryCasework();
     private final InMemoryEvidence evidence = InMemoryEvidence.withKnownRules();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-    private final WorkCaseService work = new WorkCaseService(new CaseAlerts(casework, casework), casework, casework,
-            casework, clock);
+    private final RecordCaseStepService steps = new RecordCaseStepService(casework,
+            ConfiguredNameMatching.noteCheck(casework), casework);
+    private final WorkCaseService work = new WorkCaseService(new CaseAlerts(casework, casework), casework, steps,
+            clock);
     private final KeepEvidenceService packs = new KeepEvidenceService(new GatherEvidenceService(casework, casework,
             evidence, casework, casework), evidence, evidence, evidence, evidence, evidence);
-    private final DecideClosureService closures = new DecideClosureService(casework, casework, casework, casework,
-            packs, clock);
+    private final DecideClosureService closures = new DecideClosureService(casework, casework, steps, packs, clock);
     private final RevealEvidenceKeyService reveals = new RevealEvidenceKeyService(casework, evidence, evidence, clock);
     private final DestroyEvidenceKeysService destruction = new DestroyEvidenceKeysService(evidence, evidence,
             new PartyRetention(Duration.ofDays(90), Duration.ofDays(2922)),
@@ -58,7 +61,7 @@ class EvidenceKeyServicesTest {
     @Test
     void aClosure_makesAKeyForEachPart_givenForAReason_onRecord() {
         CaseId id = closedCase();
-        CaseReader assigned = new CaseReader(ANALYST, false);
+        DataReader assigned = new DataReader(ANALYST, false);
 
         EvidenceKey key = reveals.reveal(id, EvidencePart.PARTIES, RevealReason.DECISION_REVIEW, OVERSEER);
 
@@ -73,11 +76,11 @@ class EvidenceKeyServicesTest {
     @Test
     void anAuditor_isGivenTheNotesKey_forAnAuditSampleOnly() {
         CaseId id = closedCase();
-        CaseReader auditor = CaseReader.auditor(COLLEAGUE);
+        DataReader auditor = DataReader.auditor(COLLEAGUE);
 
         for (RevealReason notTheirs : List.of(RevealReason.DECISION_REVIEW, RevealReason.INVESTIGATION)) {
             assertThatThrownBy(() -> reveals.reveal(id, EvidencePart.NOTES, notTheirs, auditor))
-                    .isInstanceOf(CaseRefusedException.class).hasMessageContaining("AUDIT_SAMPLING");
+                    .isInstanceOf(AuditReasonRequiredException.class).hasMessageContaining("AUDIT_SAMPLING");
         }
         assertThat(evidence.keyReveals()).isEmpty();
 
@@ -92,7 +95,7 @@ class EvidenceKeyServicesTest {
     void nobodyGetsTheKeyOfACaseThatIsNotTheirs_orOpen_orWhoseKeyIsGone() {
         CaseId id = closedCase();
         assertThatThrownBy(() -> reveals.reveal(id, EvidencePart.NOTES, RevealReason.INVESTIGATION,
-                new CaseReader(COLLEAGUE, false)))
+                new DataReader(COLLEAGUE, false)))
                 .isInstanceOf(CaseRefusedException.class);
         CaseId open = work.open(casework.store(alertOn(account())), ANALYST).id();
         assertThatThrownBy(() -> reveals.reveal(open, EvidencePart.NOTES, RevealReason.INVESTIGATION, OVERSEER))

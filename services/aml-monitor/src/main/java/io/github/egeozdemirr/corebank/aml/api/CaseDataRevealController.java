@@ -7,7 +7,6 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.StepNote;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyDetails;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
-import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -39,7 +38,7 @@ public class CaseDataRevealController {
                                                  @Valid @RequestBody RevealPartiesRequest body,
                                                  Authentication caller) {
         PartyDetails opened = reveals.revealParties(new CaseId(caseId), new TransferId(body.transferId()),
-                body.reasonCode(), CaseReaders.ofParties(caller));
+                body.reasonCode(), DataReaders.ofParties(caller));
         LOG.info("Parties of transfer {} in case {} opened by {} for {}", body.transferId(), caseId, caller.getName(),
                 body.reasonCode());
         return TransferPartiesResponse.opened(body.transferId(), opened);
@@ -49,7 +48,7 @@ public class CaseDataRevealController {
     public CaseNotesResponse revealNotes(@PathVariable UUID caseId, @Valid @RequestBody RevealRequest body,
                                          Authentication caller) {
         List<StepNote> opened = reveals.revealCaseNotes(new CaseId(caseId), body.reasonCode(),
-                CaseReaders.ofNotes(caller));
+                DataReaders.ofNotes(caller));
         LOG.info("Notes of case {} opened by {} for {}", caseId, caller.getName(), body.reasonCode());
         return CaseNotesResponse.from(caseId, opened);
     }
@@ -58,7 +57,7 @@ public class CaseDataRevealController {
     public DismissalNoteResponse revealDismissalNote(@PathVariable UUID alertId, @Valid @RequestBody RevealRequest body,
                                                      Authentication caller) {
         JustificationNote opened = reveals.revealDismissalNote(new AlertId(alertId), body.reasonCode(),
-                new StaffId(caller.getName()));
+                DataReaders.ofNotes(caller));
         LOG.info("Note of alert {}'s dismissal opened by {} for {}", alertId, caller.getName(), body.reasonCode());
         return new DismissalNoteResponse(alertId, opened.value());
     }

@@ -36,11 +36,6 @@ public final class CaseRefusedException extends DomainException {
         return conflict("EVIDENCE_KEY_NOT_KEPT", "This key of the case's evidence pack is not kept (any more)");
     }
 
-    static CaseRefusedException notAnAuditorsReason() {
-        return new CaseRefusedException(ErrorCategory.RULE_VIOLATION, "AUDIT_REASON_REQUIRED",
-                "Auditors open evidence for AUDIT_SAMPLING only");
-    }
-
     public static CaseRefusedException transferNotExamined() {
         return new CaseRefusedException(ErrorCategory.NOT_FOUND, "TRANSFER_NOT_IN_CASE",
                 "No alert of the case names this transfer");

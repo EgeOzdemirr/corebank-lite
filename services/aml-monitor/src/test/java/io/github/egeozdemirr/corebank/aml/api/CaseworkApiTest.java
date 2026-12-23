@@ -14,6 +14,7 @@ import static io.github.egeozdemirr.corebank.aml.support.TestCasework.sanctionsA
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.aml.application.CaseAlerts;
+import io.github.egeozdemirr.corebank.aml.application.CheckNoteService;
 import io.github.egeozdemirr.corebank.aml.application.CollectRepeatsService;
 import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
@@ -21,6 +22,7 @@ import io.github.egeozdemirr.corebank.aml.application.DraftReportService;
 import io.github.egeozdemirr.corebank.aml.application.GatherEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.KeepEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
+import io.github.egeozdemirr.corebank.aml.application.RecordCaseStepService;
 import io.github.egeozdemirr.corebank.aml.application.RevealCaseDataService;
 import io.github.egeozdemirr.corebank.aml.application.RevealEvidenceKeyService;
 import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
@@ -31,7 +33,9 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
+import io.github.egeozdemirr.corebank.aml.domain.staff.PartyNameCheck;
 import io.github.egeozdemirr.corebank.aml.infrastructure.security.SecurityConfig;
+import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryEvidence;
 import io.github.egeozdemirr.corebank.aml.support.TestTokenConfiguration;
@@ -217,6 +221,36 @@ class CaseworkApiTest {
     }
 
     @Test
+    void aNoteThatNamesAParty_isRefused_andTheNameRepeatedNowhere(CapturedOutput output) {
+        TriagedAlert alert = alertOn(account());
+        casework.store(alert);
+        casework.keepParties(keptPartiesOf(alert));
+        String name = PARTIES.beneficiaryName().value();
+
+        MvcTestResult refused = post(ALERTS + "/" + alert.id() + "/dismissal", DISMISSAL.replace(TEXT,
+                "The sale contract names " + name + " as the seller."), ANALYST_TOKEN);
+
+        assertThat(refused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT).bodyJson().extractingPath("$.errorCode")
+                .isEqualTo("NOTE_NAMES_PARTY");
+        assertThat(refused).bodyText().doesNotContainIgnoringCase(name);
+        assertThat(output).contains("NOTE_NAMES_PARTY").doesNotContain(name);
+        assertThat(casework.notes()).isEmpty();
+    }
+
+    @Test
+    void anAuditorsOtherReasons_areRefusedForEveryNote() {
+        AlertId alert = casework.store(alertOn(account()));
+        post(ALERTS + "/" + alert + "/dismissal", DISMISSAL, ANALYST_TOKEN);
+
+        for (String notes : List.of(openCase() + "/note-reveals", ALERTS + "/" + alert + "/dismissal-note-reveals")) {
+            assertThat(post(notes, REASON, AUDITOR_TOKEN)).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT).bodyJson()
+                    .extractingPath("$.errorCode").isEqualTo("AUDIT_REASON_REQUIRED");
+            assertThat(post(notes, "{\"reasonCode\":\"AUDIT_SAMPLING\"}", AUDITOR_TOKEN)).hasStatusOk();
+        }
+        assertThat(casework.reveals()).hasSize(2);
+    }
+
+    @Test
     void aClosedCasesEvidence_isDownloadedByStaffAndAuditors(CapturedOutput output) {
         String location = openCase();
         post(location + "/assignment", "", ANALYST_TOKEN);
@@ -362,11 +396,13 @@ class CaseworkApiTest {
         post(ALERTS + "/" + dismissed + "/dismissal", DISMISSAL, ANALYST_TOKEN);
         String colleague = TestTokens.staff(COLLEAGUE.value(), "AML_ANALYST");
 
+        String auditSample = "{\"reasonCode\":\"AUDIT_SAMPLING\"}";
         for (String reader : List.of(ANALYST_TOKEN, SUPERVISOR_TOKEN, AUDITOR_TOKEN)) {
-            MvcTestResult notes = post(location + "/note-reveals", REASON, reader);
+            String reason = AUDITOR_TOKEN.equals(reader) ? auditSample : REASON;
+            MvcTestResult notes = post(location + "/note-reveals", reason, reader);
             assertThat(notes).hasStatusOk().bodyJson().extractingPath("$.notes[0].note").isEqualTo(TEXT);
             assertThat(notes).bodyJson().extractingPath("$.notes[0].step").isEqualTo(3);
-            assertThat(post(ALERTS + "/" + dismissed + "/dismissal-note-reveals", REASON, reader)).hasStatusOk()
+            assertThat(post(ALERTS + "/" + dismissed + "/dismissal-note-reveals", reason, reader)).hasStatusOk()
                     .bodyJson().extractingPath("$.note").isEqualTo(TEXT);
         }
         assertThat(post(location + "/note-reveals", REASON, colleague)).hasStatus(HttpStatus.FORBIDDEN);
@@ -431,12 +467,18 @@ class CaseworkApiTest {
         ReadCaseworkService.class, DismissAlertService.class, ReviewDismissalService.class, CaseAlerts.class,
         WorkCaseService.class, CollectRepeatsService.class, DecideClosureService.class, RevealCaseDataService.class,
         DraftReportService.class, GatherEvidenceService.class,
-        KeepEvidenceService.class, RevealEvidenceKeyService.class})
+        KeepEvidenceService.class, RevealEvidenceKeyService.class, RecordCaseStepService.class,
+        CheckNoteService.class})
     static class Configuration {
 
         @Bean
         InMemoryCasework inMemoryCasework() {
             return new InMemoryCasework();
+        }
+
+        @Bean
+        PartyNameCheck partyNameCheck() {
+            return new PartyNameCheck(new ConfiguredNameMatching().normaliser());
         }
 
         @Bean

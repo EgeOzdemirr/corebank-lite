@@ -1,12 +1,15 @@
 package io.github.egeozdemirr.corebank.aml.support;
 
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
+import io.github.egeozdemirr.corebank.aml.application.PartyNames;
 import io.github.egeozdemirr.corebank.aml.application.WhitelistEntries;
 import io.github.egeozdemirr.corebank.aml.application.WhitelistEvents;
 import io.github.egeozdemirr.corebank.aml.application.WhitelistNotes;
 import io.github.egeozdemirr.corebank.aml.application.WhitelistProposals;
 import io.github.egeozdemirr.corebank.aml.application.WhitelistSubjects;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
+import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.MatchGroupingKey;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.NoteReveal;
@@ -20,14 +23,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** The whitelist's ports in memory, with every announced event. */
 public final class InMemoryWhitelist implements WhitelistEntries, WhitelistProposals, WhitelistNotes,
-        WhitelistSubjects, WhitelistEvents {
+        WhitelistSubjects, WhitelistEvents, PartyNames {
 
     private final Map<AlertId, WhitelistSubject> subjects = new LinkedHashMap<>();
     private final Map<WhitelistEntryId, WhitelistEntry> entries = new LinkedHashMap<>();
     private final Map<WhitelistEntryId, JustificationNote> notes = new LinkedHashMap<>();
+    private final Map<AlertId, PartyName> parties = new LinkedHashMap<>();
     private final List<WhitelistEntry> changes = new ArrayList<>();
     private final List<NoteReveal> reveals = new ArrayList<>();
 
@@ -35,6 +40,7 @@ public final class InMemoryWhitelist implements WhitelistEntries, WhitelistPropo
         subjects.clear();
         entries.clear();
         notes.clear();
+        parties.clear();
         changes.clear();
         reveals.clear();
     }
@@ -43,6 +49,20 @@ public final class InMemoryWhitelist implements WhitelistEntries, WhitelistPropo
     public AlertId alertOn(WhitelistSubject subject) {
         subjects.put(subject.alert(), subject);
         return subject.alert();
+    }
+
+    public void nameParty(AlertId alert, PartyName party) {
+        parties.put(alert, party);
+    }
+
+    @Override
+    public Set<PartyName> ofPartiesOf(AlertId alert) {
+        return Optional.ofNullable(parties.get(alert)).map(Set::of).orElseGet(Set::of);
+    }
+
+    @Override
+    public Set<PartyName> ofPartiesOf(CaseId examined) {
+        return Set.of();
     }
 
     public List<WhitelistEntry> changes() {
