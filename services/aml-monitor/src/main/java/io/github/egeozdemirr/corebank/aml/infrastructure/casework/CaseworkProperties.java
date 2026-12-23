@@ -9,10 +9,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param dismissalReviewPercent the share of dismissed alerts a supervisor reviews (K10)
  * @param falsePositiveRetention how long parties are kept after a false positive (ADR-0030)
  * @param truePositiveRetention  how long they are kept after any other outcome
+ * @param closureApprovalAlertAfter how long a proposed closure may wait before the alarm fires
  */
 @ConfigurationProperties("corebank.aml.casework")
 public record CaseworkProperties(int dismissalReviewPercent, Duration falsePositiveRetention,
-                                 Duration truePositiveRetention) {
+                                 Duration truePositiveRetention, Duration closureApprovalAlertAfter) {
 
     static final int ALL = 100;
 

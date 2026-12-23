@@ -73,3 +73,28 @@ tests:
       - eval_time: 27h
         alertname: CorebankReversalAwaitingApproval
         exp_alerts: []
+
+  - name: a proposed closure waiting longer than the limit alerts until a supervisor decides
+    interval: 1h
+    input_series:
+      # Proposed at 0; a supervisor sends the case back between 26 and 27 hours.
+      - series: 'aml_cases_awaiting_approval_oldest_age_seconds{service="aml-monitor", instance="a"}'
+        values: "0+3600x26 0 0"
+      - series: 'aml_cases_awaiting_approval_alert_after_seconds{service="aml-monitor", instance="a"}'
+        values: "86400+0x28"
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: CorebankAmlCaseAwaitingApproval
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: CorebankAmlCaseAwaitingApproval
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aml-monitor
+            exp_annotations:
+              summary: "A case of aml-monitor waits too long for a supervisor"
+              description: "The oldest proposed closure has waited 1d 1h 0m 0s for a supervisor who has not worked on the case to approve it or send it back."
+      - eval_time: 27h
+        alertname: CorebankAmlCaseAwaitingApproval
+        exp_alerts: []

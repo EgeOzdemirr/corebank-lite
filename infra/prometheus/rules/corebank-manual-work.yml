@@ -1,5 +1,5 @@
-# Alerts about work only a person can finish in transfer-service (ADR-0005, ADR-0016, ADR-0018). The gauges are read
-# from the database at every scrape, so restarts change nothing. Tests in ../tests.
+# Alerts about work only a person can finish in transfer-service (ADR-0005, ADR-0016, ADR-0018) and aml-monitor
+# (ADR-0032). The gauges are read from the database at every scrape, so restarts change nothing. Tests in ../tests.
 groups:
   - name: corebank-manual-work
     rules:
@@ -28,3 +28,15 @@ groups:
         annotations:
           summary: "A reversal request of {{ $labels.service }} waits too long for a checker"
           description: "The oldest reversal request has waited {{ $value | humanizeDuration }} for a checker to approve or reject it."
+
+      # A closure takes a second person (ADR-0032), and while one is awaited nothing joins the case: later alerts on its
+      # sanctions match stay in the queue. The limit is corebank.aml.casework.closure-approval-alert-after.
+      - alert: CorebankAmlCaseAwaitingApproval
+        expr: |
+          max by (service) (aml_cases_awaiting_approval_oldest_age_seconds)
+            > on (service) max by (service) (aml_cases_awaiting_approval_alert_after_seconds)
+        labels:
+          severity: warning
+        annotations:
+          summary: "A case of {{ $labels.service }} waits too long for a supervisor"
+          description: "The oldest proposed closure has waited {{ $value | humanizeDuration }} for a supervisor who has not worked on the case to approve it or send it back."

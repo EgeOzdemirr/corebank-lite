@@ -144,6 +144,8 @@ corebank:
       # positive, 8 years after any other outcome. Proposals, pending legal confirmation.
       false-positive-retention: 90d
       true-positive-retention: 2922d
+      # A proposed closure that waits longer for a supervisor fires CorebankAmlCaseAwaitingApproval.
+      closure-approval-alert-after: 1d
     # Comparing every account holder with the lists again when a list or R05's version changed (ADR-0031, K7). The settle
     # time leaves out holders whose opening detection may still be alerting on. A run with nothing new does nothing.
     rescreening:

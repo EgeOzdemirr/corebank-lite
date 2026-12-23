@@ -1,6 +1,6 @@
 # ADR-0032: Alert triage and cases with a second person's approval
 
-- **Status:** Accepted (triage, cases, their events, and opening parties and notes)
+- **Status:** Accepted
 - **Date:** 2026-12-23
 - **Builds on:** ADR-0007 (outbox), ADR-0028 (aml-monitor), ADR-0030 (personal data), ADR-0031 (sanctions screening)
 
@@ -73,6 +73,24 @@ it, so the same supervisor may approve it later. The domain enforces this, and s
 
 **The record.** Every step is a row of `aml_case_step`, numbered without gaps, append-only. `aml_case` holds the state
 after the latest step; its version is that step's number, and a trigger allows only the paths above.
+
+### The report draft
+
+A case that concludes `STR_DRAFTED` has a draft of a suspicious transaction report: the case, its reason code, the
+analyst and, once closed, the supervisor, the period of the activity, and every alert with its rule version, facts and
+transfers, parties masked. It can be read from the proposal on, because the supervisor approves what it says.
+
+The draft is put together from the case record on each read and is not stored. Nothing joins a case while a closure
+waits or after it, so the draft does not change; only its parties go when they are erased. It carries the notice
+`SIMULATED DRAFT - sent to no authority`. Nothing sends it, and it follows no authority's form. The analyst's reasoning
+is the note of the proposal and is opened as every note is.
+
+### An alarm for closures that wait
+
+`CorebankAmlCaseAwaitingApproval` (warning) fires once the oldest proposed closure has waited longer than
+`corebank.aml.casework.closure-approval-alert-after` (one day, as for P1's reversals, ADR-0018). While a closure waits,
+repeats of its sanctions match stay in the queue. Dismissals that wait for their sampled review have no alarm; until
+they are reviewed, their parties are not erased.
 
 ### Repeats of a sanctions match
 
@@ -147,7 +165,7 @@ Under `/api/v1/aml`, through the gateway:
 
 | Endpoint | Role |
 | --- | --- |
-| `GET /alerts?status=`, `GET /alerts/{id}`, `GET /cases?status=`, `GET /cases/{id}` | analyst, supervisor |
+| `GET /alerts?status=`, `GET /alerts/{id}`, `GET /cases?status=`, `GET /cases/{id}`, `GET /cases/{id}/report-draft` | analyst, supervisor |
 | `POST /alerts/{id}/dismissal`, `POST /cases`, `POST /cases/{id}/alerts`, `/assignment`, `/notes`, `/closure-proposal` | analyst |
 | `GET /dismissal-reviews`, `POST /alerts/{id}/dismissal-review`, `POST /cases/{id}/closure-approval`, `/closure-return` | supervisor |
 | `POST /cases/{id}/party-reveals` | analyst (assigned), supervisor |
@@ -158,8 +176,6 @@ triggered it.
 
 ## Not in this step
 
-- **The report draft.** `STR_DRAFTED` records the conclusion; the draft and the alarm for closures that wait too long
-  come with step 16c. The report is simulated and is sent nowhere.
 - **The panel's screens** (step 17) and **evidence packs** (step 18).
 
 ## Consequences
@@ -175,6 +191,8 @@ triggered it.
 
 ## Alternatives
 
+- **Storing the report draft.** Needed if it could be edited or sent. A copy would hold the parties a second time and
+  need its own erasure; the evidence pack with its digest (step 18) is the fixed copy.
 - **A status column on the alert.** One query less, but the append-only table would need updates, and a status could
   contradict the decision behind it.
 - **A second person for every dismissal (K10 b).** The strongest control, and most of the supervisor's day spent on

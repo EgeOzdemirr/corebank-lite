@@ -29,6 +29,6 @@ class RandomReviewSampleTest {
     @ValueSource(ints = {0, -1, 101})
     void aShareThatReviewsNothingOrMoreThanAll_stopsTheStart(int percent) {
         assertThatIllegalArgumentException().isThrownBy(() -> new CaseworkProperties(percent, Duration.ofDays(1),
-                Duration.ofDays(1)));
+                Duration.ofDays(1), Duration.ofDays(1)));
     }
 }

@@ -125,7 +125,8 @@ Context for AI assistants (and humans) working in this repository.
   `aml_case_step` and an event on `banking.aml.cases.v1`; notes are encrypted and refused if they hold an IBAN or a TCKN.
   Views show parties masked; `RevealCaseDataService` alone opens parties and notes, for a reason, with an
   `AmlPersonalDataRevealed` event in the same transaction. When parties are erased is derived by the retention job from
-  every alert on the transfer (view `aml_alert_decision`), never written at closure.
+  every alert on the transfer (view `aml_alert_decision`), never written at closure. A report draft is put together
+  from the case record on each read, never stored, and says it is simulated.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and

@@ -62,6 +62,10 @@ public final class CaseRefusedException extends DomainException {
         return conflict("CASE_NOT_UNDER_REVIEW", "A closure is proposed for a case under review");
     }
 
+    static CaseRefusedException noReportDrafted() {
+        return conflict("NO_REPORT_DRAFTED", "The case has not concluded that a report is needed");
+    }
+
     static CaseRefusedException noClosureProposed() {
         return conflict("NO_CLOSURE_PROPOSED", "The case has no proposed closure to decide on");
     }

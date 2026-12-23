@@ -12,8 +12,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.aml.application.AlertParties;
 import io.github.egeozdemirr.corebank.aml.application.CaseworkNotes.StepNote;
+import io.github.egeozdemirr.corebank.aml.application.ClosureBacklog;
 import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
+import io.github.egeozdemirr.corebank.aml.application.DraftReportService;
 import io.github.egeozdemirr.corebank.aml.application.Page;
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService.CaseFile;
@@ -37,6 +39,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.DismissalReason;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReturnReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReviewVerdict;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
@@ -116,6 +119,10 @@ class CaseworkIT {
     private RevealCaseDataService reveals;
     @Autowired
     private AlertParties alertParties;
+    @Autowired
+    private DraftReportService reports;
+    @Autowired
+    private ClosureBacklog backlog;
     @Autowired
     private JdbcPersonalDataKeys keys;
     @Autowired
@@ -214,6 +221,24 @@ class CaseworkIT {
         assertThat(events.getFirst()).contains("TRANSFER_PARTIES", transfer.toString(), ANALYST.value());
         assertThat(events.get(1)).contains("CASE_NOTES");
         assertThat(events.getLast()).contains("DISMISSAL_NOTE", dismissed.toString(), SUPERVISOR.value());
+    }
+
+    @Test
+    void aReportDraft_restsOnTheCasesAlerts_andItsProposalWaitsInTheBacklog() {
+        AlertId first = sanctionsAlert();
+        AmlCase opened = work.open(first, ANALYST);
+        AlertId repeat = sanctionsAlert();
+        work.assign(opened.id(), ANALYST);
+        AmlCase proposed = work.proposeClosure(opened.id(), ClosureOutcome.STR_DRAFTED, ClosureReason.LISTED_PARTY,
+                NOTE, ANALYST);
+
+        ReportDraft draft = reports.draft(opened.id());
+
+        assertThat(draft.reported()).isEqualTo(proposed);
+        assertThat(draft.alerts()).extracting(reported -> reported.alert().id()).containsExactlyInAnyOrder(first,
+                repeat);
+        assertThat(backlog.oldestProposal()).hasValueSatisfying(oldest -> assertThat(oldest)
+                .isBeforeOrEqualTo(proposed.proposal().orElseThrow().proposed().at()));
     }
 
     /** Without the lock on the match, an alert stored while the case opens would stay in the queue for good. */

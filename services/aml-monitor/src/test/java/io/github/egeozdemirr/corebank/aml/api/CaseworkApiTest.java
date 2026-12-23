@@ -16,6 +16,7 @@ import io.github.egeozdemirr.corebank.aml.application.CaseAlerts;
 import io.github.egeozdemirr.corebank.aml.application.CollectRepeatsService;
 import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
+import io.github.egeozdemirr.corebank.aml.application.DraftReportService;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
 import io.github.egeozdemirr.corebank.aml.application.RevealCaseDataService;
 import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
@@ -29,8 +30,8 @@ import io.github.egeozdemirr.corebank.aml.support.TestTokens;
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
 import io.github.egeozdemirr.corebank.security.TokenProperties;
 import java.time.Clock;
-import java.util.List;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +58,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * did not work on a case decide on it, nobody else gets in, and no reply or log line contains a note.
  */
 @WebMvcTest({AlertController.class, DismissalReviewController.class, CaseController.class,
-    CaseClosureController.class, CaseDataRevealController.class})
+    CaseClosureController.class, CaseDataRevealController.class, ReportDraftController.class})
 @Import(CaseworkApiTest.Configuration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class CaseworkApiTest {
@@ -279,6 +280,30 @@ class CaseworkApiTest {
         assertThat(output).doesNotContain(TEXT);
     }
 
+    /** The supervisor reads the draft before approving it; afterwards it names who approved. */
+    @Test
+    void aReportDraft_isReadFromTheProposalOn_masked_andSaysItIsSimulated() {
+        TriagedAlert alert = alertOn(account());
+        casework.keepParties(keptPartiesOf(alert));
+        String location = openCase(alert);
+        post(location + "/assignment", "", ANALYST_TOKEN);
+        assertThat(get(location + "/report-draft", ANALYST_TOKEN)).hasStatus(HttpStatus.CONFLICT).bodyJson()
+                .extractingPath("$.errorCode").isEqualTo("NO_REPORT_DRAFTED");
+        post(location + "/closure-proposal", PROPOSAL.replace("FALSE_POSITIVE", "STR_DRAFTED")
+                .replace("EXPECTED_ACTIVITY", "UNEXPLAINED_ACTIVITY"), ANALYST_TOKEN);
+
+        MvcTestResult waiting = get(location + "/report-draft", SUPERVISOR_TOKEN);
+        assertThat(waiting).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("AWAITING_APPROVAL");
+        assertThat(waiting).bodyJson().extractingPath("$.notice").isEqualTo(ReportDraftResponse.NOTICE);
+        assertThat(waiting).bodyJson().extractingPath("$.alerts[0].parties[0].targetIban")
+                .isEqualTo(PARTIES.targetIban().masked());
+        assertThat(waiting).bodyText().doesNotContain(TEXT).satisfies(CaseworkApiTest::hasNoParty);
+        post(location + "/closure-approval", "{\"version\":3}", SUPERVISOR_TOKEN);
+        assertThat(get(location + "/report-draft", ANALYST_TOKEN)).bodyJson().extractingPath("$.approvedBy")
+                .isEqualTo(SUPERVISOR.value());
+        assertThat(get(location + "/report-draft", AUDITOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
+    }
+
     private static void hasNoParty(String text) {
         assertThat(text).doesNotContain(PARTIES.sourceIban().value(), PARTIES.targetIban().value(),
                 PARTIES.beneficiaryName().value());
@@ -308,7 +333,8 @@ class CaseworkApiTest {
     @EnableConfigurationProperties(TokenProperties.class)
     @Import({SecurityConfig.class, ProblemDetailSecurityHandler.class, TestTokenConfiguration.class,
         ReadCaseworkService.class, DismissAlertService.class, ReviewDismissalService.class, CaseAlerts.class,
-        WorkCaseService.class, CollectRepeatsService.class, DecideClosureService.class, RevealCaseDataService.class})
+        WorkCaseService.class, CollectRepeatsService.class, DecideClosureService.class, RevealCaseDataService.class,
+        DraftReportService.class})
     static class Configuration {
 
         @Bean
