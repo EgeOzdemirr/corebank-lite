@@ -39,6 +39,7 @@ import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -57,7 +58,7 @@ class CaseworkServicesTest {
     private final WorkCaseService work = new WorkCaseService(new CaseAlerts(casework, casework), casework, casework,
             casework, clock);
     private final DecideClosureService closures = new DecideClosureService(casework, casework, casework, casework,
-            collection, clock);
+            clock);
     private final DismissAlertService dismissals = new DismissAlertService(casework, casework, casework, casework,
             clock);
     private final ReviewDismissalService reviews = new ReviewDismissalService(casework, casework, casework, clock);
@@ -121,19 +122,38 @@ class CaseworkServicesTest {
         assertThat(casework.changes().getLast().after().version()).isEqualTo(opened.version() + 1);
     }
 
+    /** Paid by a listed name every day: the closure is approved all the same, and the record shows every repeat. */
     @Test
-    void whileAClosureWaits_repeatsStayInTheQueue_andJoinWhenTheCaseIsSentBack() {
+    void whileAClosureWaits_repeatsJoinTheCase_andDoNotHoldUpItsApproval() {
         AmlCase pending = pendingSanctionsCase();
-        AlertId repeat = arrives();
-        assertThat(casework.statusOf(repeat)).isEqualTo(AlertStatus.NEW);
-        assertRefused(() -> work.open(repeat, COLLEAGUE), "MATCH_AWAITS_CLOSURE");
+        List<AlertId> repeats = List.of(arrives(), arrives(), arrives());
 
-        AmlCase returned = closures.sendBack(pending.id(), pending.version(), ReturnReason.MORE_ALERTS_TO_EXAMINE,
-                NOTE, SUPERVISOR);
+        assertThat(repeats).allSatisfy(repeat ->
+                assertThat(casework.statusOf(repeat)).isEqualTo(AlertStatus.IN_CASE));
+        assertThat(reads.undecidedAlerts(pending.id(), FIRST_PAGE).items()).isEmpty();
+        AmlCase closed = closures.approve(pending.id(), pending.version(), SUPERVISOR);
 
-        assertThat(casework.statusOf(repeat)).isEqualTo(AlertStatus.IN_CASE);
-        assertThat(returned.status()).isEqualTo(CaseStatus.UNDER_REVIEW);
-        assertThat(returned.version()).as("sent back, then collected").isEqualTo(pending.version() + 2);
+        assertThat(closed.status()).isEqualTo(CaseStatus.CLOSED);
+        assertThat(reads.caseFile(pending.id()).steps())
+                .filteredOn(step -> step.action() == CaseAction.REPEATS_COLLECTED)
+                .flatExtracting(CaseStep::alerts).containsExactlyElementsOf(repeats);
+    }
+
+    /** Another rule, another entry and another account of the customer say something the case has not examined. */
+    @Test
+    void whileAClosureWaits_anyOtherAlertOfTheCustomer_holdsUpItsApproval() {
+        CustomerId customer = new CustomerId(UUID.randomUUID());
+        AccountId second = account();
+        AmlCase pending = pendingCaseOn(heldBy(customer, sanctionsAlertOn(account, ENTRY)));
+        List<TriagedAlert> others = List.of(alertOn(account), sanctionsAlertOn(account, "SDN-1002"),
+                sanctionsAlertOn(second, ENTRY));
+
+        List<AlertId> waiting = others.stream().map(other -> arrives(heldBy(customer, other))).toList();
+
+        assertThat(waiting).allSatisfy(alert -> assertThat(casework.statusOf(alert)).isEqualTo(AlertStatus.NEW));
+        assertThatThrownBy(() -> closures.approve(pending.id(), pending.version(), SUPERVISOR))
+                .isInstanceOfSatisfying(UndecidedAlertsException.class, refused -> assertThat(refused.details())
+                        .containsEntry("undecidedAlertCount", (long) waiting.size()));
     }
 
     @Test
@@ -158,22 +178,6 @@ class CaseworkServicesTest {
         collection.collect(new MatchGroupingKey(account(), SanctionsSource.OFAC_SDN, new ListEntryId(ENTRY)));
 
         assertThat(casework.changes()).hasSize(changesBefore + 1);
-    }
-
-    /** What arrived since the proposal could change it, so the supervisor cannot approve past it. */
-    @Test
-    void aRepeatThatWaits_keepsTheClosureFromBeingApproved_untilTheCaseHasExaminedIt() {
-        AmlCase pending = pendingSanctionsCase();
-        arrives();
-
-        assertThatThrownBy(() -> closures.approve(pending.id(), pending.version(), SUPERVISOR))
-                .isInstanceOf(UndecidedAlertsException.class);
-        AmlCase returned = closures.sendBack(pending.id(), pending.version(), ReturnReason.MORE_ALERTS_TO_EXAMINE,
-                NOTE, SUPERVISOR);
-        AmlCase again = work.proposeClosure(returned.id(), ClosureOutcome.FALSE_POSITIVE,
-                ClosureReason.NOT_THE_LISTED_PARTY, NOTE, ANALYST);
-
-        assertThat(closures.approve(again.id(), again.version(), SUPERVISOR).status()).isEqualTo(CaseStatus.CLOSED);
     }
 
     /** Structuring split across accounts comes together here: no single account shows it. */
@@ -249,7 +253,11 @@ class CaseworkServicesTest {
     }
 
     private AmlCase pendingSanctionsCase() {
-        AmlCase opened = work.open(casework.store(sanctionsAlertOn(account, ENTRY)), ANALYST);
+        return pendingCaseOn(sanctionsAlertOn(account, ENTRY));
+    }
+
+    private AmlCase pendingCaseOn(TriagedAlert alert) {
+        AmlCase opened = work.open(casework.store(alert), ANALYST);
         work.assign(opened.id(), ANALYST);
         return work.proposeClosure(opened.id(), ClosureOutcome.FALSE_POSITIVE, ClosureReason.NOT_THE_LISTED_PARTY,
                 NOTE, ANALYST);
@@ -257,10 +265,13 @@ class CaseworkServicesTest {
 
     /** Another alert on the account and entry, as the alert store takes it in. */
     private AlertId arrives() {
-        TriagedAlert repeat = sanctionsAlertOn(account, ENTRY);
-        casework.store(repeat);
-        collection.collect(repeat.groupingKey().orElseThrow());
-        return repeat.id();
+        return arrives(sanctionsAlertOn(account, ENTRY));
+    }
+
+    private AlertId arrives(TriagedAlert alert) {
+        casework.store(alert);
+        alert.groupingKey().ifPresent(collection::collect);
+        return alert.id();
     }
 
     private static void assertRefused(ThrowingCallable step, String errorCode) {

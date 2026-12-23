@@ -96,16 +96,16 @@ class AmlCaseTest {
     }
 
     @Test
-    void whileAClosureWaits_andOnceClosed_nothingIsAdded() {
+    void whileAClosureWaits_andOnceClosed_peopleAddNothing() {
         AmlCase closed = pending.approveClosure(pending.version(), UndecidedAlerts.NONE, by(SUPERVISOR)).after();
 
         for (AmlCase frozen : List.of(pending, closed)) {
             assertRefused(() -> frozen.addAlerts(opened.account(), opened.customer(), List.of(ALERT), by(ANALYST)),
                     "CASE_NOT_WORKED_ON");
-            assertRefused(() -> frozen.collectRepeats(List.of(ALERT), NOW), "CASE_NOT_WORKED_ON");
             assertRefused(() -> frozen.addNote(by(ANALYST)), "CASE_NOT_WORKED_ON");
             assertRefused(() -> frozen.assignTo(by(COLLEAGUE)), "CASE_NOT_WORKED_ON");
         }
+        assertRefused(() -> closed.collectRepeats(List.of(ALERT), NOW), "CASE_NOT_WORKED_ON");
         assertRefused(() -> closed.approveClosure(closed.version(), UndecidedAlerts.NONE, by(SUPERVISOR)),
                 "NO_CLOSURE_PROPOSED");
         assertRefused(() -> underReview.approveClosure(underReview.version(), UndecidedAlerts.NONE, by(SUPERVISOR)),
@@ -118,6 +118,38 @@ class AmlCaseTest {
                 "CASE_CHANGED");
         assertRefused(() -> pending.returnToReview(pending.version() - 1, ReturnReason.WRONG_OUTCOME,
                 by(SUPERVISOR)), "CASE_CHANGED");
+    }
+
+    /** Somebody paid every day by a listed name would otherwise never have a case closed. */
+    @Test
+    void aRepeatWhileAClosureWaits_joins_andTheSupervisorsDecisionStillStands() {
+        AmlCase joined = pending.collectRepeats(List.of(ALERT), NOW).after()
+                .collectRepeats(List.of(new AlertId(UUID.randomUUID())), NOW).after();
+
+        assertThat(joined.status()).isEqualTo(CaseStatus.PENDING_CLOSURE);
+        assertThat(joined.proposal()).contains(FALSE_POSITIVE);
+        assertThat(joined.version()).isEqualTo(pending.version() + 2);
+        for (int seen = pending.version(); seen <= joined.version(); seen++) {
+            assertThat(joined.approveClosure(seen, UndecidedAlerts.NONE, by(SUPERVISOR)).after().version())
+                    .isEqualTo(joined.version() + 1);
+        }
+        assertThat(joined.returnToReview(pending.version(), ReturnReason.WRONG_OUTCOME, by(SUPERVISOR)).after()
+                .status()).isEqualTo(CaseStatus.UNDER_REVIEW);
+        assertRefused(() -> joined.approveClosure(pending.version() - 1, UndecidedAlerts.NONE, by(SUPERVISOR)),
+                "CASE_CHANGED");
+        assertRefused(() -> joined.approveClosure(joined.version() + 1, UndecidedAlerts.NONE, by(SUPERVISOR)),
+                "CASE_CHANGED");
+    }
+
+    /** Repeats never carry an approval over to another proposal. */
+    @Test
+    void aNewProposalAfterRepeats_isAnotherDecision() {
+        AmlCase joined = pending.collectRepeats(List.of(ALERT), NOW).after();
+        AmlCase again = joined.returnToReview(joined.version(), ReturnReason.WRONG_OUTCOME, by(SUPERVISOR)).after()
+                .proposeClosure(FALSE_POSITIVE).after();
+
+        assertRefused(() -> again.approveClosure(joined.version(), UndecidedAlerts.NONE, by(SUPERVISOR)),
+                "CASE_CHANGED");
     }
 
     @Test
@@ -147,9 +179,13 @@ class AmlCaseTest {
     @Test
     void aCaseThatContradictsItself_isNotBuilt() {
         assertThatIllegalArgumentException().isThrownBy(() -> new AmlCase(opened.id(), opened.account(),
-                opened.customer(),
-                CaseStatus.CLOSED, 2, opened.opened(), Set.of(ANALYST), Optional.of(ANALYST), Optional.empty(),
-                Optional.empty()));
+                opened.customer(), CaseStatus.CLOSED, 2, 2, opened.opened(), Set.of(ANALYST), Optional.of(ANALYST),
+                Optional.empty(), Optional.empty()));
+        for (int noStepOfTheCase : new int[] {0, 2}) {
+            assertThatIllegalArgumentException().isThrownBy(() -> new AmlCase(opened.id(), opened.account(),
+                    opened.customer(), CaseStatus.OPEN, 1, noStepOfTheCase, opened.opened(), Set.of(ANALYST),
+                    Optional.empty(), Optional.empty(), Optional.empty()));
+        }
         assertThatIllegalArgumentException().isThrownBy(() -> new CaseChange(underReview,
                 opened.addNote(by(ANALYST)).after().addNote(by(ANALYST)).step()));
         assertThatIllegalArgumentException().isThrownBy(() -> new CaseStep(new CaseStepId(UUID.randomUUID()), 0,

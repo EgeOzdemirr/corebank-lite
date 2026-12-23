@@ -25,11 +25,6 @@ public final class CaseRefusedException extends DomainException {
                 "A case collects alerts on one customer's accounts, as far as their openings have arrived");
     }
 
-    /** The match's case waits for a supervisor, and nothing joins it until then. */
-    public static CaseRefusedException matchAwaitsClosure() {
-        return conflict("MATCH_AWAITS_CLOSURE", "Another case about this sanctions match has not been closed yet");
-    }
-
     public static CaseRefusedException transferNotExamined() {
         return new CaseRefusedException(ErrorCategory.NOT_FOUND, "TRANSFER_NOT_IN_CASE",
                 "No alert of the case names this transfer");

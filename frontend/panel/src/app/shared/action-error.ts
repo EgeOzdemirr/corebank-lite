@@ -31,7 +31,6 @@ const REASONS: Readonly<Record<string, string>> = {
   DISMISSAL_ALREADY_REVIEWED: 'The dismissal has already been reviewed.',
   DISMISSAL_OVERTURNED: 'The dismissal was overturned; the alert can only go into a case.',
   DISMISSAL_SELF_REVIEW: 'The analyst who dismissed the alert cannot review the dismissal.',
-  MATCH_AWAITS_CLOSURE: 'Another case about this sanctions match has not been closed yet.',
   NO_CLOSURE_PROPOSED: 'The case no longer waits for a decision.',
   NOTE_NAMES_PERSONAL_NUMBER: 'The note contains an IBAN or a TCKN. Remove it and try again.',
   PARTIES_NOT_KEPT: 'The parties of this transfer are not kept.',

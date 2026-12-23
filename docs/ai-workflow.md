@@ -1825,3 +1825,7 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 - **AML screens (P4, PR 17, 2026-12-23).** The AML API returned amounts as JSON numbers, so a browser would have shown
   `1500.00` as `1500`; its tests compared numbers and passed. **Found** when the panel's rule for amounts (strings only)
   met the API. Amounts, scores and similarities are strings now.
+- **Repeats held up a closure for good (P4, 2026-12-23).** Two rules, each sensible alone, met: a case that waits for
+  approval takes nothing, and no closure is approved over an undecided alert. A customer paid by a listed name every day
+  could never have had a case closed. No test failed, because each rule had its own; **found** by the owner reading the
+  PR's summary. Repeats join the waiting case now, and a test runs the two rules together.

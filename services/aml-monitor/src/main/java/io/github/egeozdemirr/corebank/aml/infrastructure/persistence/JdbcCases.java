@@ -33,12 +33,18 @@ import org.springframework.stereotype.Repository;
 @Repository
 class JdbcCases implements Cases {
 
-    /** Who worked on the case comes from its steps, so that nobody who once had it decides on its closure. */
+    /**
+     * Who worked on the case comes from its steps, so that nobody who once had it decides on its closure; so does the
+     * latest step a person took, which a decision has to be about.
+     */
     private static final String SELECT = """
             SELECT case_id, account_id,
                    (SELECT holder.customer_id FROM aml_account holder
                      WHERE holder.account_id = aml_case.account_id) AS customer_id,
-                   status, version, opened_by, opened_at, assigned_to, proposed_outcome,
+                   status, version,
+                   (SELECT max(step.number) FROM aml_case_step step
+                     WHERE step.case_id = aml_case.case_id AND step.action IN (:staffSteps)) AS last_staff_step,
+                   opened_by, opened_at, assigned_to, proposed_outcome,
                    proposed_reason, proposed_by, proposed_at, closed_by, closed_at,
                    ARRAY(SELECT DISTINCT step.actor FROM aml_case_step step
                           WHERE step.case_id = aml_case.case_id AND step.action IN (:analystWork)) AS analysts
@@ -46,6 +52,8 @@ class JdbcCases implements Cases {
             """;
     private static final List<String> ANALYST_WORK = Arrays.stream(CaseAction.values())
             .filter(CaseAction::isAnalystWork).map(CaseAction::name).toList();
+    private static final List<String> STAFF_STEPS = Arrays.stream(CaseAction.values())
+            .filter(CaseAction::isTakenByStaff).map(CaseAction::name).toList();
     private static final String LOCK = "SELECT 1 FROM aml_case WHERE case_id = :caseId FOR UPDATE";
     private static final String STEPS = """
             SELECT step_id, number, action, actor, occurred_at, reason_code,
@@ -62,7 +70,7 @@ class JdbcCases implements Cases {
     @Override
     public Optional<AmlCase> find(CaseId id) {
         return jdbc.sql(SELECT + " WHERE case_id = :caseId")
-                .param("analystWork", ANALYST_WORK).param("caseId", id.value())
+                .param("analystWork", ANALYST_WORK).param("staffSteps", STAFF_STEPS).param("caseId", id.value())
                 .query((row, number) -> read(row)).optional();
     }
 
@@ -76,7 +84,7 @@ class JdbcCases implements Cases {
     public Page<AmlCase> withStatus(CaseStatus status, PageQuery page) {
         List<AmlCase> cases = jdbc.sql(SELECT
                         + " WHERE status = :status ORDER BY opened_at, case_id LIMIT :limit OFFSET :offset")
-                .param("analystWork", ANALYST_WORK).param("status", status.name())
+                .param("analystWork", ANALYST_WORK).param("staffSteps", STAFF_STEPS).param("status", status.name())
                 .param("limit", page.size()).param("offset", page.offset())
                 .query((row, number) -> read(row)).list();
         return new Page<>(cases, page, jdbc.sql("SELECT count(*) FROM aml_case WHERE status = :status")
@@ -93,8 +101,8 @@ class JdbcCases implements Cases {
                 .collect(Collectors.toUnmodifiableSet());
         return new AmlCase(new CaseId(row.getObject("case_id", UUID.class)),
                 new AccountId(row.getObject("account_id", UUID.class)), Rows.customer(row),
-                        CaseStatus.valueOf(row.getString("status")),
-                row.getInt("version"), Rows.staffAction(row, "opened_by", "opened_at").orElseThrow(), analysts,
+                CaseStatus.valueOf(row.getString("status")), row.getInt("version"), row.getInt("last_staff_step"),
+                Rows.staffAction(row, "opened_by", "opened_at").orElseThrow(), analysts,
                 Optional.ofNullable(row.getString("assigned_to")).map(StaffId::new), proposal(row),
                 Rows.staffAction(row, "closed_by", "closed_at"));
     }
