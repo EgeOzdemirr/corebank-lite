@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-evidence-key-destroyed.v1.json",
+  "title": "AmlEvidenceKeyDestroyed v1",
+  "description": "Published to banking.aml.evidence-key-destroyed.v1 when the key of a case's evidence pack is destroyed (ADR-0034), in the same transaction: from then on nobody can read the notes and the parties in any copy of the pack, whose digest stays valid. The envelope's actorUserId is system:aml-case-retention. The outcome and the closure say when the key was due, so that a control can find a destruction that came too early or too late. Partition key: payload.accountId. Identifiers, codes and times only.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyDestroyedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlEvidenceKeyDestroyed"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidenceKeyDestroyedPayloadV1",
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The closed case whose pack can no longer be opened."
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The account of the alert the case was opened with."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "FALSE_POSITIVE",
+            "TRUE_POSITIVE_NO_REPORT",
+            "STR_DRAFTED"
+          ],
+          "description": "How the case ended, which decides how long the key is kept."
+        },
+        "closedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the case was closed: the retention period starts here."
+        },
+        "destroyedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the key was destroyed."
+        }
+      },
+      "required": [
+        "caseId",
+        "accountId",
+        "outcome",
+        "closedAt",
+        "destroyedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

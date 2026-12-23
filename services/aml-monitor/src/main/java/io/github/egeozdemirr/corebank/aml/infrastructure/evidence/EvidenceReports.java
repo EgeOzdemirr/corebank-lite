@@ -18,14 +18,14 @@ import java.util.List;
  */
 final class EvidenceReports {
 
-    private static final String WITHHELD = "Names and IBANs are not in this pack: they are erased on their own"
-            + " schedule. Notes are opened in the panel or the API, on record.";
+    private static final String ENCRYPTED = "The notes, names and IBANs are in " + PersonalDataFile.NAME
+            + ", which opens with the case's key only. The key is destroyed when their retention period ends.";
 
     private EvidenceReports() {
     }
 
     static PackFile caseReport(CaseEvidence evidence) {
-        PdfReport report = new PdfReport().heading("Case evidence").line(WITHHELD);
+        PdfReport report = new PdfReport().heading("Case evidence").line(ENCRYPTED);
         conclusion(report, evidence);
         report.heading("Record");
         evidence.steps().forEach(step -> addStep(report, step));
@@ -39,7 +39,7 @@ final class EvidenceReports {
         ReportDraft draft = new ReportDraft(evidence.closedCase(), evidence.alerts().stream()
                 .map(alert -> new ReportedAlert(alert, List.of())).toList());
         PdfReport report = new PdfReport().heading("Suspicious transaction report")
-                .line(ReportDraft.NOTICE).line(WITHHELD);
+                .line(ReportDraft.NOTICE).line(ENCRYPTED);
         conclusion(report, evidence);
         report.fact("Activity", draft.activityFrom() + " to " + draft.activityUntil());
         addAlerts(report, evidence.alerts());

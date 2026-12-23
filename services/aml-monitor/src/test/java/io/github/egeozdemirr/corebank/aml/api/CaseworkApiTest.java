@@ -18,9 +18,11 @@ import io.github.egeozdemirr.corebank.aml.application.CollectRepeatsService;
 import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
 import io.github.egeozdemirr.corebank.aml.application.DraftReportService;
+import io.github.egeozdemirr.corebank.aml.application.GatherEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.KeepEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
 import io.github.egeozdemirr.corebank.aml.application.RevealCaseDataService;
+import io.github.egeozdemirr.corebank.aml.application.RevealEvidenceKeyService;
 import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
 import io.github.egeozdemirr.corebank.aml.application.WorkCaseService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
@@ -86,6 +88,9 @@ class CaseworkApiTest {
 
     @Autowired
     private InMemoryCasework casework;
+
+    @Autowired
+    private InMemoryEvidence evidence;
 
     @BeforeEach
     void emptyQueue() {
@@ -230,6 +235,30 @@ class CaseworkApiTest {
         assertThat(get(location + "/evidence-pack", TestTokens.staff("staff-1", "TRANSFER_APPROVE")))
                 .hasStatus(HttpStatus.FORBIDDEN);
         assertThat(output).contains("read by auditor-1");
+    }
+
+    /** The key opens the parties too, which auditors never see (ADR-0030). */
+    @Test
+    void aClosedCasesEvidenceKey_isGivenForAReason_butNotToAuditors(CapturedOutput output) {
+        String location = openCase();
+        post(location + "/assignment", "", ANALYST_TOKEN);
+        post(location + "/closure-proposal", PROPOSAL, ANALYST_TOKEN);
+        String reveals = location + "/evidence-key-reveals";
+        assertThat(post(reveals, REASON, SUPERVISOR_TOKEN)).hasStatus(HttpStatus.NOT_FOUND);
+        post(location + "/closure-approval", "{\"version\":3}", SUPERVISOR_TOKEN);
+
+        MvcTestResult given = post(reveals, REASON, SUPERVISOR_TOKEN);
+
+        assertThat(given).hasStatusOk().bodyJson().extractingPath("$.key").asString().matches("[0-9a-f]{64}");
+        assertThat(given).headers().hasValue(HttpHeaders.CACHE_CONTROL,
+                "no-cache, no-store, max-age=0, must-revalidate");
+        assertThat(post(reveals, REASON, ANALYST_TOKEN)).hasStatusOk();
+        assertThat(post(reveals, REASON, AUDITOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(post(reveals, "{}", SUPERVISOR_TOKEN)).hasStatus(HttpStatus.BAD_REQUEST);
+        evidence.loseKeys();
+        assertThat(post(reveals, REASON, SUPERVISOR_TOKEN)).hasStatus(HttpStatus.CONFLICT).bodyJson()
+                .extractingPath("$.errorCode").isEqualTo("EVIDENCE_KEY_NOT_KEPT");
+        assertThat(output).contains("given to " + ANALYST.value());
     }
 
     /** Someone who holds both roles still cannot approve a case they worked on. */
@@ -389,7 +418,8 @@ class CaseworkApiTest {
     @Import({SecurityConfig.class, ProblemDetailSecurityHandler.class, TestTokenConfiguration.class,
         ReadCaseworkService.class, DismissAlertService.class, ReviewDismissalService.class, CaseAlerts.class,
         WorkCaseService.class, CollectRepeatsService.class, DecideClosureService.class, RevealCaseDataService.class,
-        DraftReportService.class, KeepEvidenceService.class})
+        DraftReportService.class, GatherEvidenceService.class,
+        KeepEvidenceService.class, RevealEvidenceKeyService.class})
     static class Configuration {
 
         @Bean

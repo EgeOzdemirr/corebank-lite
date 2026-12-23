@@ -12,7 +12,6 @@ import static io.github.egeozdemirr.corebank.aml.support.TestCasework.keptPartie
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.egeozdemirr.corebank.aml.application.CaseworkNotes.StepNote;
 import io.github.egeozdemirr.corebank.aml.domain.alert.TransferId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
@@ -20,6 +19,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReader;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.DataReveal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.RevealSubject;
+import io.github.egeozdemirr.corebank.aml.domain.casework.StepNote;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;

@@ -62,8 +62,8 @@ class CaseworkServicesTest {
     private final WorkCaseService work = new WorkCaseService(new CaseAlerts(casework, casework), casework, casework,
             casework, clock);
     private final InMemoryEvidence evidence = InMemoryEvidence.withKnownRules();
-    private final KeepEvidenceService evidencePacks = new KeepEvidenceService(casework, casework, evidence, evidence,
-            evidence, evidence);
+    private final KeepEvidenceService evidencePacks = new KeepEvidenceService(new GatherEvidenceService(casework,
+            casework, evidence, casework, casework), evidence, evidence, evidence, evidence, evidence);
     private final DecideClosureService closures = new DecideClosureService(casework, casework, casework, casework,
             evidencePacks, clock);
     private final DismissAlertService dismissals = new DismissAlertService(casework, casework, casework, casework,

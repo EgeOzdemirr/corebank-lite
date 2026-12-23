@@ -22,6 +22,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
 import io.github.egeozdemirr.corebank.aml.domain.casework.DataReveal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
+import io.github.egeozdemirr.corebank.aml.domain.casework.StepNote;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
@@ -218,6 +219,12 @@ public final class InMemoryCasework implements TriagedAlerts, Dismissals, Cases,
     @Override
     public List<AlertedParties> ofAlert(AlertId alert) {
         return alerts.get(alert).alert().transfers().stream().map(this::partiesOf).toList();
+    }
+
+    @Override
+    public List<AlertedParties> partiesExaminedIn(CaseId caseId) {
+        return examinedIn(caseId).stream().flatMap(alert -> alert.alert().transfers().stream()).distinct()
+                .map(this::partiesOf).toList();
     }
 
     @Override

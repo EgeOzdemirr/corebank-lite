@@ -31,6 +31,11 @@ public final class CaseRefusedException extends DomainException {
                 "The case has no evidence pack; one is made when a case is closed");
     }
 
+    /** Destroyed at the end of the retention period, or the pack is older than encrypted parts. */
+    public static CaseRefusedException noEvidenceKey() {
+        return conflict("EVIDENCE_KEY_NOT_KEPT", "The key of the case's evidence pack is not kept (any more)");
+    }
+
     public static CaseRefusedException transferNotExamined() {
         return new CaseRefusedException(ErrorCategory.NOT_FOUND, "TRANSFER_NOT_IN_CASE",
                 "No alert of the case names this transfer");

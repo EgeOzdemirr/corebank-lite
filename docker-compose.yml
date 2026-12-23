@@ -233,6 +233,8 @@ services:
         banking.aml.cases.v1
         banking.aml.personal-data-revealed.v1
         banking.aml.evidence-pack-generated.v1
+        banking.aml.evidence-key-revealed.v1
+        banking.aml.evidence-key-destroyed.v1
       # Keeps the latest state of every key for good (ADR-0031); each change stays at least RETENTION_MS.
       COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: >-

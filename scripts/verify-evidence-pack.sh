@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Checks an evidence pack (ADR-0034): every file against the manifest, and the manifest against the digest the audit
-# trail recorded when the pack was made. A pack can be checked by whoever holds it, without the service that made it.
+# trail recorded when the pack was made. A pack can be checked by whoever holds it, without the service that made it,
+# and for good: the notes and parties in it are encrypted, and destroying their key changes no byte of the pack.
 #
-# Usage: scripts/verify-evidence-pack.sh <pack.zip> [<SHA-256 of the manifest, from the audit trail>]
+# Usage: scripts/verify-evidence-pack.sh [--open] <pack.zip> [<SHA-256 of the manifest, from the audit trail>]
+#
+# --open also decrypts the notes and parties and prints them, once everything has been checked. The key comes from
+# EVIDENCE_PACK_KEY or, if that is empty, from aml-monitor as the demo supervisor (amlsupervisor1), which leaves a record
+# in the audit trail and needs COREBANK_AML_USER_PASSWORD too. The key is never written to a file or a command line.
 #
 # Without the digest the script reads it from the audit trail itself, as the demo auditor (auditor1): it then needs
 # COREBANK_DEMO_USER_PASSWORD (it is in .env), and GATEWAY_URL and KEYCLOAK_URL if they differ from the defaults. It
 # also has the audit chain verified, because a digest in a broken chain proves nothing.
-# Needs unzip and jq. Exit code 0 only if everything matches. Prints file names, ids and digests only.
+# Needs unzip and jq, and openssl to open. Without --open it prints file names, ids and digests only. Exit code 0 only if
+# everything matches (and was opened, with --open); 3 if everything matches but there is no key any more, or nothing to open.
 set -euo pipefail
 
 readonly MANIFEST=manifest.json
@@ -16,8 +22,19 @@ readonly DIGEST_FORMAT='^[0-9a-f]{64}$'
 readonly AUDIT_EVENT_TYPE=AmlEvidencePackGenerated
 readonly AUDIT_PAGE_SIZE=100
 
+readonly NOT_OPENED=3
+readonly KEY_READER=amlsupervisor1
+readonly KEY_REASON=DECISION_REVIEW
+readonly KEY_NOT_KEPT=EVIDENCE_KEY_NOT_KEPT
+readonly KEY_FORMAT='^[0-9a-f]{64}$'
+
+open=false
+if [[ "${1:-}" == --open ]]; then
+  open=true
+  shift
+fi
 if [[ $# -lt 1 || $# -gt 2 ]]; then
-  echo "usage: $0 <pack.zip> [<SHA-256 of the manifest, from the audit trail>]" >&2
+  echo "usage: $0 [--open] <pack.zip> [<SHA-256 of the manifest, from the audit trail>]" >&2
   exit 2
 fi
 readonly PACK="$1"
@@ -33,6 +50,12 @@ sha256_of() {
   else
     shasum -a 256 <"$1" | cut -d ' ' -f 1
   fi
+}
+
+use_gateway() {
+  # shellcheck source=scripts/demo-client.sh
+  [[ -n "${GATEWAY_READY:-}" ]] || source "$(dirname "$0")/demo-client.sh"
+  GATEWAY_READY=true
 }
 
 # get <token> <path>: an answer of the audit API
@@ -57,6 +80,39 @@ audited_digest() {
     ((page * AUDIT_PAGE_SIZE < $(jq .totalRecords <<<"$answer"))) || mismatch "the audit trail has no evidence pack of case $1"
   done
   echo "$digests"
+}
+
+# kept_key <case id>: the key of the case's pack, or nothing if it is not kept any more
+kept_key() {
+  local supervisor_token answer
+  supervisor_token=$(token "$KEY_READER" "${COREBANK_AML_USER_PASSWORD:-}") || exit 1
+  if answer=$(post "$supervisor_token" "/api/v1/aml/cases/$1/evidence-key-reveals" "verify-evidence-pack-$$" "" \
+    "{\"reasonCode\":\"$KEY_REASON\"}" 2>&1); then
+    jq --raw-output .key <<<"$answer"
+  elif [[ "$answer" != *"$KEY_NOT_KEPT"* ]]; then
+    fail "aml-monitor gave no key: $answer"
+  fi
+}
+
+# open_personal_data <case id>: decrypts what the manifest names as encrypted
+open_personal_data() {
+  local key="${EVIDENCE_PACK_KEY:-}" file cipher iterations
+  read -r file cipher iterations < <(jq --raw-output '.encryption // empty | "\(.file) \(.cipher) \(.iterations)"' \
+    "$directory/$MANIFEST") || {
+    echo "The pack is older than encrypted parts: it has no notes and no parties." >&2
+    exit "$NOT_OPENED"
+  }
+  if [[ -z "$key" ]]; then
+    use_gateway
+    key=$(kept_key "$1") || exit 1
+  fi
+  if [[ -z "$key" ]]; then
+    echo "The notes and parties cannot be read any more: their key is not kept." >&2
+    exit "$NOT_OPENED"
+  fi
+  [[ "$key" =~ $KEY_FORMAT ]] || mismatch "the key is not 64 hexadecimal digits"
+  EVIDENCE_PACK_KEY=$key openssl enc -d "-$cipher" -pbkdf2 -md sha256 -iter "$iterations" -in "$directory/$file" \
+    -pass env:EVIDENCE_PACK_KEY 2>/dev/null | jq . 2>/dev/null || mismatch "the key does not open $file"
 }
 
 [[ -f "$PACK" ]] || mismatch "$PACK does not exist"
@@ -86,8 +142,7 @@ case_id=$(jq --raw-output .caseId "$directory/$MANIFEST")
 if [[ $# -eq 2 ]]; then
   recorded="$2"
 else
-  # shellcheck source=scripts/demo-client.sh
-  source "$(dirname "$0")/demo-client.sh"
+  use_gateway
   recorded=$(audited_digest "$case_id")
 fi
 [[ "$recorded" =~ $DIGEST_FORMAT ]] || mismatch "the digest to compare with is not a SHA-256"
@@ -95,3 +150,6 @@ fi
   || mismatch "$MANIFEST is not the one the audit trail recorded for case $case_id"
 echo "ok        $MANIFEST is the one recorded: $recorded"
 echo "The pack of case $case_id is complete and unchanged."
+if [[ "$open" == true ]]; then
+  open_personal_data "$case_id"
+fi

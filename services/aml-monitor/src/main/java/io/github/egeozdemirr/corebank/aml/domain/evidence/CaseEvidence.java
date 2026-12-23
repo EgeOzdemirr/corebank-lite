@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.domain.evidence;
 
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
+import io.github.egeozdemirr.corebank.aml.domain.casework.CaseAction;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
@@ -16,17 +17,18 @@ import java.util.stream.Collectors;
 
 /**
  * What the pack of a closed case has to prove (ADR-0034): every step up to the closure, the alerts with what triggered
- * them, and the rule versions that raised them. No party and no note: the pack outlives the parties' retention, and a
- * note is opened on record only.
+ * them, the rule versions that raised them, and why the people who worked on it decided as they did. The last part may
+ * describe a person and is kept apart.
  */
 public record CaseEvidence(AmlCase closedCase, List<CaseStep> steps, List<TriagedAlert> alerts,
-                           List<RegisteredRuleVersion> rules) {
+                           List<RegisteredRuleVersion> rules, PersonalEvidence personal) {
 
     public CaseEvidence {
         Objects.requireNonNull(closedCase, "closedCase");
         steps = List.copyOf(steps);
         alerts = List.copyOf(alerts);
         rules = List.copyOf(rules);
+        Objects.requireNonNull(personal, "personal");
         if (closedCase.status() != CaseStatus.CLOSED) {
             throw new IllegalArgumentException("evidence is kept of a closed case");
         }
@@ -36,6 +38,9 @@ public record CaseEvidence(AmlCase closedCase, List<CaseStep> steps, List<Triage
         Set<RuleReference> known = rules.stream().map(RegisteredRuleVersion::reference).collect(Collectors.toSet());
         if (alerts.isEmpty() || !alerts.stream().allMatch(alert -> known.contains(alert.alert().rule()))) {
             throw new IllegalArgumentException("evidence has the case's alerts, each with its rule version");
+        }
+        if (!personal.hasNoteOf(proposalOf(steps))) {
+            throw new IllegalArgumentException("evidence says why the case was closed");
         }
     }
 
@@ -50,5 +55,11 @@ public record CaseEvidence(AmlCase closedCase, List<CaseStep> steps, List<Triage
 
     public boolean hasReportDraft() {
         return conclusion().outcome() == ClosureOutcome.STR_DRAFTED;
+    }
+
+    /** The number of the step that proposed the closure as it was approved; its note is the reason for it. */
+    private static int proposalOf(List<CaseStep> steps) {
+        return steps.stream().filter(step -> step.action() == CaseAction.CLOSURE_PROPOSED)
+                .mapToInt(CaseStep::number).max().orElseThrow();
     }
 }

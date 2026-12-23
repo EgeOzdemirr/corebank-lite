@@ -5,7 +5,6 @@ import io.github.egeozdemirr.corebank.aml.application.EraseWhitelistNotesService
 import io.github.egeozdemirr.corebank.aml.infrastructure.persistence.JdbcPersonalDataKeys;
 import io.github.egeozdemirr.corebank.jobs.ScheduledJobMetrics;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
-import java.util.function.IntUnaryOperator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -47,8 +46,8 @@ class RetentionJob {
     void run() {
         jobMetrics.run(LOCK_NAME, () -> {
             eraseParties.scheduleDecided();
-            int erased = inBatches(eraseParties::eraseDue);
-            int notes = inBatches(eraseNotes::eraseDue);
+            int erased = Batches.doAll(properties.batchSize(), eraseParties::eraseDue);
+            int notes = Batches.doAll(properties.batchSize(), eraseNotes::eraseDue);
             metrics.erased(erased);
             metrics.notesErased(notes);
             metrics.rowsByKey(keys.rowsByKey());
@@ -57,16 +56,5 @@ class RetentionJob {
                         notes);
             }
         });
-    }
-
-    /** A full batch means there may be more. */
-    private int inBatches(IntUnaryOperator erase) {
-        int total = 0;
-        int done;
-        do {
-            done = erase.applyAsInt(properties.batchSize());
-            total += done;
-        } while (done == properties.batchSize());
-        return total;
     }
 }

@@ -8,6 +8,9 @@ public record ActorId(String value) {
     /** Puts a repeated sanctions alert into the case its match already has (ADR-0032). */
     public static final ActorId CASE_COLLECTION = new ActorId("system:aml-case-collection");
 
+    /** Destroys the keys of evidence packs whose time has come (ADR-0034). */
+    public static final ActorId CASE_RETENTION = new ActorId("system:aml-case-retention");
+
     public ActorId {
         Objects.requireNonNull(value, "value");
     }

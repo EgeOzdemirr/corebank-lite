@@ -3,11 +3,11 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.crypto;
 import io.github.egeozdemirr.corebank.crypto.EncryptedColumn;
 
 /**
- * Every place this service stores ciphertext (ADR-0030): the parties of a transfer, held for a short time and kept
- * when an alert names the transfer, the note of a sanctions whitelist entry, the account holders to screen again
- * (ADR-0031), and the notes of dismissals and cases (ADR-0032). The ciphertext is bound to its table, its column and
- * the row's id, so a value cannot be moved to another column or row without the key: keeping held parties decrypts and
- * encrypts them again.
+ * Every place this service stores ciphertext (ADR-0030): the parties of a transfer, held for a short time and kept when
+ * an alert names the transfer, the note of a sanctions whitelist entry, the account holders to screen again (ADR-0031),
+ * the notes of dismissals and cases (ADR-0032), and the keys of evidence packs (ADR-0034). The ciphertext is bound to
+ * its table, its column and the row's id, so a value cannot be moved to another column or row without the key: keeping
+ * held parties decrypts and encrypts them again.
  */
 public enum ProtectedColumn implements EncryptedColumn {
     HELD_SOURCE_IBAN(Tables.HELD, "source_iban"),
@@ -19,7 +19,8 @@ public enum ProtectedColumn implements EncryptedColumn {
     WHITELIST_NOTE(Tables.WHITELIST, "note"),
     SCREENED_HOLDER_NAME(Tables.SCREENED, "holder_name"),
     DISMISSAL_NOTE(Tables.DISMISSAL, "note"),
-    CASE_STEP_NOTE(Tables.CASE_STEP, "note");
+    CASE_STEP_NOTE(Tables.CASE_STEP, "note"),
+    EVIDENCE_KEY(Tables.EVIDENCE_KEYS, "encrypted_key");
 
     private final String tableName;
     private final String columnName;
@@ -52,5 +53,6 @@ public enum ProtectedColumn implements EncryptedColumn {
         static final String SCREENED = "screened_party";
         static final String DISMISSAL = "aml_alert_dismissal";
         static final String CASE_STEP = "aml_case_step";
+        static final String EVIDENCE_KEYS = "aml_evidence_key";
     }
 }
