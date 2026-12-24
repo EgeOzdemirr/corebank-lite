@@ -33,6 +33,11 @@ readonly NOTIFIED_TOPICS=(banking.transfers.posted.v1 banking.transfers.failed.v
 # account customers and the account holders to screen again read banking.accounts.opened.v1 (groups
 # corebank.aml-monitor.account-customers, ADR-0028, and corebank.aml-monitor.account-holders, ADR-0031).
 readonly MONITORED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)
+# What itgc-controls tests (ADR-0033): who made and who checked a transfer and a reversal, and what was decided about
+# alerts and cases and deleted at the end of its retention period.
+readonly CONTROLLED_TOPICS=(banking.transfers.posted.v1 banking.transfers.reversed.v1 banking.aml.alert-triage.v1
+  banking.aml.cases.v1 banking.aml.case-record-deleted.v1 banking.aml.evidence-key-destroyed.v1)
+readonly ITGC_TOPICS=banking.itgc.
 # What the synthetic generator publishes (tools/synthetic-generator, ADR-0028).
 readonly GENERATED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)
 
@@ -64,7 +69,7 @@ allow open-banking-service --operation Write --topic "$CONSENT_TOPICS" --topic "
   --resource-pattern-type prefixed
 
 # The idempotent producers' cluster right, for every service that writes (ADR-0007, ADR-0010).
-allow "account-service,transfer-service,open-banking-service,audit-service,notification-service,aml-monitor" \
+allow "account-service,transfer-service,open-banking-service,audit-service,notification-service,aml-monitor,itgc-controls" \
   --operation IdempotentWrite --cluster
 
 # A consumer's group prefix and dead-letter topic (ADR-0010); its topics are granted below.
@@ -102,6 +107,14 @@ allow aml-monitor --operation Create --operation Read --operation Write --operat
   --operation DescribeConfigs --operation Delete --topic corebank.aml-monitor. --resource-pattern-type prefixed
 allow aml-monitor --operation Write --operation Describe --transactional-id corebank.aml-monitor. \
   --resource-pattern-type prefixed
+
+# itgc-controls (P4, ADR-0033) is independent of what it tests: it reads the topics its controls look at and writes only
+# its own events and its dead letters, nothing a controlled system reads or publishes.
+consumer itgc-controls
+controlled_topics=()
+for topic in "${CONTROLLED_TOPICS[@]}"; do controlled_topics+=(--topic "$topic"); done
+allow itgc-controls --operation Read "${controlled_topics[@]}"
+allow itgc-controls --operation Write --topic "$ITGC_TOPICS" --resource-pattern-type prefixed
 
 # The synthetic generator (P4, ADR-0028) writes the topics it fills, and only where it has a user: the standalone P4
 # project creates one, P1's stack never does, so synthetic transfers cannot reach P1's consumers or its audit trail.

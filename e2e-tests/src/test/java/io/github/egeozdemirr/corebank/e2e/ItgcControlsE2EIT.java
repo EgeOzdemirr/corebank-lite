@@ -1,0 +1,144 @@
+package io.github.egeozdemirr.corebank.e2e;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
+import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
+import io.github.egeozdemirr.corebank.e2e.support.ItgcClient;
+import io.github.egeozdemirr.corebank.e2e.support.ItgcClient.RealmResponse;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * itgc-controls is independent of the systems it tests (ADR-0033): its own client reads what the controls need, from
+ * Keycloak and through the gateway, and every attempt to change something with the same token is refused. Its right to
+ * Kafka is in {@link KafkaAccessControlE2EIT}, its database in {@link DatabaseIsolationE2EIT}.
+ */
+class ItgcControlsE2EIT {
+
+    private static final String REVIEWER = "itgcreviewer1";
+    private static final int OK = 200;
+    private static final int UNAUTHORIZED = 401;
+    private static final int FORBIDDEN = 403;
+    private static final String GET = "GET";
+    private static final String POST = "POST";
+    private static final String PUT = "PUT";
+    private static final String DELETE = "DELETE";
+    private static final Map<String, Object> NOTHING = Map.of();
+
+    private static final ItgcClient CLIENT = new ItgcClient(CorebankEnvironment.get());
+
+    @ParameterizedTest
+    @ValueSource(strings = {REVIEWER, "auditor1"})
+    void theReviewerAndTheAuditor_readTheMatrixThroughTheGateway(String username) {
+        Response matrix = CLIENT.sodMatrixAs(username);
+
+        assertThat(matrix.status()).as(matrix.body().toString()).isEqualTo(OK);
+        assertThat(conflictsIn(matrix.body()))
+                .containsExactlyInAnyOrderElementsOf(RealmExportE2EIT.CONFLICTING_ROLES);
+    }
+
+    /** The staff whose work the controls test, and customers. */
+    @ParameterizedTest
+    @ValueSource(strings = {"useradmin1", "amlanalyst1", "amlsupervisor1", "checker1", "customer1"})
+    void everyoneElse_isRefused(String username) {
+        assertThat(CLIENT.sodMatrixAs(username).status()).isEqualTo(FORBIDDEN);
+    }
+
+    /** What the access controls need: users, each one's effective roles, the login events and who granted what. */
+    @Test
+    void itsClientReadsUsersTheirRolesAndTheEvents() {
+        RealmResponse users = CLIENT.administerAsItgcControls(GET, "/users?max=100", null);
+        assertThat(users.status()).isEqualTo(OK);
+        assertThat(texts(users.body(), "username")).contains(REVIEWER, "useradmin1", "customer1");
+
+        RealmResponse roles = CLIENT.administerAsItgcControls(GET, rolesOf("customer1") + "/composite", null);
+        assertThat(roles.status()).isEqualTo(OK);
+        assertThat(texts(roles.body(), "name")).as("a role held through a group").contains("TRANSFER_CREATE");
+
+        assertThat(CLIENT.administerAsItgcControls(GET, "/events", null).status()).isEqualTo(OK);
+        assertThat(CLIENT.administerAsItgcControls(GET, "/admin-events", null).status()).isEqualTo(OK);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/audit/verify", "/ops/reconciliation-runs"})
+    void itsClientReadsTheAuditTrailsCheckAndTheReconciliationRuns(String path) {
+        assertThat(CLIENT.readAsItgcControls(path).status()).isEqualTo(OK);
+    }
+
+    /** Every way to change who may do what, or to remove the traces of it. */
+    static Stream<Arguments> changesOfTheRealm() {
+        String reviewer = "/users/" + CLIENT.userId(REVIEWER);
+        return Stream.of(
+                Arguments.of(POST, "/users", Map.of("username", "itgc-e2e-refused")),
+                Arguments.of(PUT, reviewer, Map.of("enabled", true)),
+                Arguments.of(PUT, reviewer + "/reset-password",
+                        Map.of("type", "password", "value", "refused", "temporary", true)),
+                Arguments.of(POST, reviewer + "/logout", null),
+                Arguments.of(DELETE, reviewer, null),
+                Arguments.of(POST, rolesOf(REVIEWER), List.of()),
+                Arguments.of(DELETE, rolesOf(REVIEWER), List.of()),
+                Arguments.of(POST, "/roles", Map.of("name", "ITGC_E2E_REFUSED")),
+                Arguments.of(POST, "/groups", Map.of("name", "itgc-e2e-refused")),
+                Arguments.of(POST, "/clients", Map.of("clientId", "itgc-e2e-refused")),
+                Arguments.of(PUT, "", Map.of("adminEventsEnabled", true)),
+                Arguments.of(DELETE, "/admin-events", null),
+                Arguments.of(DELETE, "/events", null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("changesOfTheRealm")
+    void itsClientChangesNothingInKeycloak(String method, String path, Object body) {
+        assertThat(CLIENT.administerAsItgcControls(method, path, body).status()).isEqualTo(FORBIDDEN);
+    }
+
+    /** account-service accepts the token, for the reconciliation runs, and lets it do nothing else. */
+    @Test
+    void itsClientOpensNoAccountAndReadsNone() {
+        assertThat(CLIENT.postAsItgcControls("/api/v1/accounts", NOTHING).status()).isEqualTo(FORBIDDEN);
+        assertThat(CLIENT.readAsItgcControls("/api/v1/accounts").status()).isEqualTo(FORBIDDEN);
+    }
+
+    /** The token names only the services it reads; AUDIT_READ would otherwise open AML notes (ADR-0032). */
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/transfers", "/api/v1/aml/cases", "/api/v1/open-banking/consents"})
+    void everyOtherServiceRefusesItsToken(String path) {
+        assertThat(CLIENT.readAsItgcControls(path).status()).isEqualTo(UNAUTHORIZED);
+        assertThat(CLIENT.postAsItgcControls(path, NOTHING).status()).isEqualTo(UNAUTHORIZED);
+    }
+
+    /** A token that audit-service or account-service has seen does not open the user directory. */
+    @Test
+    void theTokenItSendsToTheServices_readsNothingInKeycloak() {
+        assertThat(CLIENT.readRealmWithTheServicesToken("/users").status()).isEqualTo(UNAUTHORIZED);
+    }
+
+    /** Neither the AML staff nor the reviewer reads the user directory; only the service's client does (K12). */
+    @ParameterizedTest
+    @ValueSource(strings = {REVIEWER, "amlanalyst1", "amlsupervisor1", "auditor1"})
+    void noStaffTokenReadsTheUsersInKeycloak(String username) {
+        assertThat(CLIENT.readRealmAs(username, "/users").status()).isEqualTo(UNAUTHORIZED);
+    }
+
+    private static String rolesOf(String username) {
+        return "/users/" + CLIENT.userId(username) + "/role-mappings/realm";
+    }
+
+    private static List<Set<String>> conflictsIn(JsonNode matrix) {
+        return matrix.path("conflicts").valueStream().map(conflict -> conflict.path("roles").valueStream()
+                .map(JsonNode::asString).collect(Collectors.toSet())).toList();
+    }
+
+    private static List<String> texts(JsonNode array, String field) {
+        return array.valueStream().map(element -> element.path(field).asString()).toList();
+    }
+}

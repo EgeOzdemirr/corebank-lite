@@ -33,6 +33,9 @@ scrape_configs:
       - targets: ["aml-monitor:8096"]
         labels:
           service: aml-monitor
+      - targets: ["itgc-controls:8097"]
+        labels:
+          service: itgc-controls
 
   # TLS servers whose certificate no service loads into an SSL bundle: Redis (ADR-0006, ADR-0013) and Kafka (ADR-0025).
   # The blackbox exporter in compose makes the connection; each target names its module, and the job keeps the target as

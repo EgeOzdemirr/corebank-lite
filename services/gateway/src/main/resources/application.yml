@@ -37,6 +37,7 @@ corebank:
       audit-service: ${AUDIT_SERVICE_URI:http://localhost:8082}
       open-banking-service: ${OPEN_BANKING_SERVICE_URI:http://localhost:8084}
       aml-monitor: ${AML_MONITOR_URI:http://localhost:8085}
+      itgc-controls: ${ITGC_CONTROLS_URI:http://localhost:8086}
     # A recreated container gets a new address; the gateway looks a service's name, and Redis's, up again at least this
     # often instead of trusting the DNS answer for its own TTL (ADR-0024).
     service-addresses:

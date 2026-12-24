@@ -27,6 +27,10 @@ services:
     networks: [debug-ports]
     ports:
       - "127.0.0.1:${AML_MONITOR_PORT:-8085}:8085"
+  itgc-controls:
+    networks: [debug-ports]
+    ports:
+      - "127.0.0.1:${ITGC_CONTROLS_PORT:-8086}:8086"
 
 networks:
   debug-ports:

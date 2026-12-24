@@ -106,6 +106,14 @@ class GatewayIT {
         assertServedBy(get(riskScore, token), FakeServices.AML_MONITOR, riskScore);
     }
 
+    /** The ITGC API (ADR-0033), under the standard limit; itgc-controls checks the roles. */
+    @Test
+    void routesTheItgcApiToItgcControls() {
+        String matrix = "/api/v1/itgc/sod-matrix";
+
+        assertServedBy(get(matrix, TestTokens.validFor(newUser())), FakeServices.ITGC_CONTROLS, matrix);
+    }
+
     @Test
     void routesCollectionPathsAndTransferWrites() {
         String user = newUser();

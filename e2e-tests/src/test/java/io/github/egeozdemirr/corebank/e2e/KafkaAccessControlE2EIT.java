@@ -44,6 +44,10 @@ class KafkaAccessControlE2EIT {
     private static final String EVIDENCE_SHREDDINGS = "banking.aml.evidence-key-destroyed.v1";
     private static final String RECORD_DELETIONS = "banking.aml.case-record-deleted.v1";
     private static final String REFUSED_NAMES = "banking.aml.party-name-refused.v1";
+    private static final String ITGC_GROUP = "corebank.itgc-controls.e2e-access-check";
+    private static final String ITGC_DEAD_LETTERS = "banking.dlt.itgc-controls";
+    /** Under itgc-controls' own prefix; no such topic exists yet, and nobody else may name one. */
+    private static final String ITGC_EVENT = "banking.itgc.e2e-access-check.v1";
     /** Another service's internal topic name: aml-monitor may create topics only under its own prefix. */
     private static final String FOREIGN_INTERNAL_TOPIC = "corebank.audit-service.e2e-access-check";
     /** The topic detection repartitions by account; Kafka Streams creates it once aml-monitor's detection starts. */
@@ -214,6 +218,38 @@ class KafkaAccessControlE2EIT {
             assertAllowed(result);
             assertThat(output(result)).contains(DELETED);
         });
+    }
+
+    /** itgc-controls reads what its controls test, in a group under its own prefix, and nothing else (ADR-0033). */
+    @Test
+    void itgcControlsReadsOnlyTheTopicsItsControlsTest() {
+        String itgcControls = as(CorebankEnvironment.ITGC_CONTROLS);
+
+        assertConsumed(client.consumeOne(itgcControls, POSTED, ITGC_GROUP));
+        assertConsumed(client.consumeOne(itgcControls, CASES, ITGC_GROUP));
+        assertRefused(client.consumeOne(itgcControls, REQUESTED, ITGC_GROUP));
+        assertRefused(client.consumeOne(itgcControls, REVEALS, ITGC_GROUP));
+        assertRefused(client.consumeOne(itgcControls, POSTED, AML_MONITOR_GROUP));
+    }
+
+    /** Whoever tests a system does not write what it reads or publishes (ADR-0033); its dead letters are its own. */
+    @Test
+    void itgcControlsWritesNothingToTheSystemsItTests() {
+        String itgcControls = as(CorebankEnvironment.ITGC_CONTROLS);
+
+        assertAllowed(client.produce(itgcControls, ITGC_DEAD_LETTERS));
+        assertRefused(client.produce(itgcControls, POSTED));
+        assertRefused(client.produce(itgcControls, CASES));
+        assertRefused(client.produce(itgcControls, WHITELIST));
+        assertRefused(client.produce(itgcControls, AUDIT_DEAD_LETTERS));
+        assertRefused(client.deleteRecordsBefore(itgcControls, POSTED, 0));
+    }
+
+    /** The other way round: what is tested does not write the tests' results. */
+    @Test
+    void amlMonitorCannotWriteWhatItgcControlsPublishes() {
+        assertRefused(client.produce(as(CorebankEnvironment.AML_MONITOR), ITGC_EVENT));
+        assertRefused(client.produce(as(CorebankEnvironment.AML_MONITOR), ITGC_DEAD_LETTERS));
     }
 
     /** It reads this topic, so only the missing right to delete can refuse it. */

@@ -32,6 +32,7 @@ readonly UNPUBLISHED_PORTS=(
   notification-service:8094
   open-banking-service:8084 open-banking-service:8095
   aml-monitor:8085 aml-monitor:8096
+  itgc-controls:8086 itgc-controls:8097
   gateway:8093
 )
 
@@ -90,7 +91,7 @@ passed "every container runs the image built from this tree"
 
 # Every service's database belongs to the service's own role, and so does everything in it; no other role may connect
 # to it, nor to PostgreSQL's own databases (ADR-0029). On an updated stack this checks the move from the shared user.
-readonly DATABASE_SERVICES=(ACCOUNT TRANSFER AUDIT NOTIFICATION OPEN_BANKING AML)
+readonly DATABASE_SERVICES=(ACCOUNT TRANSFER AUDIT NOTIFICATION OPEN_BANKING AML ITGC)
 admin_sql() { # admin_sql <database> <query>: the result, as the administrator over the container's own socket
   docker compose exec -T postgres sh -c \
     'psql --no-psqlrc --tuples-only --no-align -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -c "$2"' sh "$1" "$2"
@@ -151,6 +152,19 @@ status=$(http_status --header "Authorization: Bearer $token" \
   "$gateway_url/api/v1/aml/customers/$NO_CUSTOMER/risk-score")
 [[ "$status" == 403 ]] || fail "GET a risk score through the gateway as accountadmin1 answered $status, not 403"
 passed "the gateway routes the AML API to aml-monitor, which serves AML staff only"
+
+# The control reviewer logs in with a password of their own, and the gateway routes the ITGC API to itgc-controls
+# (ADR-0033), which has registered its segregation of duties matrix in its own database.
+itgc_token=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
+  --data client_id=corebank-cli --data grant_type=password --data username=itgcreviewer1 \
+  --data-urlencode "password=$(env_value COREBANK_ITGC_USER_PASSWORD '')" \
+  "$keycloak_url$REALM_PATH" | jq --raw-output .access_token)
+[[ -n "$itgc_token" && "$itgc_token" != null ]] || fail "no token for itgcreviewer1 from Keycloak at $keycloak_url"
+status=$(http_status --header "Authorization: Bearer $itgc_token" "$gateway_url/api/v1/itgc/sod-matrix")
+[[ "$status" == 200 ]] || fail "GET the SoD matrix through the gateway as itgcreviewer1 answered $status, not 200"
+status=$(http_status --header "Authorization: Bearer $token" "$gateway_url/api/v1/itgc/sod-matrix")
+[[ "$status" == 403 ]] || fail "GET the SoD matrix through the gateway as accountadmin1 answered $status, not 403"
+passed "the gateway routes the ITGC API to itgc-controls, which serves the reviewer"
 
 # docker compose port fails for a port that is not published; some versions print ":0" instead.
 for service_port in "${UNPUBLISHED_PORTS[@]}"; do

@@ -10,8 +10,9 @@
 #
 # It also adds keys that came after a .env was made, only where they have no value, so a key in use is never replaced:
 # data encrypted with it could not be read again. AML_PII_KEYS and AML_IBAN_INDEX_KEY (ADR-0030) get random keys of
-# .env.example's form (openssl rand -base64 32), COREBANK_AML_USER_PASSWORD (the AML staff's logins, ADR-0028) a random
-# password (openssl rand -hex 24).
+# .env.example's form (openssl rand -base64 32), COREBANK_AML_USER_PASSWORD (the AML staff's logins, ADR-0028) and the
+# passwords of itgc-controls' reviewer, Kafka user and Keycloak client (ADR-0033) random ones (openssl rand -hex 24).
+# ITGC_DB_NAME gets .env.example's value.
 #
 # Changes .env in place (back it up first, outside the repository) and prints names only, never a value of a password
 # or a key.
@@ -20,7 +21,7 @@ cd "$(dirname "$0")/.."
 
 readonly ENV_FILE=.env
 readonly EXAMPLE_FILE=.env.example
-readonly SERVICES=(ACCOUNT TRANSFER AUDIT NOTIFICATION OPEN_BANKING AML)
+readonly SERVICES=(ACCOUNT TRANSFER AUDIT NOTIFICATION OPEN_BANKING AML ITGC)
 
 fail() {
   echo "update-env.sh: $*" >&2
@@ -53,6 +54,16 @@ add_key_if_missing() { # add_key_if_missing <name> <value>
   [[ -z "$(value_in "$ENV_FILE" "$1")" ]] || return 0
   NEW_VALUE="$2" set_value "$1"
   echo "update-env.sh: $1 added with a new random value"
+}
+
+# Gives <name> .env.example's value, unless it has one already; for names, never for secrets.
+add_example_if_missing() { # add_example_if_missing <name>
+  local example
+  [[ -z "$(value_in "$ENV_FILE" "$1")" ]] || return 0
+  example=$(value_in "$EXAMPLE_FILE" "$1")
+  [[ -n "$example" ]] || fail "$EXAMPLE_FILE gives $1 no value"
+  NEW_VALUE="$example" set_value "$1"
+  echo "update-env.sh: $1 added ($example)"
 }
 
 [[ -f "$ENV_FILE" ]] || fail "$ENV_FILE is missing; copy $EXAMPLE_FILE (README, Run it)"
@@ -88,4 +99,8 @@ done
 add_key_if_missing AML_PII_KEYS "1:$(openssl rand -base64 32)"
 add_key_if_missing AML_IBAN_INDEX_KEY "$(openssl rand -base64 32)"
 add_key_if_missing COREBANK_AML_USER_PASSWORD "$(openssl rand -hex 24)"
+add_example_if_missing ITGC_DB_NAME
+add_key_if_missing COREBANK_ITGC_USER_PASSWORD "$(openssl rand -hex 24)"
+add_key_if_missing KAFKA_ITGC_CONTROLS_PASSWORD "$(openssl rand -hex 24)"
+add_key_if_missing ITGC_CONTROLS_CLIENT_SECRET "$(openssl rand -hex 24)"
 echo "update-env.sh: done; scripts/update-stack.sh brings the running stack to it"

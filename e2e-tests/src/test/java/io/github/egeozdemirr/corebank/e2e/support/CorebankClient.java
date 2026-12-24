@@ -560,6 +560,16 @@ public final class CorebankClient {
         return Map.of(AUTHORIZATION_HEADER, "Bearer " + tokens.accessToken(username));
     }
 
+    /** What itgc-controls reads the services it tests with: its own client's token (ADR-0033). */
+    Map<String, String> bearerOfItgcControls() {
+        return Map.of(AUTHORIZATION_HEADER, "Bearer " + tokens.itgcControlsAccessToken());
+    }
+
+    /** What itgc-controls reads the realm with: its client's token for Keycloak's admin API. */
+    Map<String, String> realmBearerOfItgcControls() {
+        return Map.of(AUTHORIZATION_HEADER, "Bearer " + tokens.itgcControlsRealmToken());
+    }
+
     Response get(String service, String path, Map<String, String> headers) {
         return send(service, path, HttpRequest.Builder::GET, headers);
     }

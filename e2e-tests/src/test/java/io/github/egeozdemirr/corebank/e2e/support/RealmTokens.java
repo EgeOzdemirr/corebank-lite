@@ -17,15 +17,19 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Logs synthetic realm users in through the public command-line client (password grant, ADR-0012), and the synthetic
- * third party provider demo-tpp with its client credentials (ADR-0026). Each access token is kept until shortly before
- * it expires, since a run lasts longer than one token.
+ * Logs synthetic realm users in through the public command-line client (password grant, ADR-0012), and with their
+ * client credentials the synthetic third party provider demo-tpp (ADR-0026) and itgc-controls (ADR-0033). Each access
+ * token is kept until shortly before it expires, since a run lasts longer than one token.
  */
 final class RealmTokens {
 
     private static final String CLIENT_ID = "corebank-cli";
     private static final String THIRD_PARTY = "demo-tpp";
-    private static final String THIRD_PARTY_KEY = "client:" + THIRD_PARTY;
+    private static final String ITGC_CONTROLS = "itgc-controls";
+    private static final String CLIENT_KEY_PREFIX = "client:";
+    /** Keycloak's admin API accepts only tokens asked for with this scope, which only itgc-controls may ask for. */
+    private static final String ADMIN_API_SCOPE = "kc-admin-api";
+    private static final String NO_EXTRA_SCOPE = "";
     private static final Duration RENEW_BEFORE_EXPIRY = Duration.ofSeconds(30);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final int HTTP_OK = 200;
@@ -50,9 +54,24 @@ final class RealmTokens {
 
     /** demo-tpp's client credentials token: no user, realm role OB_TPP, its client id in {@code azp}. */
     String thirdPartyAccessToken() {
-        return issued.compute(THIRD_PARTY_KEY, (client, token) -> token == null || token.expiresSoon()
-                ? requestToken(THIRD_PARTY, Map.of("grant_type", "client_credentials", "client_id", THIRD_PARTY,
-                        "client_secret", environment.demoTppClientSecret()))
+        return clientAccessToken(THIRD_PARTY, environment.demoTppClientSecret(), NO_EXTRA_SCOPE);
+    }
+
+    /** The token itgc-controls reads the services with, through the gateway (ADR-0033). */
+    String itgcControlsAccessToken() {
+        return clientAccessToken(ITGC_CONTROLS, environment.itgcControlsClientSecret(), NO_EXTRA_SCOPE);
+    }
+
+    /** The token itgc-controls reads the realm with, for Keycloak's admin API only (ADR-0033). */
+    String itgcControlsRealmToken() {
+        return clientAccessToken(ITGC_CONTROLS, environment.itgcControlsClientSecret(), ADMIN_API_SCOPE);
+    }
+
+    private String clientAccessToken(String clientId, String secret, String scope) {
+        String key = CLIENT_KEY_PREFIX + clientId + ":" + scope;
+        return issued.compute(key, (client, token) -> token == null || token.expiresSoon()
+                ? requestToken(clientId, Map.of("grant_type", "client_credentials", "client_id", clientId,
+                        "client_secret", secret, "scope", scope))
                 : token).value();
     }
 

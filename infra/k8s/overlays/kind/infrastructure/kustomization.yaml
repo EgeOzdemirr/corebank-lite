@@ -40,6 +40,7 @@ configMapGenerator:
         corebank_notification:NOTIFICATION_DB_USERNAME:NOTIFICATION_DB_PASSWORD
         corebank_open_banking:OPEN_BANKING_DB_USERNAME:OPEN_BANKING_DB_PASSWORD
         corebank_aml:AML_DB_USERNAME:AML_DB_PASSWORD
+        corebank_itgc:ITGC_DB_USERNAME:ITGC_DB_PASSWORD
   - name: keycloak
     literals:
       - KC_HOSTNAME=http://localhost:8180

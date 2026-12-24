@@ -1,5 +1,5 @@
-# The whole system for local runs: infrastructure, the six services of P1 and P4's aml-monitor (ADR-0024). Values come
-# from .env (copy .env.example); nothing secret lives here. `docker compose up -d --build --wait` builds the services
+# The whole system for local runs: infrastructure, the six services of P1, P4's aml-monitor and itgc-controls (ADR-0024).
+# Values come from .env (copy .env.example); nothing secret lives here. `docker compose up -d --build --wait` builds the services
 # from source and returns once everything is healthy. Every published port listens on the host's loopback interface
 # only (127.0.0.1): nothing here is reachable from the local network. Containers reach each other by service name over
 # the networks at the end of this file, and only the gateway reaches the services; a service run on the host instead
@@ -99,6 +99,7 @@ services:
         ${NOTIFICATION_DB_NAME:?set NOTIFICATION_DB_NAME in .env}:NOTIFICATION_DB_USERNAME:NOTIFICATION_DB_PASSWORD
         ${OPEN_BANKING_DB_NAME:?set OPEN_BANKING_DB_NAME in .env}:OPEN_BANKING_DB_USERNAME:OPEN_BANKING_DB_PASSWORD
         ${AML_DB_NAME:?set AML_DB_NAME in .env}:AML_DB_USERNAME:AML_DB_PASSWORD
+        ${ITGC_DB_NAME:?set ITGC_DB_NAME in .env}:ITGC_DB_USERNAME:ITGC_DB_PASSWORD
       ACCOUNT_DB_USERNAME: ${ACCOUNT_DB_USERNAME:?set ACCOUNT_DB_USERNAME in .env}
       ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:?set ACCOUNT_DB_PASSWORD in .env}
       TRANSFER_DB_USERNAME: ${TRANSFER_DB_USERNAME:?set TRANSFER_DB_USERNAME in .env}
@@ -111,6 +112,8 @@ services:
       OPEN_BANKING_DB_PASSWORD: ${OPEN_BANKING_DB_PASSWORD:?set OPEN_BANKING_DB_PASSWORD in .env}
       AML_DB_USERNAME: ${AML_DB_USERNAME:?set AML_DB_USERNAME in .env}
       AML_DB_PASSWORD: ${AML_DB_PASSWORD:?set AML_DB_PASSWORD in .env}
+      ITGC_DB_USERNAME: ${ITGC_DB_USERNAME:?set ITGC_DB_USERNAME in .env}
+      ITGC_DB_PASSWORD: ${ITGC_DB_PASSWORD:?set ITGC_DB_PASSWORD in .env}
     restart: "no"
 
   # Idempotency store of transfer-service (ADR-0006). TLS only, with a certificate from the development CA of
@@ -163,9 +166,11 @@ services:
       # Placeholders in realm-export.json; the import would keep a missing one as literal text, so they are required.
       COREBANK_DEMO_USER_PASSWORD: ${COREBANK_DEMO_USER_PASSWORD:?set COREBANK_DEMO_USER_PASSWORD in .env}
       COREBANK_AML_USER_PASSWORD: ${COREBANK_AML_USER_PASSWORD:?set COREBANK_AML_USER_PASSWORD in .env}
+      COREBANK_ITGC_USER_PASSWORD: ${COREBANK_ITGC_USER_PASSWORD:?set COREBANK_ITGC_USER_PASSWORD in .env}
       TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET:?set TRANSFER_SERVICE_CLIENT_SECRET in .env}
       OPEN_BANKING_SERVICE_CLIENT_SECRET: ${OPEN_BANKING_SERVICE_CLIENT_SECRET:?set OPEN_BANKING_SERVICE_CLIENT_SECRET in .env}
       DEMO_TPP_CLIENT_SECRET: ${DEMO_TPP_CLIENT_SECRET:?set DEMO_TPP_CLIENT_SECRET in .env}
+      ITGC_CONTROLS_CLIENT_SECRET: ${ITGC_CONTROLS_CLIENT_SECRET:?set ITGC_CONTROLS_CLIENT_SECRET in .env}
       # The management panel's address: the only place its login may redirect to (ADR-0020).
       COREBANK_PANEL_URL: ${COREBANK_PANEL_URL:-http://localhost:4200}
     ports:
@@ -251,6 +256,7 @@ services:
         banking.dlt.audit-service
         banking.dlt.notification-service
         banking.dlt.aml-monitor
+        banking.dlt.itgc-controls
       PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
       RETENTION_MS: ${KAFKA_TOPIC_RETENTION_MS:-604800000}
       DEAD_LETTER_RETENTION_MS: "1209600000"
@@ -261,6 +267,7 @@ services:
       KAFKA_NOTIFICATION_SERVICE_PASSWORD: ${KAFKA_NOTIFICATION_SERVICE_PASSWORD:?set KAFKA_NOTIFICATION_SERVICE_PASSWORD in .env}
       KAFKA_OPEN_BANKING_SERVICE_PASSWORD: ${KAFKA_OPEN_BANKING_SERVICE_PASSWORD:?set KAFKA_OPEN_BANKING_SERVICE_PASSWORD in .env}
       KAFKA_AML_MONITOR_PASSWORD: ${KAFKA_AML_MONITOR_PASSWORD:?set KAFKA_AML_MONITOR_PASSWORD in .env}
+      KAFKA_ITGC_CONTROLS_PASSWORD: ${KAFKA_ITGC_CONTROLS_PASSWORD:?set KAFKA_ITGC_CONTROLS_PASSWORD in .env}
     volumes:
       - service-ca:/etc/kafka/tls:ro
     restart: "no"
@@ -552,6 +559,31 @@ services:
       <<: *readiness
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8096/actuator/health/readiness"]
 
+  # IT general controls (P4, ADR-0033), independent of what it tests: it writes to its own database only. It has its
+  # own Kafka user and Keycloak client, both allowed to read only, but gets their passwords with the first control
+  # that uses them: a container holds no credential it does not use. The gateway routes /api/v1/itgc/** to it.
+  itgc-controls:
+    build:
+      context: .
+      target: itgc-controls
+    image: corebank-lite/itgc-controls:local
+    networks: [backend]
+    depends_on:
+      postgres-databases:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    environment:
+      <<: [*service-environment, *token-check]
+      ITGC_DB_URL: jdbc:postgresql://postgres:5432/${ITGC_DB_NAME}
+      ITGC_DB_USERNAME: ${ITGC_DB_USERNAME}
+      ITGC_DB_PASSWORD: ${ITGC_DB_PASSWORD}
+    healthcheck:
+      <<: *readiness
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8097/actuator/health/readiness"]
+
   # The single entry point (ADR-0015). A service run from the IDE instead is reached through host.docker.internal: set
   # its address in .env, e.g. TRANSFER_SERVICE_URI=http://host.docker.internal:8081 (README, "Run it").
   gateway:
@@ -575,6 +607,8 @@ services:
         condition: service_healthy
       aml-monitor:
         condition: service_healthy
+      itgc-controls:
+        condition: service_healthy
     environment:
       <<: [*service-environment, *token-check]
       REDIS_HOST: redis
@@ -586,6 +620,7 @@ services:
       AUDIT_SERVICE_URI: ${AUDIT_SERVICE_URI:-http://audit-service:8082}
       OPEN_BANKING_SERVICE_URI: ${OPEN_BANKING_SERVICE_URI:-http://open-banking-service:8084}
       AML_MONITOR_URI: ${AML_MONITOR_URI:-http://aml-monitor:8085}
+      ITGC_CONTROLS_URI: ${ITGC_CONTROLS_URI:-http://itgc-controls:8086}
       # The panel's nginx names the browser in X-Forwarded-For; the gateway believes only it (ADR-0015).
       GATEWAY_TRUSTED_PROXIES: panel
     extra_hosts:

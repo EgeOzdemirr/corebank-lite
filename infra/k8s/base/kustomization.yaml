@@ -1,6 +1,6 @@
 # The services of corebank-lite on Kubernetes (ADR-0027), without the infrastructure they use: an overlay adds it or
-# points the settings below at it. The base expects, in its own namespace, PostgreSQL at postgres:5432 with the five
-# databases, Kafka at kafka:19093 (SASL_SSL, ADR-0025), Redis at redis:6379 (TLS), Keycloak at keycloak:8080, and the
+# points the settings below at it. The base expects, in its own namespace, PostgreSQL at postgres:5432 with every
+# service's database, Kafka at kafka:19093 (SASL_SSL, ADR-0025), Redis at redis:6379 (TLS), Keycloak at keycloak:8080, and the
 # Secrets each service names (its -env Secret and its certificates), which no file in the repository holds.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -18,6 +18,7 @@ resources:
   - notification-service.yaml
   - open-banking-service.yaml
   - aml-monitor.yaml
+  - itgc-controls.yaml
   - gateway.yaml
   - network-policies.yaml
 
@@ -68,6 +69,9 @@ configMapGenerator:
       - AML_DB_URL=jdbc:postgresql://postgres:5432/corebank_aml
       # The commit evidence packs name (ADR-0034); scripts/kind-up.sh writes the one it builds from.
       - COREBANK_REVISION=unknown
+  - name: itgc-controls
+    literals:
+      - ITGC_DB_URL=jdbc:postgresql://postgres:5432/corebank_itgc
   - name: gateway
     literals:
       - REDIS_HOST=redis
@@ -77,3 +81,4 @@ configMapGenerator:
       - AUDIT_SERVICE_URI=http://audit-service:8082
       - OPEN_BANKING_SERVICE_URI=http://open-banking-service:8084
       - AML_MONITOR_URI=http://aml-monitor:8085
+      - ITGC_CONTROLS_URI=http://itgc-controls:8086
