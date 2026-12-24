@@ -250,6 +250,7 @@ services:
         banking.aml.evidence-key-destroyed.v1
         banking.aml.case-record-deleted.v1
         banking.aml.party-name-refused.v1
+        banking.itgc.control-run.v1
       # Keeps the latest state of every key for good (ADR-0031); each change stays at least RETENTION_MS.
       COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: >-

@@ -37,6 +37,8 @@ import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.Scope;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedV1;
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentInitiatedPayloadV1;
@@ -396,6 +398,36 @@ class EventSchemaConformanceTest {
         assertThat(List.of(approvedByNobody, decidedProposal, revokedByNobody)).allSatisfy(event ->
                 assertThat(validator.validate(EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1,
                         jsonMapper.writeValueAsString(event))).isNotEmpty());
+    }
+
+    @Test
+    void itgcControlRunCompleted_everyOutcome_conformsToSchema() {
+        ItgcControlRunCompletedV1 withFindings = controlRun();
+        withFindings.getPayload().withOutcome(ItgcControlRunCompletedPayloadV1.Outcome.NOT_EFFECTIVE)
+                .withFindingCount(2);
+        ItgcControlRunCompletedV1 withoutSource = controlRun();
+        withoutSource.getPayload().withOutcome(ItgcControlRunCompletedPayloadV1.Outcome.SOURCE_UNAVAILABLE)
+                .withUnavailableReason(ItgcControlRunCompletedPayloadV1.UnavailableReason.NO_ANSWER)
+                .withPopulationSize(0).withSampleSize(0);
+
+        assertThat(List.of(controlRun(), withFindings, withoutSource)).allSatisfy(event ->
+                assertThat(validateControlRun(event)).isEmpty());
+    }
+
+    /** A verdict that its own numbers contradict, or a missing source without its reason, is no event. */
+    @Test
+    void itgcControlRunCompleted_factsThatDoNotFitTheOutcome_areRejected() {
+        ItgcControlRunCompletedV1 effectiveWithFindings = controlRun();
+        effectiveWithFindings.getPayload().setFindingCount(1);
+        ItgcControlRunCompletedV1 notEffectiveWithoutFindings = controlRun();
+        notEffectiveWithoutFindings.getPayload().setOutcome(ItgcControlRunCompletedPayloadV1.Outcome.NOT_EFFECTIVE);
+        ItgcControlRunCompletedV1 unavailableWithoutReason = controlRun();
+        unavailableWithoutReason.getPayload()
+                .withOutcome(ItgcControlRunCompletedPayloadV1.Outcome.SOURCE_UNAVAILABLE)
+                .withPopulationSize(0).withSampleSize(0);
+
+        assertThat(List.of(effectiveWithFindings, notEffectiveWithoutFindings, unavailableWithoutReason))
+                .allSatisfy(event -> assertThat(validateControlRun(event)).isNotEmpty());
     }
 
     @Test
@@ -1090,5 +1122,31 @@ class EventSchemaConformanceTest {
         payload.setMakerUserId("maker-1");
         payload.setCheckerUserId(null);
         return payload;
+    }
+
+    private List<String> validateControlRun(ItgcControlRunCompletedV1 event) {
+        return validator.validate(EventCatalog.ITGC_CONTROL_RUN_COMPLETED_V1, jsonMapper.writeValueAsString(event));
+    }
+
+    private static ItgcControlRunCompletedV1 controlRun() {
+        Instant finishedAt = Instant.parse("2026-12-24T06:00:03Z");
+        return new ItgcControlRunCompletedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType("ItgcControlRunCompleted")
+                .withSchemaVersion(1)
+                .withOccurredAt(finishedAt)
+                .withCorrelationId(UUID.randomUUID().toString())
+                .withActorUserId("system:itgc-sod-01")
+                .withPayload(new ItgcControlRunCompletedPayloadV1()
+                        .withRunId(UUID.randomUUID())
+                        .withControlId("ITGC-SOD-01")
+                        .withControlVersion(1)
+                        .withBasis("sod-matrix v2")
+                        .withOutcome(ItgcControlRunCompletedPayloadV1.Outcome.EFFECTIVE)
+                        .withPopulationSize(21)
+                        .withSampleSize(10)
+                        .withFindingCount(0)
+                        .withStartedAt(Instant.parse("2026-12-24T06:00:00Z"))
+                        .withFinishedAt(finishedAt));
     }
 }

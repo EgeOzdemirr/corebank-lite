@@ -80,7 +80,7 @@ consumer() { # consumer <user>
 
 consumer audit-service
 allow audit-service --operation Read --topic "$ACCOUNT_TOPICS" --topic "$TRANSFER_TOPICS" --topic "$CONSENT_TOPICS" \
-  --topic "$PAYMENT_TOPICS" --topic "$AML_TOPICS" --resource-pattern-type prefixed
+  --topic "$PAYMENT_TOPICS" --topic "$AML_TOPICS" --topic "$ITGC_TOPICS" --resource-pattern-type prefixed
 
 consumer notification-service
 notified_topics=()
