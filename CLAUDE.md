@@ -131,7 +131,8 @@ Context for AI assistants (and humans) working in this repository.
   Views show parties masked; `RevealCaseDataService` alone opens parties and notes, for a reason, with an
   `AmlPersonalDataRevealed` event in the same transaction. A note refused for naming a party confirms the name, so it is
   recorded as `AmlPartyNameRefused`, never with the name, in a transaction of its own (ADR-0034). When
-  parties are erased is derived by the retention job from every alert on the transfer (view `aml_alert_decision`), never written at closure. A report draft is put together
+  parties are erased is derived by the retention job from every alert on the transfer (view `aml_alert_decision`),
+  never written at closure. A report draft is put together
   from the case record on each read, never stored, and says it is simulated.
   Evidence packs (ADR-0034): the transaction that closes a case also stores its ZIP (CSV, PDF, `manifest.json`) in the
   append-only `aml_evidence_pack` and announces the manifest's SHA-256 on `banking.aml.evidence-pack-generated.v1`;

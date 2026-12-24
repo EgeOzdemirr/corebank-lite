@@ -4,10 +4,10 @@
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
 # gateway, account-service and Redis at new addresses and checks that the panel, the gateway, transfer-service's gRPC
 # channel and its Redis client find them again, stops and starts Kafka, and loads the demo data and alerts (README,
-# Demo), closes a case, checks its evidence pack (ADR-0034) and that no transaction hangs in Kafka (ADR-0028). Needs a complete .env and curl, jq and unzip on the
-# host; it leaves the containers running with two accounts and a few transfers of its own and the demo's (CI removes
-# everything with docker compose down -v). On Docker Engine for Linux, holding an old address needs configured subnets:
-# add compose.ci.yml, as CI does (Docker Desktop needs nothing).
+# Demo), closes a case, checks its evidence pack (ADR-0034) and that no transaction hangs in Kafka (ADR-0028). Needs a
+# complete .env and curl, jq and unzip on the host; it leaves the containers running with two accounts and a few
+# transfers of its own and the demo's (CI removes everything with docker compose down -v). On Docker Engine for Linux,
+# holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -273,16 +273,28 @@ passed "transfer-service reaches Redis at its new address"
 # same cluster id (README, Stop and clean up). The same container is started, as after a stop of the whole stack, and
 # aml-monitor stops first, as compose does it then: a broker that stops while detection runs can leave a transaction
 # open for good (ADR-0028). Exit code 137 means docker killed one that needed longer than its grace period.
+container_identity() { # container_identity <service>: its container, and what compose compares to decide on a new one
+  docker inspect --format \
+    '{{.Id}} config={{index .Config.Labels "com.docker.compose.config-hash"}} image={{.Image}}' \
+    "$(docker compose ps --all --quiet "$1")"
+}
+start_same_container() { # start_same_container <service>
+  local before output after
+  before=$(container_identity "$1")
+  output=$(docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" "$1" 2>&1) \
+    || fail "$1 did not start again after a stop: $output"
+  after=$(container_identity "$1")
+  [[ "$after" == "$before" ]] \
+    || fail "$1 got a new container after a stop, so its files are gone: before $before, after $after: $output"
+}
 docker compose stop aml-monitor kafka > /dev/null 2>&1
 kafka_stopped_at=$SECONDS
 for service in aml-monitor kafka; do
   exit_code=$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps --all --quiet "$service")")
   [[ "$exit_code" != "$KILLED_EXIT_CODE" ]] || fail "$service was killed before it had stopped (stop_grace_period)"
 done
-docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" kafka > /dev/null 2>&1 \
-  || fail "Kafka did not start again after a stop (its storage was kept)"
-docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" aml-monitor > /dev/null 2>&1 \
-  || fail "aml-monitor did not start again after a stop"
+start_same_container kafka
+start_same_container aml-monitor
 passed "Kafka starts again after a stop, on its own storage, and nothing was killed while it stopped"
 
 # The demo container is a client on the edge network; the script checks the status of every transfer it makes.
