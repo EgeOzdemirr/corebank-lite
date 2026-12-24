@@ -11,6 +11,7 @@ import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1.Status;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,26 +35,44 @@ final class WhitelistReader {
     }
 
     Optional<WhitelistApproval> read(byte @Nullable [] state) {
+        return read(state, WhitelistReader::approval);
+    }
+
+    /** The entry a state says is approved; none if it was not approved or was revoked since. */
+    Optional<WhitelistEntryId> readApprovedEntry(byte @Nullable [] state) {
+        return read(state, payload -> Optional.of(payload)
+                .filter(entry -> statusOf(entry) == Status.APPROVED)
+                .map(WhitelistReader::entryIdOf));
+    }
+
+    private <T> Optional<T> read(byte @Nullable [] state, Function<JsonNode, Optional<T>> translation) {
         if (state == null) {
             return Optional.empty();
         }
         try {
-            return approval(CheckedEvents.read(jsonMapper, new String(state, StandardCharsets.UTF_8), DEFINITION));
+            return translation.apply(JsonFields.object(
+                    CheckedEvents.read(jsonMapper, new String(state, StandardCharsets.UTF_8), DEFINITION), "payload"));
         } catch (InvalidEventException unreadable) {
             LOG.error("A whitelist entry's state cannot be read ({}); its match raises alerts", unreadable.errorType());
             return Optional.empty();
         }
     }
 
-    private static Optional<WhitelistApproval> approval(JsonNode event) {
-        JsonNode payload = JsonFields.object(event, "payload");
-        return switch (JsonFields.parsed(payload, "status", Status::valueOf)) {
+    private static Optional<WhitelistApproval> approval(JsonNode payload) {
+        return switch (statusOf(payload)) {
             case PROPOSED, REJECTED -> Optional.empty();
-            case APPROVED, REVOKED -> Optional.of(new WhitelistApproval(
-                    new WhitelistEntryId(JsonFields.uuid(payload, "whitelistEntryId")),
+            case APPROVED, REVOKED -> Optional.of(new WhitelistApproval(entryIdOf(payload),
                     JsonFields.parsed(payload, "decidedBy", StaffId::new),
                     JsonFields.parsed(payload, "listEntryDigest", ListEntryDigest::new),
                     JsonFields.instant(payload, "decidedAt"), JsonFields.instant(payload, "endsAt")));
         };
+    }
+
+    private static Status statusOf(JsonNode payload) {
+        return JsonFields.parsed(payload, "status", Status::valueOf);
+    }
+
+    private static WhitelistEntryId entryIdOf(JsonNode payload) {
+        return new WhitelistEntryId(JsonFields.uuid(payload, "whitelistEntryId"));
     }
 }

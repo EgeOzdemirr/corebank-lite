@@ -31,3 +31,27 @@ groups:
         annotations:
           summary: "{{ $labels.service }}'s Kafka consumer {{ $labels.consumer }} is not consuming"
           description: "{{ $labels.consumer }} of {{ $labels.service }} ({{ $labels.instance }}) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped. If the log repeats 'Restoration in progress' with the same position, a transaction hangs and no restart helps (ADR-0028): in the Kafka container, kafka-transactions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties find-hanging --broker-id 1 --max-transaction-timeout 1 lists it; run the same command with abort --topic <topic> --partition <partition> --start-offset <start offset> for every line (docs/inside-the-setup.md, A transaction that hangs)."
+
+  # The sanctions whitelist's topic against the database (ADR-0031). aml-monitor compares them every five minutes and
+  # announces again what the topic lost; the gauges keep what its last comparison found. One run puts a loss right, so a
+  # value that stays for a quarter of an hour does not repair itself.
+  - name: corebank-whitelist
+    rules:
+      - alert: CorebankAmlWhitelistIncomplete
+        expr: max by (service) (aml_whitelist_entries_missing) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Approved whitelist entries do not reach {{ $labels.service }}'s detection"
+          description: "{{ $value }} approved whitelist entries are not on banking.aml.whitelist.v1 although {{ $labels.service }} announced them again; their matches raise alerts. Check CorebankOutboxBacklogOld and the outbox relay's log lines."
+
+      # The dangerous direction: such an approval keeps sanctions alerts back.
+      - alert: CorebankAmlWhitelistUnfounded
+        expr: max by (service) (aml_whitelist_entries_unfounded) > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} suppresses sanctions matches without a recorded decision"
+          description: "{{ $value }} approvals on banking.aml.whitelist.v1 are not supported by the database of {{ $labels.service }}, and their matches raise no alert. A database restored from an older backup, or a message aml-monitor did not write, does this. The events on banking.aml.suppressions.v1 name the entries; propose each match again, which replaces its state on the topic (ADR-0031)."

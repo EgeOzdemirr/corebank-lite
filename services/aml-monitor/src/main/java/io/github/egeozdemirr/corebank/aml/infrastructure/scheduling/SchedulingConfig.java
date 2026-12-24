@@ -18,7 +18,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 @EnableSchedulerLock(defaultLockAtMostFor = "10m")
 @EnableConfigurationProperties({RetentionProperties.class, CaseRetentionProperties.class,
-    RescreeningProperties.class})
+    RescreeningProperties.class, WhitelistRestatementProperties.class})
 class SchedulingConfig {
 
     /** Lock times come from the database clock, so instances with drifting clocks still agree on them. */

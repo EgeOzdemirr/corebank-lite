@@ -34,6 +34,7 @@ public final class InMemoryWhitelist implements WhitelistEntries, WhitelistPropo
     private final Map<WhitelistEntryId, JustificationNote> notes = new LinkedHashMap<>();
     private final Map<AlertId, PartyName> parties = new LinkedHashMap<>();
     private final List<WhitelistEntry> changes = new ArrayList<>();
+    private final List<WhitelistEntry> restatements = new ArrayList<>();
     private final List<NoteReveal> reveals = new ArrayList<>();
 
     public void clear() {
@@ -42,6 +43,7 @@ public final class InMemoryWhitelist implements WhitelistEntries, WhitelistPropo
         notes.clear();
         parties.clear();
         changes.clear();
+        restatements.clear();
         reveals.clear();
     }
 
@@ -67,6 +69,10 @@ public final class InMemoryWhitelist implements WhitelistEntries, WhitelistPropo
 
     public List<WhitelistEntry> changes() {
         return List.copyOf(changes);
+    }
+
+    public List<WhitelistEntry> restatements() {
+        return List.copyOf(restatements);
     }
 
     public List<NoteReveal> reveals() {
@@ -112,6 +118,11 @@ public final class InMemoryWhitelist implements WhitelistEntries, WhitelistPropo
     }
 
     @Override
+    public List<WhitelistEntry> inForce(Instant now) {
+        return entries.values().stream().filter(entry -> entry.isInForce(now)).toList();
+    }
+
+    @Override
     public Optional<JustificationNote> findNote(WhitelistEntryId id) {
         return Optional.ofNullable(notes.get(id));
     }
@@ -134,6 +145,11 @@ public final class InMemoryWhitelist implements WhitelistEntries, WhitelistPropo
     @Override
     public void changed(WhitelistEntry entry) {
         changes.add(entry);
+    }
+
+    @Override
+    public void restated(WhitelistEntry entry, Instant at) {
+        restatements.add(entry);
     }
 
     @Override
