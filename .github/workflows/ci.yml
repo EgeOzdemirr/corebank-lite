@@ -479,7 +479,7 @@ jobs:
           fi
 
       # The .env a developer of the earlier revision has: made by that revision's own script from its own example, so
-      # the update has to move it (scripts/update-env.sh, run by compose-upgrade-smoke.sh) as README says.
+      # the update has to move it (scripts/update-stack.sh --with-env) as README says.
       - name: Generate the earlier revision's .env with random secrets
         run: |
           git checkout --quiet --detach "$EARLIER_REVISION"

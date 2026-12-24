@@ -157,11 +157,11 @@ Context for AI assistants (and humans) working in this repository.
   `compose.debug.yml` publishes their APIs for debugging; `scripts/compose-smoke.sh` (CI) checks the whole setup.
   Kafka, Redis and Keycloak run small images with their scripts and realm inside (`pull_policy: build`), so a changed
   script changes the image; never bind-mount a script that configures a long-running container. An update is
-  `docker compose build`, `docker compose stop`, then `docker compose up -d --build --force-recreate --wait` (Compose 2.38
-  keeps a container whose image alone changed; recreating alone stops Kafka under detection, ADR-0028). Kafka's data is in
+  `scripts/update-stack.sh [--with-env]`: build, stop, recreate (recreating alone stops Kafka under detection, ADR-0028;
+  Compose 2.38 keeps a container whose image alone changed). CI's smoke and upgrade tests run the same script. Kafka's data is in
   the volume `kafka-data` (ADR-0025); `scripts/kafka-continuity.sh` checks that a restart or an update keeps it.
-  `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one, running
-  `scripts/update-env.sh` (moves an older `.env`; never prints a secret) in between.
+  `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one with
+  `--with-env`, which runs `scripts/update-env.sh` (moves an older `.env`; never prints a secret) first.
   `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo), and
   `demo-alerts` in its place makes transfers that raise AML alerts (R01, R04, R05) and waits for them; both source
   `scripts/demo-client.sh`. A changed rule parameter or synthetic list may change what `demo-alerts.sh` expects.

@@ -190,3 +190,14 @@ Kafka's log is in a volume now (ADR-0025), which changes both commands above:
 
 `compose-smoke.sh` replaces the containers of Kafka and aml-monitor and checks what is left of Kafka's data
 (`scripts/kafka-continuity.sh`), instead of checking that the container is the same.
+
+## Amendment: the update is one script (2026-12-24)
+
+Four commands in a fixed order are easy to run without the one that matters, the stop. `scripts/update-stack.sh` runs them:
+`update-env.sh` first with `--with-env`, then build, stop, and `up --force-recreate --wait` with `COREBANK_REVISION`
+set. `compose-smoke.sh` starts the system with it and `compose-upgrade-smoke.sh` updates with `--with-env`, README's
+command, so CI tests what a developer runs. A failed build stops the script before it has stopped anything.
+
+**Starting after a stop is `docker compose up -d --wait --no-recreate` again.** The amendment above dropped the option
+because Kafka's data no longer needs it. aml-monitor does: without `COREBANK_REVISION` in the shell its settings
+differ, compose recreates it, and evidence packs name the revision `unknown` (ADR-0034).

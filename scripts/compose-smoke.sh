@@ -8,6 +8,8 @@
 # complete .env and curl, jq and unzip on the host; it leaves the containers running with two accounts and a few
 # transfers of its own and the demo's (CI removes everything with docker compose down -v). On Docker Engine for Linux,
 # holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
+#
+# Usage: compose-smoke.sh [--with-env]; the option goes to update-stack.sh, which starts or updates the system.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -75,11 +77,8 @@ built_containers() {
       done
 }
 
-# README's update commands, right for a first start too. Everything stops first, in compose's order: recreating alone
-# stops Kafka under detection (ADR-0028). Compose 2.38 keeps a container whose image alone changed, so all are recreated.
-docker compose build
-docker compose stop
-docker compose up --detach --build --force-recreate --wait --wait-timeout "$WAIT_SECONDS"
+# README's update, right for a first start too.
+scripts/update-stack.sh "$@"
 passed "every service is running and healthy"
 
 # A container left running on an earlier image runs old code although the build succeeded (an update after "git pull").

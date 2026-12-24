@@ -106,7 +106,7 @@ docker compose stop aml-monitor kafka
 ```
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --wait --no-recreate
 ```
 
 If `CorebankConsumerNotConsuming` names `corebank.aml-monitor.detection` and its log repeats "Restoration in progress"
@@ -204,15 +204,15 @@ as admin, whose client settings Kafka's container keeps:
 --formatter-property print.key=true`.
 
 **Kafka's admin password** is stored in Kafka's volume with the other users, so a new `KAFKA_ADMIN_PASSWORD` in `.env`
-alone would lock Kafka out of itself. Tell the running Kafka first, then `.env`, then restart both in this order (the
-services' passwords need none of this: `kafka-init` sets them on every start):
+alone would lock Kafka out of itself. Tell the running Kafka first, then `.env`, then recreate the containers with
+`scripts/update-stack.sh`, which stops aml-monitor before Kafka (the services' passwords need none of this:
+`kafka-init` sets them on every start):
 
 ```bash
 new_password=$(openssl rand -hex 24)
 printf '%s\n' "$new_password" | docker compose exec -T kafka bash /opt/corebank/change-admin-password.sh \
   && sed -i.bak "s/^KAFKA_ADMIN_PASSWORD=.*/KAFKA_ADMIN_PASSWORD=$new_password/" .env && rm .env.bak
-docker compose stop aml-monitor
-docker compose up -d --wait
+scripts/update-stack.sh
 ```
 
 On kind the first step is `kubectl -n corebank exec -i kafka-0 -- bash /opt/corebank/change-admin-password.sh`. After
