@@ -1869,3 +1869,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 - **"No published report was found" (P4, 2026-12-24).** The AI wrote that about Kafka's lost transaction markers after too
   short a search; KAFKA-20734 describes them. **Found by** the owner asking to search Kafka's issue tracker before
   reporting anything. Not finding something is a statement about the search, and the ADR now names the issue.
+- **An option dropped with its reason (P4, 2026-12-24).** `--no-recreate` was in README's start command to keep Kafka's data.
+  Once Kafka had a volume (#124), the AI removed the option as no longer needed. Without it compose also made
+  aml-monitor anew, whose settings name the commit only when the shell does, so later evidence packs would have named
+  the revision `unknown`. No test starts a stopped stack without that variable. **Found by** the AI itself in the next
+  change, comparing the configuration compose computes with and without it (#126).

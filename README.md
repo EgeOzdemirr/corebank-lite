@@ -507,15 +507,17 @@ and runs only in CI.
 In CI only the job "Resolve dependencies" downloads from Maven Central, and only when a pom changed; the build and
 end-to-end jobs run Maven offline from its cache, so they cannot hit Maven Central's rate limit (ADR-0017).
 
-**End-to-end tests** (`e2e-tests`, only with `-Pe2e`; CI runs them in the parallel job "End-to-end tests") build an
-image of each service from its jar and its `Dockerfile` (Temurin 21 JRE, non-root UID 10001, OpenShift compatible)
-and run the whole system with PostgreSQL, Redis, Kafka, Keycloak and Jaeger. Every request goes through the gateway
-with its default limits, as a client's would; only the rate limit test uses a second gateway with small buckets. The
-browser test also builds the panel's image and runs Playwright (`e2e-tests/browser`, image
-`mcr.microsoft.com/playwright`, whose version must equal `@playwright/test` in its `package.json`):
+**End-to-end tests** (`e2e-tests`, only with `-Pe2e`; CI runs them in two parallel jobs, those of transaction
+monitoring in one of their own) build an image of each service from its jar and its `Dockerfile` (Temurin 21 JRE,
+non-root UID 10001, OpenShift compatible) and run the whole system with PostgreSQL, Redis, Kafka, Keycloak and Jaeger.
+Every request goes through the gateway with its default limits, as a client's would; only the rate limit test uses a
+second gateway with small buckets. The browser tests also build the panel's image and run Playwright
+(`e2e-tests/browser`, image `mcr.microsoft.com/playwright`, whose version must equal `@playwright/test` in its
+`package.json`):
 
 ```bash
 ./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests   # skips the services' own tests, not the end-to-end ones
+./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests -Dgroups=aml   # only the tests of transaction monitoring
 ```
 
 - A posted transfer: five events in one valid audit chain, three notifications, balances moved.
@@ -531,6 +533,10 @@ browser test also builds the panel's image and runs Playwright (`e2e-tests/brows
   the 404 of a missing reversal, never its reason code; the requester and the transfer's checker cannot decide it.
 - Recovery after a crash: account-service is frozen, so the approval answers 202 `APPROVED`; transfer-service is
   killed and started again, the recovery job posts the transfer, and the money moves exactly once.
+- An alert's way to a decision: a payment to a listed name raises an alert that nobody may dismiss; an analyst makes it
+  a case, opens the parties for a reason and proposes the closure; the approval is refused while another alert of the
+  customer is undecided, and then given by a supervisor. Every step is in the audit trail under the person who took it.
+- The panel in a browser: a checker approves a transfer; an analyst works an alert as a case and a supervisor closes it.
 - Tracing: one transfer is one trace in Jaeger, through the gateway, transfer-service, the gRPC posting call into
   account-service, and the consumers in audit-service and notification-service; no span holds a name or IBAN.
 - Metrics: every management port serves health and Prometheus metrics without personal data, and every application

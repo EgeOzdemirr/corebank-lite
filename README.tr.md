@@ -517,15 +517,16 @@ gizlenmez (ADR-0001, 2026-12-08 eki). Analiz `SONAR_TOKEN` depo gizli bilgisini 
 CI'da yalnız "Resolve dependencies" işi Maven Central'dan indirir, o da yalnız bir pom değiştiğinde; derleme ve uçtan
 uca işler Maven'ı önbelleğinden çevrimdışı çalıştırır, böylece Maven Central'ın hız sınırına takılmazlar (ADR-0017).
 
-**Uçtan uca testler** (`e2e-tests`, yalnız `-Pe2e` ile; CI onları paralel "End-to-end tests" işinde çalıştırır) her
-servisin imajını jar'ından ve `Dockerfile`'ından derler (Temurin 21 JRE, root olmayan UID 10001, OpenShift uyumlu) ve
-bütün sistemi PostgreSQL, Redis, Kafka, Keycloak ve Jaeger ile çalıştırır. Her istek, bir istemcininki gibi,
-varsayılan limitleriyle gateway'den geçer; yalnız istek sınırı testi küçük kovalı ikinci bir gateway kullanır.
-Tarayıcı testi ayrıca panelin imajını derler ve Playwright'ı çalıştırır (`e2e-tests/browser`, imaj
-`mcr.microsoft.com/playwright`; sürümü `package.json`'daki `@playwright/test` ile aynı olmalıdır):
+**Uçtan uca testler** (`e2e-tests`, yalnız `-Pe2e` ile; CI onları iki paralel işte çalıştırır, işlem izlemeninkileri
+kendi işinde) her servisin imajını jar'ından ve `Dockerfile`'ından derler (Temurin 21 JRE, root olmayan UID 10001,
+OpenShift uyumlu) ve bütün sistemi PostgreSQL, Redis, Kafka, Keycloak ve Jaeger ile çalıştırır. Her istek, bir
+istemcininki gibi, varsayılan limitleriyle gateway'den geçer; yalnız istek sınırı testi küçük kovalı ikinci bir
+gateway kullanır. Tarayıcı testleri ayrıca panelin imajını derler ve Playwright'ı çalıştırır (`e2e-tests/browser`,
+imaj `mcr.microsoft.com/playwright`; sürümü `package.json`'daki `@playwright/test` ile aynı olmalıdır):
 
 ```bash
 ./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests   # servislerin kendi testlerini atlar, uçtan uca olanları değil
+./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests -Dgroups=aml   # yalnız işlem izlemenin testleri
 ```
 
 - Sonuçlanan bir havale: tek bir geçerli denetim zincirinde beş olay, üç bildirim, taşınmış bakiyeler.
@@ -541,6 +542,10 @@ Tarayıcı testi ayrıca panelin imajını derler ve Playwright'ı çalıştır�
   ters kaydın 404'ünü alır, asla gerekçe kodunu değil; talep eden ve havalenin checker'ı ona karar veremez.
 - Çöküş sonrası kurtarma: account-service dondurulur, bu yüzden onay 202 `APPROVED` döner; transfer-service öldürülüp
   yeniden başlatılır, kurtarma işi havalenin muhasebe kaydını yapar ve para tam olarak bir kez taşınır.
+- Bir alarmın karara giden yolu: listedeki bir ada yapılan ödeme, kimsenin reddedemeyeceği bir alarm üretir; bir analist
+  onu vakaya dönüştürür, tarafları gerekçeyle açar ve kapanışı önerir; onay, müşterinin karar verilmemiş başka bir
+  alarmı varken reddedilir, sonra bir yönetici tarafından verilir. Her adım, onu atan kişiyle denetim izindedir.
+- Tarayıcıda panel: bir checker bir havaleyi onaylar; bir analist bir alarmı vaka olarak işler, bir yönetici kapatır.
 - İz sürme: bir havale Jaeger'de tek bir izdir; gateway, transfer-service, account-service'e gRPC muhasebe kaydı çağrısı ve
   audit-service ile notification-service'teki tüketiciler boyunca; hiçbir span bir ad ya da IBAN tutmaz.
 - Metrikler: her yönetim portu kişisel veri olmadan sağlık ve Prometheus metrikleri sunar ve bir alarm kuralının

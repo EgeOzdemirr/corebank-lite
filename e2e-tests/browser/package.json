@@ -2,7 +2,7 @@
   "name": "corebank-browser-tests",
   "version": "0.0.0",
   "private": true,
-  "description": "The management panel's browser smoke test, run by PanelBrowserE2EIT in the Playwright image.",
+  "description": "The management panel's browser tests, run by the end-to-end tests in the Playwright image.",
   "scripts": {
     "test": "playwright test"
   },
