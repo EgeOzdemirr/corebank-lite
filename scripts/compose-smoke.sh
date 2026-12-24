@@ -138,17 +138,18 @@ status=$(http_status "$gateway_url/api/v1/accounts")
 passed "the gateway refuses a request without a token"
 
 # The AML staff log in with their own password, and the gateway routes the AML API to aml-monitor (ADR-0028), which
-# accepts their token: a customer without alerts has no risk score.
+# accepts their token: a customer without alerts, here one that does not exist, has no risk score.
+readonly NO_CUSTOMER=c1000000-0000-4000-8000-00000000ffff
 aml_token=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
   --data client_id=corebank-cli --data grant_type=password --data username=amlanalyst1 \
   --data-urlencode "password=$(env_value COREBANK_AML_USER_PASSWORD '')" \
   "$keycloak_url$REALM_PATH" | jq --raw-output .access_token)
 [[ -n "$aml_token" && "$aml_token" != null ]] || fail "no token for amlanalyst1 from Keycloak at $keycloak_url"
 status=$(http_status --header "Authorization: Bearer $aml_token" \
-  "$gateway_url/api/v1/aml/customers/c1000000-0000-4000-8000-000000000001/risk-score")
+  "$gateway_url/api/v1/aml/customers/$NO_CUSTOMER/risk-score")
 [[ "$status" == 404 ]] || fail "GET a risk score through the gateway as amlanalyst1 answered $status, not 404"
 status=$(http_status --header "Authorization: Bearer $token" \
-  "$gateway_url/api/v1/aml/customers/c1000000-0000-4000-8000-000000000001/risk-score")
+  "$gateway_url/api/v1/aml/customers/$NO_CUSTOMER/risk-score")
 [[ "$status" == 403 ]] || fail "GET a risk score through the gateway as accountadmin1 answered $status, not 403"
 passed "the gateway routes the AML API to aml-monitor, which serves AML staff only"
 
@@ -333,9 +334,12 @@ alert_id=$(aml "$analyst_token" GET "/alerts?status=NEW&size=100" \
   | jq --raw-output '[.items[] | select(.ruleId == "R05")][0].alertId')
 case_id=$(aml "$analyst_token" POST /cases "{\"alertId\":\"$alert_id\"}" | jq --raw-output .caseId)
 aml "$analyst_token" POST "/cases/$case_id/assignment" > /dev/null
-# An earlier run's alerts on the same customer would hold the closure up.
-for undecided_id in $(aml "$analyst_token" GET "/cases/$case_id/undecided-alerts?size=100" \
-  | jq --raw-output '.items[].alertId'); do
+# Other alerts on the same customer would hold the closure up. One by one, asking again each time: an alert brings the
+# repeats of its match into the case with it (ADR-0032).
+next_undecided() {
+  aml "$analyst_token" GET "/cases/$case_id/undecided-alerts?size=1" | jq --raw-output '.items[0].alertId // empty'
+}
+while undecided_id=$(next_undecided) && [[ -n "$undecided_id" ]]; do
   aml "$analyst_token" POST "/cases/$case_id/alerts" "{\"alertId\":\"$undecided_id\"}" > /dev/null
 done
 readonly closure_note="The name is the one on the synthetic list."
