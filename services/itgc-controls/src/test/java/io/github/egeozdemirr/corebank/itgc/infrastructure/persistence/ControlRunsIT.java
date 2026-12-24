@@ -150,7 +150,8 @@ class ControlRunsIT {
     @ParameterizedTest
     @ValueSource(strings = {"UPDATE itgc_control_run SET outcome = 'EFFECTIVE'", "DELETE FROM itgc_finding",
         "UPDATE itgc_finding SET matter = 'changed'", "DELETE FROM itgc_sample", "UPDATE itgc_sample SET facts = '{}'",
-        "TRUNCATE itgc_control_run CASCADE", "TRUNCATE itgc_finding", "TRUNCATE itgc_sample"})
+        "TRUNCATE itgc_control_run CASCADE", "TRUNCATE itgc_finding", "TRUNCATE itgc_sample",
+        "UPDATE itgc_evidence SET kind = 'changed'", "DELETE FROM itgc_evidence", "TRUNCATE itgc_evidence"})
     void theDatabaseRefusesToChangeOrRemoveEvidence(String statement) {
         recorder.record(TestRuns.concluded(new ControlId("ITGC-TG-01"), TestRuns.FINISHED_AT, TestRuns.conflict(1)));
 

@@ -46,6 +46,7 @@ public class RunControlService {
             return new ControlResult.SourceUnavailable(unavailable.reason());
         }
         return new ControlResult.Concluded(examination.population().size(), examination.population().sha256(),
-                Sample.draw(examination.population(), seeds.next(), sampling.size()), examination.findings());
+                Sample.draw(examination.population(), seeds.next(), sampling.size()), examination.findings(),
+                examination.evidence());
     }
 }

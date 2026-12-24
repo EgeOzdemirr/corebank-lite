@@ -11,7 +11,6 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.Concluded;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.SourceUnavailable;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
-import io.github.egeozdemirr.corebank.itgc.domain.control.ExaminedItem;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Finding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Sample;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
@@ -21,29 +20,24 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.json.JsonMapper;
 
-/** The control runs with their findings and samples; the database refuses to change or remove a row (V2). */
+/** The control runs with findings, samples and evidence; the database refuses to change or remove a row (V2, V4). */
 @Repository
 class JdbcControlRuns implements ControlRuns {
 
-    private static final TypeReference<Map<String, String>> FACTS = new TypeReference<>() {
-    };
     private static final String RUN_ID = "runId";
     private static final String CONTROL_ID = "control_id";
 
     private final JdbcClient jdbc;
-    private final JsonMapper jsonMapper;
+    private final JdbcExaminedItems items;
 
-    JdbcControlRuns(JdbcClient jdbc, JsonMapper jsonMapper) {
+    JdbcControlRuns(JdbcClient jdbc, JdbcExaminedItems items) {
         this.jdbc = jdbc;
-        this.jsonMapper = jsonMapper;
+        this.items = items;
     }
 
     @Override
@@ -53,7 +47,8 @@ class JdbcControlRuns implements ControlRuns {
                 insert(run, null, concluded.populationSize(), concluded.populationSha256(),
                         concluded.sample().seed());
                 addFindings(run.id(), concluded.findings());
-                addSample(run.id(), concluded.sample().items());
+                items.addSample(run.id(), concluded.sample().items());
+                items.addEvidence(run.id(), concluded.evidence());
             }
             case SourceUnavailable unavailable -> insert(run, unavailable.reason(), 0, null, null);
         }
@@ -97,21 +92,6 @@ class JdbcControlRuns implements ControlRuns {
         }
     }
 
-    private void addSample(UUID runId, List<ExaminedItem> items) {
-        for (int line = 0; line < items.size(); line++) {
-            ExaminedItem item = items.get(line);
-            jdbc.sql("""
-                            INSERT INTO itgc_sample (run_id, line_number, subject_id, subject_name, facts)
-                            VALUES (:runId, :line, :subjectId, :subjectName, CAST(:facts AS jsonb))""")
-                    .param(RUN_ID, runId)
-                    .param("line", line + 1)
-                    .param("subjectId", item.subject().id())
-                    .param("subjectName", item.subject().name())
-                    .param("facts", jsonMapper.writeValueAsString(item.facts()))
-                    .update();
-        }
-    }
-
     @Override
     public Optional<ControlRun> find(UUID id) {
         return jdbc.sql("SELECT * FROM itgc_control_run WHERE id = :runId")
@@ -127,21 +107,14 @@ class JdbcControlRuns implements ControlRuns {
             return new SourceUnavailable(UnavailableReason.valueOf(reason));
         }
         return new Concluded(row.getInt("population_size"), row.getString("population_sha256"),
-                new Sample(row.getString("sample_seed"), sampleOf(id)), findingsOf(id));
+                new Sample(row.getString("sample_seed"), items.sampleOf(id)), findingsOf(id),
+                items.evidenceOf(id));
     }
 
     private List<Finding> findingsOf(UUID runId) {
         return jdbc.sql("SELECT * FROM itgc_finding WHERE run_id = :runId ORDER BY line_number")
                 .param(RUN_ID, runId)
                 .query((row, rowNumber) -> finding(row))
-                .list();
-    }
-
-    private List<ExaminedItem> sampleOf(UUID runId) {
-        return jdbc.sql("SELECT * FROM itgc_sample WHERE run_id = :runId ORDER BY line_number")
-                .param(RUN_ID, runId)
-                .query((row, rowNumber) -> new ExaminedItem(subject(row),
-                        jsonMapper.readValue(row.getString("facts"), FACTS)))
                 .list();
     }
 

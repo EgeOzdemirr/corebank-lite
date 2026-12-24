@@ -9,13 +9,15 @@ public sealed interface ControlResult {
     ControlOutcome outcome();
 
     /** The control read its source; the outcome follows from the findings and from nothing else. */
-    record Concluded(int populationSize, String populationSha256, Sample sample, List<Finding> findings)
+    record Concluded(int populationSize, String populationSha256, Sample sample, List<Finding> findings,
+                     List<EvidenceLine> evidence)
             implements ControlResult {
 
         public Concluded {
             Objects.requireNonNull(populationSha256, "populationSha256");
             Objects.requireNonNull(sample, "sample");
             findings = List.copyOf(findings);
+            evidence = List.copyOf(evidence);
         }
 
         @Override
