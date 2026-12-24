@@ -12,8 +12,8 @@ the ADRs it names; where this note and an ADR differ, the ADR wins.
   not shared.
 - `services/itgc-controls/`: the IT general controls, a service of its own so that it is independent of the systems
   it tests, the monitoring included, and holds the Keycloak and GitHub read rights apart from personal data
-  (ADR-0028). It writes to its own database only (ADR-0033). So far it serves the segregation of duties matrix; the
-  controls follow.
+  (ADR-0028). It writes to its own database only (ADR-0033). So far it runs ITGC-SOD-01, conflicting roles,
+  every six hours; the other controls follow.
 - `tools/synthetic-generator/`: produces events that follow the same schemas, so `aml-monitor` can run and be tested
   without P1 (below).
 - P4 started on 2026-12-17; the modules are added step by step, and nothing in P1's producers changes (ADR-0001,
@@ -76,6 +76,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.aml.evidence-key-destroyed.v1` | `AmlEvidenceKeyDestroyed` | account id (of the alert the case was opened with) | P4's own: one of those keys was destroyed at the end of its retention period, with the part, the outcome and the closure that decide when it was due; ITGC-DAT-01 reads it (ADR-0034) |
 | `banking.aml.case-record-deleted.v1` | `AmlCaseRecordDeleted` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: the whole record of a closed case or a dismissed alert was deleted 8 years after the decision; its id and both times, which ITGC-DAT-01 compares with the decision in the audit trail (ADR-0034) |
 | `banking.aml.party-name-refused.v1` | `AmlPartyNameRefused` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: a note was refused because it names a party, which confirms the name to its writer; who, the alert or the case, and when, never the name (ADR-0034) |
+| `banking.itgc.control-run.v1` | `ItgcControlRunCompleted` | control id, such as `ITGC-SOD-01` | P4's own: an IT general control ran; its version, what it judged by, the outcome (`EFFECTIVE`, `NOT_EFFECTIVE`, `SOURCE_UNAVAILABLE` with the reason) and counts, never whom a finding is about (ADR-0033) |
 | `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
@@ -180,8 +181,7 @@ adds its grant in the change that uses it.
   under the prefix `corebank.itgc-controls.`;
 - Write on its dead-letter topic `banking.dlt.itgc-controls` and on the prefix `banking.itgc.`, for its own results.
 
-Its container gets the password with its first consumer. audit-service gets Read on `banking.itgc.` with the first
-topic there.
+audit-service reads the prefix `banking.itgc.` too, so the controls' results enter the hash chain. Nobody else does.
 
 `allow.everyone.if.no.acl.found` is false: without these, Kafka refuses the consumer, and the alarm above fires.
 
@@ -215,8 +215,10 @@ may open notes, for the reason `AUDIT_SAMPLING` only; every other role gets 403,
 service with a token.
 
 The ITGC API of `itgc-controls` is routed under `/api/v1/itgc/**` and checks tokens that name `itgc-controls` in their
-audience (the command-line client's do). So far it serves `GET /api/v1/itgc/sod-matrix`, for `ITGC_REVIEWER` and
-`AUDIT_READ`.
+audience (the command-line client's do). So far it serves, for `ITGC_REVIEWER` and `AUDIT_READ`:
+`GET /api/v1/itgc/sod-matrix`, `GET /api/v1/itgc/control-runs` (the latest runs, `?control=` for one control),
+`GET /api/v1/itgc/control-runs/{id}` (one run with its findings and the auditor's sample) and `GET /api/v1/itgc/findings`
+(every finding, `OPEN` or `RESOLVED`).
 
 **Realm roles** (ADR-0012), fixed names, conflicting roles never on one person:
 

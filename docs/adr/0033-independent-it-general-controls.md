@@ -81,12 +81,13 @@ the service unless a control needs them. The group prefix is `corebank.itgc-cont
 Transfer events carry names and IBANs, which Kafka cannot leave out. The service stores identifiers, actors and states
 only (ADR-0028) and logs no message content.
 
-### Rights are ready, credentials are not handed out
+### A container gets a credential with its first use
 
-The user, the client and their rights exist from the start, so the tests above pin them before the first control uses
-them. The running container gets neither the Kafka password nor the client secret yet, because a container holds no
-credential it does not use, and Kafka's Kubernetes network policy does not admit it. The first consumer brings the
-password, the first control that asks Keycloak the secret.
+The user, the client and their rights existed before the first control, so the tests above pinned them first; the
+running container got the Kafka password and the client secret only with the control framework, whose results go through
+the outbox and whose first control asks Keycloak. The token's client credentials flow is the one POST the service sends
+to another system. It is in `libs/security`, which lost its tie to gRPC for this, because the service may not know the
+internal gRPC APIs.
 
 ### The reviewer
 
@@ -110,6 +111,44 @@ The roles of services and of third parties are listed as well (`service-roles`, 
 2): no person may hold one. An end-to-end test compares the matrix the service serves with the pairs and the client
 roles the realm's test uses, so they cannot drift apart.
 
+### One frame for every control
+
+A control says what it is and tests its source; everything else is the same for all of them:
+
+- **The whole population is tested**, not a selection. In addition an auditor gets a sample to test again by hand.
+  Nobody chooses it and anybody can draw it again: it is the items whose SHA-256 of `seed:subject id` is lowest, and
+  the random seed is kept with the run. The population itself is not kept, only its size and the SHA-256 of its sorted
+  ids, so the service does not become a second user directory.
+- **Three outcomes.** `EFFECTIVE`, `NOT_EFFECTIVE` as soon as there is one finding, and `SOURCE_UNAVAILABLE` when the
+  source could not be read, with the reason. The last one is no verdict and never a clean one.
+- **A run names what it judged by:** the control, the version of its test and that of its data, such as `sod-matrix v2`.
+- **Runs, findings and samples are append-only**, by trigger. A finding's state is derived from the runs: `OPEN` if the
+  control's latest run with a verdict has it, `RESOLVED` if a later one no longer does. A run without its source changes
+  neither. Accepting a risk will add a state and not change an outcome.
+- **Each run enters the audit chain** as `ItgcControlRunCompleted` on `banking.itgc.control-run.v1`, in the transaction
+  that stores it, by the actor `system:itgc-<control>`. It holds the outcome and counts and nobody's id.
+- **Each control is a job** of its own name (`itgc-sod-01`), every six hours, under a lock and the job metrics of
+  ADR-0018. A run without its source counts as failed, so a control that gives no verdict for 13 hours raises
+  `CorebankJobStale`.
+
+The reviewer and auditors read runs under `/api/v1/itgc/control-runs` and findings under `/api/v1/itgc/findings`. Nobody
+starts a run, changes one or dismisses a finding there.
+
+### ITGC-SOD-01: roles that must not meet
+
+The control reads every account of the realm with its effective realm roles, those from groups and composite roles
+included, and compares them with the matrix. It finds two roles the matrix keeps apart on one account
+(`CONFLICTING_ROLES`), on a service's too, and a service role on a person (`SERVICE_ROLE_HELD_BY_PERSON`). A disabled
+account counts: enabling it gives both roles back at once.
+
+Keycloak answers some questions a client has no right to with an empty list and status 200 (found on 26.8.2). Read as
+it stands, that would be "nobody holds anything". So before anything else the control reads the roles of its own account,
+which holds one for certain, and ends with `OWN_RIGHTS_NOT_VISIBLE` if they are not there.
+
+Keycloak also leaves service accounts out of its list of users, and this client may not list clients. Their names come
+from the settings (`corebank.itgc.keycloak.service-clients`). **A service account of a client that is not named there is
+not tested.** ITGC-AR-02, which looks at privileged accounts, narrows that gap; it does not close it.
+
 ## Options considered
 
 | Option | For | Against |
@@ -120,6 +159,8 @@ roles the realm's test uses, so they cannot drift apart.
 | `AUDIT_READ` for the service, kept from aml-monitor by the audience alone | No new role | A machine with a role made for people; one line away from the reasons of decisions |
 | aml-monitor's or an administrator's client in Keycloak | No new client | Whoever is tested holds the tester's key, or the tester may change what it tests |
 | Reading the services' databases directly | Everything in reach, no API needed | Breaks ADR-0029, ties the controls to tables P1 may change, and reaches encrypted personal data |
+| Keeping the whole population of every run | An auditor needs no access to the source to draw the sample again | A copy of the user directory every six hours; the digest proves the same with nobody's data |
+| Storing a finding's state | A simple query | Two truths: a state could say "resolved" against the runs |
 | Switching off Keycloak's audience check | One token for everything | Every token of an administrator, wherever it was meant to go, would open the admin API |
 
 ## Consequences
@@ -130,6 +171,6 @@ roles the realm's test uses, so they cannot drift apart.
 - Its verdicts still depend on the systems telling the truth: an administrator of Keycloak or Kafka can change what the
   service sees. Admin events, the audit chain and, on GitHub, reviews are the counterweight, and privileged accounts are
   a control of their own (ITGC-AR-02).
-- `view-users` shows names and e-mail addresses of users. The service keeps the user's id, login and roles, nothing
-  more.
+- `view-users` shows names and e-mail addresses of users. The service reads the user's id, login, state and roles from
+  the answer, nothing more, and keeps them only for findings and samples.
 - Without P1 (`corebank-p4`) the service does not run yet; ADR-0028 says how it will report a source that is missing.
