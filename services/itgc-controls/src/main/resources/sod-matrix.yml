@@ -1,0 +1,34 @@
+# The segregation of duties matrix in force (ADR-0033): which realm roles one person must never hold together, and why.
+# A changed matrix is a new version: the service keeps every version it has run with and does not start when a
+# registered version's content differs. Changes go through a pull request, so the change-management controls cover them.
+corebank:
+  itgc:
+    sod-matrix:
+      version: 1
+      conflicts:
+        - roles: [TRANSFER_CREATE, TRANSFER_APPROVE]
+          reason: whoever requests a transfer would approve it
+        - roles: [TRANSFER_REVERSE, TRANSFER_APPROVE]
+          reason: whoever requests a reversal would approve it
+        - roles: [AML_ANALYST, AML_SUPERVISOR]
+          reason: whoever proposes to close a case would approve it
+        - roles: [AML_ANALYST, TRANSFER_CREATE]
+          reason: whoever moves money would monitor their own transfers
+        - roles: [AML_ANALYST, TRANSFER_APPROVE]
+          reason: whoever moves money would monitor their own transfers
+        - roles: [AML_ANALYST, TRANSFER_REVERSE]
+          reason: whoever moves money would monitor their own transfers
+        - roles: [AML_SUPERVISOR, TRANSFER_CREATE]
+          reason: whoever moves money would decide on the alerts it raises
+        - roles: [AML_SUPERVISOR, TRANSFER_APPROVE]
+          reason: whoever moves money would decide on the alerts it raises
+        - roles: [AML_SUPERVISOR, TRANSFER_REVERSE]
+          reason: whoever moves money would decide on the alerts it raises
+        - roles: [ITGC_REVIEWER, USER_ADMIN]
+          reason: whoever administers users would review the access they administer
+        - roles: [ITGC_REVIEWER, AML_ANALYST]
+          reason: whoever works AML cases would review the controls on them
+        - roles: [ITGC_REVIEWER, AML_SUPERVISOR]
+          reason: whoever works AML cases would review the controls on them
+      # Roles of services and of the third party's client; no person may hold one.
+      service-roles: [LEDGER_POSTING, ACCOUNT_LOOKUP, PAYMENT_INITIATION, OB_TPP]
