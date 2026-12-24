@@ -26,6 +26,8 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureOutcome;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.DismissalReason;
+import io.github.egeozdemirr.corebank.aml.domain.casework.NoteSubject;
+import io.github.egeozdemirr.corebank.aml.domain.casework.PartyNameRefusal;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReturnReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReviewVerdict;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriageRefusedException;
@@ -48,6 +50,7 @@ import io.github.egeozdemirr.corebank.aml.support.TestCasework;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -64,7 +67,8 @@ class CaseworkServicesTest {
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final CollectRepeatsService collection = new CollectRepeatsService(casework, casework, casework, casework,
             clock);
-    private final CheckNoteService noteCheck = ConfiguredNameMatching.noteCheck(casework);
+    private final List<PartyNameRefusal> refusals = new ArrayList<>();
+    private final CheckNoteService noteCheck = ConfiguredNameMatching.noteCheck(casework, refusals::add);
     private final RecordCaseStepService steps = new RecordCaseStepService(casework, noteCheck, casework);
     private final WorkCaseService work = new WorkCaseService(new CaseAlerts(casework, casework), casework, steps,
             clock);
@@ -185,12 +189,19 @@ class CaseworkServicesTest {
 
         assertThat(casework.notes()).containsExactly(NOTE);
         assertThat(casework.changes()).as("opened, assigned, proposed").hasSize(3);
+        NoteSubject ofCase = new NoteSubject.OfCase(opened, account);
+        assertThat(refusals).as("each refusal confirms a name, so each is on record").hasSize(6)
+                .contains(new PartyNameRefusal(ofCase, ActorId.of(ANALYST), NOW), new PartyNameRefusal(ofCase,
+                        ActorId.of(SUPERVISOR), NOW), new PartyNameRefusal(new NoteSubject.OfAlert(dismissible.id(),
+                        account), ActorId.of(ANALYST), NOW));
         assertThat(casework.statusOf(dismissible.id())).isEqualTo(AlertStatus.NEW);
     }
 
     private static void assertNamesParty(ThrowingCallable writing) {
         assertThatThrownBy(writing).isInstanceOfSatisfying(InvalidNoteException.class,
-                refused -> assertThat(refused.errorCode()).isEqualTo("NOTE_NAMES_PARTY"));
+                refused -> assertThat(refused).hasMessage("The note must not contain the name of a party of the alert"
+                        + " or the case; write their part in it, such as the customer or the beneficiary")
+                        .extracting(InvalidNoteException::errorCode).isEqualTo("NOTE_NAMES_PARTY"));
     }
 
     private AmlCase propose(CaseId id) {

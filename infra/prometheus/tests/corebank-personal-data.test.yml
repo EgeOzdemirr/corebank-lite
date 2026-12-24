@@ -61,3 +61,28 @@ tests:
       - eval_time: 27h
         alertname: CorebankAlertPartiesUnavailable
         exp_alerts: []
+
+  - name: three refused notes of one person alert for a day, two do not
+    interval: 5m
+    input_series:
+      # Two at first, forgotten after an hour; three from 2 hours on, forgotten an hour later.
+      - series: 'aml_party_name_refusals_most_by_one_person{service="aml-monitor", instance="a"}'
+        values: "0 2x11 0x11 3x11 0x300"
+      - series: 'aml_party_name_refusals_alert_from{service="aml-monitor", instance="a"}'
+        values: "3x340"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CorebankAmlPartyNamesTried
+        exp_alerts: []
+      - eval_time: 20h
+        alertname: CorebankAmlPartyNamesTried
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aml-monitor
+            exp_annotations:
+              summary: "Somebody at aml-monitor may be trying names of parties in notes"
+              description: "Within an hour 3 notes of one person were refused because they name a party of the alert or case, and every refusal confirms the name. The audit trail's AmlPartyNameRefused events of the last 24 hours say who it was and on which alerts or cases; ask them why."
+      - eval_time: 27h30m
+        alertname: CorebankAmlPartyNamesTried
+        exp_alerts: []

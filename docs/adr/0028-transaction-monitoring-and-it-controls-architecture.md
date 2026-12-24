@@ -575,3 +575,36 @@ the half-life still at 90 days. The hourly run replaces every score made with ve
 
 ADR-0032 describes how alerts are dismissed or worked as cases, and gives aml-monitor two more topics to write,
 `banking.aml.alert-triage.v1` and `banking.aml.cases.v1`, both keyed by the account.
+
+## Amendment: Kafka stopped under detection (2026-12-24)
+
+CI's "Compose upgrade test" once found no alert at all after an update. Detection never reached `RUNNING`: it was
+restoring one partition of a changelog and waited there, at the same position, until the run ended.
+
+**Cause.** Detection writes in transactions. A single broker that is told to stop gives up its partitions first, and a
+commit it is finishing at that moment finds no leader for them. It then skips the commit markers ("likely deleted
+already and hence can be skipped") and notes the transaction as complete. After the restart the partitions still have
+it open, nobody will ever end it, and whoever reads only committed records waits for ever: a restore, and a restarted
+service just the same. The broker had not been killed: it wrote "shut down completed" within half a second and found
+its clean shutdown file on the next start. The same was seen outside Docker with Kafka 4.3.1 while producers committed
+all the time: 3 of 6 orderly stops of the broker skipped markers, and none of 5 when the producers had stopped first.
+No published report of this case was found.
+
+**Decision.** Detection stops before Kafka.
+
+- `docker compose stop` and `down` do that by themselves, because aml-monitor depends on `kafka-init` and that on
+  `kafka`. Not so `docker compose stop kafka`, `docker compose restart` (Kafka first) and a restart of Kafka's
+  container alone.
+- Kafka and aml-monitor get 60 seconds to stop (`stop_grace_period`, `terminationGracePeriodSeconds`) instead of 10 and
+  30. This was not the cause, but a service killed after 10 seconds leaves its transactions to a time-out.
+- The update command recreates Kafka's container, whose log goes with it, so no old transaction survives it. The test
+  had stopped Kafka alone, "as after a stop of the whole stack", which it was not. It stops both now, in compose's
+  order, fails if either was killed, and at the end asks Kafka for hanging transactions.
+- An operator ends one with `kafka-transactions.sh` (`docs/inside-the-setup.md`, "A transaction that hangs"), and
+  `CorebankConsumerNotConsuming` says so. A transaction is skipped as a whole, its offsets included, so aborting every
+  partition of it makes detection read the same events again: nothing is lost or counted twice (tried with a copy of
+  14407 records).
+
+**Not automatic.** A script that aborts whatever hangs could end a transaction another service is still working on,
+and would hide how often this happens. On Kubernetes the log goes with Kafka's pod (ADR-0027). A cluster of several
+brokers has another leader to send the markers to; this was not tested here.

@@ -41,6 +41,12 @@ x-kafka-image: &kafka-image
   image: corebank-lite/kafka:local
   pull_policy: build
 
+# How long Kafka and aml-monitor may take to stop before docker kills them (10 seconds otherwise). Kafka writes its
+# state on the way out, and Kafka Streams ends its transactions. Compose stops aml-monitor before Kafka by itself, because
+# aml-monitor depends on kafka-init and that on kafka (ADR-0028, "Kafka stopped under detection").
+x-orderly-stop: &orderly-stop
+  stop_grace_period: 60s
+
 # Readiness on the management port (ADR-0018). The first start migrates the databases, so it may take a while.
 x-readiness: &readiness
   interval: 10s
@@ -176,7 +182,7 @@ services:
   # the settings and creates the admin user while formatting; the log directory lives in the container, so a new
   # container starts empty and kafka-init creates the topics and users again.
   kafka:
-    <<: *kafka-image
+    <<: [*kafka-image, *orderly-stop]
     networks: [backend, infrastructure-ports]
     entrypoint: ["bash", "/opt/corebank/start-kafka.sh"]
     environment:
@@ -236,6 +242,7 @@ services:
         banking.aml.evidence-key-revealed.v1
         banking.aml.evidence-key-destroyed.v1
         banking.aml.case-record-deleted.v1
+        banking.aml.party-name-refused.v1
       # Keeps the latest state of every key for good (ADR-0031); each change stays at least RETENTION_MS.
       COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: >-
@@ -519,6 +526,7 @@ services:
   # the AML API for AML staff behind the gateway's /api/v1/aml/** route. Its Streams state lives in /tmp and is
   # restored from Kafka when the container is recreated.
   aml-monitor:
+    <<: *orderly-stop
     build:
       context: .
       target: aml-monitor

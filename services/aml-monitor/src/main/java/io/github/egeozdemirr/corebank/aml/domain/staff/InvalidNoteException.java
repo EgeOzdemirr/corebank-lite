@@ -24,7 +24,7 @@ public final class InvalidNoteException extends DomainException {
                 "The note must not contain an IBAN or a TCKN; the alert already names the transfers");
     }
 
-    static InvalidNoteException partyName() {
+    public static InvalidNoteException partyName() {
         return new InvalidNoteException("NOTE_NAMES_PARTY", "The note must not contain the name of a party of the alert"
                 + " or the case; write their part in it, such as the customer or the beneficiary");
     }

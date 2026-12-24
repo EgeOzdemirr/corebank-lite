@@ -81,6 +81,8 @@ services:
   kafka:
     <<: *kafka-image
     image: corebank-p4/kafka:local
+    # As in P1's stack: neither Kafka nor aml-monitor is killed while it stops (ADR-0028).
+    stop_grace_period: 60s
     networks: [p4]
     entrypoint: ["bash", "/opt/corebank/start-kafka.sh"]
     environment:
@@ -115,6 +117,7 @@ services:
         banking.aml.evidence-key-revealed.v1
         banking.aml.evidence-key-destroyed.v1
         banking.aml.case-record-deleted.v1
+        banking.aml.party-name-refused.v1
       COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: banking.dlt.aml-monitor
       PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
@@ -134,6 +137,7 @@ services:
       context: .
       target: aml-monitor
     image: corebank-p4/aml-monitor:local
+    stop_grace_period: 60s
     networks: [p4]
     depends_on:
       postgres-databases:

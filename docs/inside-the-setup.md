@@ -97,6 +97,35 @@ consumer lag, the scheduled jobs, the outbox backlog, the rate limiter, dead let
 oldest pending reversal, the certificates, the latest reconciliation and the gateway's refused requests per minute. Locally no alert is delivered; in
 production Alertmanager would route them.
 
+**A transaction that hangs (ADR-0028).** Never stop or restart Kafka alone while aml-monitor runs, and do not use
+`docker compose restart` for the whole stack: it restarts Kafka first. A commit Kafka is finishing at that moment can
+stay open for good, and detection then raises no alert. To restart Kafka with its data:
+
+```bash
+docker compose stop aml-monitor kafka
+```
+
+```bash
+docker compose up -d --wait
+```
+
+If `CorebankConsumerNotConsuming` names `corebank.aml-monitor.detection` and its log repeats "Restoration in progress"
+with the same position (`docker compose logs aml-monitor | grep Restoration`), list what hangs. The last argument is
+in minutes, longer than any transaction here may take:
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-transactions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties find-hanging --broker-id 1 --max-transaction-timeout 1
+```
+
+Abort **every** line it prints, `__consumer_offsets` included: together they are one transaction or a few, and detection
+reads their events again only if the offsets are taken back with the rest. Fill in topic, partition and start offset:
+
+```text
+docker compose exec kafka /opt/kafka/bin/kafka-transactions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties abort --topic <topic> --partition <partition> --start-offset <start offset>
+```
+
+Detection goes on within seconds, without a restart. Only an empty list means it is done.
+
 **Traces and logs (ADR-0019).** Every service sends its spans to Jaeger, so one transfer can be followed from the
 gateway through transfer-service and the gRPC posting to account-service, and on through the outbox and Kafka to
 audit-service and notification-service: the outbox stores the trace context with each event and the relay passes it

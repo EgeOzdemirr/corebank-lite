@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
- * Refuses a note that names a party it is about (ADR-0034): a note is readable for years after the parties are erased,
+ * Finds a party's name in a note about them (ADR-0034): a note is readable for years after the parties are erased,
  * for auditors too. Names and note are normalised as in sanctions screening (ADR-0031), so case, Turkish letters,
  * titles and word order make no difference. Two neighbouring words of a name are enough, because a middle name is
  * easily left out; one word is not, unless it is the whole name, because many surnames are everyday words.
@@ -28,13 +28,11 @@ public final class PartyNameCheck {
         this.normaliser = Objects.requireNonNull(normaliser, "normaliser");
     }
 
-    public void requireNoneIn(JustificationNote note, Collection<PartyName> parties) {
+    public boolean findsOneOf(Collection<PartyName> parties, JustificationNote note) {
         List<List<String>> readings = List.of(normaliser.words(note.value()),
                 normaliser.words(SUFFIX.matcher(note.value()).replaceAll("")));
-        if (parties.stream().map(this::wordsOf).anyMatch(name -> readings.stream()
-                .anyMatch(words -> contains(words, name)))) {
-            throw InvalidNoteException.partyName();
-        }
+        return parties.stream().map(this::wordsOf).anyMatch(name -> readings.stream()
+                .anyMatch(words -> contains(words, name)));
     }
 
     private Set<String> wordsOf(PartyName party) {

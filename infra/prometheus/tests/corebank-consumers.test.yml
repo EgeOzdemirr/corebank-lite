@@ -94,7 +94,7 @@ tests:
               consumer: audit-trail-0
             exp_annotations:
               summary: "audit-service's Kafka consumer audit-trail-0 is not consuming"
-              description: "audit-trail-0 of audit-service (a) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped."
+              description: "audit-trail-0 of audit-service (a) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped. If the log repeats 'Restoration in progress' with the same position, a transaction hangs and no restart helps (ADR-0028): in the Kafka container, kafka-transactions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties find-hanging --broker-id 1 --max-transaction-timeout 1 lists it; run the same command with abort --topic <topic> --partition <partition> --start-offset <start offset> for every line (docs/inside-the-setup.md, A transaction that hangs)."
       - eval_time: 10m
         alertname: CorebankConsumerNotConsuming
         exp_alerts: []
@@ -128,7 +128,7 @@ tests:
               consumer: audit-trail-1
             exp_annotations:
               summary: "audit-service's Kafka consumer audit-trail-1 is not consuming"
-              description: "audit-trail-1 of audit-service (a) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped."
+              description: "audit-trail-1 of audit-service (a) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped. If the log repeats 'Restoration in progress' with the same position, a transaction hangs and no restart helps (ADR-0028): in the Kafka container, kafka-transactions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties find-hanging --broker-id 1 --max-transaction-timeout 1 lists it; run the same command with abort --topic <topic> --partition <partition> --start-offset <start offset> for every line (docs/inside-the-setup.md, A transaction that hangs)."
 
   - name: a stopped consumer alerts until the service is restarted
     interval: 1m
@@ -148,7 +148,7 @@ tests:
               consumer: audit-trail-0
             exp_annotations:
               summary: "audit-service's Kafka consumer audit-trail-0 is not consuming"
-              description: "audit-trail-0 of audit-service (a) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped."
+              description: "audit-trail-0 of audit-service (a) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped. If the log repeats 'Restoration in progress' with the same position, a transaction hangs and no restart helps (ADR-0028): in the Kafka container, kafka-transactions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties find-hanging --broker-id 1 --max-transaction-timeout 1 lists it; run the same command with abort --topic <topic> --partition <partition> --start-offset <start offset> for every line (docs/inside-the-setup.md, A transaction that hangs)."
       - eval_time: 11m
         alertname: CorebankConsumerNotConsuming
         exp_alerts: []

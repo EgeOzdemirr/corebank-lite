@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.aml.application;
 
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseChange;
+import io.github.egeozdemirr.corebank.aml.domain.casework.NoteSubject;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -28,7 +29,8 @@ public class RecordCaseStepService {
 
     @Transactional
     public AmlCase record(CaseChange change, JustificationNote note) {
-        noteCheck.requireNoPartyOf(change.after().id(), note);
+        noteCheck.requireNoPartyOf(new NoteSubject.OfCase(change.after().id(), change.after().account()), note,
+                change.step().actor(), change.step().at());
         return store(change, Optional.of(note));
     }
 

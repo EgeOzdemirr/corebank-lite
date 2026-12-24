@@ -4,7 +4,7 @@
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
 # gateway, account-service and Redis at new addresses and checks that the panel, the gateway, transfer-service's gRPC
 # channel and its Redis client find them again, stops and starts Kafka, and loads the demo data and alerts (README,
-# Demo), closes a case and checks its evidence pack (ADR-0034). Needs a complete .env and curl, jq and unzip on the
+# Demo), closes a case, checks its evidence pack (ADR-0034) and that no transaction hangs in Kafka (ADR-0028). Needs a complete .env and curl, jq and unzip on the
 # host; it leaves the containers running with two accounts and a few transfers of its own and the demo's (CI removes
 # everything with docker compose down -v). On Docker Engine for Linux, holding an old address needs configured subnets:
 # add compose.ci.yml, as CI does (Docker Desktop needs nothing).
@@ -16,6 +16,10 @@ readonly REALM_PATH=/realms/corebank/protocol/openid-connect/token
 readonly CHECK_TIMEOUT_SECONDS=5
 # Longer than the gateway's and the panel's DNS caches (5 s), far shorter than Docker's DNS TTL (10 minutes).
 readonly NEW_ADDRESS_WAIT_SECONDS=20
+# What docker reports for a container it killed because it had not stopped in time (128 + SIGKILL).
+readonly KILLED_EXIT_CODE=137
+# Longer than the minute after which kafka-transactions.sh may call an open transaction hanging.
+readonly HANGING_AFTER_SECONDS=75
 readonly PLACEHOLDER_IMAGE=busybox:1.37
 readonly PLACEHOLDER_LABEL=corebank.compose-smoke.placeholder
 # Every port a service listens on: HTTP, gRPC and management. None may be published (ADR-0015, ADR-0018).
@@ -266,11 +270,20 @@ eventually "transfer-service did not reach the recreated Redis (idempotency stor
 passed "transfer-service reaches Redis at its new address"
 
 # docker compose stop and start keep a container's files: Kafka must start again on the storage it formatted, with the
-# same cluster id (README, Stop and clean up). The same container is started, as after a stop of the whole stack.
-docker compose stop kafka > /dev/null 2>&1
+# same cluster id (README, Stop and clean up). The same container is started, as after a stop of the whole stack, and
+# aml-monitor stops first, as compose does it then: a broker that stops while detection runs can leave a transaction
+# open for good (ADR-0028). Exit code 137 means docker killed one that needed longer than its grace period.
+docker compose stop aml-monitor kafka > /dev/null 2>&1
+kafka_stopped_at=$SECONDS
+for service in aml-monitor kafka; do
+  exit_code=$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps --all --quiet "$service")")
+  [[ "$exit_code" != "$KILLED_EXIT_CODE" ]] || fail "$service was killed before it had stopped (stop_grace_period)"
+done
 docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" kafka > /dev/null 2>&1 \
   || fail "Kafka did not start again after a stop (its storage was kept)"
-passed "Kafka starts again after a stop, on its own storage"
+docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" aml-monitor > /dev/null 2>&1 \
+  || fail "aml-monitor did not start again after a stop"
+passed "Kafka starts again after a stop, on its own storage, and nothing was killed while it stopped"
 
 # The demo container is a client on the edge network; the script checks the status of every transfer it makes.
 docker compose --profile demo run --rm demo-data >/dev/null || fail "the demo data did not load (README, Demo)"
@@ -338,3 +351,15 @@ opened=$(verify_pack --open parties) || fail "the parties in the evidence pack d
 [[ "$opened" == *'"beneficiaryName": "'* && "$opened" != *"$closure_note"* ]] \
   || fail "the parties in the evidence pack are not the parties alone"
 passed "the auditor opens the notes in the evidence pack, a supervisor the parties"
+
+# No transaction may hang (ADR-0028): detection would wait for it for ever after its next start, and raise nothing. The
+# tool only lists one whose last record is older than a minute, so this waits until Kafka's stop above is.
+hanging_wait=$((kafka_stopped_at + HANGING_AFTER_SECONDS - SECONDS))
+((hanging_wait <= 0)) || sleep "$hanging_wait"
+transactions=$(docker compose exec -T kafka /opt/kafka/bin/kafka-transactions.sh --bootstrap-server kafka:19093 \
+  --command-config /tmp/kafka/admin.properties find-hanging --broker-id 1 --max-transaction-timeout 1) \
+  || fail "Kafka did not list its hanging transactions"
+[[ "$transactions" == Topic* ]] || fail "unexpected list of hanging transactions: $transactions"
+hanging=$(tail -n +2 <<< "$transactions" | sed '/^[[:space:]]*$/d')
+[[ -z "$hanging" ]] || fail "transactions hang in Kafka (topic, partition, ...): $hanging"
+passed "no transaction hangs in Kafka"

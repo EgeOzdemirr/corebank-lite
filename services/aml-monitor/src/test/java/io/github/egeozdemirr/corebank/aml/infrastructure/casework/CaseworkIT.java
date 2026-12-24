@@ -258,7 +258,8 @@ class CaseworkIT {
         AmlCase opened = work.open(first, ANALYST);
         work.includeAlert(opened.id(), second, ANALYST);
 
-        for (String name : List.of("ZEYNEP ÖRNEK", "Deneme, Mehmet", "Ayse Sentetik'in")) {
+        List<String> names = List.of("ZEYNEP ÖRNEK", "Deneme, Mehmet", "Ayse Sentetik'in");
+        for (String name : names) {
             JustificationNote named = JustificationNote.of("The sale contract was signed by " + name);
             assertThatThrownBy(() -> work.recordNote(opened.id(), named, ANALYST)).as(name)
                     .isInstanceOf(InvalidNoteException.class).hasMessageNotContaining(name);
@@ -269,6 +270,12 @@ class CaseworkIT {
         work.recordNote(opened.id(), NOTE, ANALYST);
         assertThat(jdbc.sql("SELECT count(*) FROM aml_case_step WHERE case_id = ? AND note IS NOT NULL")
                 .param(opened.id().value()).query(Integer.class).single()).as("the refused ones left nothing").isOne();
+
+        List<String> refusals = published(EventCatalog.AML_PARTY_NAME_REFUSED_V1, names.size());
+        assertThat(refusals).as("but their refusals, which confirm a name, are on record").hasSameSizeAs(names)
+                .allSatisfy(refusal -> assertThat(refusal).contains("\"actorUserId\":\"" + ANALYST.value() + "\"",
+                        "\"caseId\":\"" + opened.id() + "\"")
+                        .doesNotContainIgnoringCase("örnek", "deneme", "sentetik"));
     }
 
     private TransferParties partiesOf(AlertId alert, String beneficiary) {

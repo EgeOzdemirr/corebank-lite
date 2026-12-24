@@ -17,6 +17,8 @@ spec:
         app.kubernetes.io/name: aml-monitor
         app.kubernetes.io/component: service
     spec:
+      # Time for Kafka Streams to end its transactions, as in docker-compose.yml (ADR-0028; 30 seconds otherwise).
+      terminationGracePeriodSeconds: 60
       automountServiceAccountToken: false
       # Service links would set variables such as REDIS_PORT=tcp://... that the services read as settings.
       enableServiceLinks: false

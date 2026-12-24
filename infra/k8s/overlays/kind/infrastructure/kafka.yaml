@@ -17,6 +17,8 @@ spec:
       labels:
         app.kubernetes.io/name: kafka
     spec:
+      # Time to write its state on the way out, as in docker-compose.yml (30 seconds otherwise).
+      terminationGracePeriodSeconds: 60
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:

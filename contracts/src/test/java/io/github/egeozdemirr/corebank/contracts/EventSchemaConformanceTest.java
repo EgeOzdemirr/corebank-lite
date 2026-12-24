@@ -20,6 +20,8 @@ import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidencePackGenera
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlEvidencePackGeneratedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlMatchSuppressedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPartyNameRefusedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPartyNameRefusedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1;
@@ -467,6 +469,24 @@ class EventSchemaConformanceTest {
                         jsonMapper.writeValueAsString(event))).isNotEmpty());
     }
 
+    /** The trail says who tried a name and where, never the name (ADR-0034). */
+    @Test
+    void amlPartyNameRefused_saysWhoAndWhere_ofOneRecord() {
+        AmlPartyNameRefusedV1 onAlert = nameRefused(new AmlPartyNameRefusedPayloadV1().withAlertId(UUID.randomUUID()));
+        AmlPartyNameRefusedV1 onCase = nameRefused(new AmlPartyNameRefusedPayloadV1().withCaseId(UUID.randomUUID()));
+        AmlPartyNameRefusedV1 nowhere = nameRefused(new AmlPartyNameRefusedPayloadV1());
+        AmlPartyNameRefusedV1 onBoth = nameRefused(new AmlPartyNameRefusedPayloadV1().withAlertId(UUID.randomUUID())
+                .withCaseId(UUID.randomUUID()));
+
+        assertThat(List.of(onAlert, onCase)).allSatisfy(event -> assertThat(validator.validate(
+                EventCatalog.AML_PARTY_NAME_REFUSED_V1, jsonMapper.writeValueAsString(event))).isEmpty());
+        assertThat(List.of(nowhere, onBoth)).allSatisfy(event -> assertThat(validator.validate(
+                EventCatalog.AML_PARTY_NAME_REFUSED_V1, jsonMapper.writeValueAsString(event))).isNotEmpty());
+        String withName = jsonMapper.writeValueAsString(onAlert)
+                .replace("\"refusedAt\"", "\"name\":\"Ayşe Örnek\",\"refusedAt\"");
+        assertThat(validator.validate(EventCatalog.AML_PARTY_NAME_REFUSED_V1, withName)).isNotEmpty();
+    }
+
     /** ITGC-DAT-01 judges from the outcome and the closure whether a key went too early or too late. */
     @Test
     void amlEvidenceKeyDestroyed_withoutWhatDecidesWhenItWasDue_isRejected() {
@@ -797,6 +817,17 @@ class EventSchemaConformanceTest {
                 .withCorrelationId("correlation-1")
                 .withActorUserId("system:aml-case-retention")
                 .withPayload(payload.withAccountId(UUID.randomUUID()).withDecidedAt(NOW).withDeletedAt(NOW));
+    }
+
+    private static AmlPartyNameRefusedV1 nameRefused(AmlPartyNameRefusedPayloadV1 payload) {
+        return new AmlPartyNameRefusedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_PARTY_NAME_REFUSED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_PARTY_NAME_REFUSED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("aml-analyst-1")
+                .withPayload(payload.withRefusedAt(NOW));
     }
 
     private static AmlEvidenceKeyDestroyedV1 evidenceKeyDestroyed() {

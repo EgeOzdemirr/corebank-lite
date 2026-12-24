@@ -136,13 +136,15 @@ to the parties, whose data is erased on its own schedule. Until
 2026-12-24 names were not refused, because free text does not show what a name is. The names of the parties are known,
 however, and a note outlives them by years.
 
-So a note is also refused if it names a party of its alert or case (`NOTE_NAMES_PARTY`): the beneficiary of a transfer,
-kept or still held, or the holder of an account. This holds for every note: a case's, a proposal's, a return's, a
-dismissal's and a whitelist entry's. Note and names are normalised as in sanctions screening (ADR-0031), so capitals,
-Turkish letters, titles and word order make no difference, and the suffix after an apostrophe (`Yılmaz'ın`) is left out.
-Two neighbouring words of one name are enough, because a middle name is easily left out. A single word is not, unless it
-is the whole name: many surnames are everyday words. The comparison is exact, not by similarity as in screening, which
-would refuse too many honest notes. The message does not repeat the name. ADR-0034 lists what is still not recognised.
+So a note is also refused if it names a party of its alert or case (`NOTE_NAMES_PARTY`): the beneficiary of a
+transfer, kept or still held, or the holder of an account. This holds for every note: a case's, a proposal's, a
+return's, a dismissal's and a whitelist entry's. Note and names are normalised as in sanctions screening (ADR-0031),
+so capitals, Turkish letters, titles and word order make no difference, and the suffix after an apostrophe
+(`Yılmaz'ın`) is left out. Two neighbouring words of one name are enough, because a middle name is easily left out. A
+single word is not, unless it is the whole name: many surnames are everyday words. The comparison is exact, not by
+similarity as in screening, which would refuse too many honest notes. The message does not repeat the name, and each
+refusal is on record as `AmlPartyNameRefused`, because it confirms the name (ADR-0034, which also lists what is still
+not recognised).
 
 ### Opening parties and notes
 

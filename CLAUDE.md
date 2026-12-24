@@ -129,8 +129,9 @@ Context for AI assistants (and humans) working in this repository.
   IBAN, a TCKN or a party's name (`PartyNameCheck`; every note is stored through `CheckNoteService`). Whoever opens
   protected data is a `DataReader`, whose `requireOwnReason` holds auditors to `AUDIT_SAMPLING` at every way to a note.
   Views show parties masked; `RevealCaseDataService` alone opens parties and notes, for a reason, with an
-  `AmlPersonalDataRevealed` event in the same transaction. When parties are erased is derived by the retention job from
-  every alert on the transfer (view `aml_alert_decision`), never written at closure. A report draft is put together
+  `AmlPersonalDataRevealed` event in the same transaction. A note refused for naming a party confirms the name, so it is
+  recorded as `AmlPartyNameRefused`, never with the name, in a transaction of its own (ADR-0034). When
+  parties are erased is derived by the retention job from every alert on the transfer (view `aml_alert_decision`), never written at closure. A report draft is put together
   from the case record on each read, never stored, and says it is simulated.
   Evidence packs (ADR-0034): the transaction that closes a case also stores its ZIP (CSV, PDF, `manifest.json`) in the
   append-only `aml_evidence_pack` and announces the manifest's SHA-256 on `banking.aml.evidence-pack-generated.v1`;
@@ -225,7 +226,8 @@ infrastructure (implements application ports)
   (`MonitoredTopics` and `infra/kafka/acls.sh` change together), and `KafkaAccessControlE2EIT` pins the refusals.
 - Kafka Streams (aml-monitor only): `application.id` starts with the service's group prefix, so its internal topics
   and transactional ids fall under the service's prefixed ACLs; its state stores and changelog topics hold
-  identifiers, amounts and keyed hashes, never a name (ADR-0028).
+  identifiers, amounts and keyed hashes, never a name (ADR-0028). Whatever stops or restarts Kafka stops aml-monitor
+  first (`docker compose stop aml-monitor kafka`), or a transaction can hang and detection wait for it for good.
 
 ## Code rules (SOLID and Clean Code are binding)
 

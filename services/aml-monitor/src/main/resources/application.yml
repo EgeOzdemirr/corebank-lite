@@ -150,6 +150,11 @@ corebank:
       case-record-retention: 2922d
       # A proposed closure that waits longer for a supervisor fires CorebankAmlCaseAwaitingApproval.
       closure-approval-alert-after: 1d
+    # A note that names a party is refused and recorded, because the refusal confirms the name (ADR-0034). One or two are
+    # slips; this many of one person within the window fire CorebankAmlPartyNamesTried.
+    party-name-refusals:
+      window: 1h
+      alert-from: 3
     # Evidence packs of closed cases (ADR-0034). The commit the build was made from, which the deployment knows.
     evidence:
       application-revision: ${COREBANK_REVISION:unknown}

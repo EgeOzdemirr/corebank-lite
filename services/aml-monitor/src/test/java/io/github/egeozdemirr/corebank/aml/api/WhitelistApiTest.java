@@ -6,6 +6,7 @@ import io.github.egeozdemirr.corebank.aml.application.CheckNoteService;
 import io.github.egeozdemirr.corebank.aml.application.DecideWhitelistEntryService;
 import io.github.egeozdemirr.corebank.aml.application.ProposeWhitelistEntryService;
 import io.github.egeozdemirr.corebank.aml.application.ReadWhitelistService;
+import io.github.egeozdemirr.corebank.aml.application.RecordPartyNameRefusalService;
 import io.github.egeozdemirr.corebank.aml.application.RecordWhitelistProposalService;
 import io.github.egeozdemirr.corebank.aml.application.RevealWhitelistNoteService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
@@ -243,6 +244,11 @@ class WhitelistApiTest {
             ProposeWhitelistEntryService.class, DecideWhitelistEntryService.class, ReadWhitelistService.class,
             RevealWhitelistNoteService.class, RecordWhitelistProposalService.class, CheckNoteService.class})
     static class Configuration {
+
+        @Bean
+        RecordPartyNameRefusalService partyNameRefusals() {
+            return new RecordPartyNameRefusalService(refusal -> { }, refusal -> { });
+        }
 
         @Bean
         InMemoryWhitelist inMemoryWhitelist() {

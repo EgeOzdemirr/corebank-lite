@@ -93,6 +93,8 @@ the compose smoke test already run the same images.
 
 ## Known limits
 
+- Kubernetes stops pods in no order, and Kafka should stop after aml-monitor (ADR-0028). Here it does not matter,
+  because Kafka's log goes with its pod; an overlay that keeps the log has to stop aml-monitor first.
 - No Jaeger, Grafana, panel or blackbox exporter on kind: no span is sampled (trace ids still reach the logs),
   Prometheus has no alert rules, and the panel runs in compose only.
 - Kafka keeps its data in the pod (an emptyDir), like compose's container: a new Kafka pod starts empty and needs

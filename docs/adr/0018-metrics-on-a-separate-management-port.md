@@ -226,4 +226,5 @@ ADR-0028), one series whose `listener` and `consumer` labels are both the applic
 application is `RUNNING` and 0 from the moment a stream thread fails until the application is running again, and in
 every other state: created, rebalancing (state restoration included), shutting down, failed. A rebalance lasts seconds,
 so `CorebankConsumerNotConsuming` (5 minutes) fires only for an application that stays refused, failing or restoring;
-its rule and tests are unchanged.
+its rule and tests are unchanged. One that restores without end waits for a transaction nobody will finish; since
+2026-12-24 the alarm's description has the commands that end it (ADR-0028).
