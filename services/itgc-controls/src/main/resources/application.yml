@@ -17,9 +17,88 @@ spring:
         logServerErrorDetail: false
   flyway:
     locations: classpath:db/migration
+  security:
+    oauth2:
+      client:
+        # The service account of the realm's itgc-controls client, for Keycloak's admin API: view-users and view-events
+        # only (ADR-0033). That API accepts only tokens asked for with the scope kc-admin-api. The secret comes from
+        # .env or the environment, never from here.
+        registration:
+          keycloak-admin:
+            provider: corebank
+            client-id: itgc-controls
+            client-secret: ${ITGC_CONTROLS_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+            scope: kc-admin-api
+        provider:
+          corebank:
+            token-uri: ${KEYCLOAK_TOKEN_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/token}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9093}
+    # Kafka accepts only SASL_SSL with SCRAM-SHA-512 users (ADR-0025). This service's user and password; no default for
+    # the password, so the service does not start without it. Only the development CA is trusted; the default is the
+    # file of infra/tls/generate-dev-certs.sh for a run from this module's directory. Testcontainers' plain broker in
+    # the integration tests replaces the protocol with PLAINTEXT, so there these settings go unused.
+    security:
+      protocol: SASL_SSL
+    properties:
+      sasl.mechanism: SCRAM-SHA-512
+      sasl.jaas.config: org.apache.kafka.common.security.scram.ScramLoginModule required username="itgc-controls" password="${KAFKA_ITGC_CONTROLS_PASSWORD}";
+      ssl.truststore.type: PEM
+      ssl.truststore.location: ${KAFKA_TLS_CA:../../infra/tls/generated/ca.crt}
+    producer:
+      # Outbox relay (ADR-0007): a send counts only once every in-sync replica has the event, and the idempotent
+      # producer keeps one key's events in order inside a partition even when it retries.
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        linger.ms: 5
+        request.timeout.ms: 5000
+        # A send gives up after this; the event stays unpublished and is retried, in order, next round.
+        delivery.timeout.ms: 10000
+        # How long send() may wait for broker metadata while Kafka is unreachable.
+        max.block.ms: 5000
 
 corebank:
+  itgc:
+    # The controls' runs (ADR-0033): every control tests its whole population; the sample is for an auditor to test again
+    # by hand.
+    controls:
+      sample-size: 10
+      interval: 6h
+      initial-delay: 1m
+      lock-at-most-for: 30m
+    keycloak:
+      admin-uri: ${KEYCLOAK_ADMIN_URI:http://localhost:8180/admin/realms/corebank}
+      request-timeout: 5s
+      page-size: 100
+      own-client: itgc-controls
+      # Every client with a service account. Keycloak leaves these accounts out of its list of users.
+      service-clients: [transfer-service, open-banking-service, itgc-controls, demo-tpp]
+  # How long each scheduled job may go without a successful run before the CorebankJobStale alarm fires (ADR-0018). A run
+  # that could not read its source is no success.
+  jobs:
+    monitoring:
+      stale-after:
+        outbox-relay: 5m        # runs every 500 ms
+        outbox-cleanup: 3h      # hourly
+        itgc-sod-01: 13h        # every 6 hours
+  outbox:
+    relay:
+      enabled: true
+      poll-interval: 500ms
+      batch-size: 100
+      send-timeout: 15s
+      retention: 7d
+      cleanup-interval: 1h
+      cleanup-batch-size: 1000
   security:
+    service-token:
+      registration-id: keycloak-admin
+      request-timeout: 5s
+      # Tokens live 5 minutes; one is replaced a minute before it runs out.
+      refresh-before-expiry: 60s
     # Access tokens from the corebank realm (ADR-0012) that name this service in their audience; keys are fetched from
     # jwk-set-uri, which may name another host than the issuer inside a container network.
     token:

@@ -132,6 +132,9 @@ public final class CorebankEnvironment {
     /** The hold job every few seconds instead of every minute, so an alert's parties are kept within the test. */
     private static final String FAST_PARTY_HOLD =
             "{\"corebank\":{\"aml\":{\"parties\":{\"interval\":\"5s\",\"initial-delay\":\"5s\"}}}}";
+    /** The IT general controls every ten seconds instead of every six hours, so a test sees a finding come and go. */
+    private static final String FAST_CONTROLS =
+            "{\"corebank\":{\"itgc\":{\"controls\":{\"interval\":\"10s\",\"initial-delay\":\"10s\"}}}}";
     private static final int ACCOUNT_HTTP_PORT = 8080;
     private static final String RECONCILIATION_EVERY_TEN_SECONDS = "*/10 * * * * *";
     private static final String RECONCILIATION_LOCK_AT_LEAST_FOR = "5s";
@@ -388,7 +391,10 @@ public final class CorebankEnvironment {
                 "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
                 "ITGC_DB_URL", jdbcUrlInNetwork(ITGC_DATABASE),
                 "ITGC_DB_USERNAME", login(ITGC_DATABASE).role(),
-                "ITGC_DB_PASSWORD", login(ITGC_DATABASE).password()));
+                "ITGC_DB_PASSWORD", login(ITGC_DATABASE).password(),
+                "ITGC_CONTROLS_CLIENT_SECRET", itgcControlsClientSecret,
+                "KEYCLOAK_ADMIN_URI", KEYCLOAK_IN_NETWORK + "/admin/realms/corebank",
+                "SPRING_APPLICATION_JSON", FAST_CONTROLS));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).
         gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL));

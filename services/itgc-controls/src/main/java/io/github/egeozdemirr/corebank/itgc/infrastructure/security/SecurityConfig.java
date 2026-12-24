@@ -12,13 +12,17 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Who may call which part of the ITGC API (ADR-0033): the control reviewer and auditors read the segregation of duties
- * matrix. The staff the controls look at read nothing here. Tokens must name itgc-controls in their audience and a
- * user (libs/security); the gateway checks only that a token is valid. Anything not listed is denied.
+ * matrix, the controls' runs and their findings. The staff the controls look at read nothing here. Tokens must name
+ * itgc-controls in their audience and a user (libs/security); the gateway checks only that a token is valid. Anything
+ * not listed is denied.
  */
 @Configuration
 public class SecurityConfig {
 
     static final String SOD_MATRIX = "/api/v1/itgc/sod-matrix";
+    static final String CONTROL_RUNS = "/api/v1/itgc/control-runs";
+    static final String CONTROL_RUN = "/api/v1/itgc/control-runs/{id}";
+    static final String FINDINGS = "/api/v1/itgc/findings";
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, ProblemDetailSecurityHandler problemHandler) {
@@ -27,7 +31,7 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(HttpMethod.GET, SOD_MATRIX)
+                        .requestMatchers(HttpMethod.GET, SOD_MATRIX, CONTROL_RUNS, CONTROL_RUN, FINDINGS)
                         .hasAnyAuthority(Roles.ITGC_REVIEWER, Roles.AUDIT_READ)
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer

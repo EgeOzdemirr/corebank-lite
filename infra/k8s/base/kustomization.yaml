@@ -72,6 +72,8 @@ configMapGenerator:
   - name: itgc-controls
     literals:
       - ITGC_DB_URL=jdbc:postgresql://postgres:5432/corebank_itgc
+      - KEYCLOAK_TOKEN_URI=http://keycloak:8080/realms/corebank/protocol/openid-connect/token
+      - KEYCLOAK_ADMIN_URI=http://keycloak:8080/admin/realms/corebank
   - name: gateway
     literals:
       - REDIS_HOST=redis

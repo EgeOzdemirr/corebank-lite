@@ -46,8 +46,8 @@ class KafkaAccessControlE2EIT {
     private static final String REFUSED_NAMES = "banking.aml.party-name-refused.v1";
     private static final String ITGC_GROUP = "corebank.itgc-controls.e2e-access-check";
     private static final String ITGC_DEAD_LETTERS = "banking.dlt.itgc-controls";
-    /** Under itgc-controls' own prefix; no such topic exists yet, and nobody else may name one. */
-    private static final String ITGC_EVENT = "banking.itgc.e2e-access-check.v1";
+    /** Under itgc-controls' own prefix: nobody else may announce a control's result. */
+    private static final String ITGC_EVENT = "banking.itgc.control-run.v1";
     /** Another service's internal topic name: aml-monitor may create topics only under its own prefix. */
     private static final String FOREIGN_INTERNAL_TOPIC = "corebank.audit-service.e2e-access-check";
     /** The topic detection repartitions by account; Kafka Streams creates it once aml-monitor's detection starts. */

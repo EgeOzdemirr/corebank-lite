@@ -18,6 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class ItgcClient {
 
     private static final String SOD_MATRIX = "/api/v1/itgc/sod-matrix";
+    private static final String CONTROL_RUNS = "/api/v1/itgc/control-runs";
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
     private final CorebankEnvironment environment;
@@ -32,6 +33,21 @@ public final class ItgcClient {
 
     public Response sodMatrixAs(String username) {
         return client.get(CorebankEnvironment.ITGC_CONTROLS, SOD_MATRIX, client.bearer(username));
+    }
+
+    /** The runs of one control, newest first, through the gateway. */
+    public Response controlRunsAs(String username, String controlId) {
+        return client.get(CorebankEnvironment.GATEWAY, CONTROL_RUNS + "?control=" + controlId,
+                client.bearer(username));
+    }
+
+    public Response controlRunAs(String username, String runId) {
+        return client.get(CorebankEnvironment.GATEWAY, CONTROL_RUNS + "/" + runId, client.bearer(username));
+    }
+
+    /** Every finding with its state, through the gateway. */
+    public Response findingsAs(String username) {
+        return client.get(CorebankEnvironment.GATEWAY, "/api/v1/itgc/findings", client.bearer(username));
     }
 
     /** A path behind the gateway, read with itgc-controls' own token. */
