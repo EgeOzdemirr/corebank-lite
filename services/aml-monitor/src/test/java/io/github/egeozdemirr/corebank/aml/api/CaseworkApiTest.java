@@ -23,6 +23,7 @@ import io.github.egeozdemirr.corebank.aml.application.GatherEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.KeepEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
 import io.github.egeozdemirr.corebank.aml.application.RecordCaseStepService;
+import io.github.egeozdemirr.corebank.aml.application.RecordPartyNameRefusalService;
 import io.github.egeozdemirr.corebank.aml.application.RevealCaseDataService;
 import io.github.egeozdemirr.corebank.aml.application.RevealEvidenceKeyService;
 import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
@@ -470,6 +471,11 @@ class CaseworkApiTest {
         KeepEvidenceService.class, RevealEvidenceKeyService.class, RecordCaseStepService.class,
         CheckNoteService.class})
     static class Configuration {
+
+        @Bean
+        RecordPartyNameRefusalService partyNameRefusals() {
+            return new RecordPartyNameRefusalService(refusal -> { }, refusal -> { });
+        }
 
         @Bean
         InMemoryCasework inMemoryCasework() {

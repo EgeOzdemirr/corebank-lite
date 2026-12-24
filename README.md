@@ -298,7 +298,7 @@ that every container runs the image just built.
 ### Stop and clean up
 
 ```bash
-docker compose stop        # stops everything; `docker compose up -d --wait` starts it again with its data
+docker compose stop        # stops everything; `docker compose up -d --wait --no-recreate` starts it again with its data
 ```
 
 ```bash
@@ -341,7 +341,7 @@ kind delete cluster --name corebank-lite
 ```
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --wait --no-recreate
 ```
 
 ### Inside the setup

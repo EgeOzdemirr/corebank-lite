@@ -74,6 +74,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.aml.evidence-key-revealed.v1` | `AmlEvidenceKeyRevealed` | account id (of the alert the case was opened with) | P4's own: someone was given the key of the notes or of the parties (`part`) in a case's evidence pack, with a reason code; never the key. Auditors are given the notes' only (ADR-0034) |
 | `banking.aml.evidence-key-destroyed.v1` | `AmlEvidenceKeyDestroyed` | account id (of the alert the case was opened with) | P4's own: one of those keys was destroyed at the end of its retention period, with the part, the outcome and the closure that decide when it was due; ITGC-DAT-01 reads it (ADR-0034) |
 | `banking.aml.case-record-deleted.v1` | `AmlCaseRecordDeleted` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: the whole record of a closed case or a dismissed alert was deleted 8 years after the decision; its id and both times, which ITGC-DAT-01 compares with the decision in the audit trail (ADR-0034) |
+| `banking.aml.party-name-refused.v1` | `AmlPartyNameRefused` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: a note was refused because it names a party, which confirms the name to its writer; who, the alert or the case, and when, never the name (ADR-0034) |
 | `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
@@ -131,6 +132,8 @@ The rules of ADR-0010, which audit-service and notification-service already foll
   `corebank_consumer_consuming` drops to 0 and the alarm `CorebankConsumerNotConsuming` fires after 5 minutes
   (ADR-0010, ADR-0018). The rule matches every service; Prometheus scrapes `aml-monitor`'s management port (8096),
   and its Kafka Streams application reports through the same gauge.
+- Stop aml-monitor before Kafka: a broker that stops while detection commits can leave a transaction open for good, and
+  detection then waits for it (ADR-0028).
 - Scheduled jobs run under ShedLock as a named system actor and report through `libs/jobs` (ADR-0008, ADR-0018).
 
 ## Access P4 has to be given
@@ -152,8 +155,10 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
 - Write on `banking.aml.evidence-pack-generated.v1`, `banking.aml.evidence-key-revealed.v1`,
   `banking.aml.evidence-key-destroyed.v1` and `banking.aml.case-record-deleted.v1`, where its outbox records the digest of
   each closed case's evidence, who was given its keys, and when the keys and the whole record went (ADR-0034);
-- Write on `banking.aml.alert-triage.v1`, `banking.aml.cases.v1` and `banking.aml.personal-data-revealed.v1`, where its
-  outbox records what is decided about alerts and cases and who opened their personal data (ADR-0032). ITGC-APP-02 tests second approvers on the cases topic.
+- Write on `banking.aml.alert-triage.v1`, `banking.aml.cases.v1` and `banking.aml.personal-data-revealed.v1`, where
+  its outbox records what is decided about alerts and cases and who opened their personal data (ADR-0032). Write on
+  `banking.aml.party-name-refused.v1` for the notes refused for naming a party (ADR-0034). ITGC-APP-02 tests second
+  approvers on the cases topic.
 
 Its party hold (ADR-0030) reads `banking.transfers.posted.v1` as well, in the group `corebank.aml-monitor.party-hold`;
 the topic and the prefix are granted above, so it needs no grant of its own. It holds every transfer's IBANs and

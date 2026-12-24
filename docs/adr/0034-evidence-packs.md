@@ -184,9 +184,13 @@ and amounts, and a pack holds no free text.
   too: **the name of a third person**, whom nothing here knows; one word of a party's name, such as the surname alone; a
   Turkish suffix written without its apostrophe; and a name this service did not connect with the alert when the
   note was written, above all the sender's of an incoming transfer: P1's events name the beneficiary only.
-- **A refused note confirms a guess.** An analyst who writes a name into a note learns whether it is a party's, without
-  the recorded opening. The refusal is logged by its code only. Accepted: an analyst who takes the case on may open the
-  parties anyway, and the alternative, a warning instead of a refusal, would let the name in.
+- **A refused note confirms a guess, and is on record for it.** An analyst who writes a name into a note learns
+  whether it is a party's, without the opening and its reason. So every refusal is an `AmlPartyNameRefused` event in
+  the audit trail: who, the alert or the case, and when; never the name or the note. It has a transaction of its own,
+  because the refusal undoes the writer's, and without a record there is no answer but an error. Three of one person
+  within an hour fire `CorebankAmlPartyNamesTried`. What is left: the first two guesses raise no alarm, nor do slow
+  ones; the trail has them all. The count is kept in memory, so a restart of the service begins it again. A note that
+  is accepted tells its writer that the name is no party's as far as this service knows, and leaves only the note.
 - **A key that was given out can be kept.** Whoever was given one and stored it, with a copy of the pack, can read the
   file after the key was destroyed here. The audit trail says who was given it.
 - **A database backup holds the keys** until the backup is gone or the `AML_PII_KEYS` key that encrypted them is retired

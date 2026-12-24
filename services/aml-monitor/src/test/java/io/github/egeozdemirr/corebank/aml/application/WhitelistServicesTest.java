@@ -9,10 +9,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
+import io.github.egeozdemirr.corebank.aml.domain.casework.NoteSubject;
+import io.github.egeozdemirr.corebank.aml.domain.casework.PartyNameRefusal;
 import io.github.egeozdemirr.corebank.aml.domain.exception.DomainException;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListEntryDigest;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.ListedEntries;
+import io.github.egeozdemirr.corebank.aml.domain.staff.ActorId;
 import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
@@ -30,6 +33,7 @@ import io.github.egeozdemirr.corebank.aml.support.InMemoryWhitelist;
 import io.github.egeozdemirr.corebank.aml.support.MutableClock;
 import io.github.egeozdemirr.corebank.aml.support.TestWhitelist;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -47,8 +51,10 @@ class WhitelistServicesTest {
     private final ListedEntries inForce = new ListedEntries(ShippedLists.inForce());
     private final ListedEntries withoutLists = new ListedEntries(List.of());
     private final WhitelistRules rules = new WhitelistRules(new WhitelistValidity(VALIDITY_DAYS), NOTE_RETENTION);
+    private final List<PartyNameRefusal> refusals = new ArrayList<>();
     private final ProposeWhitelistEntryService proposals = new ProposeWhitelistEntryService(whitelist, whitelist,
-            new RecordWhitelistProposalService(whitelist, ConfiguredNameMatching.noteCheck(whitelist), whitelist),
+            new RecordWhitelistProposalService(whitelist, 
+                    ConfiguredNameMatching.noteCheck(whitelist, refusals::add), whitelist),
             inForce, rules, clock);
     private final DecideWhitelistEntryService decisions = new DecideWhitelistEntryService(whitelist, whitelist,
             inForce, clock);
@@ -151,12 +157,18 @@ class WhitelistServicesTest {
 
     @Test
     void aNoteThatNamesTheAlertsParty_isRefused_andNothingIsProposed() {
-        AlertId alert = whitelist.alertOn(TestWhitelist.subject());
+        WhitelistSubject matched = TestWhitelist.subject();
+        AlertId alert = whitelist.alertOn(matched);
         whitelist.nameParty(alert, new PartyName("Passport Shows"));
 
         assertRefused("NOTE_NAMES_PARTY", () -> propose(alert, VALIDITY_DAYS));
 
         assertThat(whitelist.changes()).isEmpty();
+        assertThat(refusals).singleElement().satisfies(refusal -> {
+            assertThat(refusal.writer()).isEqualTo(ActorId.of(ANALYST));
+            assertThat(refusal.subject()).isEqualTo(new NoteSubject.OfAlert(alert,
+                    matched.match().account()));
+        });
     }
 
     @Test

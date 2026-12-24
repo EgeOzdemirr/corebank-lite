@@ -1,7 +1,9 @@
 package io.github.egeozdemirr.corebank.aml.support;
 
 import io.github.egeozdemirr.corebank.aml.application.CheckNoteService;
+import io.github.egeozdemirr.corebank.aml.application.PartyNameRefusals;
 import io.github.egeozdemirr.corebank.aml.application.PartyNames;
+import io.github.egeozdemirr.corebank.aml.application.RecordPartyNameRefusalService;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.NameMatcher;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.NameNormaliser;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.Similarity;
@@ -22,7 +24,13 @@ public final class ConfiguredNameMatching {
 
     /** The check of notes against the names somebody knows (ADR-0034). */
     public static CheckNoteService noteCheck(PartyNames names) {
-        return new CheckNoteService(names, new PartyNameCheck(new ConfiguredNameMatching().normaliser()));
+        return noteCheck(names, refusal -> { });
+    }
+
+    /** The same check, with where it announces the notes it refuses. */
+    public static CheckNoteService noteCheck(PartyNames names, PartyNameRefusals refusals) {
+        return new CheckNoteService(names, new PartyNameCheck(new ConfiguredNameMatching().normaliser()),
+                new RecordPartyNameRefusalService(refusals, refusal -> { }));
     }
 
     public NameMatcher matcher() {

@@ -20,7 +20,8 @@ groups:
       # trail or not notified. A consumer that Kafka refuses waits and retries every 10 seconds
       # (corebank.consumers.auth-retry-interval) and continues from its committed offset once Kafka accepts it, as after
       # a recreated broker once kafka-init has run (about a minute locally); five minutes leaves room for that. A
-      # stopped consumer stays at 0 until the service restarts. A service that does not answer at all is
+      # stopped consumer stays at 0 until the service restarts. A Kafka Streams application also stays at 0 while it waits
+      # for a transaction that nobody will finish (ADR-0028), which only an operator can end. A service that does not answer at all is
       # CorebankServiceDown's.
       - alert: CorebankConsumerNotConsuming
         expr: max by (service, instance, listener, consumer) (corebank_consumer_consuming) == 0
@@ -29,4 +30,4 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $labels.service }}'s Kafka consumer {{ $labels.consumer }} is not consuming"
-          description: "{{ $labels.consumer }} of {{ $labels.service }} ({{ $labels.instance }}) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped."
+          description: "{{ $labels.consumer }} of {{ $labels.service }} ({{ $labels.instance }}) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped. If the log repeats 'Restoration in progress' with the same position, a transaction hangs and no restart helps (ADR-0028): in the Kafka container, kafka-transactions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties find-hanging --broker-id 1 --max-transaction-timeout 1 lists it; run the same command with abort --topic <topic> --partition <partition> --start-offset <start offset> for every line (docs/inside-the-setup.md, A transaction that hangs)."

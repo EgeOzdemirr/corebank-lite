@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.domain.staff;
 
-import static org.assertj.core.api.Assertions.assertThatNoException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
+
 
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyName;
 import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
@@ -32,10 +32,8 @@ class PartyNameCheckTest {
             Örnektaş              | Invoices of ÖRNEKTAŞ A.Ş. cover the whole amount.
             Örnektaş              | Faturalar Örnektaş'ın kayıtlarıyla uyuşuyor.
             """)
-    void aNoteWithAPartysName_isRefused_withoutRepeatingIt(String party, String text) {
-        assertThatThrownBy(() -> check(text, party)).isInstanceOf(InvalidNoteException.class)
-                .hasMessage("The note must not contain the name of a party of the alert or the case; write their "
-                        + "part in it, such as the customer or the beneficiary");
+    void aPartysName_isFoundInANote(String party, String text) {
+        assertThat(namesParty(text, party)).isTrue();
     }
 
     /** The last three are known limits: one word of a name, a name taken apart, and a suffix without an apostrophe. */
@@ -51,19 +49,19 @@ class PartyNameCheckTest {
             Ahmet Yılmaz          | Sözleşmeyi Ahmet Yılmazın imzaladığı görüldü.
             """)
     void otherNotes_areFine(String party, String text) {
-        assertThatNoException().isThrownBy(() -> check(text, party));
+        assertThat(namesParty(text, party)).isFalse();
     }
 
     @Test
-    void everyPartyCounts_andAnAlertWithoutAKnownNameRefusesNothing() {
+    void everyPartyCounts_andWithoutAKnownNameNothingIsFound() {
         JustificationNote note = JustificationNote.of("The contract was signed by Zeynep Örnek in March.");
 
-        assertThatThrownBy(() -> check.requireNoneIn(note, List.of(new PartyName("Ahmet Yılmaz"),
-                new PartyName("Zeynep Örnek")))).isInstanceOf(InvalidNoteException.class);
-        assertThatNoException().isThrownBy(() -> check.requireNoneIn(note, List.of()));
+        assertThat(check.findsOneOf(List.of(new PartyName("Ahmet Yılmaz"), new PartyName("Zeynep Örnek")), note))
+                .isTrue();
+        assertThat(check.findsOneOf(List.of(), note)).isFalse();
     }
 
-    private void check(String text, String party) {
-        check.requireNoneIn(JustificationNote.of(text), List.of(new PartyName(party)));
+    private boolean namesParty(String text, String party) {
+        return check.findsOneOf(List.of(new PartyName(party)), JustificationNote.of(text));
     }
 }

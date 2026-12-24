@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.casework;
 
 import io.github.egeozdemirr.corebank.aml.application.ClosureBacklog;
+import io.github.egeozdemirr.corebank.aml.application.PartyNameRefusalWatch;
 import io.github.egeozdemirr.corebank.aml.application.ReviewSample;
 import io.github.egeozdemirr.corebank.aml.domain.casework.PartyRetention;
 import io.github.egeozdemirr.corebank.aml.domain.casework.RecordRetention;
@@ -12,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 
 /** Triage and cases (ADR-0032). */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(CaseworkProperties.class)
+@EnableConfigurationProperties({CaseworkProperties.class, PartyNameRefusalProperties.class})
 class CaseworkConfig {
 
     @Bean
@@ -24,6 +25,12 @@ class CaseworkConfig {
     CaseworkMetrics caseworkMetrics(ClosureBacklog backlog, Clock clock, CaseworkProperties properties,
                                     MeterRegistry meters) {
         return new CaseworkMetrics(backlog, clock, properties.closureApprovalAlertAfter(), meters);
+    }
+
+    @Bean
+    PartyNameRefusalWatch partyNameRefusalWatch(PartyNameRefusalProperties properties, Clock clock,
+                                                MeterRegistry meters) {
+        return new PartyNameRefusalMetrics(properties, clock, meters);
     }
 
     @Bean

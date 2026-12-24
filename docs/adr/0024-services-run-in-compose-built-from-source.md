@@ -166,3 +166,13 @@ recreation covers, and nothing else depends on them.
   the services, and the panel's settings. Its images are built with the Maven repository of the dependencies job as
   the named build context `maven-seed` (`compose.ci.yml`, an empty stage of the root `Dockerfile` otherwise), so it
   downloads nothing from Maven Central (ADR-0017).
+
+## Amendment: a stopped stack starts with --no-recreate (2026-12-24)
+
+`docker compose stop` keeps Kafka's log in its container, and `docker compose up -d --wait` was said to start it
+again. Compose before 2.39 does not always do that: it records the image a build made under the service's name and
+looks it up under the image's, so the first start on a machine labels the container with no image, and an update that
+changes the image with the earlier one. The next `up` takes the container for outdated and makes a new one, and
+Kafka's events are gone. CI runs 2.38.2; its smoke test had passed all the same, because it did not compare the
+containers. README now starts a stopped stack with `--no-recreate`, and the test does the same and fails if Kafka's
+container is another one. The update command is unchanged: it makes new containers on purpose.

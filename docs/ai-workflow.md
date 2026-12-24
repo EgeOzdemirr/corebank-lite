@@ -1849,3 +1849,16 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   the API still opened the same notes to them for any reason; a test even pinned that. The AI had named the difference as
   a remark instead of closing it. **Decided by** the owner: the same data, the same rule. The rule is now part of who
   reads (`DataReader`), not of one endpoint.
+- **A test that stopped Kafka alone (P4, 2026-12-24).** The compose smoke test stopped only Kafka and called it "as
+  after a stop of the whole stack". With detection running that can leave a transaction open for good, and one CI run
+  in many raised no alert. The AI's first proposal, to stop aml-monitor first during an update, would not have helped,
+  because an update throws Kafka's log away. The owner asked for the cause to be proven before anything was fixed and
+  suspected that Kafka had been killed after 10 seconds; its log showed an orderly stop. **Found by** repeating the
+  stop outside Docker until it happened again.
+- **A refusal that answers a question (P4, 2026-12-24).** Refusing notes that name a party told the writer that a
+  guessed name was right, without a trace; the AI had listed it as an accepted limit. **Decided by** the owner: what
+  works like an opening is recorded like one.
+- **A start that threw Kafka's log away (P4, 2026-12-24).** README and the smoke test said that `docker compose up`
+  after a stop keeps Kafka's data. With CI's Compose 2.38.2 it made a new container, and the test's message still said
+  "on its own storage". **Caught by** the same test once aml-monitor was stopped too: it started without its topics
+  and raised no alert. The AI had tried the stop order only with its own newer Compose, where the fault is fixed.

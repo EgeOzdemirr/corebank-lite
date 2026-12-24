@@ -219,6 +219,13 @@ class WhitelistIT {
 
         assertThat(jdbc.sql("SELECT count(*) FROM sanctions_whitelist WHERE account_id = ?").param(account)
                 .query(Integer.class).single()).isZero();
+        assertThat(published(EventCatalog.AML_PARTY_NAME_REFUSED_V1.topic(), account.toString(), 1))
+                .as("the refusal, which confirms the name, outlives the proposal it undid").singleElement()
+                .satisfies(refusal -> {
+                    assertThat(contracts.validate(EventCatalog.AML_PARTY_NAME_REFUSED_V1, refusal)).isEmpty();
+                    assertThat(refusal).contains("\"alertId\":\"" + alert + "\"", ANALYST.value())
+                            .doesNotContain("Passport");
+                });
     }
 
     @Test

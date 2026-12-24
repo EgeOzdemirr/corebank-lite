@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-party-name-refused.v1.json",
+  "title": "AmlPartyNameRefused v1",
+  "description": "Published to banking.aml.party-name-refused.v1 when a note is refused because it names a party of the alert or the case it was written about (ADR-0034). The refusal tells its writer that the name is a party's, so it is recorded like an opening. The envelope's actorUserId is who wrote the note. Partition key: the account of the alert; for a case, of the alert it was opened with. Identifiers and the time only: never the name, never the note.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlPartyNameRefusedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "AmlPartyNameRefused"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlPartyNameRefusedPayloadV1",
+      "type": "object",
+      "properties": {
+        "alertId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The alert the note was written about; null if it was written about a case."
+        },
+        "caseId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "description": "The case the note was written about; null if it was written about an alert."
+        },
+        "refusedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the note was refused."
+        }
+      },
+      "required": [
+        "alertId",
+        "caseId",
+        "refusedAt"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "alertId": {
+              "type": "string"
+            },
+            "caseId": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "alertId": {
+              "type": "null"
+            },
+            "caseId": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

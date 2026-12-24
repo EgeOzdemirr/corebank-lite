@@ -27,3 +27,17 @@ groups:
         annotations:
           summary: "{{ $labels.service }} lost the parties of alerted transfers"
           description: "In the last 24 hours the parties of at least one alerted transfer were gone before they could be kept; the transfer is marked UNAVAILABLE in aml_alert_party. Its WARN log line names each transfer id. Look them up in the source system (transfer-service) and find why the hold ran out: a consumer or Kafka Streams down for hours."
+
+      # One person's notes were refused again and again because they name a party (ADR-0034). A refusal tells the writer
+      # that the name is right, without the opening and the reason a reveal needs. One or two are slips; the limit is
+      # corebank.aml.party-name-refusals.alert-from within its window (three within an hour). The gauge never says whose
+      # notes they were. The alert stays for a day, as the dead-letter alert does.
+      - alert: CorebankAmlPartyNamesTried
+        expr: |
+          max by (service) (max_over_time(aml_party_name_refusals_most_by_one_person[1d]))
+            >= on (service) max by (service) (aml_party_name_refusals_alert_from)
+        labels:
+          severity: warning
+        annotations:
+          summary: "Somebody at {{ $labels.service }} may be trying names of parties in notes"
+          description: "Within an hour {{ $value }} notes of one person were refused because they name a party of the alert or case, and every refusal confirms the name. The audit trail's AmlPartyNameRefused events of the last 24 hours say who it was and on which alerts or cases; ask them why."
