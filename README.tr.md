@@ -277,37 +277,35 @@ yazar.
 ### `git pull` sonrası güncelleme
 
 ```bash
-scripts/update-env.sh
-docker compose build
-docker compose stop
-docker compose up -d --build --force-recreate --wait
+scripts/update-stack.sh --with-env
 ```
 
-`scripts/update-env.sh`, bütün servislerin PostgreSQL'in tek kullanıcısını kullandığı ADR-0029 öncesi bir `.env`'i
-servis başına role taşır: yönetici anahtarları o kullanıcının adını ve parolasını, her `*_DB_USERNAME` ve
-`*_DB_PASSWORD` de servisin rolünü ve yeni bir rastgele parolayı alır. Değeri olmayan `AML_PII_KEYS` ve
-`AML_IBAN_INDEX_KEY` anahtarlarına (ADR-0030) rastgele anahtar, `COREBANK_AML_USER_PASSWORD`'e (ADR-0028) rastgele
-parola verir, değeri olan bir anahtarı asla değiştirmez.
-`.env`'i yerinde değiştirir (deponun dışında bir kopyasını saklayın), hiçbir parolayı ya da anahtarı yazmaz ve `.env`
+`--with-env` ile betik önce, tek başına da çalıştırılabilen `scripts/update-env.sh`'ı çalıştırır. O, bütün servislerin
+PostgreSQL'in tek kullanıcısını kullandığı ADR-0029 öncesi bir `.env`'i servis başına role taşır: yönetici anahtarları
+o kullanıcının adını ve parolasını, her `*_DB_USERNAME` ve `*_DB_PASSWORD` de servisin rolünü ve yeni bir rastgele
+parolayı alır. Değeri olmayan `AML_PII_KEYS` ve `AML_IBAN_INDEX_KEY` anahtarlarına (ADR-0030) rastgele anahtar,
+`COREBANK_AML_USER_PASSWORD`'e (ADR-0028) rastgele parola verir, değeri olan bir anahtarı asla değiştirmez. `.env`'i
+yerinde değiştirir (deponun dışında bir kopyasını saklayın), hiçbir parolayı ya da anahtarı yazmaz ve `.env`
 değişiklik gerektirmiyorsa hiçbir şey yapmaz. Ardından `postgres-databases` rolleri oluşturur ve her birine kendi
 veritabanını, bütün satırlarıyla devreder.
 
-Bu komut çalışan bir sistemi günceller ve veri volume'lerini korur: compose değişeni yeniden derler ve her konteyneri
-bu sürümün imaj ve ayarlarıyla yeniden oluşturur. Önce durdurulur, çünkü aml-monitor'ün tespiti çalışırken Kafka
-durmamalıdır (ADR-0028); tek başına `up --force-recreate` tam olarak bunu yapardı. `--force-recreate` gereklidir: Docker Compose 2.38 servislerin
-imajlarını yeniden derledi ama konteynerlerini eski imajlarla çalışır bıraktı, yani eski kod çalıştı (Compose 5.8
-onları yeniden oluşturdu). Kafka, Redis ve Keycloak, deponun script'lerini ve realm'ini içeren küçük imajlarla çalışır
-(`infra/kafka`, `infra/redis`, `infra/keycloak`); yani değişen bir script ya da realm yeni imajın parçasıdır
-(ADR-0024). Prometheus, Grafana ve blackbox exporter ayarlarını başlarken `infra/`'dan okur. Kafka'nın
-olayları, tüketici offset'leri ve dead letter'ları bir volume'dedir (ADR-0025); tespitin durumuyla birlikte güncellemeden
-sonra da kalırlar. CI'daki "Compose upgrade test" önceki sürümü demo verisiyle başlatır, bu komutları üzerinde çalıştırır
-ve her konteynerin az önce derlenen imajı çalıştırdığını, Kafka'nın hiçbir şey kaybetmediğini ve güncellemeden önce
-başlayan bir örüntünün hâlâ alarm ürettiğini denetler.
+Betik ardından çalışan sistemi günceller ve veri volume'lerini korur: değişeni eski konteynerler çalışırken derler,
+onları durdurur ve her birini bu sürümün imaj ve ayarlarıyla yeniden oluşturur. Durdurma ayrı bir adımdır, çünkü
+aml-monitor'ün tespiti çalışırken Kafka durmamalıdır (ADR-0028); tek başına `docker compose up --force-recreate` tam
+olarak bunu yapardı. Yeniden oluşturma gereklidir: Docker Compose 2.38 servislerin imajlarını yeniden derledi ama
+konteynerlerini eski imajlarla çalışır bıraktı, yani eski kod çalıştı (Compose 5.8 onları yeniden oluşturdu). Kafka,
+Redis ve Keycloak, deponun script'lerini ve realm'ini içeren küçük imajlarla çalışır (`infra/kafka`, `infra/redis`,
+`infra/keycloak`); yani değişen bir script ya da realm yeni imajın parçasıdır (ADR-0024). Prometheus, Grafana ve
+blackbox exporter ayarlarını başlarken `infra/`'dan okur. Kafka'nın olayları, tüketici offset'leri ve dead letter'ları
+bir volume'dedir (ADR-0025); tespitin durumuyla birlikte güncellemeden sonra da kalırlar. CI'daki "Compose upgrade
+test" önceki sürümü demo verisiyle başlatır, bu komutu üzerinde çalıştırır ve her konteynerin az önce derlenen imajı
+çalıştırdığını, Kafka'nın hiçbir şey kaybetmediğini ve güncellemeden önce başlayan bir örüntünün hâlâ alarm ürettiğini
+denetler.
 
 ### Durdurma ve temizleme
 
 ```bash
-docker compose stop        # her şeyi durdurur; `docker compose up -d --wait` verisiyle yeniden başlatır
+docker compose stop        # her şeyi durdurur; `docker compose up -d --wait --no-recreate` verisiyle yeniden başlatır
 ```
 
 ```bash
@@ -352,7 +350,7 @@ kind delete cluster --name corebank-lite
 ```
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --wait --no-recreate
 ```
 
 ### Kurulumun içi

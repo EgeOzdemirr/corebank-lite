@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Upgrades a running system the way a developer does after "git pull": starts the given earlier revision with docker
 # compose and loads its demo data, then checks out the revision this script was started from and runs its
-# compose-smoke.sh over the running containers, which updates them with README's update commands and checks everything,
-# including that every container runs
-# the image just built. A container compose leaves running although what configures it changed fails here, as Kafka did
-# after the ACLs came (a changed bind-mounted script). Both revisions run in this working tree: compose recreates a
-# container whose bind mount comes from another directory, so a second checkout would hide exactly such a fault.
+# compose-smoke.sh over the running containers, which updates them with README's update command (update-stack.sh
+# --with-env) and checks everything, including that every container runs the image just built. A container compose
+# leaves running although what configures it changed fails here, as Kafka did after the ACLs came (a changed
+# bind-mounted script). Both revisions run in this working tree: compose recreates a container whose bind mount comes
+# from another directory, so a second checkout would hide exactly such a fault.
 #
-# Between the two it runs this revision's scripts/update-env.sh, as README's update says, so a .env of the earlier
-# revision's kind is moved first (ADR-0029); afterwards the accounts the earlier revision stored must still be there and
-# readable with account-service's own role.
+# --with-env runs this revision's scripts/update-env.sh first, so a .env of the earlier revision's kind is moved
+# (ADR-0029); afterwards the accounts the earlier revision stored must still be there and readable with
+# account-service's own role.
 #
 # What Kafka held must be there too (kafka-continuity.sh, ADR-0025): events, dead letters, offsets, a pattern begun
 # before the update and the sanctions whitelist. At the end Kafka loses its volume, and the whitelist must come back from
@@ -59,9 +59,8 @@ main() {
   # The commit, not the branch: a branch may have moved meanwhile, and CI starts on a detached merge commit.
   git checkout --quiet --detach "$start_commit"
   [[ "$(git rev-parse HEAD)" == "$start_commit" ]] || fail "could not check out $start_commit again"
-  scripts/update-env.sh
   echo "upgrading to $start_commit with compose-smoke.sh"
-  scripts/compose-smoke.sh
+  scripts/compose-smoke.sh --with-env
   check_accounts_kept "$accounts_before"
   if [[ "$kafka_on_volume" == true ]]; then
     kafka_continuity kept

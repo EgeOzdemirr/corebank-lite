@@ -273,36 +273,34 @@ users' one.
 ### Update after `git pull`
 
 ```bash
-scripts/update-env.sh
-docker compose build
-docker compose stop
-docker compose up -d --build --force-recreate --wait
+scripts/update-stack.sh --with-env
 ```
 
-`scripts/update-env.sh` moves a `.env` from before ADR-0029, when every service used PostgreSQL's one user, to a role
-per service: the administrator keys get that user's name and password, and every `*_DB_USERNAME` and `*_DB_PASSWORD`
-gets the service's role and a new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030)
-random keys, and `COREBANK_AML_USER_PASSWORD` (ADR-0028) a random password, if they have no value, and never replaces
-a key that has one. It changes `.env` in place (keep a copy
-outside the repository), prints no password or key, and does nothing when the `.env` needs no change.
-`postgres-databases` then creates the roles and hands each its database, with every row kept.
+With `--with-env` the script first runs `scripts/update-env.sh`, which can also run on its own. That one moves a
+`.env` from before ADR-0029, when every service used PostgreSQL's one user, to a role per service: the administrator
+keys get that user's name and password, and every `*_DB_USERNAME` and `*_DB_PASSWORD` gets the service's role and a
+new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030) random keys, and
+`COREBANK_AML_USER_PASSWORD` (ADR-0028) a random password, if they have no value, and never replaces a key that has
+one. It changes `.env` in place (keep a copy outside the repository), prints no password or key, and does nothing when
+the `.env` needs no change. `postgres-databases` then creates the roles and hands each its database, with every row
+kept.
 
-This updates a running system and keeps its data volumes: compose rebuilds what changed and recreates every container
-from this revision's images and settings. The stop comes first because Kafka must not stop while aml-monitor's
-detection runs (ADR-0028); `up --force-recreate` alone would do exactly that. `--force-recreate` is needed: Docker Compose 2.38 rebuilt the services'
-images but left their containers running the old ones, so they ran the old code (Compose 5.8 recreated them). Kafka,
-Redis and Keycloak run small images with the repository's scripts and realm inside (`infra/kafka`, `infra/redis`,
-`infra/keycloak`), so a changed script or realm is part of the new image (ADR-0024); Prometheus, Grafana and the
-blackbox exporter read their settings from `infra/` when they start. Kafka's
-events, consumer offsets and dead letters are in a volume (ADR-0025) and outlive the update, detection's state with them.
-CI's "Compose upgrade test" starts the previous revision with its demo data, runs these commands over it and checks
-that every container runs the image just built, that Kafka lost nothing and that a pattern begun before the update still
-raises its alert.
+Then it updates the running system and keeps its data volumes: it builds what changed while the old containers still
+run, stops them, and recreates every one from this revision's images and settings. The stop is a step of its own
+because Kafka must not stop while aml-monitor's detection runs (ADR-0028), which `docker compose up --force-recreate`
+alone would do. Recreating is needed: Docker Compose 2.38 rebuilt the services' images but left their containers
+running the old ones, so they ran the old code (Compose 5.8 recreated them). Kafka, Redis and Keycloak run small
+images with the repository's scripts and realm inside (`infra/kafka`, `infra/redis`, `infra/keycloak`), so a changed
+script or realm is part of the new image (ADR-0024); Prometheus, Grafana and the blackbox exporter read their settings
+from `infra/` when they start. Kafka's events, consumer offsets and dead letters are in a volume (ADR-0025) and
+outlive the update, detection's state with them. CI's "Compose upgrade test" starts the previous revision with its
+demo data, runs this command over it and checks that every container runs the image just built, that Kafka lost
+nothing and that a pattern begun before the update still raises its alert.
 
 ### Stop and clean up
 
 ```bash
-docker compose stop        # stops everything; `docker compose up -d --wait` starts it again with its data
+docker compose stop        # stops everything; `docker compose up -d --wait --no-recreate` starts it again with its data
 ```
 
 ```bash
@@ -346,7 +344,7 @@ kind delete cluster --name corebank-lite
 ```
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --wait --no-recreate
 ```
 
 ### Inside the setup
