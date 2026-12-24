@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 /** A realm role as Keycloak names it, such as TRANSFER_APPROVE. */
 public record RoleName(String value) {
 
-    private static final Pattern FORMAT = Pattern.compile("[A-Z][A-Z0-9]*(_[A-Z0-9]+)*");
+    /** Possessive, so that a long value is refused without backtracking. */
+    private static final Pattern FORMAT = Pattern.compile("[A-Z][A-Z0-9]*+(?:_[A-Z0-9]++)*+");
 
     public RoleName {
         Objects.requireNonNull(value, "value");
