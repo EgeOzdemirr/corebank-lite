@@ -1,9 +1,9 @@
 # The whole system for local runs: infrastructure, the six services of P1, P4's aml-monitor and itgc-controls (ADR-0024).
-# Values come from .env (copy .env.example); nothing secret lives here. `docker compose up -d --build --wait` builds the services
-# from source and returns once everything is healthy. Every published port listens on the host's loopback interface
-# only (127.0.0.1): nothing here is reachable from the local network. Containers reach each other by service name over
-# the networks at the end of this file, and only the gateway reaches the services; a service run on the host instead
-# (from the IDE) uses localhost.
+# Values come from .env (copy .env.example); nothing secret lives here. `docker compose up -d --build --wait` builds the
+# services from source and returns once everything is healthy. Every published port listens on the host's loopback
+# interface only (127.0.0.1): nothing here is reachable from the local network. Containers reach each other by service
+# name over the networks at the end of this file, and only the gateway reaches the services; a service run on the host
+# instead (from the IDE) uses localhost.
 name: corebank-lite
 
 # Settings every service shares; none of them is a secret.

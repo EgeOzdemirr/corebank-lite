@@ -146,6 +146,7 @@ flowchart LR
     gateway --> audit
     gateway --> openBanking
     gateway -->|/api/v1/aml| aml
+    gateway -->|/api/v1/itgc| itgc
     transfer -. gRPC .-> account
     openBanking -. gRPC sorguları .-> account
     openBanking -. gRPC ödeme başlatma .-> transfer
@@ -191,7 +192,7 @@ flowchart LR
 | `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için müşteri rızaları: üçüncü taraflar ve müşteriler için rıza API'si, onayda account-service ile sahiplik denetimi, süre dolum işi, verilen ve kapanan rızaların yayınlanması, her okumada rızaya ve account-service'e yeniden bakılan hesap bilgisi (hesaplar, bakiyeler, hareketler) ve ödeme başlatma: müşterinin onayladığı ödemeler transfer-service'in ödeme başlatma API'si üzerinden havaleye dönüşür, canlı izlenir; alıcı bilgisi şifrelenir ve ödeme kesinleşince silinir (ADR-0026) |
 | `frontend/panel` | bitti | Personel için yönetim paneli: ayrıcalıksız (root olmayan) kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
 | `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur, geçersiz olayları dead-letter topic'ine gönderir ve R01-R06 kurallarının (parçalı işlem, hızlı geçiş, uyuyan ve yeni hesap, yaptırım taraması, gidiş-dönüş) alarmlarını kural sürümleriyle üretip saklar, her müşterinin risk skorunu dökümüyle tutar; AML personeli (`AML_ANALYST`, `AML_SUPERVISOR`) bunları gateway üzerinden okur. Yanlış bir yaptırım eşleşmesi beyaz listeye alınabilir: analist önerir, süpervizör onaylar, sonraki eşleşmeler bastırılmış olarak kaydedilir; bir liste değişince bütün hesap sahipleri yeniden taranır (ADR-0031). Bir alarmı ya tek analist gerekçeyle reddeder (retlerin bir örneklemi incelenir; yaptırım alarmı böyle reddedilemez) ya da alarm vakaya dönüşür; vakanın kapanışını, vakada çalışmamış bir süpervizör onaylar (ADR-0032); taraflar maskeli gösterilir, açık değerler yalnız kayda geçen bir gerekçeyle açılır. Bir vaka şüpheli işlem bildirimi taslağıyla da kapanabilir; taslak simülasyondur, hiçbir yere gönderilmez. Her kapanış, özeti denetim izinde duran bir kanıt paketi (PDF ve CSV) bırakır (ADR-0034). AML personeli bunların hepsini panelden yapar |
-| `services/itgc-controls` | planlandı (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsız, kanıt paketleriyle (ADR-0028) |
+| `services/itgc-controls` | yapılıyor (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsızdır: servis onları okur ve yalnız kendi veritabanına yazar (ADR-0033). Şimdilik sürümlü görevler ayrılığı matrisini sunar; kontroller ve kanıt paketleri sırayla gelir |
 | `tools/synthetic-generator` | yapılıyor (P4) | Etiketli şüpheli örüntüler içeren sentetik olaylar; P4 P1 olmadan çalışır ve ölçülür (ADR-0028). Şemalara göre denetlenen ve aynı seed için hep aynı olan hesap açılışları ve gerçekleşen transferler üretir; parçalı işlem, hızlı geçiş, uyuyan hesap ve yeni hesap örüntülerini ve bunların "neredeyse" örneklerini dosyaya ya da Kafka'ya yazar |
 | `infra/k8s` | bitti | Servislerin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
 | `e2e-tests` | bitti | Bütün sistemin konteyner olarak uçtan uca testleri ve tarayıcıda panel (`-Pe2e`) |
@@ -217,6 +218,7 @@ grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(openssl rand -h
 grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^OPEN_BANKING_DB_PASSWORD=." .env || echo "OPEN_BANKING_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^AML_DB_PASSWORD=." .env || echo "AML_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^ITGC_DB_PASSWORD=." .env || echo "ITGC_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
@@ -230,9 +232,11 @@ grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(opens
 grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^COREBANK_DEMO_USER_PASSWORD=." .env || echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^COREBANK_AML_USER_PASSWORD=." .env || echo "COREBANK_AML_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^COREBANK_ITGC_USER_PASSWORD=." .env || echo "COREBANK_ITGC_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^TRANSFER_SERVICE_CLIENT_SECRET=." .env || echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^OPEN_BANKING_SERVICE_CLIENT_SECRET=." .env || echo "OPEN_BANKING_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^DEMO_TPP_CLIENT_SECRET=." .env || echo "DEMO_TPP_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
+grep -q "^ITGC_CONTROLS_CLIENT_SECRET=." .env || echo "ITGC_CONTROLS_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^GRAFANA_ADMIN_PASSWORD=." .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_ADMIN_PASSWORD=." .env || echo "KAFKA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_ACCOUNT_SERVICE_PASSWORD=." .env || echo "KAFKA_ACCOUNT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
@@ -241,6 +245,7 @@ grep -q "^KAFKA_AUDIT_SERVICE_PASSWORD=." .env || echo "KAFKA_AUDIT_SERVICE_PASS
 grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATION_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_ITGC_CONTROLS_PASSWORD=." .env || echo "KAFKA_ITGC_CONTROLS_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
@@ -254,7 +259,8 @@ daha okunamaz (ADR-0014). Sonra her şeyi tek komutla başlatın:
 docker compose up -d --build --wait
 ```
 
-Bu komut servisleri (P1'in altı servisi ve P4'ün aml-monitor'ü) kaynaktan derler ve onları PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), sürümlü topic'ler,
+Bu komut servisleri (P1'in altı servisi ve P4'ün aml-monitor ile itgc-controls servisleri) kaynaktan derler
+ve onları PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), sürümlü topic'ler,
 Keycloak 26, geliştirme sertifikaları, Prometheus, Grafana, Jaeger ve yönetim paneliyle birlikte başlatır; hepsi
 sağlıklı olunca döner. Servisler Docker içinde kök `Dockerfile` ile derlenir (ADR-0024); ilk derleme Maven
 bağımlılıklarını bir derleme önbelleğine indirir ve birkaç dakika sürer, sonrakiler önbelleği kullanır. Her servis
@@ -266,6 +272,7 @@ olmasını bekler. [Demo](#demo) buradan itibaren sistemi adım adım gezdirir.
 | Yönetim paneli (personel) | <http://localhost:4200> | `checker1`, `reverser1`, `accountadmin1`, `auditor1` ve `COREBANK_DEMO_USER_PASSWORD`; AML personeli `amlanalyst1`, `amlsupervisor1` ve `COREBANK_AML_USER_PASSWORD` |
 | Gateway (istemcilerin API'si) | <http://localhost:8083> | bir demo kullanıcısının token'ı ([docs/inside-the-setup.md](docs/inside-the-setup.md) içinde Identity, İngilizce) |
 | AML API'si (`/api/v1/aml`, gateway üzerinden) | <http://localhost:8083> | `amlanalyst1`, `amlanalyst2` ya da `amlsupervisor1`'in `COREBANK_AML_USER_PASSWORD` ile alınan token'ı |
+| ITGC API'si (`/api/v1/itgc`, gateway üzerinden) | <http://localhost:8083> | `itgcreviewer1`'in `COREBANK_ITGC_USER_PASSWORD` ile alınan token'ı ya da `auditor1`'in token'ı |
 | Keycloak yönetim konsolu | <http://localhost:8180> | `admin` ve `KEYCLOAK_ADMIN_PASSWORD` (master realm) |
 | Grafana | <http://localhost:3000> | `admin` ve `GRAFANA_ADMIN_PASSWORD` |
 | Prometheus (alarm kuralları Alerts altında) | <http://localhost:9095> | - |
@@ -284,7 +291,8 @@ scripts/update-stack.sh --with-env
 PostgreSQL'in tek kullanıcısını kullandığı ADR-0029 öncesi bir `.env`'i servis başına role taşır: yönetici anahtarları
 o kullanıcının adını ve parolasını, her `*_DB_USERNAME` ve `*_DB_PASSWORD` de servisin rolünü ve yeni bir rastgele
 parolayı alır. Değeri olmayan `AML_PII_KEYS` ve `AML_IBAN_INDEX_KEY` anahtarlarına (ADR-0030) rastgele anahtar,
-`COREBANK_AML_USER_PASSWORD`'e (ADR-0028) rastgele parola verir, değeri olan bir anahtarı asla değiştirmez. `.env`'i
+`COREBANK_AML_USER_PASSWORD` (ADR-0028), `COREBANK_ITGC_USER_PASSWORD`, `ITGC_CONTROLS_CLIENT_SECRET` ve
+`KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033) anahtarlarına rastgele parola verir, değeri olan bir anahtarı asla değiştirmez. `.env`'i
 yerinde değiştirir (deponun dışında bir kopyasını saklayın), hiçbir parolayı ya da anahtarı yazmaz ve `.env`
 değişiklik gerektirmiyorsa hiçbir şey yapmaz. Ardından `postgres-databases` rolleri oluşturur ve her birine kendi
 veritabanını, bütün satırlarıyla devreder.
@@ -394,6 +402,7 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 - [ADR-0030: İşlem izlemede kişisel veri](docs/adr/0030-personal-data-in-transaction-monitoring.md)
 - [ADR-0031: Yayıncıların biçimlerinde sentetik listelerle yaptırım taraması](docs/adr/0031-sanctions-screening.md)
 - [ADR-0032: İkinci kişinin onayıyla alarm triyajı ve vakalar](docs/adr/0032-alert-triage-and-cases.md)
+- [ADR-0033: Denetlediği sistemlerden bağımsız BT genel kontrolleri](docs/adr/0033-independent-it-general-controls.md)
 - [ADR-0034: Özeti denetim izinde duran kanıt paketleri](docs/adr/0034-evidence-packs.md)
 
 Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
@@ -686,6 +695,6 @@ kullanıcı P1'in yığınında hiç yoktur) ve aml-monitor her olayı okuyana k
   dosyasından yükler.
 - Bir transferin alıcı adı bir kez, transfer işlendiğinde taranır. Sonradan bir liste değişirse hesap sahipleri yeniden
   taranır, geçmiş transferlerin alıcı adları taranmaz (ADR-0031).
-- `auditor1`, AML personeli dışındaki bütün demo kullanıcılarının paylaştığı demo parolasıyla girer. Bu yalnız demo
+- `auditor1`, AML personeli ve kontrol gözden geçireni dışındaki bütün demo kullanıcılarının paylaştığı demo parolasıyla girer. Bu yalnız demo
   içindir: bu rol yaptırım beyaz listesi kayıtlarının notlarını açabildiğinden, gerçek bir kurulumda denetçilerin
   kendi hesapları ve ikinci bir doğrulama adımı olur.

@@ -142,6 +142,7 @@ flowchart LR
     gateway --> audit
     gateway --> openBanking
     gateway -->|/api/v1/aml| aml
+    gateway -->|/api/v1/itgc| itgc
     transfer -. gRPC .-> account
     openBanking -. gRPC lookups .-> account
     openBanking -. gRPC payment initiation .-> transfer
@@ -187,7 +188,7 @@ flowchart LR
 | `services/open-banking-service` | done | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, account information (accounts, balances, transactions) checked again against the consent and account-service on every read, and payment initiation: payments the customer authorises become transfers through transfer-service's payment initiation API, followed live, with the payee encrypted and erased once final (ADR-0026) |
 | `frontend/panel` | done | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
 | `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, dead-letters invalid events, and raises and stores the alerts of rules R01-R06 (structuring, pass-through, dormant and new accounts, sanctions screening, round trips) with their rule versions, and keeps each customer's risk score with its breakdown, which AML staff (`AML_ANALYST`, `AML_SUPERVISOR`) read through the gateway. A false sanctions match can be whitelisted: an analyst proposes, a supervisor approves, and later matches are recorded as suppressed; when a list changes, every account holder is screened again (ADR-0031). An alert is dismissed by one analyst with a reason (a sample is reviewed; never a sanctions alert) or worked as a case, whose closure a supervisor who has not worked on it approves (ADR-0032); parties are shown masked and opened in full only for a recorded reason. A case may end in the draft of a suspicious transaction report, which is simulated and sent nowhere. A closure leaves an evidence pack (PDF and CSV) whose digest is in the audit trail (ADR-0034). AML staff do all of this in the panel |
-| `services/itgc-controls` | planned (P4) | IT general controls of P1 and of the monitoring, independent of what they test, with evidence packs (ADR-0028) |
+| `services/itgc-controls` | in progress (P4) | IT general controls of P1 and of the monitoring, independent of what they test: the service reads them and writes only to its own database (ADR-0033). So far it serves the versioned segregation of duties matrix; the controls and their evidence packs follow |
 | `tools/synthetic-generator` | in progress (P4) | Synthetic events with labelled suspicious patterns, so P4 runs and is measured without P1 (ADR-0028). It writes accounts and posted transfers, checked against the schemas and the same for a seed, with structuring, pass-through, dormant and new account patterns and their near misses, to files or to Kafka |
 | `infra/k8s` | done | Kustomize manifests of the services, run locally on kind (ADR-0027) |
 | `e2e-tests` | done | End-to-end tests of the whole system as containers, and the panel in a browser (`-Pe2e`) |
@@ -213,6 +214,7 @@ grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(openssl rand -h
 grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^OPEN_BANKING_DB_PASSWORD=." .env || echo "OPEN_BANKING_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^AML_DB_PASSWORD=." .env || echo "AML_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^ITGC_DB_PASSWORD=." .env || echo "ITGC_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
@@ -226,9 +228,11 @@ grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(opens
 grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^COREBANK_DEMO_USER_PASSWORD=." .env || echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^COREBANK_AML_USER_PASSWORD=." .env || echo "COREBANK_AML_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^COREBANK_ITGC_USER_PASSWORD=." .env || echo "COREBANK_ITGC_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^TRANSFER_SERVICE_CLIENT_SECRET=." .env || echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^OPEN_BANKING_SERVICE_CLIENT_SECRET=." .env || echo "OPEN_BANKING_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^DEMO_TPP_CLIENT_SECRET=." .env || echo "DEMO_TPP_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
+grep -q "^ITGC_CONTROLS_CLIENT_SECRET=." .env || echo "ITGC_CONTROLS_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
 grep -q "^GRAFANA_ADMIN_PASSWORD=." .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_ADMIN_PASSWORD=." .env || echo "KAFKA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_ACCOUNT_SERVICE_PASSWORD=." .env || echo "KAFKA_ACCOUNT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
@@ -237,6 +241,7 @@ grep -q "^KAFKA_AUDIT_SERVICE_PASSWORD=." .env || echo "KAFKA_AUDIT_SERVICE_PASS
 grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATION_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_ITGC_CONTROLS_PASSWORD=." .env || echo "KAFKA_ITGC_CONTROLS_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
@@ -250,7 +255,8 @@ Keep the keys: data encrypted with a lost key cannot be read again
 docker compose up -d --build --wait
 ```
 
-It builds the services from source (P1's six and P4's aml-monitor) and starts them with PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the
+It builds the services from source (P1's six and P4's aml-monitor and itgc-controls) and starts them with
+PostgreSQL 18, Redis 8 (TLS, ACL), Kafka 4 (KRaft), the
 versioned topics, Keycloak 26, the development certificates, Prometheus, Grafana, Jaeger and the management panel, and
 returns once every one is healthy. The services are built inside Docker by the root `Dockerfile` (ADR-0024); the first
 build downloads Maven's dependencies into a build cache and takes a few minutes, later ones reuse it. Each service gets
@@ -262,6 +268,7 @@ call it. [Demo](#demo) walks through the system from here.
 | Management panel (staff) | <http://localhost:4200> | `checker1`, `reverser1`, `accountadmin1`, `auditor1` and `COREBANK_DEMO_USER_PASSWORD`; AML staff `amlanalyst1`, `amlsupervisor1` and `COREBANK_AML_USER_PASSWORD` |
 | Gateway (the API for clients) | <http://localhost:8083> | a token of a demo user (Identity in [docs/inside-the-setup.md](docs/inside-the-setup.md)) |
 | AML API (`/api/v1/aml`, through the gateway) | <http://localhost:8083> | a token of `amlanalyst1`, `amlanalyst2` or `amlsupervisor1` with `COREBANK_AML_USER_PASSWORD` |
+| ITGC API (`/api/v1/itgc`, through the gateway) | <http://localhost:8083> | a token of `itgcreviewer1` with `COREBANK_ITGC_USER_PASSWORD`, or of `auditor1` |
 | Keycloak admin console | <http://localhost:8180> | `admin` and `KEYCLOAK_ADMIN_PASSWORD` (master realm) |
 | Grafana | <http://localhost:3000> | `admin` and `GRAFANA_ADMIN_PASSWORD` |
 | Prometheus (alert rules under Alerts) | <http://localhost:9095> | - |
@@ -280,7 +287,8 @@ With `--with-env` the script first runs `scripts/update-env.sh`, which can also 
 `.env` from before ADR-0029, when every service used PostgreSQL's one user, to a role per service: the administrator
 keys get that user's name and password, and every `*_DB_USERNAME` and `*_DB_PASSWORD` gets the service's role and a
 new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030) random keys, and
-`COREBANK_AML_USER_PASSWORD` (ADR-0028) a random password, if they have no value, and never replaces a key that has
+`COREBANK_AML_USER_PASSWORD` (ADR-0028), `COREBANK_ITGC_USER_PASSWORD`, `ITGC_CONTROLS_CLIENT_SECRET` and
+`KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033) random passwords, if they have no value, and never replaces a key that has
 one. It changes `.env` in place (keep a copy outside the repository), prints no password or key, and does nothing when
 the `.env` needs no change. `postgres-databases` then creates the roles and hands each its database, with every row
 kept.
@@ -386,6 +394,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0030: Personal data in transaction monitoring](docs/adr/0030-personal-data-in-transaction-monitoring.md)
 - [ADR-0031: Sanctions screening against synthetic lists in the publishers' formats](docs/adr/0031-sanctions-screening.md)
 - [ADR-0032: Alert triage and cases with a second person's approval](docs/adr/0032-alert-triage-and-cases.md)
+- [ADR-0033: IT general controls that are independent of what they control](docs/adr/0033-independent-it-general-controls.md)
 - [ADR-0034: Evidence packs whose digest is in the audit trail](docs/adr/0034-evidence-packs.md)
 
 Further decisions in code, each enforced by a test:
@@ -672,6 +681,6 @@ removes it.
   real lists name real people (ADR-0031). aml-monitor loads each list from its configured file when it starts.
 - A transfer's beneficiary name is screened once, when the transfer is posted. When a list changes later, account
   holders are screened again, but the beneficiary names of past transfers are not (ADR-0031).
-- `auditor1` signs in with the demo password, which every demo user but the AML staff shares. That is for the demo
+- `auditor1` signs in with the demo password, which every demo user but the AML staff and the control reviewer shares. That is for the demo
   only: the role can open the notes of sanctions whitelist entries, so a real deployment gives auditors their own
   logins with a second factor.

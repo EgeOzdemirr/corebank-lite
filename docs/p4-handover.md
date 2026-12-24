@@ -12,7 +12,8 @@ the ADRs it names; where this note and an ADR differ, the ADR wins.
   not shared.
 - `services/itgc-controls/`: the IT general controls, a service of its own so that it is independent of the systems
   it tests, the monitoring included, and holds the Keycloak and GitHub read rights apart from personal data
-  (ADR-0028).
+  (ADR-0028). It writes to its own database only (ADR-0033). So far it serves the segregation of duties matrix; the
+  controls follow.
 - `tools/synthetic-generator/`: produces events that follow the same schemas, so `aml-monitor` can run and be tested
   without P1 (below).
 - P4 started on 2026-12-17; the modules are added step by step, and nothing in P1's producers changes (ADR-0001,
@@ -171,13 +172,22 @@ changed name, so a stored name is neither erased nor updated yet (ADR-0030).
 
 audit-service reads the prefix `banking.aml.`, so P4's events enter the hash chain. A rule that needs another topic
 adds its grant in the change that uses it.
-`itgc-controls` gets its user and rights with its skeleton.
+
+`itgc-controls` has a user of its own too (`KAFKA_ITGC_CONTROLS_PASSWORD`), which may only read what it tests (ADR-0033):
+
+- Read on `banking.transfers.posted.v1`, `banking.transfers.reversed.v1`, `banking.aml.alert-triage.v1`,
+  `banking.aml.cases.v1`, `banking.aml.case-record-deleted.v1` and `banking.aml.evidence-key-destroyed.v1`, in groups
+  under the prefix `corebank.itgc-controls.`;
+- Write on its dead-letter topic `banking.dlt.itgc-controls` and on the prefix `banking.itgc.`, for its own results.
+
+Its container gets the password with its first consumer. audit-service gets Read on `banking.itgc.` with the first
+topic there.
 
 `allow.everyone.if.no.acl.found` is false: without these, Kafka refuses the consumer, and the alarm above fires.
 
 **PostgreSQL** (ADR-0029). `aml-monitor` logs in as the role `aml_monitor` (`AML_DB_USERNAME`, `AML_DB_PASSWORD`),
-which owns `corebank_aml` and may connect to no other database; `postgres-databases` creates it. `itgc-controls` gets
-its own role and database the same way (one more `SERVICE_DATABASES` entry). The superuser `POSTGRES_ADMIN_USERNAME`
+which owns `corebank_aml` and may connect to no other database; `postgres-databases` creates it. `itgc-controls` has
+its own role `itgc_controls` (`ITGC_DB_USERNAME`, `ITGC_DB_PASSWORD`) and database `corebank_itgc` the same way. The superuser `POSTGRES_ADMIN_USERNAME`
 (`corebank`) is for administration only and no service uses it: ITGC-AR-02 lists it as a privileged account with that
 owner and justification, and every service role with its one database.
 
@@ -189,9 +199,10 @@ owner and justification, and every service role with its one database.
 | `GET /audit/records` | audit-service | The trail, paged, IBANs and names masked; every read is logged (ADR-0021) |
 | `GET /ops/reconciliation-runs` | account-service | Every nightly balance-to-ledger run and its imbalances (ADR-0023) |
 
-`AUDIT_READ` is a staff or auditor role today. For P4's automated IT general controls, a confidential client with a
-service account that holds only `AUDIT_READ` would follow the pattern of `transfer-service` and
-`open-banking-service` (ADR-0013); it is P4's decision.
+The automated IT general controls read them with the confidential client `itgc-controls`
+(`ITGC_CONTROLS_CLIENT_SECRET`), whose service account holds `AUDIT_READ` and, in Keycloak, `view-users` and
+`view-events` (ADR-0033). Its token names only the gateway, audit-service and account-service; for Keycloak's admin API
+it asks for a token with the scope `kc-admin-api`.
 
 P4's own API, the AML API of `aml-monitor` (ADR-0028), is routed by the gateway under `/api/v1/aml/**` and checks
 tokens that name `aml-monitor` in their audience (the command-line client's and the panel's do).
@@ -201,6 +212,10 @@ whose notes `AUDIT_READ` may open too. Alerts, their dismissal and its review, a
 `/api/v1/aml/dismissal-reviews` and `/api/v1/aml/cases` (ADR-0032), for the two AML roles only, except that `AUDIT_READ`
 may open notes, for the reason `AUDIT_SAMPLING` only; every other role gets 403. aml-monitor has no service account: it calls no other
 service with a token.
+
+The ITGC API of `itgc-controls` is routed under `/api/v1/itgc/**` and checks tokens that name `itgc-controls` in their
+audience (the command-line client's do). So far it serves `GET /api/v1/itgc/sod-matrix`, for `ITGC_REVIEWER` and
+`AUDIT_READ`.
 
 **Realm roles** (ADR-0012), fixed names, conflicting roles never on one person:
 
@@ -216,9 +231,11 @@ service with a token.
 | `OB_TPP` | Third party providers' clients |
 | `AML_ANALYST` | P4 staff: reads alerts and risk scores, triages alerts, works cases (`amlanalyst1`, `amlanalyst2`) |
 | `AML_SUPERVISOR` | P4 staff: approves what an analyst proposes (`amlsupervisor1`); never also an analyst or a transfer role |
+| `ITGC_REVIEWER` | P4 staff: reads the IT general controls (`itgcreviewer1`); never also `USER_ADMIN` or an AML role (ADR-0033) |
 
 The AML staff log in with `COREBANK_AML_USER_PASSWORD`, not the demo password, so that P1's demo password does not
-open transaction monitoring. `RealmExportE2EIT` keeps the AML roles apart from each other and from every transfer role.
+open transaction monitoring, and the reviewer with `COREBANK_ITGC_USER_PASSWORD`. `RealmExportE2EIT` keeps the roles
+that conflict apart.
 
 Keycloak records logins and admin events (who changed which user or role) for P4's access reviews; they are in
 Keycloak, not in Kafka or the audit trail (ADR-0012).

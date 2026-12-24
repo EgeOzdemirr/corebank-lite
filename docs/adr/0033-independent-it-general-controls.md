@@ -1,0 +1,116 @@
+# ADR-0033: IT general controls that are independent of what they control
+
+- **Status:** Accepted (the service and its rights; the controls follow step by step during P4)
+- **Date:** 2026-12-24
+- **Builds on:** ADR-0012 (realm), ADR-0015 (gateway), ADR-0025 (Kafka users), ADR-0028 (two P4 services), ADR-0029
+  (database roles)
+
+## Context
+
+The IT general controls test P1 and transaction monitoring: who holds which rights, whether two people took part where
+two are required, whether changes were reviewed, whether jobs, reconciliation and the audit chain are in order.
+Internal audit relies on their verdicts, and a verdict is worth as much as the independence of whoever gives it.
+
+In the three lines of defence, operations own the risk (P1's staff), compliance monitors it (the AML staff) and
+internal audit gives assurance on both. The controls serve the third line. ADR-0028 therefore gave them a service of
+their own. This record says what the service may do, what it may not, and what keeps it so.
+
+## Decision
+
+### It reads the systems it tests and writes only to itself
+
+`services/itgc-controls` changes nothing outside its own database. If it could change a role, a transfer or a case, it
+could also make its own test pass, and a finding could be blamed on the tester. Each way out is closed twice, by the
+system that would be changed and by the service's own code:
+
+| System | What the service holds | What refuses a write | Test |
+| --- | --- | --- | --- |
+| PostgreSQL | the role `itgc_controls`, owner of `corebank_itgc` | it may connect to no other database (ADR-0029) | `DatabaseIsolationE2EIT` |
+| Keycloak | the client `itgc-controls` with `view-users` and `view-events` | the admin API: 403 | `ItgcControlsE2EIT` |
+| The services, through the gateway | the realm role `AUDIT_READ` in the same client's token | every service's endpoint rules and audiences | `ItgcControlsE2EIT` |
+| Kafka | the user `itgc-controls`: Read on the topics below | Kafka's access control lists | `KafkaAccessControlE2EIT` |
+| Its own code | - | ArchUnit: HTTP calls only read; no Kafka producer or administration client, no Keycloak administration client, no internal gRPC API | `IndependenceRules` |
+
+`IndependenceRulesTest` shows that each ArchUnit rule finds the breach it forbids, so a rule that no longer matches
+anything does not pass unnoticed.
+
+Two writes are not exceptions to this. The service may publish events about its own work (`banking.itgc.*`, from the
+first control run on), through its outbox: they are its results, and no controlled system reads them. An event it cannot
+read goes to its own dead-letter topic (ADR-0010).
+
+### Rights in Keycloak
+
+- **A client of its own.** `itgc-controls` is a confidential client with a service account and no login flow.
+  aml-monitor has no client and no service account, and none of its staff can read the user directory: whoever is
+  tested holds no key of the tester, and the other way round.
+- **Two rights of `realm-management`:** `view-users` (which includes looking up users and groups) and `view-events`.
+  Neither `manage-*` nor `view-clients` or `view-realm`. A control that needs more asks for it in its own change.
+- **`AUDIT_READ` and nothing else** of the realm roles, not even the default ones, for `/audit/verify`, `/audit/records`
+  and `/ops/reconciliation-runs`.
+- **Audiences:** `gateway`, `audit-service` and `account-service`. `AUDIT_READ` would also open notes in aml-monitor
+  (ADR-0032), so aml-monitor is not among them and refuses the token.
+- **The admin API's token is asked for separately.** Since 26.8 Keycloak's admin API accepts only tokens with the
+  scope `kc-admin-api`. It is an optional scope of this client and of no other in the realm file, so the token sent to
+  the services does not open the user directory if one of them leaks it.
+
+### Rights in Kafka
+
+Read on six topics by name: `banking.transfers.posted.v1` and `banking.transfers.reversed.v1` (maker and checker),
+`banking.aml.alert-triage.v1` and `banking.aml.cases.v1` (second approvers), `banking.aml.case-record-deleted.v1` and
+`banking.aml.evidence-key-destroyed.v1` (retention). ADR-0028 planned the prefixes `banking.transfers.` and
+`banking.aml.`; named topics are less: neither requested or failed transfers nor who opened whose personal data reach
+the service unless a control needs them. The group prefix is `corebank.itgc-controls.`.
+
+Transfer events carry names and IBANs, which Kafka cannot leave out. The service stores identifiers, actors and states
+only (ADR-0028) and logs no message content.
+
+### Rights are ready, credentials are not handed out
+
+The user, the client and their rights exist from the start, so the tests above pin them before the first control uses
+them. The running container gets neither the Kafka password nor the client secret yet, because a container holds no
+credential it does not use, and Kafka's Kubernetes network policy does not admit it. The first consumer brings the
+password, the first control that asks Keycloak the secret.
+
+### The reviewer
+
+`ITGC_REVIEWER` is a person: it reads the controls and, later, decides on access reviews. The one synthetic reviewer,
+`itgcreviewer1`, has a password of its own (`COREBANK_ITGC_USER_PASSWORD`), because the demo password opens the logins of
+those they review. Auditors (`AUDIT_READ`) read the same API. Nobody else does.
+
+### The segregation of duties matrix is data with a version
+
+Which roles one person must not hold together is in `sod-matrix.yml` with the reason of each pair, changed only through
+a pull request. The service stores every version it has run with in an append-only table, and does not start when a
+known version's content has changed: a verdict names the version it was given under, and that version must stay what it
+was. `GET /api/v1/itgc/sod-matrix` shows the one in force.
+
+Besides the pairs P1 and ADR-0028 already kept apart, the reviewer conflicts with three roles:
+
+- `USER_ADMIN`: whoever grants access would review it.
+- `AML_ANALYST` and `AML_SUPERVISOR`: whoever works cases would review the controls on them.
+
+The roles of services and of third parties are listed as well (`service-roles`): no person may hold one. An end-to-end
+test compares the matrix the service serves with the pairs the realm's test uses, so the two cannot drift apart.
+
+## Options considered
+
+| Option | For | Against |
+| --- | --- | --- |
+| **A service of its own that only reads (chosen)** | Independent of both systems it tests; one compromise does not reach names and the user directory together | One more service, database, user and client |
+| A package inside aml-monitor | Less to run | The second line would test itself; a change to aml-monitor could change what is reported about it; the user directory would sit next to names and IBANs |
+| A command-line tool, run by hand or in CI | Nothing to run all day | No schedule, no access review by a person, no record of its own; it would run with an administrator's credentials |
+| aml-monitor's or an administrator's client in Keycloak | No new client | Whoever is tested holds the tester's key, or the tester may change what it tests |
+| Reading the services' databases directly | Everything in reach, no API needed | Breaks ADR-0029, ties the controls to tables P1 may change, and reaches encrypted personal data |
+| Switching off Keycloak's audience check | One token for everything | Every token of an administrator, wherever it was meant to go, would open the admin API |
+
+## Consequences
+
+- A control can report a finding, never fix it. The owner of the system fixes it, and the next run shows it.
+- What the service cannot read, it cannot test. Each new source is a new right, visible in a pull request together with
+  the test that pins it.
+- Its verdicts still depend on the systems telling the truth: an administrator of Keycloak or Kafka can change what the
+  service sees. Admin events, the audit chain and, on GitHub, reviews are the counterweight, and privileged accounts are
+  a control of their own (ITGC-AR-02).
+- `view-users` shows names and e-mail addresses of users. The service keeps the user's id, login and roles, nothing
+  more.
+- Without P1 (`corebank-p4`) the service does not run yet; ADR-0028 says how it will report a source that is missing.
