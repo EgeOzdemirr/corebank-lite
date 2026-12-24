@@ -17,7 +17,8 @@ import org.springframework.http.HttpMethod;
  * for staff) is served by the transfer service under the standard limit, the nightly reconciliation's runs
  * (/ops/reconciliation-runs, ADR-0023) by the account service. The consent API of open banking
  * (/api/v1/open-banking, ADR-0026), for third parties and customers, has the standard limit, and so has the AML API
- * of transaction monitoring (/api/v1/aml, ADR-0028), for AML staff. No other /ops path is routed.
+ * of transaction monitoring (/api/v1/aml, ADR-0028), for AML staff, and the ITGC API (/api/v1/itgc, ADR-0033), for the
+ * control reviewer and auditors. No other /ops path is routed.
  */
 @Configuration
 @EnableConfigurationProperties(RouteProperties.class)
@@ -33,10 +34,12 @@ public class RoutesConfig {
     private static final String RECONCILIATION_RUNS = RECONCILIATION_RUN_ROOT + "/**";
     private static final String OPEN_BANKING = "/api/v1/open-banking/**";
     private static final String AML = "/api/v1/aml/**";
+    private static final String ITGC = "/api/v1/itgc/**";
 
     /** Every path the gateway routes; the security configuration denies all others. */
     public static final List<String> ROUTED_PATHS = List.of(ACCOUNT_ROOT, ACCOUNTS, TRANSFER_ROOT, TRANSFERS,
-            REVERSAL_QUEUE, AUDIT, RECONCILIATION_RUN_ROOT, RECONCILIATION_RUNS, OPEN_BANKING, AML);
+            REVERSAL_QUEUE, AUDIT, RECONCILIATION_RUN_ROOT, RECONCILIATION_RUNS, OPEN_BANKING, AML,
+            ITGC);
 
     private static final int TRANSFER_WRITES_FIRST = -1;
 
@@ -70,6 +73,9 @@ public class RoutesConfig {
                 .route("aml", route -> route.path(AML)
                         .filters(filters -> filters.filter(standard))
                         .uri(destinations.amlMonitor()))
+                .route("itgc", route -> route.path(ITGC)
+                        .filters(filters -> filters.filter(standard))
+                        .uri(destinations.itgcControls()))
                 .build();
     }
 }

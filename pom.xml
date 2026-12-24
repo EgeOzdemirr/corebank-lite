@@ -34,6 +34,7 @@
         <module>services/notification-service</module>
         <module>services/open-banking-service</module>
         <module>services/aml-monitor</module>
+        <module>services/itgc-controls</module>
         <module>tools/synthetic-generator</module>
         <module>frontend/panel</module>
     </modules>
@@ -84,6 +85,7 @@
             services/aml-monitor/src/main/java/io/github/egeozdemirr/corebank/aml/api/GlobalExceptionHandler.java,
             services/aml-monitor/src/main/java/io/github/egeozdemirr/corebank/aml/domain/exception/DomainException.java,
             services/audit-service/src/main/java/io/github/egeozdemirr/corebank/audit/api/GlobalExceptionHandler.java,
+            services/itgc-controls/src/main/java/io/github/egeozdemirr/corebank/itgc/api/GlobalExceptionHandler.java,
             services/open-banking-service/src/main/java/io/github/egeozdemirr/corebank/openbanking/api/GlobalExceptionHandler.java,
             services/open-banking-service/src/main/java/io/github/egeozdemirr/corebank/openbanking/domain/exception/DomainException.java,
             services/transfer-service/src/main/java/io/github/egeozdemirr/corebank/transfer/api/GlobalExceptionHandler.java,

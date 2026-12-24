@@ -83,9 +83,8 @@ Context for AI assistants (and humans) working in this repository.
   Its AML pages (`src/app/aml`, ADR-0032) keep opened parties and notes in the page only, never in storage or an address.
 - P4 (ADR-0028), added step by step: `services/aml-monitor/` (transaction monitoring: Kafka Streams detection, a
   plain consumer that stores alerts under ADR-0010, sanctions screening, risk score, cases; HTTP 8085, management
-  8096, database `corebank_aml`, JDBC only), `services/itgc-controls/` (IT general controls, independent of the systems it
-  tests: its own database `corebank_itgc`, Keycloak client and Kafka user, read-only rights only; HTTP 8086,
-  management 8097) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
+  8096, database `corebank_aml`, JDBC only), `services/itgc-controls/` (IT general controls, below; HTTP 8086, management 8097,
+  database `corebank_itgc`, JDBC only) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
   without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
   same for the same seed, and nothing in it reads the clock (ArchUnit)). aml-monitor
   holds no Keycloak admin right, no service account and no GitHub token. Its AML API (gateway `/api/v1/aml/**`)
@@ -146,10 +145,19 @@ Context for AI assistants (and humans) working in this repository.
   `aml_record_deletion` (V14), without which no row of it can be deleted. Every key given out or destroyed and every
   record deleted is an event; auditors get the notes' key only, for `AUDIT_SAMPLING`. A pack that fails undoes the
   closure and counts in `aml_evidence_pack_failures_total`.
+- itgc-controls (ADR-0033) is independent of the systems it tests: it writes to its own database only, held by
+  `IndependenceRules` (ArchUnit: HTTP calls only read; no Kafka producer or administration client, no gRPC API) and
+  `ItgcControlsE2EIT`. Never give it a right to change anything it tests. Its Keycloak client `itgc-controls` holds
+  `AUDIT_READ`, `view-users` and `view-events`; the admin API needs a token asked for with the scope `kc-admin-api`,
+  which no other client may have. A credential goes into its container only with the control that uses it, a new right
+  with the test that pins it. API: gateway `/api/v1/itgc/**`, roles `ITGC_REVIEWER` (`itgcreviewer1`,
+  `COREBANK_ITGC_USER_PASSWORD`) and `AUDIT_READ`. The segregation of duties matrix is `sod-matrix.yml`: a changed matrix
+  is a new version (a changed known one stops the start), kept in the append-only `sod_matrix_version`;
+  `RealmExportE2EIT.CONFLICTING_ROLES` lists the same pairs.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and
-  the six services and aml-monitor, built from source by the root `Dockerfile`
+  the six services, aml-monitor and itgc-controls, built from source by the root `Dockerfile`
   (ADR-0024). Each service gets only its own secrets, named one by one (no `env_file`). Kafka accepts only SASL_SSL
   with one SCRAM user per service (`infra/kafka/`, ADR-0025); the Testcontainers ITs use a plain broker. The root `Dockerfile`'s
   runtime lines must equal `services/<name>/Dockerfile`'s, which e2e builds (`scripts/check-service-images.sh`).
@@ -170,10 +178,10 @@ Context for AI assistants (and humans) working in this repository.
   tagged `corebank-p4/*`, never a P1 tag.
 - Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081 and gRPC 9091, audit-service HTTP 8082,
   gateway 8083, open-banking-service HTTP 8084, panel 4200;
-  management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8096; Prometheus 9095,
+  management ports (health and Prometheus only, no token, loopback locally, ADR-0018) 8090-8097; Prometheus 9095,
   Grafana 3000 and Jaeger 16686 (UI) and 4318 (OTLP) in compose (all configurable through `.env`). P4 takes
-  aml-monitor HTTP 8085 (the AML API) and management 8096 (both in use), itgc-controls HTTP 8086 and management 8097
-  as they arrive.
+  aml-monitor HTTP 8085 (the AML API) and management 8096, and itgc-controls HTTP 8086 (the ITGC API) and management
+  8097.
 - Tracing (ADR-0019): the outbox stores each event's `traceparent` and the relay sends it as a Kafka header; logs are
   ECS JSON with `traceId`. Never put personal data in span attributes.
 

@@ -29,3 +29,6 @@ scrape_configs:
       - targets: ["aml-monitor:8096"]
         labels:
           service: aml-monitor
+      - targets: ["itgc-controls:8097"]
+        labels:
+          service: itgc-controls

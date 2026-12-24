@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,10 @@ class RealmExportE2EIT {
     private static final String OB_TPP = "OB_TPP";
     private static final String AML_ANALYST = "AML_ANALYST";
     private static final String AML_SUPERVISOR = "AML_SUPERVISOR";
+    private static final String ITGC_REVIEWER = "ITGC_REVIEWER";
+    private static final String ITGC_CONTROLS = "itgc-controls";
+    private static final String REALM_MANAGEMENT = "realm-management";
+    private static final String ADMIN_API_SCOPE = "kc-admin-api";
     /** Roles of clients, never of a person: services and the synthetic third party (ADR-0013, ADR-0026). */
     private static final Map<String, Set<String>> CLIENT_ROLES = Map.of(
             "transfer-service", Set.of(LEDGER_POSTING),
@@ -45,24 +50,28 @@ class RealmExportE2EIT {
     /** Every role of the realm except Keycloak's own defaults (default-roles-corebank, offline_access, ...). */
     private static final Set<String> BUSINESS_ROLES = Set.of(TRANSFER_CREATE, TRANSFER_APPROVE, TRANSFER_REVERSE,
             ACCOUNT_ADMIN, USER_ADMIN, AUDIT_READ, LEDGER_POSTING, ACCOUNT_LOOKUP, PAYMENT_INITIATION, OB_TPP,
-            AML_ANALYST, AML_SUPERVISOR);
+            AML_ANALYST, AML_SUPERVISOR, ITGC_REVIEWER);
 
     /**
      * Pairs one person must never hold together (segregation of duties): who proposes never approves, and whoever
-     * moves money never monitors it (ADR-0028). P4's access review adds users that break them on purpose, outside
-     * this file (K13).
+     * moves money never monitors it (ADR-0028), and whoever reviews the controls neither administers users nor works
+     * AML cases (ADR-0033). {@link ItgcControlsE2EIT} keeps them equal to itgc-controls' matrix. P4's access review
+     * adds users that break them on purpose, outside this file (K13).
      */
-    private static final List<Set<String>> CONFLICTING_ROLES = List.of(
+    static final List<Set<String>> CONFLICTING_ROLES = List.of(
             Set.of(TRANSFER_CREATE, TRANSFER_APPROVE),
             Set.of(TRANSFER_REVERSE, TRANSFER_APPROVE),
             Set.of(AML_ANALYST, AML_SUPERVISOR),
             Set.of(AML_ANALYST, TRANSFER_CREATE), Set.of(AML_ANALYST, TRANSFER_APPROVE),
             Set.of(AML_ANALYST, TRANSFER_REVERSE),
             Set.of(AML_SUPERVISOR, TRANSFER_CREATE), Set.of(AML_SUPERVISOR, TRANSFER_APPROVE),
-            Set.of(AML_SUPERVISOR, TRANSFER_REVERSE));
+            Set.of(AML_SUPERVISOR, TRANSFER_REVERSE),
+            Set.of(ITGC_REVIEWER, USER_ADMIN),
+            Set.of(ITGC_REVIEWER, AML_ANALYST), Set.of(ITGC_REVIEWER, AML_SUPERVISOR));
     /** The AML staff's logins have a password of their own, so P1's demo password does not open monitoring. */
     private static final Set<String> AML_ROLES = Set.of(AML_ANALYST, AML_SUPERVISOR);
     private static final String AML_PASSWORD = "${COREBANK_AML_USER_PASSWORD}";
+    private static final String ITGC_PASSWORD = "${COREBANK_ITGC_USER_PASSWORD}";
 
     /** The roles that have work in the management panel (ADR-0020); USER_ADMIN works in Keycloak's console. */
     private static final Set<String> PANEL_ROLES =
@@ -101,14 +110,67 @@ class RealmExportE2EIT {
         });
     }
 
-    /** Each service account holds its one role; open-banking-service may look accounts up, never post (ADR-0013). */
+    /**
+     * Each service account holds its own roles; open-banking-service may look accounts up, never post (ADR-0013), and
+     * itgc-controls holds only the auditors' reading role (ADR-0033). aml-monitor has no service account (ADR-0028).
+     */
     @Test
     void clientRolesBelongToTheirServiceAccountsOnly() {
         Set<String> clientRoles = CLIENT_ROLES.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
         assertThat(persons()).noneMatch(user -> allRolesOf(user).stream().anyMatch(clientRoles::contains));
         Map<String, Set<String>> rolesByClient = serviceAccounts().stream().collect(Collectors.toMap(
                 account -> account.path("serviceAccountClientId").asString(), this::businessRolesOf));
-        assertThat(rolesByClient).isEqualTo(CLIENT_ROLES);
+        Map<String, Set<String>> expected = new HashMap<>(CLIENT_ROLES);
+        expected.put(ITGC_CONTROLS, Set.of(AUDIT_READ));
+        assertThat(rolesByClient).isEqualTo(expected);
+    }
+
+    /** Whoever tests a system cannot change it (ADR-0033): two rights to read, which only itgc-controls holds. */
+    @Test
+    void onlyItgcControlsReadsTheRealm_andItMayChangeNothing() {
+        Map<String, Set<String>> realmRights = list(realm.path("users")).stream()
+                .filter(user -> user.path("clientRoles").has(REALM_MANAGEMENT))
+                .collect(Collectors.toMap(user -> user.path("username").asString(),
+                        user -> names(user.path("clientRoles").path(REALM_MANAGEMENT))));
+        assertThat(realmRights)
+                .isEqualTo(Map.of("service-account-" + ITGC_CONTROLS, Set.of("view-users", "view-events")));
+
+        JsonNode account = element(realm.path("users"), "serviceAccountClientId", ITGC_CONTROLS);
+        assertThat(names(account.path("realmRoles"))).containsExactly(AUDIT_READ);
+        assertThat(names(realm.path("clients"), "clientId")).doesNotContain("aml-monitor");
+    }
+
+    /** Keycloak's admin API accepts only tokens with this scope; no other client of the file may ask for it. */
+    @Test
+    void onlyItgcControlsMayAskForTheAdminApiScope() {
+        assertThat(list(realm.path("clients"))).filteredOn(client ->
+                        names(client.path("defaultClientScopes")).contains(ADMIN_API_SCOPE)
+                                || names(client.path("optionalClientScopes")).contains(ADMIN_API_SCOPE))
+                .map(client -> client.path("clientId").asString()).containsExactly(ITGC_CONTROLS);
+        assertThat(names(element(realm.path("clients"), "clientId", ITGC_CONTROLS).path("defaultClientScopes")))
+                .as("only when it asks for it").doesNotContain(ADMIN_API_SCOPE);
+    }
+
+    @Test
+    void itgcControlsClientOnlyHasAServiceAccount() {
+        JsonNode client = element(realm.path("clients"), "clientId", ITGC_CONTROLS);
+
+        assertThat(client.path("publicClient").asBoolean()).isFalse();
+        assertThat(client.path("serviceAccountsEnabled").asBoolean()).isTrue();
+        assertThat(client.path("standardFlowEnabled").asBoolean()).isFalse();
+        assertThat(client.path("implicitFlowEnabled").asBoolean()).isFalse();
+        assertThat(client.path("directAccessGrantsEnabled").asBoolean()).isFalse();
+    }
+
+    /** One reviewer, whose password opens no other login and whom no other password opens. */
+    @Test
+    void theControlReviewerHasAPasswordOfTheirOwn() {
+        assertThat(persons()).filteredOn(user -> businessRolesOf(user).contains(ITGC_REVIEWER))
+                .map(user -> user.path("username").asString()).containsExactly("itgcreviewer1");
+        assertThat(persons()).allSatisfy(user -> assertThat(list(user.path("credentials")))
+                .as(user.path("username").asString()).allSatisfy(credential ->
+                        assertThat(ITGC_PASSWORD.equals(credential.path("value").asString()))
+                                .isEqualTo(businessRolesOf(user).contains(ITGC_REVIEWER))));
     }
 
     @Test
@@ -195,17 +257,21 @@ class RealmExportE2EIT {
      * services they call (account-service, and transfer-service for open-banking-service's payments), never the
      * gateway. The third party's token names the gateway and the open banking API only (ADR-0026). Staff do not answer
      * consents, so the panel's tokens leave open-banking-service out.
+     * itgc-controls reads through the gateway what audit-service and account-service show auditors, and no service else
+     * accepts its token, aml-monitor with its notes included (ADR-0033).
      */
     @Test
     void audiencesNameTheGatewayForPeopleAndOnlyTheCalledServicesForTheServices() {
         assertThat(audiencesOf("corebank-cli")).containsExactlyInAnyOrder("gateway", "account-service",
-                "transfer-service", "audit-service", "open-banking-service", "aml-monitor");
+                "transfer-service", "audit-service", "open-banking-service", "aml-monitor", ITGC_CONTROLS);
         assertThat(audiencesOf(PANEL_CLIENT))
                 .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service",
                         "aml-monitor");
         assertThat(audiencesOf("transfer-service")).containsExactly("account-service");
         assertThat(audiencesOf("open-banking-service"))
                 .containsExactlyInAnyOrder("account-service", "transfer-service");
+        assertThat(audiencesOf(ITGC_CONTROLS))
+                .containsExactlyInAnyOrder("gateway", "account-service", "audit-service");
         assertThat(audiencesOf("demo-tpp")).containsExactlyInAnyOrder("gateway", "open-banking-service");
     }
 

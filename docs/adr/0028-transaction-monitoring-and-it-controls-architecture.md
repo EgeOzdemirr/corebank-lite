@@ -624,3 +624,9 @@ pattern that spans one raises its alert (`scripts/kafka-continuity.sh`). Two thi
   (`kafka-streams-application-reset.sh`), which is a decision of that change.
 - **What is left of KAFKA-20734.** Kafka stopping alone, by a crash or an eviction, can still leave a transaction open
   until this project runs Kafka 4.3.3. `CorebankConsumerNotConsuming` reports it, and an operator ends it.
+
+## Amendment: itgc-controls reads named topics only (2026-12-24)
+
+The table under "Kafka: users and access control lists" gave itgc-controls Read on the prefixes `banking.transfers.` and
+`banking.aml.`, and Read on `banking.itgc.`. It has Read on six topics by name instead, and only Write on
+`banking.itgc.` (ADR-0033). audit-service gets Read on `banking.itgc.` with the first topic under it.

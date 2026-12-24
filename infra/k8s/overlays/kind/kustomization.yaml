@@ -24,6 +24,8 @@ images:
     newTag: local
   - name: corebank-lite/aml-monitor
     newTag: local
+  - name: corebank-lite/itgc-controls
+    newTag: local
   - name: corebank-lite/gateway
     newTag: local
 

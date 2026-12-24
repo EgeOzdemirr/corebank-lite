@@ -27,6 +27,7 @@ configMapGenerator:
         banking.aml.party-name-refused.v1
       - COMPACTED_TOPICS=banking.aml.whitelist.v1
       - DEAD_LETTER_TOPICS=banking.dlt.audit-service banking.dlt.notification-service banking.dlt.aml-monitor
+        banking.dlt.itgc-controls
       - PARTITIONS=3
       - RETENTION_MS=604800000
       - DEAD_LETTER_RETENTION_MS=1209600000

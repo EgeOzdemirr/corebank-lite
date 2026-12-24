@@ -15,9 +15,9 @@ import java.util.concurrent.BlockingDeque;
 import java.util.concurrent.LinkedBlockingDeque;
 
 /**
- * Stand-ins for account-service, transfer-service, audit-service, open-banking-service and aml-monitor: each answers
- * 200 with its own name and records what it received, so a test sees where the gateway routed a request and which
- * headers arrived.
+ * Stand-ins for account-service, transfer-service, audit-service, open-banking-service, aml-monitor and itgc-controls:
+ * each answers 200 with its own name and records what it received, so a test sees where the gateway routed a request
+ * and which headers arrived.
  * They know nothing about tokens; the real services' checks are tested in their own modules.
  */
 public final class FakeServices implements AutoCloseable {
@@ -27,6 +27,7 @@ public final class FakeServices implements AutoCloseable {
     public static final String AUDIT_SERVICE = "audit-service";
     public static final String OPEN_BANKING_SERVICE = "open-banking-service";
     public static final String AML_MONITOR = "aml-monitor";
+    public static final String ITGC_CONTROLS = "itgc-controls";
     /** The fakes answer with this header naming themselves. */
     public static final String SERVED_BY = "X-Served-By";
 
@@ -44,7 +45,8 @@ public final class FakeServices implements AutoCloseable {
                 TRANSFER_SERVICE, start(TRANSFER_SERVICE),
                 AUDIT_SERVICE, start(AUDIT_SERVICE),
                 OPEN_BANKING_SERVICE, start(OPEN_BANKING_SERVICE),
-                AML_MONITOR, start(AML_MONITOR));
+                AML_MONITOR, start(AML_MONITOR),
+                ITGC_CONTROLS, start(ITGC_CONTROLS));
     }
 
     public URI uri(String service) {

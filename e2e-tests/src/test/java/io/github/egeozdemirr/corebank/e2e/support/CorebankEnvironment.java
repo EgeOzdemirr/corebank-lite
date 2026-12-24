@@ -53,6 +53,8 @@ public final class CorebankEnvironment {
     public static final String OPEN_BANKING_SERVICE = "open-banking-service";
     /** P4's transaction monitoring (ADR-0028): a Kafka Streams application with only its management port so far. */
     public static final String AML_MONITOR = "aml-monitor";
+    /** P4's IT general controls (ADR-0033), which change nothing they test. */
+    public static final String ITGC_CONTROLS = "itgc-controls";
     public static final String GATEWAY = "gateway";
     /**
      * The management panel as its browser reaches it; the realm's panel client sends a login back only to this address
@@ -72,6 +74,7 @@ public final class CorebankEnvironment {
     static final String NOTIFICATION_DATABASE = "corebank_notification";
     static final String OPEN_BANKING_DATABASE = "corebank_open_banking";
     static final String AML_DATABASE = "corebank_aml";
+    static final String ITGC_DATABASE = "corebank_itgc";
 
     private static final String POSTGRES_IMAGE = "postgres:18-alpine";
     private static final String REDIS_IMAGE = "redis:8-alpine";
@@ -123,7 +126,8 @@ public final class CorebankEnvironment {
             AUDIT_SERVICE, "KAFKA_AUDIT_SERVICE_PASSWORD",
             NOTIFICATION_SERVICE, "KAFKA_NOTIFICATION_SERVICE_PASSWORD",
             OPEN_BANKING_SERVICE, "KAFKA_OPEN_BANKING_SERVICE_PASSWORD",
-            AML_MONITOR, "KAFKA_AML_MONITOR_PASSWORD");
+            AML_MONITOR, "KAFKA_AML_MONITOR_PASSWORD",
+            ITGC_CONTROLS, "KAFKA_ITGC_CONTROLS_PASSWORD");
     /** The hold job every few seconds instead of every minute, so an alert's parties are kept within the test. */
     private static final String FAST_PARTY_HOLD =
             "{\"corebank\":{\"aml\":{\"parties\":{\"interval\":\"5s\",\"initial-delay\":\"5s\"}}}}";
@@ -135,8 +139,11 @@ public final class CorebankEnvironment {
     private static final int GATEWAY_HTTP_PORT = 8083;
     private static final int OPEN_BANKING_HTTP_PORT = 8084;
     private static final int AML_MONITOR_HTTP_PORT = 8085;
+    private static final int ITGC_CONTROLS_HTTP_PORT = 8086;
     /** The realm's AML staff (amlanalyst1, amlsupervisor1, ...) have a password of their own. */
     private static final String AML_STAFF_PREFIX = "aml";
+    /** So has the reviewer of the IT general controls (itgcreviewer1, ADR-0033). */
+    private static final String ITGC_STAFF_PREFIX = "itgc";
     /**
      * Consents unanswered for 15 seconds expire, and the expiry job looks every second, so a test sees an expiry
      * (ADR-0026). Still far longer than a test takes to authorise a consent it just requested.
@@ -152,7 +159,8 @@ public final class CorebankEnvironment {
             GATEWAY_SMALL_LIMITS, 8093,
             NOTIFICATION_SERVICE, 8094,
             OPEN_BANKING_SERVICE, 8095,
-            AML_MONITOR, 8096);
+            AML_MONITOR, 8096,
+            ITGC_CONTROLS, 8097);
     private static final int REDIS_PORT = 6379;
     private static final String REDIS = "redis";
     /**
@@ -169,7 +177,7 @@ public final class CorebankEnvironment {
     private static final int OWNER_READ = 0400;
     private static final int PARTITIONS = 3;
     private static final List<String> DEAD_LETTER_TOPICS = List.of("banking.dlt.audit-service",
-            "banking.dlt.notification-service", "banking.dlt.aml-monitor");
+            "banking.dlt.notification-service", "banking.dlt.aml-monitor", "banking.dlt.itgc-controls");
     private static final Duration SERVICE_STARTUP_TIMEOUT = Duration.ofMinutes(3);
     /** Where the services find the development PKI (ADR-0013) inside their containers. */
     private static final String TLS_DIRECTORY = "/etc/corebank/tls/";
@@ -209,15 +217,18 @@ public final class CorebankEnvironment {
             DatabaseLogin.generated("AUDIT", AUDIT_DATABASE, "audit_service"),
             DatabaseLogin.generated("NOTIFICATION", NOTIFICATION_DATABASE, "notification_service"),
             DatabaseLogin.generated("OPEN_BANKING", OPEN_BANKING_DATABASE, "open_banking_service"),
-            DatabaseLogin.generated("AML", AML_DATABASE, "aml_monitor"));
+            DatabaseLogin.generated("AML", AML_DATABASE, "aml_monitor"),
+            DatabaseLogin.generated("ITGC", ITGC_DATABASE, "itgc_controls"));
     /** Generated per run like the database password: the realm's placeholders, never a committed value. */
     private final String demoUserPassword = "e2e-" + UUID.randomUUID();
     /** The AML staff's own password (ADR-0028), so that the demo password does not open transaction monitoring. */
     private final String amlUserPassword = "e2e-aml-" + UUID.randomUUID();
+    private final String itgcUserPassword = "e2e-itgc-" + UUID.randomUUID();
     private final String keycloakAdminPassword = UUID.randomUUID().toString();
     private final String transferServiceClientSecret = UUID.randomUUID().toString();
     private final String openBankingServiceClientSecret = UUID.randomUUID().toString();
     private final String demoTppClientSecret = UUID.randomUUID().toString();
+    private final String itgcControlsClientSecret = UUID.randomUUID().toString();
     /** account-service's field encryption and TCKN index keys (ADR-0014), new every run. */
     private final String accountPiiKeys = "1:" + newKey();
     private final String accountTcknIndexKey = newKey();
@@ -254,6 +265,7 @@ public final class CorebankEnvironment {
     private final GenericContainer<?> notificationService;
     private final GenericContainer<?> openBankingService;
     private final GenericContainer<?> amlMonitor;
+    private final GenericContainer<?> itgcControls;
     private final GenericContainer<?> gateway;
     private final GenericContainer<?> gatewaySmallLimits;
 
@@ -289,6 +301,8 @@ public final class CorebankEnvironment {
                         "OPEN_BANKING_SERVICE_CLIENT_SECRET", openBankingServiceClientSecret,
                         "DEMO_TPP_CLIENT_SECRET", demoTppClientSecret,
                         "COREBANK_PANEL_URL", PANEL_URL))
+                .withEnv("COREBANK_ITGC_USER_PASSWORD", itgcUserPassword)
+                .withEnv("ITGC_CONTROLS_CLIENT_SECRET", itgcControlsClientSecret)
                 .withCopyFileToContainer(MountableFile.forHostPath(
                         repository.resolve("infra/keycloak/realm-export.json")),
                         "/opt/keycloak/data/import/realm-export.json")
@@ -369,6 +383,11 @@ public final class CorebankEnvironment {
                 "AML_PII_KEYS", amlPiiKeys,
                 "AML_IBAN_INDEX_KEY", amlIbanIndexKey,
                 "SPRING_APPLICATION_JSON", FAST_PARTY_HOLD));
+        itgcControls = service(ITGC_CONTROLS, ITGC_CONTROLS_HTTP_PORT, Map.of(
+                "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
+                "ITGC_DB_URL", jdbcUrlInNetwork(ITGC_DATABASE),
+                "ITGC_DB_USERNAME", login(ITGC_DATABASE).role(),
+                "ITGC_DB_PASSWORD", login(ITGC_DATABASE).password()));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).
         gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL));
@@ -388,7 +407,7 @@ public final class CorebankEnvironment {
                 .forEach(GenericContainer::start);
         kafkaInit.start();
         Stream.of(accountService, transferService, auditService, notificationService, openBankingService, amlMonitor,
-                        gateway, gatewaySmallLimits)
+                        itgcControls, gateway, gatewaySmallLimits)
                 .parallel().forEach(GenericContainer::start);
     }
 
@@ -491,13 +510,26 @@ public final class CorebankEnvironment {
         return demoTppClientSecret;
     }
 
-    /** The password every synthetic realm user but the AML staff got in this run. */
+    /** The secret of itgc-controls' read-only client in this run (ADR-0033). */
+    public String itgcControlsClientSecret() {
+        return itgcControlsClientSecret;
+    }
+
+    /** A path of Keycloak's admin API for the realm, such as {@code /users}, as the tests reach it. */
+    public String realmAdministrationUrl(String path) {
+        return keycloakAsReachedByTests() + "/admin" + REALM_PATH + path;
+    }
+
+    /** The password every synthetic realm user but the AML staff and the control reviewer got in this run. */
     public String demoUserPassword() {
         return demoUserPassword;
     }
 
-    /** The password of the named synthetic realm user in this run: the AML staff's own, or the demo password. */
+    /** The named synthetic realm user's password in this run: the AML staff's, the reviewer's or the demo password. */
     public String passwordOf(String username) {
+        if (username.startsWith(ITGC_STAFF_PREFIX)) {
+            return itgcUserPassword;
+        }
         return username.startsWith(AML_STAFF_PREFIX) ? amlUserPassword : demoUserPassword;
     }
 
@@ -576,7 +608,7 @@ public final class CorebankEnvironment {
         try {
             Files.createDirectories(directory);
             for (String service : List.of(ACCOUNT_SERVICE, TRANSFER_SERVICE, AUDIT_SERVICE, NOTIFICATION_SERVICE,
-                    OPEN_BANKING_SERVICE, AML_MONITOR, GATEWAY, GATEWAY_SMALL_LIMITS)) {
+                    OPEN_BANKING_SERVICE, AML_MONITOR, ITGC_CONTROLS, GATEWAY, GATEWAY_SMALL_LIMITS)) {
                 if (container(service).isRunning()) {
                     Files.writeString(directory.resolve(service + ".log"), logs(service), StandardCharsets.UTF_8);
                 }
@@ -596,7 +628,8 @@ public final class CorebankEnvironment {
     private GenericContainer<?> container(String service) {
         GenericContainer<?> container = Map.of(ACCOUNT_SERVICE, accountService, TRANSFER_SERVICE, transferService,
                 AUDIT_SERVICE, auditService, NOTIFICATION_SERVICE, notificationService,
-                OPEN_BANKING_SERVICE, openBankingService, AML_MONITOR, amlMonitor, GATEWAY, gateway,
+                OPEN_BANKING_SERVICE, openBankingService, AML_MONITOR, amlMonitor, ITGC_CONTROLS, itgcControls,
+                GATEWAY, gateway,
                 GATEWAY_SMALL_LIMITS, gatewaySmallLimits).get(service);
         if (container == null) {
             throw new IllegalArgumentException("Unknown service " + service);
@@ -663,6 +696,7 @@ public final class CorebankEnvironment {
                 "AUDIT_SERVICE_URI", "http://" + AUDIT_SERVICE + ":" + AUDIT_HTTP_PORT,
                 "OPEN_BANKING_SERVICE_URI", "http://" + OPEN_BANKING_SERVICE + ":" + OPEN_BANKING_HTTP_PORT,
                 "AML_MONITOR_URI", "http://" + AML_MONITOR + ":" + AML_MONITOR_HTTP_PORT));
+        environment.put("ITGC_CONTROLS_URI", "http://" + ITGC_CONTROLS + ":" + ITGC_CONTROLS_HTTP_PORT);
         environment.putAll(settings);
         return service(alias, image, GATEWAY_HTTP_PORT, environment);
     }

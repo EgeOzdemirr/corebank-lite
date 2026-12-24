@@ -1874,3 +1874,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   aml-monitor anew, whose settings name the commit only when the shell does, so later evidence packs would have named
   the revision `unknown`. No test starts a stopped stack without that variable. **Found by** the AI itself in the next
   change, comparing the configuration compose computes with and without it (#126).
+- **A right in the realm file that opened nothing (P4, 2026-12-24).** The AI gave itgc-controls' client `view-users` and
+  `view-events` and wrote a test that reads both from the realm file. The test would have passed and the first control
+  would have failed: since 26.8 Keycloak's admin API also asks for the scope `kc-admin-api`, which a client of one's own
+  does not have. **Found by** trying the realm against a running Keycloak before the end-to-end run. Only this client
+  may ask for the scope now, and the end-to-end test reads and tries to change the realm with a real token (ADR-0033).

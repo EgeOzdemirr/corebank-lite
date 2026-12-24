@@ -20,6 +20,8 @@ services:
     build: *maven-seed
   aml-monitor:
     build: *maven-seed
+  itgc-controls:
+    build: *maven-seed
   gateway:
     build: *maven-seed
 

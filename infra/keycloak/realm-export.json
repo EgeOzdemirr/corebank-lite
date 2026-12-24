@@ -94,6 +94,12 @@
         "clientRole": false
       },
       {
+        "name": "ITGC_REVIEWER",
+        "description": "Reviewer of the IT general controls: reads their results and reviews who has which access (ADR-0033). Never administers users nor works AML cases.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
         "name": "LEDGER_POSTING",
         "description": "Service only: the internal gRPC ledger API of account-service. Never a person.",
         "composite": false,
@@ -226,6 +232,19 @@
           "consentRequired": false,
           "config": {
             "included.custom.audience": "aml-monitor",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience itgc-controls",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "itgc-controls",
             "access.token.claim": "true",
             "id.token.claim": "false",
             "introspection.token.claim": "true",
@@ -432,6 +451,70 @@
           "consentRequired": false,
           "config": {
             "included.custom.audience": "transfer-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "itgc-controls",
+      "name": "itgc-controls (service account)",
+      "description": "Reads what the IT general controls test: users, their roles and the admin events in Keycloak, and through the gateway the audit trail's check and the reconciliation runs (ADR-0033). It may change nothing.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${ITGC_CONTROLS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ],
+      "optionalClientScopes": [
+        "kc-admin-api"
+      ],
+      "protocolMappers": [
+        {
+          "name": "audience gateway",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "gateway",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience account-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "account-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        },
+        {
+          "name": "audience audit-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "audit-service",
             "access.token.claim": "true",
             "id.token.claim": "false",
             "introspection.token.claim": "true",
@@ -965,6 +1048,25 @@
       "groups": []
     },
     {
+      "id": "a1000000-0000-4000-8000-000000000012",
+      "username": "itgcreviewer1",
+      "email": "itgcreviewer1@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_ITGC_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "ITGC_REVIEWER"
+      ],
+      "groups": []
+    },
+    {
       "id": "a1000000-0000-4000-8000-000000000101",
       "username": "service-account-transfer-service",
       "enabled": true,
@@ -994,6 +1096,21 @@
         "default-roles-corebank",
         "OB_TPP"
       ]
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000104",
+      "username": "service-account-itgc-controls",
+      "enabled": true,
+      "serviceAccountClientId": "itgc-controls",
+      "realmRoles": [
+        "AUDIT_READ"
+      ],
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "view-events"
+        ]
+      }
     }
   ],
   "components": {
