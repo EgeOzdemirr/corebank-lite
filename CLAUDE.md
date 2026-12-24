@@ -84,7 +84,11 @@ Context for AI assistants (and humans) working in this repository.
 - P4 (ADR-0028), added step by step: `services/aml-monitor/` (transaction monitoring: Kafka Streams detection, a
   plain consumer that stores alerts under ADR-0010, sanctions screening, risk score, cases; HTTP 8085, management
   8096, database `corebank_aml`, JDBC only), `services/itgc-controls/` (IT general controls, below; HTTP 8086, management 8097,
-  database `corebank_itgc`, JDBC only) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
+  database `corebank_itgc`, JDBC only; a control is an `ItgcControl` that names what it judges by and tests its whole
+  population, and `RunControlService` does the rest: sample by recorded seed, append-only run and findings, the event
+  `ItgcControlRunCompleted`; whatever cannot be read, or might be hidden, is `SOURCE_UNAVAILABLE`, never clean; a
+  finding's state is derived, never stored; a new client with a service account goes into
+  `corebank.itgc.keycloak.service-clients`) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
   without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
   same for the same seed, and nothing in it reads the clock (ArchUnit)). aml-monitor
   holds no Keycloak admin right, no service account and no GitHub token. Its AML API (gateway `/api/v1/aml/**`)
