@@ -42,8 +42,9 @@ x-kafka-image: &kafka-image
   pull_policy: build
 
 # How long Kafka and aml-monitor may take to stop before docker kills them (10 seconds otherwise). Kafka writes its
-# state on the way out, and Kafka Streams ends its transactions. Compose stops aml-monitor before Kafka by itself, because
-# aml-monitor depends on kafka-init and that on kafka (ADR-0028, "Kafka stopped under detection").
+# state on the way out, and Kafka Streams ends its transactions. "docker compose stop" stops aml-monitor before
+# Kafka, because aml-monitor depends on kafka-init and that on kafka; "up --force-recreate" does not, so an update stops
+# the containers first (README, ADR-0028 "Kafka stopped under detection").
 x-orderly-stop: &orderly-stop
   stop_grace_period: 60s
 
@@ -179,8 +180,8 @@ services:
 
   # Single-node KRaft broker (ADR-0025): every client listener is SASL_SSL with SCRAM-SHA-512 users, the controller
   # listens on the container's loopback interface only, and no port accepts plaintext. infra/kafka/start-kafka.sh writes
-  # the settings and creates the admin user while formatting; the log directory lives in the container, so a new
-  # container starts empty and kafka-init creates the topics and users again.
+  # the settings and creates the admin user while formatting. Events, consumer offsets, detection's changelogs and dead
+  # letters live in the volume kafka-data, so they outlive an update. Stop aml-monitor before Kafka (ADR-0028).
   kafka:
     <<: [*kafka-image, *orderly-stop]
     networks: [backend, infrastructure-ports]
@@ -195,6 +196,7 @@ services:
     ports:
       - "127.0.0.1:${KAFKA_HOST_PORT:-9093}:9093"
     volumes:
+      - kafka-data:/var/lib/kafka/data
       - kafka-tls:/etc/kafka/tls:ro
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties > /dev/null 2>&1"]
@@ -210,7 +212,7 @@ services:
   kafka-init:
     <<: *kafka-image
     # Its own tag: compose labels an image with the service it is built for, so two services building one tag left it on
-    # whichever build finished last, and an "up" that changed nothing gave Kafka a new image id and recreated it, empty.
+    # whichever build finished last, and an "up" that changed nothing gave Kafka a new image id and recreated it.
     image: corebank-lite/kafka-init:local
     networks: [backend]
     depends_on:
@@ -667,6 +669,8 @@ services:
 
 volumes:
   postgres-data:
+  # Belongs to postgres-data: the consumers' records and Kafka's offsets fit each other only together (ADR-0025).
+  kafka-data:
   prometheus-data:
   grafana-data:
   # Filled by certs-init on every start (ADR-0024).

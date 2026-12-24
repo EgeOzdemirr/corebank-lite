@@ -88,4 +88,4 @@ done
 add_key_if_missing AML_PII_KEYS "1:$(openssl rand -base64 32)"
 add_key_if_missing AML_IBAN_INDEX_KEY "$(openssl rand -base64 32)"
 add_key_if_missing COREBANK_AML_USER_PASSWORD "$(openssl rand -hex 24)"
-echo "update-env.sh: done; start the stack with docker compose up -d --build --force-recreate --wait"
+echo "update-env.sh: done; update the stack as README, \"Update after git pull\", says"

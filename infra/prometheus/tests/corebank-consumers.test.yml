@@ -152,3 +152,45 @@ tests:
       - eval_time: 11m
         alertname: CorebankConsumerNotConsuming
         exp_alerts: []
+
+  - name: a whitelist loss the next run puts right does not alert
+    interval: 1m
+    input_series:
+      - series: 'aml_whitelist_entries_missing{service="aml-monitor", instance="a"}'
+        values: "0 3x5 0x20"
+      - series: 'aml_whitelist_entries_unfounded{service="aml-monitor", instance="a"}'
+        values: "0 1x5 0x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CorebankAmlWhitelistIncomplete
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CorebankAmlWhitelistUnfounded
+        exp_alerts: []
+
+  - name: whitelist entries that stay lost, or approvals nobody made, alert after fifteen minutes
+    interval: 1m
+    input_series:
+      - series: 'aml_whitelist_entries_missing{service="aml-monitor", instance="a"}'
+        values: "0 3x30"
+      - series: 'aml_whitelist_entries_unfounded{service="aml-monitor", instance="a"}'
+        values: "0 1x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CorebankAmlWhitelistIncomplete
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aml-monitor
+            exp_annotations:
+              summary: "Approved whitelist entries do not reach aml-monitor's detection"
+              description: "3 approved whitelist entries are not on banking.aml.whitelist.v1 although aml-monitor announced them again; their matches raise alerts. Check CorebankOutboxBacklogOld and the outbox relay's log lines."
+      - eval_time: 20m
+        alertname: CorebankAmlWhitelistUnfounded
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aml-monitor
+            exp_annotations:
+              summary: "aml-monitor suppresses sanctions matches without a recorded decision"
+              description: "1 approvals on banking.aml.whitelist.v1 are not supported by the database of aml-monitor, and their matches raise no alert. A database restored from an older backup, or a message aml-monitor did not write, does this. The events on banking.aml.suppressions.v1 name the entries; propose each match again, which replaces its state on the topic (ADR-0031)."

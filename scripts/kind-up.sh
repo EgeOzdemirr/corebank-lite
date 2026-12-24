@@ -3,7 +3,8 @@
 # compose and loads them into the node, creates the development certificates and the Secrets from .env, applies the
 # infrastructure, waits for it, then applies the services and waits for them. Run it again after a change; the
 # cluster is removed with `kind delete cluster --name corebank-lite`. A pod restarts when its image changed; after a
-# change to .env, restart them (`kubectl -n corebank rollout restart deployment,statefulset`).
+# change to .env, run it again and restart the services (`kubectl -n corebank rollout restart deployment`). PostgreSQL and
+# Kafka keep their administrator's password in their storage (docs/inside-the-setup.md).
 #
 # The gateway and Keycloak are published on localhost:8083 and localhost:8180, the ports compose uses: stop the
 # compose stack first (`docker compose stop`, which keeps its data). Needs docker, kind and kubectl, and a .env with
@@ -26,7 +27,7 @@ readonly CERTIFICATE_TOOL_IMAGE=apache/kafka:4.3.1
 readonly SERVICES=(account-service transfer-service audit-service notification-service open-banking-service aml-monitor
   gateway)
 readonly BUILT_INFRASTRUCTURE=(redis kafka keycloak postgres-databases)
-readonly INFRASTRUCTURE_WORKLOADS=(statefulset/postgres deployment/redis deployment/kafka deployment/keycloak
+readonly INFRASTRUCTURE_WORKLOADS=(statefulset/postgres deployment/redis statefulset/kafka deployment/keycloak
   deployment/prometheus)
 readonly JOBS=(postgres-databases kafka-init)
 readonly SETUP_JOBS=app.kubernetes.io/component
@@ -187,6 +188,18 @@ apply_rendered() { # apply_rendered <kustomization> [kubectl apply arguments]: w
   kubectl kustomize "$1" | sed "${IMAGE_REWRITES[@]}" | kubectl apply -f - "${@:2}"
 }
 
+# Kafka's pod may be replaced below, and never under a running detection (ADR-0028); apply_services starts it again. A
+# cluster from before Kafka had a volume runs it as a Deployment, which would share the Service with the new pod.
+stop_detection() {
+  step "Stopping detection while Kafka may restart"
+  if [[ -n "$(kubectl get deployment aml-monitor --namespace "$NAMESPACE" --ignore-not-found --output name)" ]]; then
+    kubectl scale deployment/aml-monitor --namespace "$NAMESPACE" --replicas=0
+    kubectl wait --namespace "$NAMESPACE" --for=delete --timeout="$WAIT_TIMEOUT" pod \
+      --selector app.kubernetes.io/name=aml-monitor
+  fi
+  kubectl delete deployment kafka --namespace "$NAMESPACE" --ignore-not-found --cascade=foreground
+}
+
 apply_infrastructure() {
   local workload
   step "Infrastructure"
@@ -216,6 +229,7 @@ kubectl config use-context "kind-$CLUSTER" > /dev/null
 load_images
 create_certificates
 create_secrets
+stop_detection
 apply_infrastructure
 apply_services
 step "Ready: gateway http://localhost:8083, Keycloak http://localhost:8180;" \

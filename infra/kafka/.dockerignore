@@ -4,3 +4,4 @@
 !init-kafka.sh
 !acls.sh
 !kafka-calls.sh
+!change-admin-password.sh

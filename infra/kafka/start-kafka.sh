@@ -20,7 +20,8 @@ readonly WORK_DIRECTORY=/tmp/kafka
 readonly BROKER_CONFIG="$WORK_DIRECTORY/server.properties"
 readonly ADMIN_CLIENT_CONFIG="${KAFKA_ADMIN_CLIENT_CONFIG:-$WORK_DIRECTORY/admin.properties}"
 readonly KEYSTORE="$WORK_DIRECTORY/keystore.pem"
-readonly LOG_DIRECTORY="$WORK_DIRECTORY/data"
+# The image declares a volume here; compose and Kubernetes mount one that outlives the container (ADR-0025).
+readonly LOG_DIRECTORY=/var/lib/kafka/data
 readonly INTERNAL_PORT=19093
 readonly EXTERNAL_PORT=9093
 readonly CONTROLLER_ADDRESS=127.0.0.1:29093
@@ -39,7 +40,7 @@ for file in kafka.crt kafka.key ca.crt; do
 done
 
 umask 077
-mkdir -p "$WORK_DIRECTORY"
+mkdir -p "$WORK_DIRECTORY" "$LOG_DIRECTORY"
 # Kafka reads a PEM key store as one file: the unencrypted PKCS#8 key followed by the certificate.
 cat "$TLS_DIRECTORY/kafka.key" "$TLS_DIRECTORY/kafka.crt" > "$KEYSTORE"
 
@@ -88,9 +89,9 @@ ssl.truststore.type=PEM
 ssl.truststore.location=$TLS_DIRECTORY/ca.crt
 PROPERTIES
 
-# The log directory lives in the container: a new container starts empty and is formatted again. A restarted one
-# (docker compose stop and start, a restarted container on Kubernetes) keeps its storage, whose cluster id formatting
-# must repeat: with another id it refuses to start.
+# The log directory outlives the container: storage that is formatted already keeps its cluster id, which formatting
+# must repeat, or Kafka refuses to start. It keeps its users too, so --add-scram then changes nothing, and another
+# KAFKA_ADMIN_PASSWORD has to be made known to a running Kafka first (change-admin-password.sh).
 existing_cluster_id="$(sed -n 's/^cluster\.id=//p' "$LOG_DIRECTORY/meta.properties" 2> /dev/null || true)"
 "$KAFKA_BIN/kafka-storage.sh" format --config "$BROKER_CONFIG" --ignore-formatted \
   --cluster-id "${CLUSTER_ID:-${existing_cluster_id:-$("$KAFKA_BIN/kafka-storage.sh" random-uuid)}}" \

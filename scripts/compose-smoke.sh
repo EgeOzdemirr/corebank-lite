@@ -3,8 +3,8 @@
 # (ADR-0015, ADR-0024): everything healthy, a request with a token through the gateway, none without one, no service
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
 # gateway, account-service and Redis at new addresses and checks that the panel, the gateway, transfer-service's gRPC
-# channel and its Redis client find them again, stops and starts Kafka, and loads the demo data and alerts (README,
-# Demo), closes a case, checks its evidence pack (ADR-0034) and that no transaction hangs in Kafka (ADR-0028). Needs a
+# channel and its Redis client find them again, replaces Kafka's container and checks that nothing it held is lost
+# (kafka-continuity.sh), and loads the demo data and alerts (README, Demo), closes a case, checks its evidence pack (ADR-0034) and that no transaction hangs in Kafka (ADR-0028). Needs a
 # complete .env and curl, jq and unzip on the host; it leaves the containers running with two accounts and a few
 # transfers of its own and the demo's (CI removes everything with docker compose down -v). On Docker Engine for Linux,
 # holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
@@ -75,7 +75,10 @@ built_containers() {
       done
 }
 
-# README's update command, right for a first start too: Compose 2.38 keeps a container whose image alone changed.
+# README's update commands, right for a first start too. Everything stops first, in compose's order: recreating alone
+# stops Kafka under detection (ADR-0028). Compose 2.38 keeps a container whose image alone changed, so all are recreated.
+docker compose build
+docker compose stop
 docker compose up --detach --build --force-recreate --wait --wait-timeout "$WAIT_SECONDS"
 passed "every service is running and healthy"
 
@@ -135,17 +138,18 @@ status=$(http_status "$gateway_url/api/v1/accounts")
 passed "the gateway refuses a request without a token"
 
 # The AML staff log in with their own password, and the gateway routes the AML API to aml-monitor (ADR-0028), which
-# accepts their token: a customer without alerts has no risk score.
+# accepts their token: a customer without alerts, here one that does not exist, has no risk score.
+readonly NO_CUSTOMER=c1000000-0000-4000-8000-00000000ffff
 aml_token=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
   --data client_id=corebank-cli --data grant_type=password --data username=amlanalyst1 \
   --data-urlencode "password=$(env_value COREBANK_AML_USER_PASSWORD '')" \
   "$keycloak_url$REALM_PATH" | jq --raw-output .access_token)
 [[ -n "$aml_token" && "$aml_token" != null ]] || fail "no token for amlanalyst1 from Keycloak at $keycloak_url"
 status=$(http_status --header "Authorization: Bearer $aml_token" \
-  "$gateway_url/api/v1/aml/customers/c1000000-0000-4000-8000-000000000001/risk-score")
+  "$gateway_url/api/v1/aml/customers/$NO_CUSTOMER/risk-score")
 [[ "$status" == 404 ]] || fail "GET a risk score through the gateway as amlanalyst1 answered $status, not 404"
 status=$(http_status --header "Authorization: Bearer $token" \
-  "$gateway_url/api/v1/aml/customers/c1000000-0000-4000-8000-000000000001/risk-score")
+  "$gateway_url/api/v1/aml/customers/$NO_CUSTOMER/risk-score")
 [[ "$status" == 403 ]] || fail "GET a risk score through the gateway as accountadmin1 answered $status, not 403"
 passed "the gateway routes the AML API to aml-monitor, which serves AML staff only"
 
@@ -269,29 +273,33 @@ recreate_at_new_addresses redis
 eventually "transfer-service did not reach the recreated Redis (idempotency store)" transfer_is_posted
 passed "transfer-service reaches Redis at its new address"
 
-# docker compose stop and start keep a container's files: Kafka must start again on the storage it formatted, with the
-# same cluster id (README, Stop and clean up). The same container is started, as after a stop of the whole stack, and
-# aml-monitor stops first, as compose does it then: a broker that stops while detection runs can leave a transaction
-# open for good (ADR-0028). Exit code 137 means docker killed one that needed longer than its grace period.
-# --no-recreate, because Compose before 2.39 does not always record the image it built and then takes the container for
-# outdated (ADR-0024).
-start_same_container() { # start_same_container <service>
-  local before output
-  before=$(docker compose ps --all --quiet "$1")
-  output=$(docker compose up --detach --no-deps --no-recreate --wait --wait-timeout "$WAIT_SECONDS" "$1" 2>&1) \
-    || fail "$1 did not start again after a stop: $output"
-  [[ "$(docker compose ps --all --quiet "$1")" == "$before" ]] \
-    || fail "$1 got a new container after a stop, so its files are gone: $output"
+# Kafka's data outlives its container (ADR-0025): new containers of Kafka and aml-monitor find every event, offset and
+# dead letter, detection's state and the whitelist (kafka-continuity.sh). aml-monitor stops first: a broker that stops
+# while detection runs can leave a transaction open for good (ADR-0028). Exit code 137 means docker killed one that
+# needed longer than its grace period.
+kafka_state=$(mktemp -d)
+kafka_continuity() { # kafka_continuity <prepare, kept or emptied>
+  COREBANK_DEMO_USER_PASSWORD=$(env_value COREBANK_DEMO_USER_PASSWORD '') \
+    COREBANK_AML_USER_PASSWORD=$(env_value COREBANK_AML_USER_PASSWORD '') GATEWAY_URL=$gateway_url \
+    KEYCLOAK_URL=$keycloak_url scripts/kafka-continuity.sh "$1" "$kafka_state" 2> "$kafka_state/log" \
+    || fail "kafka-continuity.sh $1: $(cat "$kafka_state/log")"
 }
+kafka_continuity prepare
+kafka_before=$(docker compose ps --all --quiet kafka)
 docker compose stop aml-monitor kafka > /dev/null 2>&1
 kafka_stopped_at=$SECONDS
 for service in aml-monitor kafka; do
   exit_code=$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps --all --quiet "$service")")
   [[ "$exit_code" != "$KILLED_EXIT_CODE" ]] || fail "$service was killed before it had stopped (stop_grace_period)"
 done
-start_same_container kafka
-start_same_container aml-monitor
-passed "Kafka starts again after a stop, on its own storage, and nothing was killed while it stopped"
+for service in kafka aml-monitor; do
+  output=$(docker compose up --detach --no-deps --force-recreate --wait --wait-timeout "$WAIT_SECONDS" "$service" 2>&1) \
+    || fail "$service did not start again: $output"
+done
+[[ "$(docker compose ps --all --quiet kafka)" != "$kafka_before" ]] || fail "Kafka's container was not replaced"
+kafka_continuity kept
+rm -r "$kafka_state"
+passed "a new Kafka container keeps everything the old one held, and nothing was killed while it stopped"
 
 # The demo container is a client on the edge network; the script checks the status of every transfer it makes.
 docker compose --profile demo run --rm demo-data >/dev/null || fail "the demo data did not load (README, Demo)"
@@ -326,9 +334,12 @@ alert_id=$(aml "$analyst_token" GET "/alerts?status=NEW&size=100" \
   | jq --raw-output '[.items[] | select(.ruleId == "R05")][0].alertId')
 case_id=$(aml "$analyst_token" POST /cases "{\"alertId\":\"$alert_id\"}" | jq --raw-output .caseId)
 aml "$analyst_token" POST "/cases/$case_id/assignment" > /dev/null
-# An earlier run's alerts on the same customer would hold the closure up.
-for undecided_id in $(aml "$analyst_token" GET "/cases/$case_id/undecided-alerts?size=100" \
-  | jq --raw-output '.items[].alertId'); do
+# Other alerts on the same customer would hold the closure up. One by one, asking again each time: an alert brings the
+# repeats of its match into the case with it (ADR-0032).
+next_undecided() {
+  aml "$analyst_token" GET "/cases/$case_id/undecided-alerts?size=1" | jq --raw-output '.items[0].alertId // empty'
+}
+while undecided_id=$(next_undecided) && [[ -n "$undecided_id" ]]; do
   aml "$analyst_token" POST "/cases/$case_id/alerts" "{\"alertId\":\"$undecided_id\"}" > /dev/null
 done
 readonly closure_note="The name is the one on the synthetic list."

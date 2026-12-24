@@ -278,6 +278,8 @@ yazar.
 
 ```bash
 scripts/update-env.sh
+docker compose build
+docker compose stop
 docker compose up -d --build --force-recreate --wait
 ```
 
@@ -291,19 +293,21 @@ değişiklik gerektirmiyorsa hiçbir şey yapmaz. Ardından `postgres-databases`
 veritabanını, bütün satırlarıyla devreder.
 
 Bu komut çalışan bir sistemi günceller ve veri volume'lerini korur: compose değişeni yeniden derler ve her konteyneri
-bu sürümün imaj ve ayarlarıyla yeniden oluşturur. `--force-recreate` gereklidir: Docker Compose 2.38 servislerin
+bu sürümün imaj ve ayarlarıyla yeniden oluşturur. Önce durdurulur, çünkü aml-monitor'ün tespiti çalışırken Kafka
+durmamalıdır (ADR-0028); tek başına `up --force-recreate` tam olarak bunu yapardı. `--force-recreate` gereklidir: Docker Compose 2.38 servislerin
 imajlarını yeniden derledi ama konteynerlerini eski imajlarla çalışır bıraktı, yani eski kod çalıştı (Compose 5.8
 onları yeniden oluşturdu). Kafka, Redis ve Keycloak, deponun script'lerini ve realm'ini içeren küçük imajlarla çalışır
 (`infra/kafka`, `infra/redis`, `infra/keycloak`); yani değişen bir script ya da realm yeni imajın parçasıdır
-(ADR-0024). Prometheus, Grafana ve blackbox exporter ayarlarını başlarken `infra/`'dan okur. Kafka olaylarını kendi
-konteynerinde tutar, bu yüzden bir güncellemeden sonra boş başlar ([Bilinen sınırlar](#bilinen-sınırlar));
-veritabanları outbox'ı ve her tüketicinin işlediğini korur. CI'daki "Compose upgrade test" önceki sürümü demo
-verisiyle başlatır, bu komutu üzerinde çalıştırır ve her konteynerin az önce derlenen imajı çalıştırdığını denetler.
+(ADR-0024). Prometheus, Grafana ve blackbox exporter ayarlarını başlarken `infra/`'dan okur. Kafka'nın
+olayları, tüketici offset'leri ve dead letter'ları bir volume'dedir (ADR-0025); tespitin durumuyla birlikte güncellemeden
+sonra da kalırlar. CI'daki "Compose upgrade test" önceki sürümü demo verisiyle başlatır, bu komutları üzerinde çalıştırır
+ve her konteynerin az önce derlenen imajı çalıştırdığını, Kafka'nın hiçbir şey kaybetmediğini ve güncellemeden önce
+başlayan bir örüntünün hâlâ alarm ürettiğini denetler.
 
 ### Durdurma ve temizleme
 
 ```bash
-docker compose stop        # her şeyi durdurur; `docker compose up -d --wait --no-recreate` verisiyle yeniden başlatır
+docker compose stop        # her şeyi durdurur; `docker compose up -d --wait` verisiyle yeniden başlatır
 ```
 
 ```bash
@@ -311,11 +315,13 @@ docker compose down        # konteynerleri ve ağları kaldırır, veri volume'l
 ```
 
 ```bash
-docker compose down -v     # volume'leri de siler: veritabanları, Prometheus'un ve Grafana'nın verisi
+docker compose down -v     # volume'leri de siler: veritabanları, Kafka'nın olayları, Prometheus'un ve Grafana'nın verisi
 ```
 
-Kafka ve Keycloak hiçbir şeyi volume'de tutmaz: Kafka'nın konteynerini kaldırmak olaylarını siler (`kafka-init`
-topic'leri yeniden oluşturur), Keycloak da her başlangıçta realm'ini yeniden içe aktarır. Geliştirme sertifikaları
+Keycloak hiçbir şeyi volume'de tutmaz ve her başlangıçta realm'ini yeniden içe aktarır. Kafka'nın volume'ü
+veritabanlarına aittir: ya ikisini de silin ya hiçbirini. O olmadan `kafka-init` topic'leri yeniden oluşturur,
+aml-monitor da yaptırım beyaz listesini veritabanından yeniden duyurur (ADR-0031), ama kimsenin okumadığı olaylar gider.
+Geliştirme sertifikaları
 yenilenene ya da silinene kadar `infra/tls/generated/`'da kalır.
 
 ### Kubernetes üzerinde (kind)
@@ -346,7 +352,7 @@ kind delete cluster --name corebank-lite
 ```
 
 ```bash
-docker compose up -d --wait --no-recreate
+docker compose up -d --wait
 ```
 
 ### Kurulumun içi
@@ -656,8 +662,12 @@ kullanıcı P1'in yığınında hiç yoktur) ve aml-monitor her olayı okuyana k
   kayıtları düz metin mesajlarını korur, çünkü iz yalnız eklenebilirdir. Yerelde anahtarlar `.env`'dedir; üretimde bir
   KMS ya da HSM ile açılırdı.
 - Kafka, istemci ve broker sertifikaları arasında TLS olmayan (mTLS yok) tek bir broker'dır: bir istemci kendini,
-  konteynerlere ortam değişkeni olarak ulaşan SCRAM parolasıyla kanıtlar ve broker logunu konteynerde tutar, bu yüzden
-  yeniden oluşturmak olayları siler (ADR-0025).
+  konteynerlere ortam değişkeni olarak ulaşan SCRAM parolasıyla kanıtlar ve olayların tek kopyası bir
+  volume'dedir (ADR-0025).
+- Kafka 4.3.1, broker tespit çalışırken durursa bir işlemi (transaction) kalıcı olarak açık bırakabilir (KAFKA-20734;
+  henüz yayımlanmamış 4.3.3'te düzeltildi). Yukarıdaki komutlar önce tespiti durdurur; Kafka'nın tek başına yeniden
+  başlaması, örneğin bir çökmeden sonra, buna yine yol açabilir. O zaman `CorebankConsumerNotConsuming` çalar ve
+  `docs/inside-the-setup.md` işlemin nasıl sonlandırılacağını anlatır (ADR-0028).
 - Geliştirme gRPC sertifikalarının süresi dolar (sunucu 90 gün, CA 365 gün) ve yalnız başlangıçta okunur: yenilemek
   `docker compose up -d`'yi yeniden ve servislerin yeniden başlatılmasını gerektirir; süre dolmadan önce hiçbir şey
   uyarmaz (ADR-0013). Üretim, token denetiminin altına mTLS eklenmiş cert-manager ya da bir service mesh kullanırdı.

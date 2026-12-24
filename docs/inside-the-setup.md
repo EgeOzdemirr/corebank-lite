@@ -106,7 +106,7 @@ docker compose stop aml-monitor kafka
 ```
 
 ```bash
-docker compose up -d --wait --no-recreate
+docker compose up -d --wait
 ```
 
 If `CorebankConsumerNotConsuming` names `corebank.aml-monitor.detection` and its log repeats "Restoration in progress"
@@ -202,6 +202,22 @@ as admin, whose client settings Kafka's container keeps:
 `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19093
 --command-config /tmp/kafka/admin.properties --topic banking.accounts.opened.v1 --from-beginning
 --formatter-property print.key=true`.
+
+**Kafka's admin password** is stored in Kafka's volume with the other users, so a new `KAFKA_ADMIN_PASSWORD` in `.env`
+alone would lock Kafka out of itself. Tell the running Kafka first, then `.env`, then restart both in this order (the
+services' passwords need none of this: `kafka-init` sets them on every start):
+
+```bash
+new_password=$(openssl rand -hex 24)
+printf '%s\n' "$new_password" | docker compose exec -T kafka bash /opt/corebank/change-admin-password.sh \
+  && sed -i.bak "s/^KAFKA_ADMIN_PASSWORD=.*/KAFKA_ADMIN_PASSWORD=$new_password/" .env && rm .env.bak
+docker compose stop aml-monitor
+docker compose up -d --wait
+```
+
+On kind the first step is `kubectl -n corebank exec -i kafka-0 -- bash /opt/corebank/change-admin-password.sh`. After
+`.env`, run `scripts/kind-up.sh` for the Secret, scale `deployment/aml-monitor` to 0, restart `statefulset/kafka` and
+scale aml-monitor to 1 again.
 
 gRPC reflection is off by
 default; run with `SPRING_PROFILES_ACTIVE=local` to let tools such as `grpcurl` discover the internal API. Port 9090 is

@@ -17,6 +17,7 @@ import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevea
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedV1;
 import io.github.egeozdemirr.corebank.outbox.OutboxMessage;
 import io.github.egeozdemirr.corebank.outbox.OutboxWriter;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -32,6 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class OutboxWhitelistEvents implements WhitelistEvents {
 
+    /** Who announces an entry's state again: a job, not whoever decided on the entry (ADR-0008). */
+    static final String RESTATING_ACTOR = "system:aml-whitelist-restatement";
     private static final String AGGREGATE = "SanctionsWhitelistEntry";
 
     private final OutboxWriter writer;
@@ -47,17 +50,14 @@ class OutboxWhitelistEvents implements WhitelistEvents {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void changed(WhitelistEntry entry) {
-        EventCatalog definition = EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1;
-        UUID eventId = UUID.randomUUID();
         StaffAction action = entry.latestAction();
-        append(definition, eventId, entry.subject().match(), entry.id(), action, new AmlWhitelistEntryChangedV1()
-                .withEventId(eventId)
-                .withEventType(definition.eventType())
-                .withSchemaVersion(definition.schemaVersion())
-                .withOccurredAt(action.at())
-                .withCorrelationId(requestContext.correlationId())
-                .withActorUserId(action.by().value())
-                .withPayload(payload(entry)));
+        announce(entry, action.by().value(), action.at());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void restated(WhitelistEntry entry, Instant at) {
+        announce(entry, RESTATING_ACTOR, at);
     }
 
     @Override
@@ -65,7 +65,8 @@ class OutboxWhitelistEvents implements WhitelistEvents {
     public void noteRevealed(NoteReveal reveal) {
         EventCatalog definition = EventCatalog.AML_WHITELIST_NOTE_REVEALED_V1;
         UUID eventId = UUID.randomUUID();
-        append(definition, eventId, reveal.match(), reveal.entry(), reveal.opened(), new AmlWhitelistNoteRevealedV1()
+        append(definition, eventId, reveal.match(), reveal.entry(), reveal.opened().at(),
+                new AmlWhitelistNoteRevealedV1()
                 .withEventId(eventId)
                 .withEventType(definition.eventType())
                 .withSchemaVersion(definition.schemaVersion())
@@ -77,6 +78,19 @@ class OutboxWhitelistEvents implements WhitelistEvents {
                         .withGroupingKey(reveal.match().toString())
                         .withReasonCode(AmlWhitelistNoteRevealedPayloadV1.ReasonCode.valueOf(reveal.reason().name()))
                         .withRevealedAt(reveal.opened().at())));
+    }
+
+    private void announce(WhitelistEntry entry, String actor, Instant at) {
+        EventCatalog definition = EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1;
+        UUID eventId = UUID.randomUUID();
+        append(definition, eventId, entry.subject().match(), entry.id(), at, new AmlWhitelistEntryChangedV1()
+                .withEventId(eventId)
+                .withEventType(definition.eventType())
+                .withSchemaVersion(definition.schemaVersion())
+                .withOccurredAt(at)
+                .withCorrelationId(requestContext.correlationId())
+                .withActorUserId(actor)
+                .withPayload(payload(entry)));
     }
 
     private static AmlWhitelistEntryChangedPayloadV1 payload(WhitelistEntry entry) {
@@ -104,9 +118,9 @@ class OutboxWhitelistEvents implements WhitelistEvents {
     }
 
     private void append(EventCatalog definition, UUID eventId, MatchGroupingKey key, WhitelistEntryId entry,
-                        StaffAction action, Object message) {
+                        Instant occurredAt, Object message) {
         writer.append(new OutboxMessage(eventId, definition.eventType(), definition.schemaVersion(),
                 definition.topic(), key.toString(), AGGREGATE, entry.value(),
-                jsonMapper.writeValueAsString(message), action.at()));
+                jsonMapper.writeValueAsString(message), occurredAt));
     }
 }

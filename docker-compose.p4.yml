@@ -10,7 +10,7 @@ name: corebank-p4
 
 # Kafka and kafka-init run the repository's Kafka image (infra/kafka/Dockerfile), built on every "up" as in P1's stack.
 # This project tags its images apart: an image built under P1's tag here would carry this project's labels, and
-# P1's next "up" would recreate its broker, empty.
+# P1's next "up" would recreate its broker.
 x-kafka-image: &kafka-image
   build: ./infra/kafka
   pull_policy: build
@@ -91,6 +91,7 @@ services:
       certs-init:
         condition: service_completed_successfully
     volumes:
+      - p4-kafka-data:/var/lib/kafka/data
       - kafka-tls:/etc/kafka/tls:ro
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties > /dev/null 2>&1"]
@@ -198,6 +199,7 @@ volumes:
   service-ca:
   kafka-tls:
   p4-postgres-data:
+  p4-kafka-data:
   # The labels of the last run (labels.jsonl): which events form which pattern, by ids only.
   p4-labels:
 

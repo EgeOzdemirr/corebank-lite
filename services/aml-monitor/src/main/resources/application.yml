@@ -166,6 +166,13 @@ corebank:
       initial-delay: 1m
       lock-at-most-for: 1h
       batch-size: 200
+    # Comparing the whitelist topic with the database, the source of truth, and announcing again what the topic lost
+    # (ADR-0031). The settle time leaves out entries whose own announcement may still be on its way through the outbox.
+    whitelist-restatement:
+      settle-time: 1m
+      interval: 5m
+      initial-delay: 10s
+      lock-at-most-for: 5m
     # Erasing kept parties and whitelist notes whose retention period has ended; the parties' period starts when a case
     # closes (a later step).
     retention:
@@ -194,6 +201,7 @@ corebank:
         aml-case-retention: 26h # daily
         aml-risk-score: 3h      # hourly
         aml-rescreening: 1h     # every 10 minutes
+        aml-whitelist-restatement: 30m # every 5 minutes
         outbox-relay: 5m        # runs every 500 ms
         outbox-cleanup: 3h      # hourly
   # The events of the whitelist, triage and cases, from the outbox to Kafka (ADR-0007, ADR-0031, ADR-0032).

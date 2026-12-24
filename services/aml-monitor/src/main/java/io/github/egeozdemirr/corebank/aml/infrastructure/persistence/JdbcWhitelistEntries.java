@@ -26,6 +26,10 @@ class JdbcWhitelistEntries implements WhitelistEntries {
              FROM sanctions_whitelist WHERE status = :status
              ORDER BY proposed_at, entry_id LIMIT :limit OFFSET :offset""";
     private static final String COUNT_BY_STATUS = "SELECT count(*) FROM sanctions_whitelist WHERE status = :status";
+    private static final String FIND_IN_FORCE = "SELECT " + WhitelistRow.COLUMNS + """
+
+             FROM sanctions_whitelist WHERE status = 'APPROVED' AND ends_at > :now
+             ORDER BY decided_at, entry_id""";
     private static final String UPDATE = """
             UPDATE sanctions_whitelist
                SET status = :status, decided_by = :decidedBy, decided_at = :decidedAt, revoked_by = :revokedBy,
@@ -73,6 +77,11 @@ class JdbcWhitelistEntries implements WhitelistEntries {
     @Override
     public long countWithStatus(WhitelistStatus status) {
         return jdbc.sql(COUNT_BY_STATUS).param("status", status.name()).query(Long.class).single();
+    }
+
+    @Override
+    public List<WhitelistEntry> inForce(Instant now) {
+        return jdbc.sql(FIND_IN_FORCE).param("now", Timestamp.from(now)).query(WhitelistRow::read).list();
     }
 
     private Optional<WhitelistEntry> find(String query, WhitelistEntryId id) {

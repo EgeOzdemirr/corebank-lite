@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/aml/aml-whitelist-entry-changed.v1.json",
   "title": "AmlWhitelistEntryChanged v1",
-  "description": "Published to banking.aml.whitelist.v1 whenever a sanctions whitelist entry is proposed, approved, rejected or revoked (ADR-0031), with the entry's whole state. The topic is compacted: each key keeps at least its latest state, and every change stays for the event topics' retention, so the audit trail reads them all. aml-monitor's detection reads it to suppress matches; only aml-monitor writes it. Partition key: payload.groupingKey, as at most one entry per key is open. The envelope's actorUserId is who made the change. Identifiers and codes only: no name, IBAN or note.",
+  "description": "Published to banking.aml.whitelist.v1 whenever a sanctions whitelist entry is proposed, approved, rejected or revoked (ADR-0031), with the entry's whole state, and again, unchanged, when aml-monitor finds that the topic no longer shows that state. The topic is compacted: each key keeps at least its latest state, and every change stays for the event topics' retention, so the audit trail reads them all. aml-monitor's detection reads it to suppress matches; only aml-monitor writes it. Partition key: payload.groupingKey, as at most one entry per key is open. The envelope's actorUserId is who made the change, or system:aml-whitelist-restatement for a state announced again, whose occurredAt is the time of that. Identifiers and codes only: no name, IBAN or note.",
   "javaType": "io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedV1",
   "type": "object",
   "extends": {
