@@ -13,7 +13,7 @@ the ADRs it names; where this note and an ADR differ, the ADR wins.
 - `services/itgc-controls/`: the IT general controls, a service of its own so that it is independent of the systems
   it tests, the monitoring included, and holds the Keycloak and GitHub read rights apart from personal data
   (ADR-0028). It writes to its own database only (ADR-0033). So far it runs ITGC-SOD-01, conflicting roles,
-  and ITGC-AR-02, privileged accounts, every six hours; the other controls follow.
+  ITGC-AR-01, access against the human resources list, and ITGC-AR-02, privileged accounts, every six hours; the other controls follow.
 - `tools/synthetic-generator/`: produces events that follow the same schemas, so `aml-monitor` can run and be tested
   without P1 (below).
 - P4 started on 2026-12-17; the modules are added step by step, and nothing in P1's producers changes (ADR-0001,
@@ -76,7 +76,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.aml.evidence-key-destroyed.v1` | `AmlEvidenceKeyDestroyed` | account id (of the alert the case was opened with) | P4's own: one of those keys was destroyed at the end of its retention period, with the part, the outcome and the closure that decide when it was due; ITGC-DAT-01 reads it (ADR-0034) |
 | `banking.aml.case-record-deleted.v1` | `AmlCaseRecordDeleted` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: the whole record of a closed case or a dismissed alert was deleted 8 years after the decision; its id and both times, which ITGC-DAT-01 compares with the decision in the audit trail (ADR-0034) |
 | `banking.aml.party-name-refused.v1` | `AmlPartyNameRefused` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: a note was refused because it names a party, which confirms the name to its writer; who, the alert or the case, and when, never the name (ADR-0034) |
-| `banking.itgc.control-run.v1` | `ItgcControlRunCompleted` | control id, such as `ITGC-SOD-01` | P4's own: an IT general control ran; its version, what it judged by, the outcome (`EFFECTIVE`, `NOT_EFFECTIVE`, `SOURCE_UNAVAILABLE` with the reason) and counts, never whom a finding is about (ADR-0033) |
+| `banking.itgc.control-run.v1` | `ItgcControlRunCompleted` | control id, such as `ITGC-SOD-01` | P4's own: an IT general control ran; its version, what it judged by, the outcome (`EFFECTIVE`, `NOT_EFFECTIVE`, `SOURCE_UNAVAILABLE` with the reason), the tests without an answer and counts, never whom a finding is about (ADR-0033) |
 | `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel

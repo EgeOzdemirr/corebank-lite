@@ -39,6 +39,7 @@ import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedV1
 import io.github.egeozdemirr.corebank.contracts.events.consents.Scope;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedV1;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.UnavailableTestV1;
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentInitiatedPayloadV1;
@@ -412,6 +413,26 @@ class EventSchemaConformanceTest {
 
         assertThat(List.of(controlRun(), withFindings, withoutSource)).allSatisfy(event ->
                 assertThat(validateControlRun(event)).isEmpty());
+    }
+
+    /** Some tests ran and one had no answer: with findings that is a verdict, without any it is none. */
+    @Test
+    void itgcControlRunCompleted_aTestWithoutAnAnswer_isNeverEffective() {
+        List<UnavailableTestV1> unavailable = List.of(
+                new UnavailableTestV1().withTest("UNUSED_ACCOUNT").withReason("OBSERVED_TOO_SHORT"));
+        ItgcControlRunCompletedV1 withFindings = controlRun();
+        withFindings.getPayload().withOutcome(ItgcControlRunCompletedPayloadV1.Outcome.NOT_EFFECTIVE)
+                .withFindingCount(2).withUnavailableTests(unavailable);
+        ItgcControlRunCompletedV1 withoutFindings = controlRun();
+        withoutFindings.getPayload().withOutcome(ItgcControlRunCompletedPayloadV1.Outcome.SOURCE_UNAVAILABLE)
+                .withUnavailableReason(ItgcControlRunCompletedPayloadV1.UnavailableReason.OBSERVED_TOO_SHORT)
+                .withUnavailableTests(unavailable);
+        ItgcControlRunCompletedV1 effective = controlRun();
+        effective.getPayload().withUnavailableTests(unavailable);
+
+        assertThat(List.of(withFindings, withoutFindings))
+                .allSatisfy(event -> assertThat(validateControlRun(event)).isEmpty());
+        assertThat(validateControlRun(effective)).isNotEmpty();
     }
 
     /** A verdict that its own numbers contradict, or a missing source without its reason, is no event. */

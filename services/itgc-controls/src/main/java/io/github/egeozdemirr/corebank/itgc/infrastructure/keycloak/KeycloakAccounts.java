@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -43,6 +44,10 @@ class KeycloakAccounts {
                     properties.pageSize()).orElseThrow(KeycloakAccounts::unexpected);
             people.addAll(page);
         } while (page.size() == properties.pageSize());
+        if (people.isEmpty()) {
+            // The realm has people for certain: a list without any would pass for a realm without a breach.
+            throw unexpected();
+        }
         return people;
     }
 
@@ -54,6 +59,15 @@ class KeycloakAccounts {
     /** This service's own account, which holds rights for certain: whatever hides them hides everybody's. */
     User ownAccount() {
         return serviceAccount(properties.ownClient())
+                .orElseThrow(() -> new SourceUnavailableException(UnavailableReason.OWN_RIGHTS_NOT_VISIBLE));
+    }
+
+    /**
+     * Keycloak answers some questions the caller has no right to with an empty list instead of a refusal. This
+     * service's account holds a role for certain: if even that one is hidden, no answer about anybody else counts.
+     */
+    void requireOwnRolesVisible() {
+        realmRolesOf(ownAccount()).filter(Predicate.not(Set::isEmpty))
                 .orElseThrow(() -> new SourceUnavailableException(UnavailableReason.OWN_RIGHTS_NOT_VISIBLE));
     }
 
@@ -81,8 +95,11 @@ class KeycloakAccounts {
         return new SourceUnavailableException(UnavailableReason.UNEXPECTED_ANSWER);
     }
 
-    /** Only what the controls need; the names and addresses Keycloak also sends are not even read. */
-    record User(String id, String username, boolean enabled) {
+    /**
+     * Only what the controls need; the names and addresses Keycloak also sends are not even read. The time of creation,
+     * in milliseconds, is null where Keycloak does not know it.
+     */
+    record User(String id, String username, boolean enabled, Long createdTimestamp) {
 
         AccountKind kind() {
             return username.startsWith(SERVICE_ACCOUNT_PREFIX) ? AccountKind.SERVICE : AccountKind.PERSON;

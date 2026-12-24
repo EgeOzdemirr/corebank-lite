@@ -1,0 +1,17 @@
+# The synthetic human resources list (ITGC-AR-01, ADR-0033): every login of the bank's staff, no real person. Customers
+# are not in it. The seeded-* logins belong to the accounts scripts/itgc-violations.sh adds on purpose; seeded-orphan is
+# missing here, which is what makes it a finding.
+employee_id,login,title,status
+E1001,checker1,Payments approver,ACTIVE
+E1002,checker2,Payments approver,ACTIVE
+E1003,reverser1,Payments operations specialist,ACTIVE
+E1004,accountadmin1,Account services officer,ACTIVE
+E1005,useradmin1,Customer support administrator,ACTIVE
+E1006,auditor1,Internal auditor,ACTIVE
+E1007,amlanalyst1,AML analyst,ACTIVE
+E1008,amlanalyst2,AML analyst,ACTIVE
+E1009,amlsupervisor1,AML supervisor,ACTIVE
+E1010,itgcreviewer1,IT control reviewer,ACTIVE
+E9001,seeded-conflict,AML analyst,ACTIVE
+E9002,seeded-leaver,Internal auditor,LEFT
+E9003,seeded-unused,Payments approver,ACTIVE

@@ -1,0 +1,23 @@
+# Which realm roles each title's work needs (ITGC-AR-01, ADR-0033). A role beyond them is a finding, and a title that is
+# not here needs none. Changes go through a pull request. The titles are synthetic, like the list they come from.
+corebank:
+  itgc:
+    access:
+      customer-roles: [TRANSFER_CREATE]
+      titles:
+        - title: Payments approver
+          roles: [TRANSFER_APPROVE]
+        - title: Payments operations specialist
+          roles: [TRANSFER_REVERSE]
+        - title: Account services officer
+          roles: [ACCOUNT_ADMIN]
+        - title: Customer support administrator
+          roles: [USER_ADMIN]
+        - title: Internal auditor
+          roles: [AUDIT_READ]
+        - title: AML analyst
+          roles: [AML_ANALYST]
+        - title: AML supervisor
+          roles: [AML_SUPERVISOR]
+        - title: IT control reviewer
+          roles: [ITGC_REVIEWER]

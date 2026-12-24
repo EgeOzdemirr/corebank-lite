@@ -20,6 +20,18 @@ class ControlRunTest {
                 .isEqualTo(ControlOutcome.SOURCE_UNAVAILABLE);
     }
 
+    /** A test without an answer never makes a clean control, and never hides what the others found. */
+    @Test
+    void aTestWithoutAnAnswer_isNeverClean() {
+        ControlRun nothingFound = TestRuns.withoutLogins(TestRuns.SOD, TestRuns.FINISHED_AT);
+        ControlRun found = TestRuns.withoutLogins(TestRuns.SOD, TestRuns.FINISHED_AT, TestRuns.conflict(1));
+
+        assertThat(nothingFound.outcome()).isEqualTo(ControlOutcome.SOURCE_UNAVAILABLE);
+        assertThat(nothingFound.result().unavailableReason()).hasValue(UnavailableReason.OBSERVED_TOO_SHORT);
+        assertThat(found.outcome()).isEqualTo(ControlOutcome.NOT_EFFECTIVE);
+        assertThat(found.result().unavailableReason()).isEmpty();
+    }
+
     @Test
     void aRunDoesNotEndBeforeItStarts() {
         ControlRun run = TestRuns.withoutSource(TestRuns.SOD, TestRuns.FINISHED_AT);

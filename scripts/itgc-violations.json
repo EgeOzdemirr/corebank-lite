@@ -1,0 +1,56 @@
+{
+  "description": "Accounts that break the access rules on purpose, and every finding they must cause (ITGC-SOD-01 and ITGC-AR-01, ADR-0033). Synthetic, without a password; scripts/itgc-violations.sh adds and removes them, never the realm file.",
+  "accounts": [
+    {
+      "username": "seeded-conflict",
+      "realmRoles": [
+        "AML_ANALYST",
+        "TRANSFER_APPROVE"
+      ]
+    },
+    {
+      "username": "seeded-leaver",
+      "realmRoles": [
+        "AUDIT_READ"
+      ]
+    },
+    {
+      "username": "seeded-orphan",
+      "realmRoles": []
+    },
+    {
+      "username": "seeded-unused",
+      "realmRoles": [
+        "TRANSFER_APPROVE"
+      ],
+      "createdTimestamp": 1700000000000
+    }
+  ],
+  "expectedFindings": [
+    {
+      "control": "ITGC-SOD-01",
+      "code": "CONFLICTING_ROLES",
+      "login": "seeded-conflict"
+    },
+    {
+      "control": "ITGC-AR-01",
+      "code": "ROLE_BEYOND_TITLE",
+      "login": "seeded-conflict"
+    },
+    {
+      "control": "ITGC-AR-01",
+      "code": "LEAVER_STILL_ENABLED",
+      "login": "seeded-leaver"
+    },
+    {
+      "control": "ITGC-AR-01",
+      "code": "ACCOUNT_NOT_IN_HR",
+      "login": "seeded-orphan"
+    },
+    {
+      "control": "ITGC-AR-01",
+      "code": "UNUSED_ACCOUNT",
+      "login": "seeded-unused"
+    }
+  ]
+}

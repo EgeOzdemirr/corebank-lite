@@ -1,7 +1,7 @@
 # The privileged accounts the bank has declared (ITGC-AR-02, ADR-0033): who answers for each, why it exists and the most
 # it may hold. An account that exists without a line here, or holds more than its line says, is a finding; so is a line
 # whose account is gone. Changes go through a pull request, so the change-management controls cover them. Owners are
-# functions, not people. A database login's name follows .env, which may choose another.
+# functions, not people, and synthetic: they are titles made up for this bank, not anybody's real position. A database login's name follows .env, which may choose another.
 corebank:
   itgc:
     privileged-accounts:

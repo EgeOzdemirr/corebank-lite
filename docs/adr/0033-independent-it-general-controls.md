@@ -125,10 +125,13 @@ A control says what it is and tests its source; everything else is the same for 
   ids, so the service does not become a second user directory.
 - **Three outcomes.** `EFFECTIVE`, `NOT_EFFECTIVE` as soon as there is one finding, and `SOURCE_UNAVAILABLE` when the
   source could not be read, with the reason. The last one is no verdict and never a clean one.
+- **A test without an answer is not clean either.** One source can answer some of a control's tests and not another.
+  Then the others' findings stand, the run names the test and the reason, and without any finding the outcome is
+  `SOURCE_UNAVAILABLE`, never `EFFECTIVE`. What the test found before stays `OPEN` until a run can run it again.
 - **A run names what it judged by:** the control, the version of its test and that of its data, such as `sod-matrix v2`.
 - **Runs, findings and samples are append-only**, by trigger. A finding's state is derived from the runs: `OPEN` if the
-  control's latest run with a verdict has it, `RESOLVED` if a later one no longer does. A run without its source changes
-  neither. Accepting a risk will add a state and not change an outcome.
+  latest run that had an answer to its test has it, `RESOLVED` if a later one no longer does. A run without its source
+  changes neither. Accepting a risk will add a state and not change an outcome.
 - **Each run enters the audit chain** as `ItgcControlRunCompleted` on `banking.itgc.control-run.v1`, in the transaction
   that stores it, by the actor `system:itgc-<control>`. It holds the outcome and counts and nobody's id.
 - **Each control is a job** of its own name (`itgc-sod-01`), every six hours, under a lock and the job metrics of
@@ -152,6 +155,43 @@ which holds one for certain, and ends with `OWN_RIGHTS_NOT_VISIBLE` if they are 
 Keycloak also leaves service accounts out of its list of users, and this client may not list clients. Their names come
 from the settings (`corebank.itgc.keycloak.service-clients`). **A service account of a client that is not named there is
 not tested.** ITGC-AR-02 narrows that gap; it does not close it.
+
+### ITGC-AR-01: every account belongs to somebody who needs it
+
+The control compares every person's account with a human resources list (`hr-roster.csv`, synthetic) and with the roles
+each title needs (`title-roles.yml`). Both are named in each run by the start of their SHA-256.
+
+| Finding | What it means |
+| --- | --- |
+| `ACCOUNT_NOT_IN_HR` | nobody in the list has this login, and it is no customer's |
+| `LEAVER_STILL_ENABLED` | its owner has left and it still works |
+| `ROLE_BEYOND_TITLE` | it holds a role its owner's title does not need |
+| `UNUSED_ACCOUNT` | nobody has logged in to it for 60 days, and it is older than that |
+
+Customers are the members of the group `customers`. They are in no human resources list and may stay away, but hold a
+customer's roles only, and whoever is in the list is staff in any group: the group is no way around the review.
+Service accounts are ITGC-AR-02's.
+
+**Whether an account is used** comes from Keycloak's login events, and an empty list of them has three meanings: nobody
+logged in, recording is off, or the events are gone. Keycloak answers 200 to all three, does not say when somebody
+deletes them, and a development Keycloak made anew has none (ADR-0012). So the control first looks for two events. Its
+own login of a moment ago must be on record, or logins are not recorded (`NOT_RECORDED`). The oldest event must be older
+than the 60 days, or the record is too short (`OBSERVED_TOO_SHORT`). Otherwise the test for unused accounts has no
+answer, and the other three stand. The period must stay below the 90 days the realm keeps events for.
+
+A record that is too short does not fail the job: only time cures it, and an alarm for 60 days would be switched off.
+Every other missing answer does.
+
+**Violations on purpose.** `scripts/itgc-violations.sh` adds accounts that break these rules through Keycloak's admin
+API, and `itgc-violations.json` lists every finding they must cause; the end-to-end test expects all of them. They are
+not in the realm file, which must stay free of conflicts (ADR-0012), and have no password.
+
+What it does not see:
+
+- A pause in recording that was over before the last login of this service: whoever logged in only then looks unused.
+  That error is a finding too many, never one too few.
+- An administrator can set an account's date of creation, and a later one makes it look too young to be unused.
+- The list has no date of its own. A real one would, and a run without a fresh list would have no answer.
 
 ### ITGC-AR-02: every privileged account has an owner and a reason
 
@@ -191,6 +231,8 @@ What it cannot see is said, not left out:
 | Keeping the whole population of every run | An auditor needs no access to the source to draw the sample again | A copy of the user directory every six hours; the digest proves the same with nobody's data |
 | Storing a finding's state | A simple query | Two truths: a state could say "resolved" against the runs |
 | `view-clients` to see who administers the realm | One word in the realm file | It shows every client with its secret |
+| Calling an account unused as soon as no login is on record | An answer from the first day | After every new Keycloak each account would be a finding, or, with the test left out, the control would look clean |
+| One outcome for the whole control as soon as one test has no answer | Simpler | A leaver found today would disappear behind a missing login record |
 | Leaving the service's own database roles out of the privileged accounts | A shorter list | Nobody would notice a role that reaches a second database |
 | Switching off Keycloak's audience check | One token for everything | Every token of an administrator, wherever it was meant to go, would open the admin API |
 

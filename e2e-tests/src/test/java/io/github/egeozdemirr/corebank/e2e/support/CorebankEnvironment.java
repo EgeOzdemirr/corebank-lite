@@ -132,9 +132,14 @@ public final class CorebankEnvironment {
     /** The hold job every few seconds instead of every minute, so an alert's parties are kept within the test. */
     private static final String FAST_PARTY_HOLD =
             "{\"corebank\":{\"aml\":{\"parties\":{\"interval\":\"5s\",\"initial-delay\":\"5s\"}}}}";
-    /** The IT general controls every ten seconds instead of every six hours, so a test sees a finding come and go. */
-    private static final String FAST_CONTROLS =
-            "{\"corebank\":{\"itgc\":{\"controls\":{\"interval\":\"10s\",\"initial-delay\":\"10s\"}}}}";
+    /**
+     * The IT general controls every ten seconds instead of every six hours, so a test sees a finding come and go, and
+     * an account unused after a minute instead of 60 days: longer than that Keycloak has not recorded logins here.
+     */
+    private static final String FAST_CONTROLS = "{\"corebank\":{\"itgc\":{\"controls\":{\"interval\":\"10s\","
+            + "\"initial-delay\":\"10s\"},\"access\":{\"unused-after\":\"1m\"}}}}";
+    private static final String DEMO_DIRECTORY = "/opt/demo/";
+    private static final Duration DEMO_SCRIPT_TIMEOUT = Duration.ofMinutes(1);
     private static final int ACCOUNT_HTTP_PORT = 8080;
     private static final String RECONCILIATION_EVERY_TEN_SECONDS = "*/10 * * * * *";
     private static final String RECONCILIATION_LOCK_AT_LEAST_FOR = "5s";
@@ -263,6 +268,8 @@ public final class CorebankEnvironment {
     private final GenericContainer<?> panel;
     private final ImageFromDockerfile browserTestsImage = new ImageFromDockerfile("corebank-e2e/browser-tests")
             .withDockerfile(repository.resolve(BROWSER_TESTS_DOCKERFILE));
+    private final ImageFromDockerfile demoImage = new ImageFromDockerfile("corebank-e2e/demo")
+            .withDockerfile(repository.resolve("infra/demo/Dockerfile"));
     private final GenericContainer<?> accountService;
     private final GenericContainer<?> transferService;
     private final GenericContainer<?> auditService;
@@ -487,6 +494,30 @@ public final class CorebankEnvironment {
             return new BrowserTestRun(true, output.toUtf8String());
         } catch (ContainerLaunchException exception) {
             return new BrowserTestRun(false, output.toUtf8String());
+        }
+    }
+
+    /**
+     * Runs one of the demo scripts (scripts/) as docker-compose.yml does, in the demo image on the services' network.
+     * Returns its output; a failed script fails the test with it.
+     */
+    String runDemoScript(String script, List<String> files, String argument, Map<String, String> settings) {
+        ToStringConsumer output = new ToStringConsumer();
+        try (GenericContainer<?> demo = new GenericContainer<>(demoImage)
+                .withNetwork(network)
+                .withCreateContainerCmdModifier(command -> command.withEntrypoint("bash", DEMO_DIRECTORY + script))
+                .withCommand(argument)
+                .withEnv(settings)
+                .withEnv(Map.of("KEYCLOAK_URL", KEYCLOAK_IN_NETWORK,
+                        "GATEWAY_URL", "http://" + GATEWAY + ":" + GATEWAY_HTTP_PORT))
+                .withLogConsumer(output)
+                .withStartupCheckStrategy(new OneShotStartupCheckStrategy().withTimeout(DEMO_SCRIPT_TIMEOUT))) {
+            Stream.concat(Stream.of(script), files.stream()).forEach(file -> demo.withCopyFileToContainer(
+                    MountableFile.forHostPath(repository.resolve("scripts").resolve(file)), DEMO_DIRECTORY + file));
+            demo.start();
+            return output.toUtf8String();
+        } catch (ContainerLaunchException exception) {
+            throw new IllegalStateException(script + " " + argument + " failed: " + output.toUtf8String(), exception);
         }
     }
 

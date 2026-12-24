@@ -18,17 +18,22 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param privilegedRealmRoles realm roles that make whoever holds one a privileged account
  * @param ordinaryRealmRoles   roles Keycloak gives every account, left out of the report
  * @param roleChangeWindow     how far back role changes are read; the realm keeps them for 90 days
+ * @param customersGroup       the group whose members are customers, not staff
+ * @param ownLoginWithin       how recent this service's own login on record must be; longer than a token lives
  */
 @ConfigurationProperties("corebank.itgc.keycloak")
 record KeycloakProperties(URI adminUri, Duration requestTimeout, int pageSize, String ownClient,
                           List<String> serviceClients, Set<String> privilegedRealmRoles,
-                          Set<String> ordinaryRealmRoles, Duration roleChangeWindow) {
+                          Set<String> ordinaryRealmRoles, Duration roleChangeWindow, String customersGroup,
+                          Duration ownLoginWithin) {
 
     KeycloakProperties {
         Objects.requireNonNull(adminUri, "adminUri");
         Objects.requireNonNull(requestTimeout, "requestTimeout");
         Objects.requireNonNull(ownClient, "ownClient");
         Objects.requireNonNull(roleChangeWindow, "roleChangeWindow");
+        Objects.requireNonNull(customersGroup, "customersGroup");
+        Objects.requireNonNull(ownLoginWithin, "ownLoginWithin");
         serviceClients = List.copyOf(serviceClients);
         privilegedRealmRoles = Set.copyOf(privilegedRealmRoles);
         ordinaryRealmRoles = Set.copyOf(ordinaryRealmRoles);

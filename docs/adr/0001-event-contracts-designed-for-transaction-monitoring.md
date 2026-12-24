@@ -188,3 +188,8 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   narrows the statement of 2026-12-08 that nothing is excluded; it does not change the rule that a copied technical
   class moves into a library before it changes (the token converter did, the same day). A new service with an API
   adds its two paths in the change that creates them. The files are still analysed for everything else.
+- **2026-12-25: `ItgcControlRunCompleted` v1 names the tests without an answer.** ITGC-AR-01 (ADR-0033) can answer some
+  of its tests and not another. The payload got the optional `unavailableTests`, `unavailableReason` two more values,
+  and an outcome `SOURCE_UNAVAILABLE` may now come with a population. The last two are more than an optional field, so
+  the rule above asks for a v2. The owner's stack and every other one still ran a revision without this topic, which
+  was a day old, so v1 was changed in place: no event and no consumer of the first form exists outside CI.

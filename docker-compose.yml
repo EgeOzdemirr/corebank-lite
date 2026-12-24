@@ -712,6 +712,23 @@ services:
     volumes:
       - ./scripts/demo-alerts.sh:/opt/demo/demo-alerts.sh:ro
 
+  # Accounts that break the access rules on purpose, for the IT general controls to find (ADR-0033): `docker compose
+  # --profile demo run --rm itgc-violations seed`, then check and remove. Only Keycloak's administrator may add them.
+  itgc-violations:
+    extends:
+      service: demo-data
+    entrypoint: [bash, /opt/demo/itgc-violations.sh]
+    depends_on:
+      itgc-controls:
+        condition: service_healthy
+    environment:
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      COREBANK_ITGC_USER_PASSWORD: ${COREBANK_ITGC_USER_PASSWORD}
+    volumes:
+      - ./scripts/itgc-violations.sh:/opt/demo/itgc-violations.sh:ro
+      - ./scripts/itgc-violations.json:/opt/demo/itgc-violations.json:ro
+
 volumes:
   postgres-data:
   # Belongs to postgres-data: the consumers' records and Kafka's offsets fit each other only together (ADR-0025).

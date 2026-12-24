@@ -3,8 +3,10 @@ package io.github.egeozdemirr.corebank.itgc.infrastructure.scheduling;
 import io.github.egeozdemirr.corebank.itgc.application.ItgcControl;
 import io.github.egeozdemirr.corebank.itgc.application.RunControlService;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
-import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
+import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.Concluded;
+import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.SourceUnavailable;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
+import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.infrastructure.config.ControlProperties;
 import io.github.egeozdemirr.corebank.jobs.RunOutcome;
 import io.github.egeozdemirr.corebank.jobs.ScheduledJobMetrics;
@@ -64,11 +66,27 @@ class ControlScheduler implements SchedulingConfigurer {
     private RunOutcome run(ItgcControl control) {
         ControlRun run = runs.run(control);
         ControlId id = run.control().id();
-        if (run.outcome() == ControlOutcome.SOURCE_UNAVAILABLE) {
-            LOG.warn("Control finished without a verdict: control={}, run={}, result={}", id, run.id(), run.result());
-            return RunOutcome.FAILED;
-        }
-        LOG.info("Control finished: control={}, run={}, outcome={}", id, run.id(), run.outcome());
-        return RunOutcome.SUCCEEDED;
+        return switch (run.result()) {
+            case SourceUnavailable unavailable -> {
+                LOG.warn("Control finished without a verdict: control={}, run={}, reason={}", id, run.id(),
+                        unavailable.reason());
+                yield RunOutcome.FAILED;
+            }
+            case Concluded concluded -> {
+                LOG.info("Control finished: control={}, run={}, outcome={}, unavailableTests={}", id, run.id(),
+                        run.outcome(), concluded.unavailableTests());
+                yield outcomeOf(concluded);
+            }
+        };
+    }
+
+    /**
+     * A test without an answer fails the job, so somebody is called, except where only time can help: records too young
+     * would raise the alarm for weeks, and the runs say so anyway.
+     */
+    private static RunOutcome outcomeOf(Concluded concluded) {
+        return concluded.unavailableTests().stream()
+                .allMatch(test -> test.reason() == UnavailableReason.OBSERVED_TOO_SHORT)
+                ? RunOutcome.SUCCEEDED : RunOutcome.FAILED;
     }
 }
