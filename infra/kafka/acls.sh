@@ -50,7 +50,7 @@ allow() { # allow <users, separated by commas> <kafka-acls.sh arguments...>; eve
 explain_refusal() { # explain_refusal <kafka-acls.sh output file>
   if grep -q SecurityDisabledException "$1"; then
     echo "acls.sh: this broker has no authorizer, so it was started from an older infra/kafka/start-kafka.sh." \
-      "Recreate it: docker compose up -d --force-recreate kafka" >&2
+      "Stop aml-monitor and recreate it: docker compose stop aml-monitor && docker compose up -d --force-recreate kafka" >&2
   fi
 }
 

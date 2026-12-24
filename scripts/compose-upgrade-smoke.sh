@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Upgrades a running system the way a developer does after "git pull": starts the given earlier revision with docker
 # compose and loads its demo data, then checks out the revision this script was started from and runs its
-# compose-smoke.sh over the running containers, which updates them with README's update command
-# ("docker compose up -d --build --force-recreate --wait") and checks everything, including that every container runs
+# compose-smoke.sh over the running containers, which updates them with README's update commands and checks everything,
+# including that every container runs
 # the image just built. A container compose leaves running although what configures it changed fails here, as Kafka did
 # after the ACLs came (a changed bind-mounted script). Both revisions run in this working tree: compose recreates a
 # container whose bind mount comes from another directory, so a second checkout would hide exactly such a fault.
@@ -11,15 +11,22 @@
 # revision's kind is moved first (ADR-0029); afterwards the accounts the earlier revision stored must still be there and
 # readable with account-service's own role.
 #
+# What Kafka held must be there too (kafka-continuity.sh, ADR-0025): events, dead letters, offsets, a pattern begun
+# before the update and the sanctions whitelist. At the end Kafka loses its volume, and the whitelist must come back from
+# the database (ADR-0031). An earlier revision that kept Kafka's data in the container loses it by the update itself.
+#
 # Usage: compose-upgrade-smoke.sh <earlier revision>. Needs a clean working tree (it checks out the earlier revision
 # and back), a complete .env for the earlier revision, and what compose-smoke.sh needs. Leaves the containers running,
 # like compose-smoke.sh.
 set -euo pipefail
 
 readonly WAIT_SECONDS=600
+readonly KAFKA_VOLUME=kafka-data
 # Where this script was started: the branch to return to at the end (a commit when detached, as in CI) and its commit.
 start_ref=""
 start_commit=""
+# This revision's kafka-continuity.sh, which the earlier revision may not have, and what it noted.
+continuity=""
 
 main() {
   local base="${1:?usage: compose-upgrade-smoke.sh <earlier revision>}"
@@ -29,7 +36,9 @@ main() {
   fi
   start_ref=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
   start_commit=$(git rev-parse HEAD)
-  trap 'git checkout --quiet "$start_ref"' EXIT
+  continuity=$(mktemp -d)
+  trap 'git checkout --quiet "$start_ref"; rm -r "$continuity"' EXIT
+  cp scripts/kafka-continuity.sh scripts/demo-client.sh "$continuity"
   docker compose version
 
   git checkout --quiet --detach "$base"
@@ -43,6 +52,9 @@ main() {
   local accounts_before
   accounts_before=$(account_count_as_administrator)
   echo "ok: the earlier revision stored $accounts_before accounts"
+  local kafka_on_volume=false
+  if grep -qx "$KAFKA_VOLUME" <<< "$(docker compose config --volumes)"; then kafka_on_volume=true; fi
+  kafka_continuity prepare
 
   # The commit, not the branch: a branch may have moved meanwhile, and CI starts on a detached merge commit.
   git checkout --quiet --detach "$start_commit"
@@ -51,6 +63,30 @@ main() {
   echo "upgrading to $start_commit with compose-smoke.sh"
   scripts/compose-smoke.sh
   check_accounts_kept "$accounts_before"
+  if [[ "$kafka_on_volume" == true ]]; then
+    kafka_continuity kept
+    empty_kafka
+  else
+    echo "the earlier revision kept Kafka's data in its container, so the update emptied Kafka"
+  fi
+  kafka_continuity emptied
+}
+
+kafka_continuity() { # kafka_continuity <prepare, kept or emptied>
+  COREBANK_DEMO_USER_PASSWORD=$(env_value COREBANK_DEMO_USER_PASSWORD) \
+    COREBANK_AML_USER_PASSWORD=$(env_value COREBANK_AML_USER_PASSWORD) \
+    "$continuity/kafka-continuity.sh" "$1" "$continuity/state"
+}
+
+# Kafka's volume is lost while the databases keep theirs.
+empty_kafka() {
+  local volume
+  volume=$(docker compose config --format json | jq --raw-output --arg name "$KAFKA_VOLUME" '.volumes[$name].name')
+  docker compose down > /dev/null 2>&1
+  docker volume rm "$volume" > /dev/null
+  docker compose up --detach --wait --wait-timeout "$WAIT_SECONDS" > /dev/null 2>&1 \
+    || fail "the system did not start with an empty Kafka"
+  echo "ok: the system starts with an empty Kafka"
 }
 
 account_count_as_administrator() {

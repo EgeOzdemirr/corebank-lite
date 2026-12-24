@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# What the demo scripts share (demo-data.sh, demo-alerts.sh): the synthetic customers, and a client of the gateway that
-# asks for tokens, opens accounts and makes transfers. Sourced, never run on its own. The script that sources it sets
-# run_id, the prefix of its correlation ids and idempotency keys, and admin_token before it opens an account.
+# What the demo scripts share (demo-data.sh, demo-alerts.sh), and kafka-continuity.sh with them: the synthetic
+# customers, and a client of the gateway that asks for tokens, opens accounts, makes transfers and reads the alert
+# queue. Sourced, never run on its own. The script that sources it sets run_id, the prefix of its correlation ids and
+# idempotency keys, and admin_token before it opens an account.
 #
 # Prints identifiers and statuses only; never an IBAN or a TCKN (CLAUDE.md, forbidden patterns).
 #
@@ -12,6 +13,7 @@ readonly GATEWAY_URL="${GATEWAY_URL:-http://localhost:8083}"
 readonly KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}"
 readonly TOKEN_PATH=/realms/corebank/protocol/openid-connect/token
 readonly REQUEST_TIMEOUT_SECONDS=10
+readonly ALERT_PAGE_SIZE=100
 readonly CUSTOMER_ONE=c1000000-0000-4000-8000-000000000001
 readonly CUSTOMER_TWO=c1000000-0000-4000-8000-000000000002
 # Algorithm-valid synthetic TCKNs (CLAUDE.md: synthetic data only).
@@ -71,4 +73,19 @@ transfer() {
   [[ "$status" == "$5" ]] || fail "transfer $6 ended $status, not $5"
   echo "transfer  $(jq --raw-output .transferId <<<"$answer")  $6, $4 TRY: $status" >&2
   jq --raw-output .transferId <<<"$answer"
+}
+
+# new_alerts <token> <account id>...: "<rule> <account id> <alert id>" of every undecided alert on the accounts
+new_alerts() {
+  local aml_token=$1 page=0 answer
+  shift
+  while :; do
+    answer=$(curl --silent --fail --max-time "$REQUEST_TIMEOUT_SECONDS" --header "Authorization: Bearer $aml_token" \
+      "$GATEWAY_URL/api/v1/aml/alerts?status=NEW&page=$page&size=$ALERT_PAGE_SIZE") \
+      || fail "the gateway at $GATEWAY_URL did not answer with the alert queue"
+    jq --raw-output '.items[] | select(.accountId | IN($ARGS.positional[])) | "\(.ruleId) \(.accountId) \(.alertId)"' \
+      --args "$@" <<<"$answer"
+    page=$((page + 1))
+    jq --exit-status --argjson read "$((page * ALERT_PAGE_SIZE))" '.totalItems > $read' <<<"$answer" >/dev/null || return 0
+  done
 }

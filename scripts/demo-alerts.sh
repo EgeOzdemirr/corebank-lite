@@ -31,7 +31,6 @@ readonly STRUCTURED_AMOUNTS=(46500.00 48000.00 49000.00)
 readonly LARGE_AMOUNT=40000.00
 readonly LISTED_PAYMENT_AMOUNT=1500.00
 readonly ALERT_WAIT_SECONDS=90
-readonly ALERT_PAGE_SIZE=100
 
 run_id="demo-alerts-$(date +%Y%m%d%H%M%S)"
 readonly run_id
@@ -39,21 +38,6 @@ readonly run_id
 
 account_id() { # account_id <account>
   jq --raw-output .accountId <<<"$1"
-}
-
-# new_alerts <token> <account id>...: "<rule> <account id> <alert id>" of every undecided alert on the accounts
-new_alerts() {
-  local aml_token=$1 page=0 answer
-  shift
-  while :; do
-    answer=$(curl --silent --fail --max-time "$REQUEST_TIMEOUT_SECONDS" --header "Authorization: Bearer $aml_token" \
-      "$GATEWAY_URL/api/v1/aml/alerts?status=NEW&page=$page&size=$ALERT_PAGE_SIZE") \
-      || fail "the gateway at $GATEWAY_URL did not answer with the alert queue"
-    jq --raw-output '.items[] | select(.accountId | IN($ARGS.positional[])) | "\(.ruleId) \(.accountId) \(.alertId)"' \
-      --args "$@" <<<"$answer"
-    page=$((page + 1))
-    jq --exit-status --argjson read "$((page * ALERT_PAGE_SIZE))" '.totalItems > $read' <<<"$answer" >/dev/null || return 0
-  done
 }
 
 echo "Alerts through $GATEWAY_URL, correlation ids starting with $run_id"
