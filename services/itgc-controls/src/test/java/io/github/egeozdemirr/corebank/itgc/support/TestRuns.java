@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.ControlDefinition;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
+import io.github.egeozdemirr.corebank.itgc.domain.control.EvidenceLine;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ExaminedItem;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Finding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Population;
@@ -40,7 +41,8 @@ public final class TestRuns {
     public static ControlRun concluded(ControlId control, Instant finishedAt, Finding... findings) {
         Population population = new Population(List.of(account(1), account(2), account(3)));
         return run(control, finishedAt, new ControlResult.Concluded(population.size(), population.sha256(),
-                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings)));
+                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings),
+                List.of(new EvidenceLine("NOTE", account(1)))));
     }
 
     public static ControlRun withoutSource(ControlId control, Instant finishedAt) {

@@ -212,18 +212,40 @@ class RealmExportE2EIT {
                 .containsExactlyInAnyOrder("query-users", "query-groups");
         assertThat(realm.path("adminPermissionsEnabled").asBoolean()).isTrue();
 
-        JsonNode authorization = element(realm.path("clients"), "clientId", "admin-permissions")
-                .path("authorizationSettings");
-        List<JsonNode> permissions = list(authorization.path("policies")).stream()
-                .filter(policy -> "scope".equals(policy.path("type").asString()))
-                .toList();
         String customersGroupId = element(realm.path("groups"), "path", CUSTOMERS_GROUP).path("id").asString();
-        assertThat(permissions).singleElement().satisfies(permission -> {
-            JsonNode config = permission.path("config");
-            assertThat(config.path("defaultResourceType").asString()).isEqualTo("Groups");
+        assertThat(permissionsOn("Groups")).singleElement().satisfies(config -> {
             assertThat(config.path("resources").asString()).isEqualTo("[\"" + customersGroupId + "\"]");
             assertThat(config.path("scopes").asString()).doesNotContain("impersonate", "manage\"", "delegate");
         });
+    }
+
+    /**
+     * Without this permission Keycloak hides who administers the realm behind an empty answer (ADR-0033). It opens that
+     * one client, to look at, and to itgc-controls' own account.
+     */
+    @Test
+    void onlyItgcControlsSeesTheManagementClient_andMayOnlyView() {
+        assertThat(permissionsOn("Clients")).singleElement().satisfies(config -> {
+            assertThat(config.path("resources").asString()).isEqualTo("[\"realm-management\"]");
+            assertThat(config.path("scopes").asString()).isEqualTo("[\"view\"]");
+            assertThat(config.path("applyPolicies").asString()).isEqualTo("[\"service account of itgc-controls\"]");
+        });
+        assertThat(element(adminPermissions(), "name", "service account of itgc-controls").path("config")
+                .path("users").asString()).isEqualTo("[\"service-account-" + ITGC_CONTROLS + "\"]");
+        assertThat(list(adminPermissions()).stream().filter(policy -> "scope".equals(policy.path("type").asString())))
+                .as("no permission on anything else").hasSize(2);
+    }
+
+    private JsonNode adminPermissions() {
+        return element(realm.path("clients"), "clientId", "admin-permissions").path("authorizationSettings")
+                .path("policies");
+    }
+
+    /** The settings of the fine-grained permissions on one kind of resource. */
+    private List<JsonNode> permissionsOn(String resourceType) {
+        return list(adminPermissions()).stream().filter(policy -> "scope".equals(policy.path("type").asString()))
+                .map(permission -> permission.path("config"))
+                .filter(config -> resourceType.equals(config.path("defaultResourceType").asString())).toList();
     }
 
     @Test

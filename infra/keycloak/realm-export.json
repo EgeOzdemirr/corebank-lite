@@ -746,6 +746,17 @@
                 "name": "impersonate-members"
               }
             ]
+          },
+          {
+            "name": "realm-management",
+            "ownerManagedAccess": false,
+            "attributes": {},
+            "uris": [],
+            "scopes": [
+              {
+                "name": "view"
+              }
+            ]
           }
         ],
         "policies": [
@@ -759,6 +770,15 @@
             }
           },
           {
+            "name": "service account of itgc-controls",
+            "type": "user",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "users": "[\"service-account-itgc-controls\"]"
+            }
+          },
+          {
             "name": "USER_ADMIN manages customer logins",
             "type": "scope",
             "logic": "POSITIVE",
@@ -769,6 +789,19 @@
               "resources": "[\"9a000000-0000-4000-8000-000000000001\"]",
               "scopes": "[\"view\",\"view-members\",\"manage-members\",\"manage-membership\"]",
               "applyPolicies": "[\"holders of USER_ADMIN\"]"
+            }
+          },
+          {
+            "name": "itgc-controls sees who holds a management role",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "description": "View the realm-management client and nothing else of any client (ADR-0033): without it Keycloak hides who administers the realm behind an empty answer. No other client, no secret, no change.",
+            "config": {
+              "defaultResourceType": "Clients",
+              "resources": "[\"realm-management\"]",
+              "scopes": "[\"view\"]",
+              "applyPolicies": "[\"service account of itgc-controls\"]"
             }
           }
         ],

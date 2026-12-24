@@ -13,7 +13,7 @@ the ADRs it names; where this note and an ADR differ, the ADR wins.
 - `services/itgc-controls/`: the IT general controls, a service of its own so that it is independent of the systems
   it tests, the monitoring included, and holds the Keycloak and GitHub read rights apart from personal data
   (ADR-0028). It writes to its own database only (ADR-0033). So far it runs ITGC-SOD-01, conflicting roles,
-  every six hours; the other controls follow.
+  and ITGC-AR-02, privileged accounts, every six hours; the other controls follow.
 - `tools/synthetic-generator/`: produces events that follow the same schemas, so `aml-monitor` can run and be tested
   without P1 (below).
 - P4 started on 2026-12-17; the modules are added step by step, and nothing in P1's producers changes (ADR-0001,
@@ -201,7 +201,8 @@ owner and justification, and every service role with its one database.
 
 The automated IT general controls read them with the confidential client `itgc-controls`
 (`ITGC_CONTROLS_CLIENT_SECRET`), whose service account holds `ITGC_COLLECTOR` and, in Keycloak, `view-users` and
-`view-events` (ADR-0033). `ITGC_COLLECTOR` opens the first and the last of them, not the records. Its token names only the gateway, audit-service and account-service; for Keycloak's admin API
+`view-events` and may look at the client `realm-management`, which shows who administers the realm (ADR-0033).
+`ITGC_COLLECTOR` opens the first and the last of them, not the records. Its token names only the gateway, audit-service and account-service; for Keycloak's admin API
 it asks for a token with the scope `kc-admin-api`.
 
 P4's own API, the AML API of `aml-monitor` (ADR-0028), is routed by the gateway under `/api/v1/aml/**` and checks
@@ -217,7 +218,8 @@ service with a token.
 The ITGC API of `itgc-controls` is routed under `/api/v1/itgc/**` and checks tokens that name `itgc-controls` in their
 audience (the command-line client's do). So far it serves, for `ITGC_REVIEWER` and `AUDIT_READ`:
 `GET /api/v1/itgc/sod-matrix`, `GET /api/v1/itgc/control-runs` (the latest runs, `?control=` for one control),
-`GET /api/v1/itgc/control-runs/{id}` (one run with its findings and the auditor's sample) and `GET /api/v1/itgc/findings`
+`GET /api/v1/itgc/control-runs/{id}` (one run with its findings, the auditor's sample and, for ITGC-AR-02, every privileged account and
+recent role change) and `GET /api/v1/itgc/findings`
 (every finding, `OPEN` or `RESOLVED`).
 
 **Realm roles** (ADR-0012), fixed names, conflicting roles never on one person:

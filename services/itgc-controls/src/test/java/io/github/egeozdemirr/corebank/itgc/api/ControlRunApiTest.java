@@ -81,7 +81,8 @@ class ControlRunApiTest {
                 {"outcome": "NOT_EFFECTIVE", "unavailableReason": null, "population": {"size": 3},
                  "sample": {"seed": "5eed"},
                  "findings": [{"code": "CONFLICTING_ROLES", "subjectId": "id-1", "subjectName": "login1",
-                               "matter": "AML_ANALYST + AML_SUPERVISOR"}]}""")
+                               "matter": "AML_ANALYST + AML_SUPERVISOR"}],
+                 "evidence": [{"kind": "NOTE", "subjectId": "id-1", "facts": {"kind": "PERSON"}}]}""")
                 .extractingPath("$.sample.items[*].facts.kind").asArray().containsExactly("PERSON", "PERSON");
     }
 

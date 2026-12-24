@@ -154,12 +154,14 @@ Context for AI assistants (and humans) working in this repository.
   `IndependenceRules` (ArchUnit: HTTP calls only read; no Kafka producer or administration client, no gRPC API) and
   `ItgcControlsE2EIT`. Never give it a right to change anything it tests. Its Keycloak client `itgc-controls` holds
   `ITGC_COLLECTOR` (only `/audit/verify` and `/ops/reconciliation-runs`; never `AUDIT_READ`, which is for people and
-  opens notes), `view-users` and `view-events`; the admin API needs a token asked for with the scope `kc-admin-api`,
+  opens notes), `view-users`, `view-events` and a look at the client `realm-management` (without it Keycloak hides who
+  administers the realm behind an empty answer); the admin API needs a token asked for with the scope `kc-admin-api`,
   which no other client may have. A credential goes into its container only with the control that uses it, a new right
   with the test that pins it. API: gateway `/api/v1/itgc/**`, roles `ITGC_REVIEWER` (`itgcreviewer1`,
   `COREBANK_ITGC_USER_PASSWORD`) and `AUDIT_READ`. The segregation of duties matrix is `sod-matrix.yml`: a changed matrix
   is a new version (a changed known one stops the start), kept in the append-only `sod_matrix_version`;
-  `RealmExportE2EIT.CONFLICTING_ROLES` lists the same pairs.
+  `RealmExportE2EIT.CONFLICTING_ROLES` lists the same pairs. A new service account, Keycloak administrator or database
+  login gets its owner, reason and privileges in `privileged-accounts.yml` in the same change, or ITGC-AR-02 finds it.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and

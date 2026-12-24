@@ -17,9 +17,6 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableExcep
 import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import java.io.IOException;
-import java.net.URI;
-import java.time.Duration;
-import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -31,29 +28,28 @@ import org.springframework.web.client.RestClient;
 /** Keycloak's answers as the live admin API gives them (26.8), silent refusals included. */
 class KeycloakUserDirectoryTest {
 
-    private static final String REALM = "http://keycloak.test/admin/realms/corebank";
+    private static final String REALM = TestKeycloak.REALM;
     private static final String OWN_LOGIN = "service-account-itgc-controls";
     private static final String COLLECTOR = "[{\"id\": \"r1\", \"name\": \"ITGC_COLLECTOR\"}]";
     private static final int PAGE_SIZE = 2;
 
     private final RestClient.Builder builder = RestClient.builder().baseUrl(REALM);
     private final MockRestServiceServer keycloak = MockRestServiceServer.bindTo(builder).build();
-    private final KeycloakUserDirectory directory = new KeycloakUserDirectory(
+    private final KeycloakUserDirectory directory = new KeycloakUserDirectory(new KeycloakAccounts(
             new KeycloakAdminReader(builder.build(), () -> "the-token"),
-            new KeycloakProperties(URI.create(REALM), Duration.ofSeconds(1), PAGE_SIZE, "itgc-controls",
-                    List.of("itgc-controls", "not-there")));
+            TestKeycloak.properties(PAGE_SIZE, "itgc-controls", "not-there")));
 
     @Test
     void readsEveryPageOfPeopleAndTheKnownServiceAccounts() {
         ownRolesVisible();
         page(0, user("u1", "anna", true), user("u2", "berk", false));
         page(2, user("u3", "cem", true));
+        serviceAccount(OWN_LOGIN, user("s1", OWN_LOGIN, true));
+        serviceAccount("service-account-not-there");
         roles("u1", "[{\"name\": \"AML_ANALYST\"}, {\"name\": \"AML_SUPERVISOR\"}]");
         roles("u2", "[]");
         gone("u3");
-        serviceAccount(OWN_LOGIN, user("s1", OWN_LOGIN, true));
         roles("s1", COLLECTOR);
-        serviceAccount("service-account-not-there");
 
         assertThat(directory.accounts()).containsExactly(
                 new UserAccount(new Subject("u1", "anna"), AccountKind.PERSON, true,
@@ -99,13 +95,9 @@ class KeycloakUserDirectoryTest {
 
     @Test
     void theOwnClientMustBeAKnownServiceClient() {
-        URI realm = URI.create(REALM);
-        Duration timeout = Duration.ofSeconds(1);
-        List<String> clients = List.of("transfer-service");
-
-        assertThatThrownBy(() -> new KeycloakProperties(realm, timeout, PAGE_SIZE, "itgc-controls", clients))
+        assertThatThrownBy(() -> TestKeycloak.properties(PAGE_SIZE, "transfer-service"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new KeycloakProperties(realm, timeout, 0, "transfer-service", clients))
+        assertThatThrownBy(() -> TestKeycloak.properties(0, "itgc-controls"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

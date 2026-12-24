@@ -2,9 +2,9 @@ spring:
   application:
     name: itgc-controls
   config:
-    # The segregation of duties matrix in force (sod-matrix.yml, ADR-0033). Local runs read secrets from the
-    # repository's .env (never committed); containers get real env variables.
-    import: "classpath:sod-matrix.yml,optional:file:.env[.properties],optional:file:../../.env[.properties]"
+    # The segregation of duties matrix in force and the declared privileged accounts (ADR-0033). Local runs read secrets
+    # from the repository's .env (never committed); containers get real env variables.
+    import: "classpath:sod-matrix.yml,classpath:privileged-accounts.yml,optional:file:.env[.properties],optional:file:../../.env[.properties]"
   # The service's own database, the only place it writes to (ADR-0033); its role may connect to no other (ADR-0029).
   datasource:
     url: ${ITGC_DB_URL:jdbc:postgresql://localhost:5432/corebank_itgc}
@@ -76,6 +76,11 @@ corebank:
       own-client: itgc-controls
       # Every client with a service account. Keycloak leaves these accounts out of its list of users.
       service-clients: [transfer-service, open-banking-service, itgc-controls, demo-tpp]
+      # Realm roles that make an account a privileged one, besides every role of Keycloak's realm-management client.
+      privileged-realm-roles: [USER_ADMIN]
+      # What Keycloak gives every account.
+      ordinary-realm-roles: [default-roles-corebank, offline_access, uma_authorization]
+      role-change-window: 30d
   # How long each scheduled job may go without a successful run before the CorebankJobStale alarm fires (ADR-0018). A run
   # that could not read its source is no success.
   jobs:
@@ -84,6 +89,7 @@ corebank:
         outbox-relay: 5m        # runs every 500 ms
         outbox-cleanup: 3h      # hourly
         itgc-sod-01: 13h        # every 6 hours
+        itgc-ar-02: 13h         # every 6 hours
   outbox:
     relay:
       enabled: true

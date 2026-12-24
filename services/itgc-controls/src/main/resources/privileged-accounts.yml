@@ -1,0 +1,90 @@
+# The privileged accounts the bank has declared (ITGC-AR-02, ADR-0033): who answers for each, why it exists and the most
+# it may hold. An account that exists without a line here, or holds more than its line says, is a finding; so is a line
+# whose account is gone. Changes go through a pull request, so the change-management controls cover them. Owners are
+# functions, not people. A database login's name follows .env, which may choose another.
+corebank:
+  itgc:
+    privileged-accounts:
+      accounts:
+        - system: KEYCLOAK_MASTER
+          account: administrator of the master realm
+          owner: Head of IT operations
+          justification: sets up the realm and is the way back in; no service uses it, and this control cannot see it
+          privileges: []
+        - system: KEYCLOAK
+          account: useradmin1
+          owner: Head of customer support
+          justification: creates and resets customers' logins; cannot grant a role or touch staff (ADR-0012)
+          privileges: [USER_ADMIN, realm-management/query-users, realm-management/query-groups]
+        - system: KEYCLOAK
+          account: service-account-transfer-service
+          owner: Payments team
+          justification: posts approved transfers to the ledger (ADR-0013)
+          privileges: [LEDGER_POSTING]
+        - system: KEYCLOAK
+          account: service-account-open-banking-service
+          owner: Open banking team
+          justification: looks accounts up and starts the payments customers authorised (ADR-0026)
+          privileges: [ACCOUNT_LOOKUP, PAYMENT_INITIATION]
+        - system: KEYCLOAK
+          account: service-account-demo-tpp
+          owner: Open banking team
+          justification: the synthetic third party provider of the demo (ADR-0026)
+          privileges: [OB_TPP]
+        - system: KEYCLOAK
+          account: service-account-itgc-controls
+          owner: Internal audit
+          justification: reads what the IT general controls test and changes nothing (ADR-0033)
+          privileges:
+            - ITGC_COLLECTOR
+            - realm-management/view-users
+            - realm-management/view-events
+            - realm-management/query-users
+            - realm-management/query-groups
+        - system: POSTGRESQL
+          account: ${POSTGRES_ADMIN_USERNAME:corebank}
+          owner: Head of IT operations
+          justification: administration only, such as creating databases and their roles; no service uses it (ADR-0029)
+          privileges:
+            - SUPERUSER
+            - CREATE_ROLE
+            - CREATE_DATABASE
+            - REPLICATION
+            - BYPASS_ROW_SECURITY
+            - CONNECT_TO_OWN_DATABASE
+            - CONNECT_TO_OTHER_DATABASE
+        - system: POSTGRESQL
+          account: ${ACCOUNT_DB_USERNAME:account_service}
+          owner: Core banking team
+          justification: the login of account-service, for its own database only (ADR-0029)
+          privileges: [CONNECT_TO_OWN_DATABASE]
+        - system: POSTGRESQL
+          account: ${TRANSFER_DB_USERNAME:transfer_service}
+          owner: Payments team
+          justification: the login of transfer-service, for its own database only (ADR-0029)
+          privileges: [CONNECT_TO_OWN_DATABASE]
+        - system: POSTGRESQL
+          account: ${AUDIT_DB_USERNAME:audit_service}
+          owner: Core banking team
+          justification: the login of audit-service, for its own database only (ADR-0029)
+          privileges: [CONNECT_TO_OWN_DATABASE]
+        - system: POSTGRESQL
+          account: ${NOTIFICATION_DB_USERNAME:notification_service}
+          owner: Core banking team
+          justification: the login of notification-service, for its own database only (ADR-0029)
+          privileges: [CONNECT_TO_OWN_DATABASE]
+        - system: POSTGRESQL
+          account: ${OPEN_BANKING_DB_USERNAME:open_banking_service}
+          owner: Open banking team
+          justification: the login of open-banking-service, for its own database only (ADR-0029)
+          privileges: [CONNECT_TO_OWN_DATABASE]
+        - system: POSTGRESQL
+          account: ${AML_DB_USERNAME:aml_monitor}
+          owner: Compliance
+          justification: the login of aml-monitor, for its own database only (ADR-0029)
+          privileges: [CONNECT_TO_OWN_DATABASE]
+        - system: POSTGRESQL
+          account: ${ITGC_DB_USERNAME:itgc_controls}
+          owner: Internal audit
+          justification: the login of itgc-controls, for its own database only (ADR-0029)
+          privileges: [CONNECT_TO_OWN_DATABASE]

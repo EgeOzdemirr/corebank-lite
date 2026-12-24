@@ -580,6 +580,14 @@ services:
       ITGC_CONTROLS_CLIENT_SECRET: ${ITGC_CONTROLS_CLIENT_SECRET:?set ITGC_CONTROLS_CLIENT_SECRET in .env}
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token
       KEYCLOAK_ADMIN_URI: http://keycloak:8080/admin/realms/corebank
+      # The logins privileged-accounts.yml declares (ITGC-AR-02): their names only, never a password.
+      POSTGRES_ADMIN_USERNAME: ${POSTGRES_ADMIN_USERNAME}
+      ACCOUNT_DB_USERNAME: ${ACCOUNT_DB_USERNAME}
+      TRANSFER_DB_USERNAME: ${TRANSFER_DB_USERNAME}
+      AUDIT_DB_USERNAME: ${AUDIT_DB_USERNAME}
+      NOTIFICATION_DB_USERNAME: ${NOTIFICATION_DB_USERNAME}
+      OPEN_BANKING_DB_USERNAME: ${OPEN_BANKING_DB_USERNAME}
+      AML_DB_USERNAME: ${AML_DB_USERNAME}
     volumes:
       - service-ca:/etc/corebank/tls:ro
     healthcheck:

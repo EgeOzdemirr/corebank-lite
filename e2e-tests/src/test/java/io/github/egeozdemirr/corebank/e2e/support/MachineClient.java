@@ -36,6 +36,11 @@ public final class MachineClient implements AutoCloseable {
         return new MachineClient(environment, role, audience);
     }
 
+    /** The login of its service account, which Keycloak leaves out of its list of users. */
+    public String login() {
+        return "service-account-" + clientId;
+    }
+
     public Response get(String path) {
         return client.get(CorebankEnvironment.GATEWAY, path, token);
     }

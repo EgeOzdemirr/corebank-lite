@@ -8,6 +8,7 @@ import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcClient;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcClient.RealmResponse;
+import io.github.egeozdemirr.corebank.e2e.support.MachineClient;
 import io.github.egeozdemirr.corebank.e2e.support.TemporaryPerson;
 import java.time.Duration;
 import java.util.List;
@@ -42,6 +43,7 @@ class ItgcControlsE2EIT {
     /** The controls run every ten seconds here; two runs and the way to the audit trail fit easily. */
     private static final Duration CONTROL_RAN = Duration.ofSeconds(60);
 
+    private static final String PRIVILEGED_ACCOUNTS = "ITGC-AR-02";
     private static final CorebankEnvironment ENVIRONMENT = CorebankEnvironment.get();
     private static final ItgcClient CLIENT = new ItgcClient(ENVIRONMENT);
 
@@ -154,7 +156,7 @@ class ItgcControlsE2EIT {
             login = person.login();
             await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(stateOfFindingAbout(person.login()))
                     .isEqualTo("OPEN"));
-            JsonNode run = latestSodRun("NOT_EFFECTIVE");
+            JsonNode run = latestRun("ITGC-SOD-01", "NOT_EFFECTIVE");
 
             JsonNode details = CLIENT.controlRunAs(REVIEWER, run.path("id").asString()).body();
             assertThat(details.path("findings").valueStream()).anySatisfy(finding -> {
@@ -180,8 +182,61 @@ class ItgcControlsE2EIT {
         });
     }
 
-    private static JsonNode latestSodRun(String outcome) {
-        return CLIENT.controlRunsAs(REVIEWER, "ITGC-SOD-01").body().path("runs").valueStream()
+    /**
+     * ITGC-AR-02 on the live realm and database server: an account given an administrator's role is found, and so is
+     * the service account of a client nobody declared, which Keycloak lists nowhere. The report names every declared
+     * account's owner and who was given a role. Without the two, everything that is privileged is declared.
+     */
+    @Test
+    void undeclaredPrivilegedAccounts_areFoundAndResolved() {
+        try (TemporaryPerson person = TemporaryPerson.holding(ENVIRONMENT, "USER_ADMIN");
+             MachineClient machine = MachineClient.holding(ENVIRONMENT, "AUDIT_READ", "audit-service")) {
+            await().atMost(CONTROL_RAN).untilAsserted(() -> {
+                assertThat(stateOfFindingAbout(person.login())).isEqualTo("OPEN");
+                assertThat(stateOfFindingAbout(machine.login())).isEqualTo("OPEN");
+            });
+            JsonNode report = CLIENT.controlRunAs(REVIEWER, latestRun(PRIVILEGED_ACCOUNTS, "NOT_EFFECTIVE")
+                    .path("id").asString()).body();
+
+            assertThat(report.path("evidence").valueStream())
+                    .anySatisfy(line -> {
+                        assertThat(line.path("subjectName").asString()).isEqualTo("corebank");
+                        assertThat(line.path("facts").path("privileges").asString()).contains("SUPERUSER");
+                        assertThat(line.path("facts").path("owner").asString()).isNotBlank();
+                        assertThat(line.path("facts").path("justification").asString())
+                                .contains("administration only");
+                    })
+                    .anySatisfy(line -> {
+                        assertThat(line.path("kind").asString()).isEqualTo("ROLE_CHANGE");
+                        assertThat(line.path("subjectId").asString()).isEqualTo(person.id());
+                        assertThat(line.path("facts").path("roles").asString()).isEqualTo("USER_ADMIN");
+                    });
+        }
+
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(
+                CLIENT.controlRunsAs(REVIEWER, PRIVILEGED_ACCOUNTS).body().path("runs").path(0).path("outcome")
+                        .asString()).isEqualTo("EFFECTIVE"));
+    }
+
+    /** It sees who holds a management role, by the realm's own permission, and nothing else of any client. */
+    @Test
+    void itsClientSeesTheManagementClientOnly() {
+        String own = "/users/" + CLIENT.administerAsItgcControls(GET,
+                "/users?exact=true&username=service-account-itgc-controls", null).body().path(0).path("id").asString();
+        JsonNode management = CLIENT.administerAsItgcControls(GET, own + "/role-mappings", null).body()
+                .path("clientMappings").path("realm-management");
+        assertThat(texts(management.path("mappings"), "name")).containsExactlyInAnyOrder("view-users", "view-events");
+        String managementClient = "/clients/" + management.path("id").asString();
+        assertThat(CLIENT.administerAsItgcControls(GET, managementClient + "/roles", null).status()).isEqualTo(OK);
+
+        assertThat(CLIENT.administerAsItgcControls(GET, "/clients", null).status()).isEqualTo(FORBIDDEN);
+        assertThat(CLIENT.administerAsItgcControls(PUT, managementClient, NOTHING).status()).isEqualTo(FORBIDDEN);
+        assertThat(CLIENT.administerAsItgcControls(POST, own + "/role-mappings" + managementClient, List.of())
+                .status()).isEqualTo(FORBIDDEN);
+    }
+
+    private static JsonNode latestRun(String controlId, String outcome) {
+        return CLIENT.controlRunsAs(REVIEWER, controlId).body().path("runs").valueStream()
                 .filter(run -> outcome.equals(run.path("outcome").asString())).findFirst().orElseThrow();
     }
 
