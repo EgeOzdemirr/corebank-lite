@@ -101,11 +101,15 @@ class ItgcControlsE2EIT {
         assertThat(CLIENT.administerAsItgcControls(method, path, body).status()).isEqualTo(FORBIDDEN);
     }
 
-    /** account-service accepts the token, for the reconciliation runs, and lets it do nothing else. */
+    /** account-service accepts the token, for the reconciliation runs; it shows it no account (ADR-0012). */
     @Test
-    void itsClientOpensNoAccountAndReadsNone() {
+    void itsClientOpensNoAccountAndSeesNone() {
         assertThat(CLIENT.postAsItgcControls("/api/v1/accounts", NOTHING).status()).isEqualTo(FORBIDDEN);
-        assertThat(CLIENT.readAsItgcControls("/api/v1/accounts").status()).isEqualTo(FORBIDDEN);
+
+        Response accounts = CLIENT.readAsItgcControls("/api/v1/accounts");
+        assertThat(accounts.status()).isEqualTo(OK);
+        assertThat(accounts.body().path("accounts").isArray()).isTrue();
+        assertThat(accounts.body().path("accounts")).isEmpty();
     }
 
     /** The token names only the services it reads; AUDIT_READ would otherwise open AML notes (ADR-0032). */
