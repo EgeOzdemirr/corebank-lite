@@ -1,0 +1,32 @@
+# Kafka on Kubernetes (ADR-0027): the broker with its volume, the job that creates topics, users and access control lists,
+# and who may connect. Apart from the services' base, which only expects a Kafka at kafka:19093: an overlay takes this one
+# or points the services at a managed one. Expects the Secrets kafka-env, kafka-init-env, kafka-tls and service-ca.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - kafka.yaml
+  - network-policy.yaml
+
+configMapGenerator:
+  # The topics of docker-compose.yml's kafka-init (ADR-0025).
+  - name: kafka-init
+    literals:
+      - >-
+        TOPICS=banking.accounts.opened.v1 banking.transfers.requested.v1 banking.transfers.approved.v1
+        banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversal-requested.v1
+        banking.transfers.reversal-approved.v1 banking.transfers.reversal-rejected.v1 banking.transfers.reversed.v1
+        banking.consents.granted.v1 banking.consents.closed.v1 banking.payments.initiated.v1
+        banking.payments.closed.v1 banking.aml.alerts.v1 banking.aml.suppressions.v1
+        banking.aml.whitelist-note-revealed.v1 banking.aml.alert-triage.v1 banking.aml.cases.v1
+        banking.aml.personal-data-revealed.v1
+        banking.aml.evidence-pack-generated.v1
+        banking.aml.evidence-key-revealed.v1
+        banking.aml.evidence-key-destroyed.v1
+        banking.aml.case-record-deleted.v1
+        banking.aml.party-name-refused.v1
+      - COMPACTED_TOPICS=banking.aml.whitelist.v1
+      - DEAD_LETTER_TOPICS=banking.dlt.audit-service banking.dlt.notification-service banking.dlt.aml-monitor
+      - PARTITIONS=3
+      - RETENTION_MS=604800000
+      - DEAD_LETTER_RETENTION_MS=1209600000

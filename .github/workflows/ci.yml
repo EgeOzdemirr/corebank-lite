@@ -82,7 +82,7 @@ jobs:
 
   # The Kubernetes manifests (ADR-0027): the base and the kind overlay rendered by kustomize, then checked against the
   # schemas of the Kubernetes version kind's node runs (infra/k8s/kind/cluster.yaml); unknown fields are errors. The
-  # cluster itself runs locally only (scripts/kind-up.sh). No Maven, so no cache.
+  # whole system runs on a cluster locally only (scripts/kind-up.sh). No Maven, so no cache.
   kubernetes:
     name: Kubernetes manifests (kubeconform)
     runs-on: ubuntu-24.04
@@ -90,12 +90,23 @@ jobs:
       - uses: actions/checkout@v7
       - name: Render and validate the base and the kind overlay
         run: |
-          for kustomization in base overlays/kind/infrastructure overlays/kind; do
+          for kustomization in base base/kafka overlays/kind/infrastructure overlays/kind; do
             echo "::group::$kustomization"
             docker run --rm -v "$PWD/infra/k8s:/k8s:ro" registry.k8s.io/kubectl:v1.36.1 kustomize "/k8s/$kustomization" \
               | docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary -kubernetes-version 1.37.0 -
             echo "::endgroup::"
           done
+
+  # Kafka's StatefulSet alone on a kind cluster of its own (ADR-0025, ADR-0027): what it held must outlive its pod. The
+  # runner image brings kind and kubectl. No Maven, so no cache.
+  kafka-on-kind:
+    name: Kafka's volume on kind
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Replace Kafka's pod and check what it kept
+        run: scripts/kind-kafka-storage.sh
 
   # The management panel (ADR-0022): formatting, unit tests, the production build and an audit of the runtime
   # dependencies, then the image it ships in, started and checked by its smoke test. No Maven, so no Maven cache.
@@ -441,7 +452,7 @@ jobs:
     name: Compose upgrade test
     needs: dependencies
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       COMPOSE_FILE: docker-compose.yml:compose.ci.yml
     steps:
