@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
 class ControlConfig {
 
     private static final int SEED_BYTES = 16;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     @Bean
     SamplingPolicy samplingPolicy(ControlProperties properties) {
@@ -22,10 +23,9 @@ class ControlConfig {
 
     @Bean
     SampleSeeds sampleSeeds() {
-        SecureRandom random = new SecureRandom();
         return () -> {
             byte[] seed = new byte[SEED_BYTES];
-            random.nextBytes(seed);
+            RANDOM.nextBytes(seed);
             return HexFormat.of().formatHex(seed);
         };
     }
