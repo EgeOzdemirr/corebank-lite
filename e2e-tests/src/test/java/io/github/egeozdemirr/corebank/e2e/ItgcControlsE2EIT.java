@@ -1,11 +1,15 @@
 package io.github.egeozdemirr.corebank.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
+import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcClient;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcClient.RealmResponse;
+import io.github.egeozdemirr.corebank.e2e.support.TemporaryPerson;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,7 +39,11 @@ class ItgcControlsE2EIT {
     private static final String DELETE = "DELETE";
     private static final Map<String, Object> NOTHING = Map.of();
 
-    private static final ItgcClient CLIENT = new ItgcClient(CorebankEnvironment.get());
+    /** The controls run every ten seconds here; two runs and the way to the audit trail fit easily. */
+    private static final Duration CONTROL_RAN = Duration.ofSeconds(60);
+
+    private static final CorebankEnvironment ENVIRONMENT = CorebankEnvironment.get();
+    private static final ItgcClient CLIENT = new ItgcClient(ENVIRONMENT);
 
     @ParameterizedTest
     @ValueSource(strings = {REVIEWER, "auditor1"})
@@ -133,6 +141,54 @@ class ItgcControlsE2EIT {
     @Test
     void theTokenItSendsToTheServices_readsNothingInKeycloak() {
         assertThat(CLIENT.readRealmWithTheServicesToken("/users").status()).isEqualTo(UNAUTHORIZED);
+    }
+
+    /**
+     * ITGC-SOD-01 on the live realm: a person with two roles the matrix keeps apart makes the control NOT_EFFECTIVE,
+     * the result reaches the audit chain without naming them, and the finding is resolved once the person is gone.
+     */
+    @Test
+    void aPersonWithConflictingRoles_isFoundAnnouncedAndResolved() {
+        String login;
+        try (TemporaryPerson person = TemporaryPerson.holding(ENVIRONMENT, "AML_ANALYST", "TRANSFER_CREATE")) {
+            login = person.login();
+            await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(stateOfFindingAbout(person.login()))
+                    .isEqualTo("OPEN"));
+            JsonNode run = latestSodRun("NOT_EFFECTIVE");
+
+            JsonNode details = CLIENT.controlRunAs(REVIEWER, run.path("id").asString()).body();
+            assertThat(details.path("findings").valueStream()).anySatisfy(finding -> {
+                assertThat(finding.path("code").asString()).isEqualTo("CONFLICTING_ROLES");
+                assertThat(finding.path("subjectId").asString()).isEqualTo(person.id());
+                assertThat(finding.path("matter").asString()).isEqualTo("AML_ANALYST + TRANSFER_CREATE");
+            });
+            assertThat(details.path("population").path("size").asInt()).isPositive();
+            assertThat(details.path("sample").path("items")).isNotEmpty();
+            assertAnnounced(run, person);
+        }
+
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(stateOfFindingAbout(login)).isEqualTo("RESOLVED"));
+    }
+
+    /** The audit trail holds the verdict, the counts and the job that ran the control, and nobody's id or login. */
+    private static void assertAnnounced(JsonNode run, TemporaryPerson person) {
+        CorebankClient client = new CorebankClient(ENVIRONMENT);
+        await().atMost(CONTROL_RAN).untilAsserted(() -> {
+            Response records = client.auditRecordsOf(run.path("id").asString());
+            assertThat(records.body().toString()).contains("ItgcControlRunCompleted", "system:itgc-sod-01")
+                    .doesNotContain(person.id(), person.login());
+        });
+    }
+
+    private static JsonNode latestSodRun(String outcome) {
+        return CLIENT.controlRunsAs(REVIEWER, "ITGC-SOD-01").body().path("runs").valueStream()
+                .filter(run -> outcome.equals(run.path("outcome").asString())).findFirst().orElseThrow();
+    }
+
+    private static String stateOfFindingAbout(String login) {
+        return CLIENT.findingsAs(REVIEWER).body().path("findings").valueStream()
+                .filter(finding -> login.equals(finding.path("subjectName").asString()))
+                .map(finding -> finding.path("state").asString()).findFirst().orElse("none");
     }
 
     /** Neither the AML staff nor the reviewer reads the user directory; only the service's client does (K12). */

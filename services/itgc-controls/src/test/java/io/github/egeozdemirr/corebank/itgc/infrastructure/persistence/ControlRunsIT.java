@@ -1,0 +1,169 @@
+package io.github.egeozdemirr.corebank.itgc.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
+import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.github.egeozdemirr.corebank.itgc.application.ControlRunEvents;
+import io.github.egeozdemirr.corebank.itgc.application.ControlRunRecorder;
+import io.github.egeozdemirr.corebank.itgc.application.ControlRunSummary;
+import io.github.egeozdemirr.corebank.itgc.application.ControlRuns;
+import io.github.egeozdemirr.corebank.itgc.application.FindingState;
+import io.github.egeozdemirr.corebank.itgc.application.TrackedFinding;
+import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
+import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
+import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
+import io.github.egeozdemirr.corebank.itgc.domain.control.Finding;
+import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.itgc.support.TestRuns;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.IllegalTransactionStateException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Runs in PostgreSQL: kept whole and for good, followed from run to run, and announced with what is stored. */
+@SpringBootTest
+@Import(PostgresContainerConfiguration.class)
+class ControlRunsIT {
+
+    private static final Duration SIX_HOURS = Duration.ofHours(6);
+
+    @Autowired
+    private ControlRunRecorder recorder;
+
+    @Autowired
+    private ControlRuns runs;
+
+    @Autowired
+    private ControlRunEvents events;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+
+    @Test
+    void aRunIsReadAsItWasStored() {
+        ControlRun run = TestRuns.concluded(new ControlId("ITGC-TA-01"), TestRuns.FINISHED_AT, TestRuns.conflict(1),
+                TestRuns.conflict(2));
+        ControlRun withoutSource = TestRuns.withoutSource(new ControlId("ITGC-TA-01"), TestRuns.FINISHED_AT);
+
+        recorder.record(run);
+        recorder.record(withoutSource);
+
+        assertThat(runs.find(run.id())).hasValue(run);
+        assertThat(runs.find(withoutSource.id())).hasValue(withoutSource);
+        assertThat(runs.find(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void theLatestRunsComeFirst_ofOneControlOrOfAll() {
+        ControlId control = new ControlId("ITGC-TB-01");
+        ControlRun older = TestRuns.concluded(control, TestRuns.FINISHED_AT, TestRuns.conflict(1));
+        ControlRun newer = TestRuns.withoutSource(control, TestRuns.FINISHED_AT.plus(SIX_HOURS));
+        recorder.record(older);
+        recorder.record(newer);
+
+        assertThat(runs.latest(control, 10)).containsExactly(
+                new ControlRunSummary(newer.id(), newer.control(), ControlOutcome.SOURCE_UNAVAILABLE,
+                        UnavailableReason.NO_ANSWER, 0, 0, newer.startedAt(), newer.finishedAt()),
+                new ControlRunSummary(older.id(), older.control(), ControlOutcome.NOT_EFFECTIVE, null, 3, 1,
+                        older.startedAt(), older.finishedAt()));
+        assertThat(runs.latest(control, 1)).extracting(ControlRunSummary::id).containsExactly(newer.id());
+        assertThat(runs.latest(null, 100)).extracting(ControlRunSummary::id).contains(newer.id(), older.id());
+    }
+
+    /** Found, still found, gone; a run without its source in between leaves everything as it was. */
+    @Test
+    void aFindingStaysOpenUntilARunWithAVerdictNoLongerFindsIt() {
+        ControlId control = new ControlId("ITGC-TC-01");
+        Finding fixed = TestRuns.conflict(1);
+        Finding kept = TestRuns.conflict(2);
+        Instant second = TestRuns.FINISHED_AT.plus(SIX_HOURS);
+        Instant third = second.plus(SIX_HOURS);
+        recorder.record(TestRuns.concluded(control, TestRuns.FINISHED_AT, fixed, kept));
+        recorder.record(TestRuns.withoutSource(control, second));
+        assertThat(findingsOf(control)).extracting(TrackedFinding::state)
+                .containsExactly(FindingState.OPEN, FindingState.OPEN);
+
+        recorder.record(TestRuns.concluded(control, third, kept));
+
+        assertThat(findingsOf(control)).containsExactly(
+                new TrackedFinding(control, kept, FindingState.OPEN, TestRuns.FINISHED_AT, third),
+                new TrackedFinding(control, fixed, FindingState.RESOLVED, TestRuns.FINISHED_AT,
+                        TestRuns.FINISHED_AT));
+    }
+
+    /** The audit trail gets the verdict and the counts; whom it is about stays here. */
+    @Test
+    void theStoredEventConformsToItsContract_andNamesNobody() {
+        ControlRun run = TestRuns.concluded(new ControlId("ITGC-TD-01"), TestRuns.FINISHED_AT, TestRuns.conflict(1));
+
+        recorder.record(run);
+
+        String event = storedEvent(run);
+        assertThat(new ContractSchemaValidator().validate(EventCatalog.ITGC_CONTROL_RUN_COMPLETED_V1, event))
+                .isEmpty();
+        assertThat(event).doesNotContain("login1", "id-1", "AML_ANALYST");
+        JsonNode envelope = jsonMapper.readTree(event);
+        assertThat(envelope.path("actorUserId").asString()).isEqualTo("system:itgc-td-01");
+        assertThat(envelope.path("correlationId").asString()).isEqualTo(run.id().toString());
+        assertThat(envelope.path("payload").path("outcome").asString()).isEqualTo("NOT_EFFECTIVE");
+        assertThat(envelope.path("payload").path("findingCount").asInt()).isOne();
+    }
+
+    @Test
+    void aRunWithoutItsSource_isAnnouncedWithTheReason() {
+        ControlRun run = TestRuns.withoutSource(new ControlId("ITGC-TE-01"), TestRuns.FINISHED_AT);
+
+        recorder.record(run);
+
+        String event = storedEvent(run);
+        assertThat(new ContractSchemaValidator().validate(EventCatalog.ITGC_CONTROL_RUN_COMPLETED_V1, event))
+                .isEmpty();
+        assertThat(jsonMapper.readTree(event).path("payload").path("unavailableReason").asString())
+                .isEqualTo("NO_ANSWER");
+    }
+
+    @Test
+    void anEventOutsideTheRunsTransaction_isRefused() {
+        ControlRun run = TestRuns.withoutSource(new ControlId("ITGC-TF-01"), TestRuns.FINISHED_AT);
+
+        assertThatThrownBy(() -> events.completed(run)).isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UPDATE itgc_control_run SET outcome = 'EFFECTIVE'", "DELETE FROM itgc_finding",
+        "UPDATE itgc_finding SET matter = 'changed'", "DELETE FROM itgc_sample", "UPDATE itgc_sample SET facts = '{}'",
+        "TRUNCATE itgc_control_run CASCADE", "TRUNCATE itgc_finding", "TRUNCATE itgc_sample"})
+    void theDatabaseRefusesToChangeOrRemoveEvidence(String statement) {
+        recorder.record(TestRuns.concluded(new ControlId("ITGC-TG-01"), TestRuns.FINISHED_AT, TestRuns.conflict(1)));
+
+        assertThatThrownBy(() -> jdbc.sql(statement).update()).isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("append-only");
+    }
+
+    private List<TrackedFinding> findingsOf(ControlId control) {
+        return runs.trackedFindings().stream().filter(tracked -> tracked.control().equals(control)).toList();
+    }
+
+    private String storedEvent(ControlRun run) {
+        return new String(jdbc.sql("SELECT payload_ciphertext FROM outbox_event WHERE aggregate_id = :runId")
+                .param("runId", run.id()).query(byte[].class).single(), StandardCharsets.UTF_8);
+    }
+}

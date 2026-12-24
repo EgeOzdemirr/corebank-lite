@@ -20,6 +20,7 @@ spec:
                   - notification-service
                   - open-banking-service
                   - aml-monitor
+                  - itgc-controls
                   - kafka-init
                   # The broker reaches itself through the Service, to end a transaction for example.
                   - kafka

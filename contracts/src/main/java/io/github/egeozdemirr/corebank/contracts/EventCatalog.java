@@ -5,7 +5,8 @@ package io.github.egeozdemirr.corebank.contracts;
  *
  * <p>Topic names carry the schema version so that a breaking change opens a new topic while consumers of the old
  * one keep running. Producers use the account id as the partition key so that one account's events stay ordered;
- * consent events, which cover several accounts, use the customer id (ADR-0026).
+ * consent events, which cover several accounts, use the customer id (ADR-0026), and the results of the IT general
+ * controls, which are about no account, the control's id (ADR-0033).
  */
 public enum EventCatalog {
 
@@ -53,7 +54,10 @@ public enum EventCatalog {
     AML_CASE_RECORD_DELETED_V1("AmlCaseRecordDeleted", 1, "banking.aml.case-record-deleted.v1",
             "aml/aml-case-record-deleted.v1.json"),
     AML_PARTY_NAME_REFUSED_V1("AmlPartyNameRefused", 1, "banking.aml.party-name-refused.v1",
-            "aml/aml-party-name-refused.v1.json");
+            "aml/aml-party-name-refused.v1.json"),
+    /** Keyed by the control, so that one control's results stay in order (ADR-0033). */
+    ITGC_CONTROL_RUN_COMPLETED_V1("ItgcControlRunCompleted", 1, "banking.itgc.control-run.v1",
+            "itgc/itgc-control-run-completed.v1.json");
 
     /** Base of every schema {@code $id}; schemas are packaged on the classpath under {@link #SCHEMA_CLASSPATH_ROOT}. */
     public static final String SCHEMA_ID_BASE = "https://egeozdemirr.github.io/corebank-lite/schemas/";

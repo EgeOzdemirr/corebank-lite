@@ -6,7 +6,9 @@ import java.time.Clock;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientAutoConfiguration;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.grpc.client.interceptor.security.TokenSupplier;
 
 /** Only a service that names its client registration gets the service account token. */
 class ServiceTokenAutoConfigurationTest {
@@ -29,6 +31,17 @@ class ServiceTokenAutoConfigurationTest {
                         "corebank.security.service-token.request-timeout=1s",
                         "corebank.security.service-token.refresh-before-expiry=60s")
                 .run(context -> assertThat(context).hasNotFailed().hasSingleBean(ServiceAccountTokenSupplier.class));
+    }
+
+    /** A service that only reads over HTTP, such as itgc-controls, which may not even know gRPC (ADR-0033). */
+    @Test
+    void serviceWithoutGrpc_getsTheTokenAlone() {
+        runner.withClassLoader(new FilteredClassLoader(TokenSupplier.class))
+                .withPropertyValues("corebank.security.service-token.registration-id=account-service",
+                        "corebank.security.service-token.request-timeout=1s",
+                        "corebank.security.service-token.refresh-before-expiry=60s")
+                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(ServiceAccountToken.class)
+                        .doesNotHaveBean("serviceAccountTokenSupplier"));
     }
 
     @Test

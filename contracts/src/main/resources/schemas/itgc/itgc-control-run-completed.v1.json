@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/itgc/itgc-control-run-completed.v1.json",
+  "title": "ItgcControlRunCompleted v1",
+  "description": "Published to banking.itgc.control-run.v1 when an IT general control has run, in the same transaction as its stored result (ADR-0033). The envelope's actorUserId is the control's job, for example system:itgc-sod-01. Partition key: payload.controlId. Identifiers, versions, the outcome and counts only; whom a finding is about stays in itgc-controls.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "ItgcControlRunCompleted"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The run, whose population, sample and findings itgc-controls keeps."
+        },
+        "controlId": {
+          "type": "string",
+          "pattern": "^ITGC-[A-Z]{2,3}-[0-9]{2}$",
+          "description": "The control that ran, for example ITGC-SOD-01."
+        },
+        "controlVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Version of the control's test."
+        },
+        "basis": {
+          "type": "string",
+          "pattern": "^[a-z0-9 .-]{1,100}$",
+          "description": "The versioned data the control judged by, for example 'sod-matrix v2'."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "EFFECTIVE",
+            "NOT_EFFECTIVE",
+            "SOURCE_UNAVAILABLE"
+          ],
+          "description": "SOURCE_UNAVAILABLE says that the control could not read what it tests; it is no verdict."
+        },
+        "unavailableReason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "ACCESS_REFUSED",
+            "NO_ANSWER",
+            "NO_TOKEN",
+            "OWN_RIGHTS_NOT_VISIBLE",
+            "UNEXPECTED_ANSWER",
+            null
+          ],
+          "description": "Why the source could not be read; null unless the outcome is SOURCE_UNAVAILABLE."
+        },
+        "populationSize": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many items the control tested, all of them; 0 with SOURCE_UNAVAILABLE."
+        },
+        "sampleSize": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many of them are in the auditor's sample."
+        },
+        "findingCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many findings the run made; more than 0 exactly with NOT_EFFECTIVE."
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finishedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "runId",
+        "controlId",
+        "controlVersion",
+        "basis",
+        "outcome",
+        "unavailableReason",
+        "populationSize",
+        "sampleSize",
+        "findingCount",
+        "startedAt",
+        "finishedAt"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "outcome": {
+              "const": "EFFECTIVE"
+            },
+            "findingCount": {
+              "const": 0
+            },
+            "unavailableReason": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "NOT_EFFECTIVE"
+            },
+            "findingCount": {
+              "minimum": 1
+            },
+            "unavailableReason": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "SOURCE_UNAVAILABLE"
+            },
+            "findingCount": {
+              "const": 0
+            },
+            "populationSize": {
+              "const": 0
+            },
+            "sampleSize": {
+              "const": 0
+            },
+            "unavailableReason": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

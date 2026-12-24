@@ -135,8 +135,8 @@ class ServiceAccountTokenSupplierTest {
                         .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
                         .tokenUri(tokenUri)
                         .build());
-        return ServiceAccountTokenSupplier.create(registrations,
+        return new ServiceAccountTokenSupplier(ServiceAccountToken.create(registrations,
                 new InMemoryOAuth2AuthorizedClientService(registrations),
-                new ServiceTokenProperties(REGISTRATION, REQUEST_TIMEOUT, REFRESH_BEFORE_EXPIRY), clock);
+                new ServiceTokenProperties(REGISTRATION, REQUEST_TIMEOUT, REFRESH_BEFORE_EXPIRY), clock), REGISTRATION);
     }
 }

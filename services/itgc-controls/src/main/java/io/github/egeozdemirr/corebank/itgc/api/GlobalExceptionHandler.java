@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.itgc.api;
 
+import io.github.egeozdemirr.corebank.itgc.application.ControlRunNotFoundException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,16 +16,24 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 /**
  * The single place where exceptions become HTTP responses (RFC 9457 problem details), each with a stable
- * {@code errorCode}. The ITGC API has no business errors of its own.
+ * {@code errorCode}.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     static final String ERROR_CODE_PROPERTY = "errorCode";
     static final String INVALID_REQUEST = "INVALID_REQUEST";
+    static final String NOT_FOUND = "NOT_FOUND";
     static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(ControlRunNotFoundException.class)
+    ProblemDetail handleNotFound(ControlRunNotFoundException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+        problemDetail.setProperty(ERROR_CODE_PROPERTY, NOT_FOUND);
+        return problemDetail;
+    }
 
     /** Last resort: details stay in the log, the client only learns that something went wrong. */
     @ExceptionHandler(Exception.class)

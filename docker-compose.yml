@@ -250,6 +250,7 @@ services:
         banking.aml.evidence-key-destroyed.v1
         banking.aml.case-record-deleted.v1
         banking.aml.party-name-refused.v1
+        banking.itgc.control-run.v1
       # Keeps the latest state of every key for good (ADR-0031); each change stays at least RETENTION_MS.
       COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: >-
@@ -568,18 +569,19 @@ services:
       target: itgc-controls
     image: corebank-lite/itgc-controls:local
     networks: [backend]
-    depends_on:
-      postgres-databases:
-        condition: service_completed_successfully
-      keycloak:
-        condition: service_healthy
-      jaeger:
-        condition: service_started
+    depends_on: *backing-services
     environment:
       <<: [*service-environment, *token-check]
       ITGC_DB_URL: jdbc:postgresql://postgres:5432/${ITGC_DB_NAME}
       ITGC_DB_USERNAME: ${ITGC_DB_USERNAME}
       ITGC_DB_PASSWORD: ${ITGC_DB_PASSWORD}
+      # Its Kafka user publishes the controls' results; its Keycloak client reads who holds which role (ADR-0033).
+      KAFKA_ITGC_CONTROLS_PASSWORD: ${KAFKA_ITGC_CONTROLS_PASSWORD:?set KAFKA_ITGC_CONTROLS_PASSWORD in .env}
+      ITGC_CONTROLS_CLIENT_SECRET: ${ITGC_CONTROLS_CLIENT_SECRET:?set ITGC_CONTROLS_CLIENT_SECRET in .env}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token
+      KEYCLOAK_ADMIN_URI: http://keycloak:8080/admin/realms/corebank
+    volumes:
+      - service-ca:/etc/corebank/tls:ro
     healthcheck:
       <<: *readiness
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8097/actuator/health/readiness"]
