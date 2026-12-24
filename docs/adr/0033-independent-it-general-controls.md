@@ -26,7 +26,7 @@ system that would be changed and by the service's own code:
 | System | What the service holds | What refuses a write | Test |
 | --- | --- | --- | --- |
 | PostgreSQL | the role `itgc_controls`, owner of `corebank_itgc` | it may connect to no other database (ADR-0029) | `DatabaseIsolationE2EIT` |
-| Keycloak | the client `itgc-controls` with `view-users` and `view-events` | the admin API: 403 | `ItgcControlsE2EIT` |
+| Keycloak | the client `itgc-controls` with `view-users`, `view-events` and a look at the client `realm-management` | the admin API: 403 | `ItgcControlsE2EIT` |
 | The services, through the gateway | the realm role `ITGC_COLLECTOR` in the same client's token | every service's endpoint rules and audiences | `ItgcControlsE2EIT` |
 | Kafka | the user `itgc-controls`: Read on the topics below | Kafka's access control lists | `KafkaAccessControlE2EIT` |
 | Its own code | - | ArchUnit: HTTP calls only read; no Kafka producer or administration client, no Keycloak administration client, no internal gRPC API | `IndependenceRules` |
@@ -45,6 +45,10 @@ read goes to its own dead-letter topic (ADR-0010).
   tested holds no key of the tester, and the other way round.
 - **Two rights of `realm-management`:** `view-users` (which includes looking up users and groups) and `view-events`.
   Neither `manage-*` nor `view-clients` or `view-realm`. A control that needs more asks for it in its own change.
+- **A look at one client.** With these two rights alone Keycloak hides who holds a role of `realm-management`, which is
+  who administers the realm, and does so behind an empty answer. The realm therefore has a fine-grained permission
+  that lets this service's account view the client `realm-management`: its roles and who holds them. `view-clients`
+  would have done the same and shown every client's settings, their secrets included.
 - **`ITGC_COLLECTOR` and nothing else** of the realm roles, not even the default ones. It opens `GET /audit/verify` and
   `GET /ops/reconciliation-runs`, not `/audit/records`; a control that needs another read adds it in its own change.
 - **Audiences:** `gateway`, `audit-service` and `account-service`; every other service refuses the token.
@@ -147,7 +151,32 @@ which holds one for certain, and ends with `OWN_RIGHTS_NOT_VISIBLE` if they are 
 
 Keycloak also leaves service accounts out of its list of users, and this client may not list clients. Their names come
 from the settings (`corebank.itgc.keycloak.service-clients`). **A service account of a client that is not named there is
-not tested.** ITGC-AR-02, which looks at privileged accounts, narrows that gap; it does not close it.
+not tested.** ITGC-AR-02 narrows that gap; it does not close it.
+
+### ITGC-AR-02: every privileged account has an owner and a reason
+
+`privileged-accounts.yml` declares each one: its system, its owner (a function, not a person), why it exists and the
+most it may hold. A change to it is a pull request, and each run names the file's content by the start of its SHA-256.
+The control compares it with what the systems show:
+
+- **Keycloak:** whoever holds a role of `realm-management` or `USER_ADMIN`, and every service account.
+- **PostgreSQL:** every role that can log in, with its attributes, memberships and the databases it may connect to. Any
+  login may read that catalogue, so this needed no new right. The services' roles count, too: each opens a database, and
+  one that reaches a second one breaks ADR-0029.
+
+A finding is an account without a declaration (`UNDECLARED_ACCOUNT`), a privilege beyond it (`UNDECLARED_PRIVILEGE`) or a
+declaration whose account is gone (`DECLARED_ACCOUNT_MISSING`). The run keeps the full list with owners and reasons, and
+who gave or took which role in the last 30 days, in the append-only `itgc_evidence`: here the list itself is the
+evidence. The PostgreSQL superuser is on it as what it is, for administration only and used by no service.
+
+What it cannot see is said, not left out:
+
+- **The administrator of the master realm** administers Keycloak itself and is invisible from the bank's realm. The
+  report lists it as declared, with `observed: false`, and never as tested.
+- **Service accounts of unknown clients** are found if they hold a role of `realm-management` directly or were given any
+  role in the last 30 days. One that was given only a realm role earlier is not found.
+- **Role changes** are those Keycloak still has. A realm imported again, as the local stack does when Keycloak's
+  container is replaced, starts without any.
 
 ## Options considered
 
@@ -161,6 +190,8 @@ not tested.** ITGC-AR-02, which looks at privileged accounts, narrows that gap; 
 | Reading the services' databases directly | Everything in reach, no API needed | Breaks ADR-0029, ties the controls to tables P1 may change, and reaches encrypted personal data |
 | Keeping the whole population of every run | An auditor needs no access to the source to draw the sample again | A copy of the user directory every six hours; the digest proves the same with nobody's data |
 | Storing a finding's state | A simple query | Two truths: a state could say "resolved" against the runs |
+| `view-clients` to see who administers the realm | One word in the realm file | It shows every client with its secret |
+| Leaving the service's own database roles out of the privileged accounts | A shorter list | Nobody would notice a role that reaches a second database |
 | Switching off Keycloak's audience check | One token for everything | Every token of an administrator, wherever it was meant to go, would open the admin API |
 
 ## Consequences
