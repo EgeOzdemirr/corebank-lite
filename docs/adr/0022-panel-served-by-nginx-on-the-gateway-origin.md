@@ -157,9 +157,10 @@ The smoke test checks:
   compares the list with the realm's scope mapping for `corebank-panel`.
 - **Production.** It needs HTTPS in front of nginx, with HSTS there. The policy's Keycloak address is then an
   `https://` origin.
-- **Browser test.** `PanelBrowserE2EIT` builds this image in the end-to-end suite and runs one Playwright flow
+- **Browser test.** `PanelBrowserE2EIT` builds this image in the end-to-end suite and runs a Playwright flow
   (`e2e-tests/browser`): a checker signs in with PKCE and approves a transfer from the approval queue, against the real
-  gateway, services and Keycloak. The browser shares the panel container's network, so the panel is on `localhost`, a
+  gateway, services and Keycloak. `AmlCaseBrowserE2EIT` runs a second one the same way (P4, 2026-12-24): an analyst
+  makes a case of an alert and a supervisor closes it, and opened parties are gone once their page is left. The browser shares the panel container's network, so the panel is on `localhost`, a
   secure context as at `http://localhost:4200`; keycloak-js needs Web Crypto for PKCE, which browsers offer only
   there. The Dockerfile copies the settings script without `--chmod`, because Testcontainers builds without BuildKit;
   git keeps the script executable.

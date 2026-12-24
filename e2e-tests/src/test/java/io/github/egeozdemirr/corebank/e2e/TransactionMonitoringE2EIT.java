@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
 
@@ -28,6 +29,7 @@ import org.testcontainers.containers.Container.ExecResult;
  * remembered by its id in its state store, a rule's match is published as an alert, and none of the events' personal
  * data reaches its log or the alert. The parties of an alerted transfer are kept, encrypted (ADR-0030).
  */
+@Tag("aml")
 class TransactionMonitoringE2EIT {
 
     private static final Duration EVENTUAL = Duration.ofSeconds(90);

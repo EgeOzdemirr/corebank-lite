@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.e2e;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.egeozdemirr.corebank.e2e.support.AmlClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
@@ -12,6 +13,7 @@ import io.github.egeozdemirr.corebank.e2e.support.PersonalData;
 import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
 import java.time.Duration;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
 
@@ -21,6 +23,7 @@ import org.testcontainers.containers.Container.ExecResult;
  * supervisor can approve it, and later payments are suppressed on the record instead of raising alerts. The decisions
  * and the openings of the note, an auditor's too, reach the audit trail; the note reaches no log and no topic.
  */
+@Tag("aml")
 class SanctionsWhitelistE2EIT {
 
     private static final Duration EVENTUAL = Duration.ofSeconds(90);
@@ -40,6 +43,7 @@ class SanctionsWhitelistE2EIT {
 
     private final CorebankEnvironment environment = CorebankEnvironment.get();
     private final CorebankClient client = new CorebankClient(environment);
+    private final AmlClient aml = new AmlClient(client);
     private final Databases databases = environment.databases();
     private final PersonalData personalData = new PersonalData();
 
@@ -54,10 +58,10 @@ class SanctionsWhitelistE2EIT {
         assertThat(target.status()).as(target.body().toString()).isEqualTo(CREATED);
         String targetAccount = target.text("accountId");
         pay(source, target);
-        await().atMost(EVENTUAL).until(() -> !databases.sanctionsAlertsOn(targetAccount).isEmpty());
+        await().atMost(EVENTUAL).until(() -> !aml.undecidedAlertsOnAccount(ANALYST, targetAccount).isEmpty());
 
         Response proposed = client.proposeWhitelistEntryAs(ANALYST,
-                databases.sanctionsAlertsOn(targetAccount).getFirst(), NOTE);
+                aml.undecidedAlertsOnAccount(ANALYST, targetAccount).getFirst(), NOTE);
         assertThat(proposed.status()).as(proposed.body().toString()).isEqualTo(CREATED);
         String entry = proposed.text("whitelistEntryId");
         assertThat(client.approveWhitelistEntryAs(ANALYST, entry).status()).isEqualTo(FORBIDDEN);

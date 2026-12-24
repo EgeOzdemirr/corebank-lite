@@ -111,9 +111,18 @@ public final class CorebankClient {
         return openAccountOf(OTHER_CUSTOMER, holderName, tckn, openingDeposit);
     }
 
+    /** An empty account of a customer nobody logs in as, so no other test touches that customer. */
+    public Response openAccountOfCustomerWithoutLogin(String customerId, String holderName, String tckn) {
+        return openAccountOfCustomer(customerId, holderName, tckn, null);
+    }
+
     private Response openAccountOf(String customerLogin, String holderName, String tckn, String openingDeposit) {
+        return openAccountOfCustomer(tokens.customerIdOf(customerLogin), holderName, tckn, openingDeposit);
+    }
+
+    private Response openAccountOfCustomer(String customerId, String holderName, String tckn, String openingDeposit) {
         Map<String, Object> request = new LinkedHashMap<>();
-        request.put("customerId", tokens.customerIdOf(customerLogin));
+        request.put("customerId", customerId);
         request.put("holderName", holderName);
         request.put("holderTckn", tckn);
         request.put("currency", CURRENCY);
@@ -543,15 +552,19 @@ public final class CorebankClient {
         return withKey;
     }
 
-    private Map<String, String> bearer(String username) {
+    String subjectOf(String username) {
+        return tokens.subjectOf(username);
+    }
+
+    Map<String, String> bearer(String username) {
         return Map.of(AUTHORIZATION_HEADER, "Bearer " + tokens.accessToken(username));
     }
 
-    private Response get(String service, String path, Map<String, String> headers) {
+    Response get(String service, String path, Map<String, String> headers) {
         return send(service, path, HttpRequest.Builder::GET, headers);
     }
 
-    private Response post(String service, String path, Object body, Map<String, String> headers) {
+    Response post(String service, String path, Object body, Map<String, String> headers) {
         HttpRequest.BodyPublisher publisher = body == null
                 ? HttpRequest.BodyPublishers.noBody()
                 : HttpRequest.BodyPublishers.ofString(jsonMapper.writeValueAsString(body));

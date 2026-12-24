@@ -38,7 +38,7 @@ class PanelBrowserE2EIT {
         assertThat(requested.status()).as(requested.body().toString()).isEqualTo(ACCEPTED);
         assertThat(requested.text("status")).isEqualTo("PENDING_APPROVAL");
 
-        BrowserTestRun run = environment.runBrowserTests(Map.of(
+        BrowserTestRun run = environment.runBrowserTests("approval-queue", Map.of(
                 "STAFF_USERNAME", CHECKER,
                 "STAFF_PASSWORD", environment.demoUserPassword(),
                 "TARGET_IBAN", target.text("iban")));

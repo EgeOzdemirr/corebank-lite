@@ -80,7 +80,7 @@ public final class CorebankEnvironment {
     private static final String PANEL = "panel";
     /** The panel's nginx port, which is also {@link #PANEL_URL}'s port. */
     private static final int PANEL_PORT = 8080;
-    /** The panel's browser smoke test: Playwright with the browsers of its version (e2e-tests/browser). */
+    /** The panel's browser tests: Playwright with the browsers of its version (e2e-tests/browser). */
     private static final String BROWSER_TESTS_DOCKERFILE = "e2e-tests/browser/Dockerfile";
     private static final Duration BROWSER_TESTS_TIMEOUT = Duration.ofMinutes(3);
     private static final String JAEGER_IMAGE = "jaegertracing/jaeger:2.23.0";
@@ -442,16 +442,17 @@ public final class CorebankEnvironment {
     }
 
     /**
-     * Runs the panel's browser smoke test (e2e-tests/browser) in the Playwright image, against the panel built from
-     * frontend/panel, the gateway and Keycloak. The browser shares the panel container's network (see
-     * {@link #PANEL_URL}) and reaches Keycloak under its name there. The settings name the staff user and what to look
-     * for; the run's output is returned whether it passed or not.
+     * Runs one of the panel's browser tests (e2e-tests/browser/tests, named without its ending) in the Playwright
+     * image, against the panel built from frontend/panel, the gateway and Keycloak. The browser shares the panel
+     * container's network (see {@link #PANEL_URL}) and reaches Keycloak under its name there. The settings name the
+     * staff and what to look for; the run's output is returned whether it passed or not.
      */
-    public synchronized BrowserTestRun runBrowserTests(Map<String, String> settings) {
+    public synchronized BrowserTestRun runBrowserTests(String test, Map<String, String> settings) {
         prepareBrowserTests();
         ToStringConsumer output = new ToStringConsumer();
         try (GenericContainer<?> browser = new GenericContainer<>(browserTestsImage)
                 .withNetworkMode("container:" + panel.getContainerId())
+                .withCommand("npx", "playwright", "test", test)
                 .withEnv(settings)
                 .withEnv("PANEL_URL", PANEL_URL)
                 .withLogConsumer(output)

@@ -1,4 +1,4 @@
-# The panel's browser smoke test (week 5 K9), run by PanelBrowserE2EIT inside the end-to-end network. The image's
+# The panel's browser tests, run by PanelBrowserE2EIT and AmlCaseBrowserE2EIT inside the end-to-end network. The image's
 # Playwright version must equal @playwright/test in package.json: the image carries the browsers that version drives.
 FROM mcr.microsoft.com/playwright:v1.65.2-noble
 WORKDIR /browser-tests

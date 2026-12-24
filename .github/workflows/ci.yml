@@ -322,11 +322,23 @@ jobs:
 
   # Runs next to the build job, not after it. The services' own tests and quality gates run in the build job; here
   # they are only packaged (-DskipTests skips their tests, not the end-to-end ones) and run as containers.
+  # Two jobs, each with the whole system: the tests of transaction monitoring (tagged "aml") and all others. Together
+  # they came too close to the limit. A test without the tag runs in the first job, so none is left out.
   e2e:
-    name: End-to-end tests
+    name: ${{ matrix.name }}
     needs: dependencies
     runs-on: ubuntu-24.04
-    # Usually about 3 minutes; stops a hung run long before GitHub's default of 6 hours.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: End-to-end tests
+            selection: -DexcludedGroups=aml
+            logs: e2e-service-logs
+          - name: End-to-end tests (transaction monitoring)
+            selection: -Dgroups=aml
+            logs: e2e-aml-service-logs
+    # Usually 10 to 14 minutes; stops a hung run long before GitHub's default of 6 hours.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -346,14 +358,14 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Package the services and run the end-to-end tests (Testcontainers)
-        run: ./mvnw -B -ntp -o -Pe2e -pl e2e-tests -am verify -DskipTests
+        run: ./mvnw -B -ntp -o -Pe2e -pl e2e-tests -am verify -DskipTests ${{ matrix.selection }}
 
       # Synthetic data only; kept for a week to find out why a run failed.
       - name: Upload service logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-service-logs
+          name: ${{ matrix.logs }}
           path: e2e-tests/target/e2e-logs/
           retention-days: 7
           if-no-files-found: ignore

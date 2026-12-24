@@ -6,6 +6,7 @@ import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -16,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * valid; aml-monitor itself refuses a token without an AML role (403) and one that does not name it (401). A customer
  * without alerts has no score, which is how an allowed read without data answers.
  */
+@Tag("aml")
 class AmlApiE2EIT {
 
     private static final int UNAUTHORIZED = 401;
