@@ -2,9 +2,13 @@ package io.github.egeozdemirr.corebank.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.e2e.support.AmlClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
+import io.github.egeozdemirr.corebank.e2e.support.MachineClient;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -24,7 +28,11 @@ class AmlApiE2EIT {
     private static final int FORBIDDEN = 403;
     private static final int NOT_FOUND = 404;
 
-    private final CorebankClient client = new CorebankClient(CorebankEnvironment.get());
+    private static final Map<String, Object> AUDIT_SAMPLE = Map.of("reasonCode", "AUDIT_SAMPLING");
+
+    private final CorebankEnvironment environment = CorebankEnvironment.get();
+    private final CorebankClient client = new CorebankClient(environment);
+    private final AmlClient amlClient = new AmlClient(client);
 
     @ParameterizedTest
     @ValueSource(strings = {"amlanalyst1", "amlanalyst2", "amlsupervisor1"})
@@ -50,5 +58,26 @@ class AmlApiE2EIT {
         Response read = client.riskScoreAsThirdParty(UUID.randomUUID().toString());
 
         assertThat(read.status()).as(read.body().toString()).isEqualTo(UNAUTHORIZED);
+    }
+
+    /**
+     * The auditors' role on a service account, with a token that names aml-monitor: not even that opens a note or gives
+     * out a key, because no person answers for the reason (ADR-0033). The auditor gets as far as the missing case.
+     */
+    @Test
+    void aServiceAccountWithTheAuditorsRole_opensNoNoteAndGetsNoKey() {
+        String caseFile = "/api/v1/aml/cases/" + UUID.randomUUID();
+        List<String> reveals = List.of(caseFile + "/note-reveals", caseFile + "/evidence-notes-key-reveals",
+                "/api/v1/aml/alerts/" + UUID.randomUUID() + "/dismissal-note-reveals",
+                "/api/v1/aml/sanctions-whitelist/" + UUID.randomUUID() + "/note-reveals");
+        try (MachineClient machine = MachineClient.holding(environment, "AUDIT_READ",
+                CorebankEnvironment.AML_MONITOR)) {
+            assertThat(reveals).allSatisfy(reveal -> {
+                assertThat(machine.post(reveal, AUDIT_SAMPLE).status()).as(reveal).isEqualTo(FORBIDDEN);
+                assertThat(amlClient.revealAs("auditor1", reveal, AUDIT_SAMPLE).status()).as(reveal)
+                        .isEqualTo(NOT_FOUND);
+            });
+            assertThat(machine.get(caseFile + "/evidence-pack").status()).isEqualTo(FORBIDDEN);
+        }
     }
 }

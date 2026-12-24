@@ -1879,3 +1879,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   would have failed: since 26.8 Keycloak's admin API also asks for the scope `kc-admin-api`, which a client of one's own
   does not have. **Found by** trying the realm against a running Keycloak before the end-to-end run. Only this client
   may ask for the scope now, and the end-to-end test reads and tries to change the realm with a real token (ADR-0033).
+- **An auditor's role on a machine (P4, 2026-12-24).** The AI gave itgc-controls' service account `AUDIT_READ`, because the
+  handover note proposed it before that role could open notes (#107, #122). The realm test pinned it as intended.
+  **Found by** the owner's review: only the audience kept a machine from the reasons of decisions. The service has a role
+  of its own now, and aml-monitor gives roles to people only. The first idea for that check, Keycloak's `client_id`
+  claim, would have refused nothing: a look at real tokens showed that this realm's service accounts do not carry it.

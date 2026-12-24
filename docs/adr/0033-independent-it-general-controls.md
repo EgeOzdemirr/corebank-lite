@@ -1,7 +1,7 @@
 # ADR-0033: IT general controls that are independent of what they control
 
 - **Status:** Accepted (the service and its rights; the controls follow step by step during P4)
-- **Date:** 2026-12-24
+- **Date:** 2026-12-24; a role of its own in place of `AUDIT_READ` the same day
 - **Builds on:** ADR-0012 (realm), ADR-0015 (gateway), ADR-0025 (Kafka users), ADR-0028 (two P4 services), ADR-0029
   (database roles)
 
@@ -27,7 +27,7 @@ system that would be changed and by the service's own code:
 | --- | --- | --- | --- |
 | PostgreSQL | the role `itgc_controls`, owner of `corebank_itgc` | it may connect to no other database (ADR-0029) | `DatabaseIsolationE2EIT` |
 | Keycloak | the client `itgc-controls` with `view-users` and `view-events` | the admin API: 403 | `ItgcControlsE2EIT` |
-| The services, through the gateway | the realm role `AUDIT_READ` in the same client's token | every service's endpoint rules and audiences | `ItgcControlsE2EIT` |
+| The services, through the gateway | the realm role `ITGC_COLLECTOR` in the same client's token | every service's endpoint rules and audiences | `ItgcControlsE2EIT` |
 | Kafka | the user `itgc-controls`: Read on the topics below | Kafka's access control lists | `KafkaAccessControlE2EIT` |
 | Its own code | - | ArchUnit: HTTP calls only read; no Kafka producer or administration client, no Keycloak administration client, no internal gRPC API | `IndependenceRules` |
 
@@ -45,13 +45,30 @@ read goes to its own dead-letter topic (ADR-0010).
   tested holds no key of the tester, and the other way round.
 - **Two rights of `realm-management`:** `view-users` (which includes looking up users and groups) and `view-events`.
   Neither `manage-*` nor `view-clients` or `view-realm`. A control that needs more asks for it in its own change.
-- **`AUDIT_READ` and nothing else** of the realm roles, not even the default ones, for `/audit/verify`, `/audit/records`
-  and `/ops/reconciliation-runs`.
-- **Audiences:** `gateway`, `audit-service` and `account-service`. `AUDIT_READ` would also open notes in aml-monitor
-  (ADR-0032), so aml-monitor is not among them and refuses the token.
+- **`ITGC_COLLECTOR` and nothing else** of the realm roles, not even the default ones. It opens `GET /audit/verify` and
+  `GET /ops/reconciliation-runs`, not `/audit/records`; a control that needs another read adds it in its own change.
+- **Audiences:** `gateway`, `audit-service` and `account-service`; every other service refuses the token.
 - **The admin API's token is asked for separately.** Since 26.8 Keycloak's admin API accepts only tokens with the
   scope `kc-admin-api`. It is an optional scope of this client and of no other in the realm file, so the token sent to
   the services does not open the user directory if one of them leaks it.
+
+### A machine does not hold the auditors' role
+
+The client first held `AUDIT_READ`, the role of internal auditors. That role also opens the notes of decisions and gives
+out the notes' key of an evidence pack, for the reason `AUDIT_SAMPLING` (ADR-0032, ADR-0034). Only the missing audience
+kept the service from them: one more line in the realm file, and a service account could have read why an analyst
+decided as they did. A control needs the fact of a decision and who took it, never its reason, and a machine cannot
+answer for the reason it gives. So there are three barriers now, each enough by itself:
+
+1. The role: `ITGC_COLLECTOR` opens nothing in aml-monitor.
+2. The audience: the token does not name aml-monitor.
+3. aml-monitor gives roles to people only. A token without a login session (the claim `sid`) carries no role there,
+   whatever its account holds, so every endpoint answers 403: notes, parties, keys, packs and everything else.
+
+The third asks for what a person's token has, not for what a service account's has. Keycloak's `client_id` claim and its
+`service-account-…` user name come from an optional scope, and the clients of the realm file do not have it: their
+tokens look like a person's but for the session. A check for those claims would have refused nothing.
+`AmlApiE2EIT` proves it with a client made for the test that holds `AUDIT_READ` and names aml-monitor.
 
 ### Rights in Kafka
 
@@ -89,8 +106,9 @@ Besides the pairs P1 and ADR-0028 already kept apart, the reviewer conflicts wit
 - `USER_ADMIN`: whoever grants access would review it.
 - `AML_ANALYST` and `AML_SUPERVISOR`: whoever works cases would review the controls on them.
 
-The roles of services and of third parties are listed as well (`service-roles`): no person may hold one. An end-to-end
-test compares the matrix the service serves with the pairs the realm's test uses, so the two cannot drift apart.
+The roles of services and of third parties are listed as well (`service-roles`, `ITGC_COLLECTOR` among them since version
+2): no person may hold one. An end-to-end test compares the matrix the service serves with the pairs and the client
+roles the realm's test uses, so they cannot drift apart.
 
 ## Options considered
 
@@ -99,6 +117,7 @@ test compares the matrix the service serves with the pairs the realm's test uses
 | **A service of its own that only reads (chosen)** | Independent of both systems it tests; one compromise does not reach names and the user directory together | One more service, database, user and client |
 | A package inside aml-monitor | Less to run | The second line would test itself; a change to aml-monitor could change what is reported about it; the user directory would sit next to names and IBANs |
 | A command-line tool, run by hand or in CI | Nothing to run all day | No schedule, no access review by a person, no record of its own; it would run with an administrator's credentials |
+| `AUDIT_READ` for the service, kept from aml-monitor by the audience alone | No new role | A machine with a role made for people; one line away from the reasons of decisions |
 | aml-monitor's or an administrator's client in Keycloak | No new client | Whoever is tested holds the tester's key, or the tester may change what it tests |
 | Reading the services' databases directly | Everything in reach, no API needed | Breaks ADR-0029, ties the controls to tables P1 may change, and reaches encrypted personal data |
 | Switching off Keycloak's audience check | One token for everything | Every token of an administrator, wherever it was meant to go, would open the admin API |

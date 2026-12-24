@@ -128,7 +128,8 @@ Context for AI assistants (and humans) working in this repository.
   append-only `aml_case_step` and an event on `banking.aml.cases.v1`; notes are encrypted and refused if they hold an
   IBAN, a TCKN or a party's name (`PartyNameCheck`; every note is stored through `CheckNoteService`). Whoever opens
   protected data is a `DataReader`, whose `requireOwnReason` holds auditors to `AUDIT_SAMPLING` at every way to a note.
-  Views show parties masked; `RevealCaseDataService` alone opens parties and notes, for a reason, with an
+  No machine opens anything: a token without a login session
+  (`sid`) carries no role in aml-monitor (`StaffTokenConverter`, ADR-0033). Views show parties masked; `RevealCaseDataService` alone opens parties and notes, for a reason, with an
   `AmlPersonalDataRevealed` event in the same transaction. A note refused for naming a party confirms the name, so it is
   recorded as `AmlPartyNameRefused`, never with the name, in a transaction of its own (ADR-0034). When
   parties are erased is derived by the retention job from every alert on the transfer (view `aml_alert_decision`),
@@ -148,7 +149,8 @@ Context for AI assistants (and humans) working in this repository.
 - itgc-controls (ADR-0033) is independent of the systems it tests: it writes to its own database only, held by
   `IndependenceRules` (ArchUnit: HTTP calls only read; no Kafka producer or administration client, no gRPC API) and
   `ItgcControlsE2EIT`. Never give it a right to change anything it tests. Its Keycloak client `itgc-controls` holds
-  `AUDIT_READ`, `view-users` and `view-events`; the admin API needs a token asked for with the scope `kc-admin-api`,
+  `ITGC_COLLECTOR` (only `/audit/verify` and `/ops/reconciliation-runs`; never `AUDIT_READ`, which is for people and
+  opens notes), `view-users` and `view-events`; the admin API needs a token asked for with the scope `kc-admin-api`,
   which no other client may have. A credential goes into its container only with the control that uses it, a new right
   with the test that pins it. API: gateway `/api/v1/itgc/**`, roles `ITGC_REVIEWER` (`itgcreviewer1`,
   `COREBANK_ITGC_USER_PASSWORD`) and `AUDIT_READ`. The segregation of duties matrix is `sod-matrix.yml`: a changed matrix

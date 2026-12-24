@@ -191,7 +191,7 @@ its own role `itgc_controls` (`ITGC_DB_USERNAME`, `ITGC_DB_PASSWORD`) and databa
 (`corebank`) is for administration only and no service uses it: ITGC-AR-02 lists it as a privileged account with that
 owner and justification, and every service role with its one database.
 
-**HTTP, through the gateway** (ADR-0015). All three endpoints need the realm role `AUDIT_READ`:
+**HTTP, through the gateway** (ADR-0015). People need the realm role `AUDIT_READ` for all three endpoints:
 
 | Endpoint | Service | What it gives |
 | --- | --- | --- |
@@ -200,8 +200,8 @@ owner and justification, and every service role with its one database.
 | `GET /ops/reconciliation-runs` | account-service | Every nightly balance-to-ledger run and its imbalances (ADR-0023) |
 
 The automated IT general controls read them with the confidential client `itgc-controls`
-(`ITGC_CONTROLS_CLIENT_SECRET`), whose service account holds `AUDIT_READ` and, in Keycloak, `view-users` and
-`view-events` (ADR-0033). Its token names only the gateway, audit-service and account-service; for Keycloak's admin API
+(`ITGC_CONTROLS_CLIENT_SECRET`), whose service account holds `ITGC_COLLECTOR` and, in Keycloak, `view-users` and
+`view-events` (ADR-0033). `ITGC_COLLECTOR` opens the first and the last of them, not the records. Its token names only the gateway, audit-service and account-service; for Keycloak's admin API
 it asks for a token with the scope `kc-admin-api`.
 
 P4's own API, the AML API of `aml-monitor` (ADR-0028), is routed by the gateway under `/api/v1/aml/**` and checks
@@ -210,7 +210,8 @@ So far it serves `GET /api/v1/aml/customers/{customerId}/risk-score`, a customer
 `AML_ANALYST` and `AML_SUPERVISOR`, and the sanctions whitelist under `/api/v1/aml/sanctions-whitelist` (ADR-0031),
 whose notes `AUDIT_READ` may open too. Alerts, their dismissal and its review, and cases are under `/api/v1/aml/alerts`,
 `/api/v1/aml/dismissal-reviews` and `/api/v1/aml/cases` (ADR-0032), for the two AML roles only, except that `AUDIT_READ`
-may open notes, for the reason `AUDIT_SAMPLING` only; every other role gets 403. aml-monitor has no service account: it calls no other
+may open notes, for the reason `AUDIT_SAMPLING` only; every other role gets 403, and so does every token without a login session, which is what a service account gets
+(ADR-0033). aml-monitor has no service account: it calls no other
 service with a token.
 
 The ITGC API of `itgc-controls` is routed under `/api/v1/itgc/**` and checks tokens that name `itgc-controls` in their
@@ -228,6 +229,7 @@ audience (the command-line client's do). So far it serves `GET /api/v1/itgc/sod-
 | `USER_ADMIN` | Staff: manages customer logins, cannot grant roles |
 | `AUDIT_READ` | Staff or auditor: audit trail, chain verification, reconciliation runs; in aml-monitor, opening notes for the reason `AUDIT_SAMPLING` and downloading evidence packs (ADR-0031, ADR-0032, ADR-0034) |
 | `LEDGER_POSTING`, `ACCOUNT_LOOKUP`, `PAYMENT_INITIATION` | Service accounts only, never a person |
+| `ITGC_COLLECTOR` | itgc-controls' service account only, never a person: chain verification and reconciliation runs (ADR-0033) |
 | `OB_TPP` | Third party providers' clients |
 | `AML_ANALYST` | P4 staff: reads alerts and risk scores, triages alerts, works cases (`amlanalyst1`, `amlanalyst2`) |
 | `AML_SUPERVISOR` | P4 staff: approves what an analyst proposes (`amlsupervisor1`); never also an analyst or a transfer role |

@@ -47,7 +47,8 @@ public class AuditController {
         this.readAuditRecordsService = readAuditRecordsService;
     }
 
-    @Operation(summary = "Verify the whole audit hash chain and report the first break, if any (role AUDIT_READ)")
+    @Operation(summary = "Verify the whole audit hash chain and report the first break, if any (role AUDIT_READ, "
+            + "or itgc-controls)")
     @GetMapping("/verify")
     public ChainVerificationResponse verify() {
         return ChainVerificationResponse.from(verifyAuditChainService.verify());

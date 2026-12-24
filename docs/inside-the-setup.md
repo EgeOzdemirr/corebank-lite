@@ -153,8 +153,8 @@ transaction monitoring, and the reviewer of the controls on both, whose password
 
 The synthetic third party provider `demo-tpp` is a confidential client with the role `OB_TPP` and the secret
 `DEMO_TPP_CLIENT_SECRET` (ADR-0026). The client `itgc-controls` (secret
-`ITGC_CONTROLS_CLIENT_SECRET`) reads users, events, the audit trail and the reconciliation runs, and changes nothing
-(ADR-0033). account-service, transfer-service, audit-service, open-banking-service, aml-monitor and
+`ITGC_CONTROLS_CLIENT_SECRET`) holds `ITGC_COLLECTOR`: it reads users, events, the audit chain's check and the reconciliation
+runs, and changes nothing (ADR-0033). account-service, transfer-service, audit-service, open-banking-service, aml-monitor and
 itgc-controls accept only this realm's tokens; the acting user is always the token's
 subject, and an `X-Actor-User-Id` header is ignored. A token for scripts (development only; the password grant
 is disabled in production; tokens live 5 minutes; needs `jq`):

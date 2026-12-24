@@ -38,7 +38,8 @@ public class ReconciliationRunController {
     }
 
     @GetMapping
-    @Operation(summary = "List the nightly reconciliation runs, the latest first (AUDIT_READ)")
+    @Operation(summary = "List the nightly reconciliation runs, the latest first (AUDIT_READ, or "
+            + "itgc-controls)")
     public ReconciliationRunPageResponse listRuns(
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
             @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int size) {
@@ -46,7 +47,8 @@ public class ReconciliationRunController {
     }
 
     @GetMapping("/{runId}")
-    @Operation(summary = "Get one reconciliation run with every difference it found (AUDIT_READ)")
+    @Operation(summary = "Get one reconciliation run with every difference it found (AUDIT_READ, or "
+            + "itgc-controls)")
     public ReconciliationRunResponse getRun(@PathVariable UUID runId) {
         return ReconciliationRunResponse.from(service.getRun(new ReconciliationRunId(runId)));
     }

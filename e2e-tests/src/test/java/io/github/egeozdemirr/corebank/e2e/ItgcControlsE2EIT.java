@@ -45,6 +45,9 @@ class ItgcControlsE2EIT {
         assertThat(matrix.status()).as(matrix.body().toString()).isEqualTo(OK);
         assertThat(conflictsIn(matrix.body()))
                 .containsExactlyInAnyOrderElementsOf(RealmExportE2EIT.CONFLICTING_ROLES);
+        assertThat(matrix.body().path("serviceRoles").valueStream().map(JsonNode::asString))
+                .as("roles no person may hold").containsExactlyInAnyOrderElementsOf(
+                        RealmExportE2EIT.CLIENT_ROLES.values().stream().flatMap(Set::stream).toList());
     }
 
     /** The staff whose work the controls test, and customers. */
@@ -73,6 +76,12 @@ class ItgcControlsE2EIT {
     @ValueSource(strings = {"/audit/verify", "/ops/reconciliation-runs"})
     void itsClientReadsTheAuditTrailsCheckAndTheReconciliationRuns(String path) {
         assertThat(CLIENT.readAsItgcControls(path).status()).isEqualTo(OK);
+    }
+
+    /** ITGC_COLLECTOR reads what a control needs, not what the auditors' role shows a person (ADR-0033). */
+    @Test
+    void itsClientReadsNoAuditRecord() {
+        assertThat(CLIENT.readAsItgcControls("/audit/records").status()).isEqualTo(FORBIDDEN);
     }
 
     /** Every way to change who may do what, or to remove the traces of it. */
@@ -112,7 +121,7 @@ class ItgcControlsE2EIT {
         assertThat(accounts.body().path("accounts")).isEmpty();
     }
 
-    /** The token names only the services it reads; AUDIT_READ would otherwise open AML notes (ADR-0032). */
+    /** The token names only the services it reads. */
     @ParameterizedTest
     @ValueSource(strings = {"/api/v1/transfers", "/api/v1/aml/cases", "/api/v1/open-banking/consents"})
     void everyOtherServiceRefusesItsToken(String path) {

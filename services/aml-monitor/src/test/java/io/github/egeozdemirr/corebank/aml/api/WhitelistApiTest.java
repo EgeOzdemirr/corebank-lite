@@ -199,6 +199,16 @@ class WhitelistApiTest {
         assertThat(whitelist.reveals()).hasSize(1);
     }
 
+    /** A machine answers for no reason, so it opens no note, even with the auditors' role (ADR-0033). */
+    @Test
+    void aServiceAccountOpensNoNote() {
+        String entry = PATH + "/" + propose().id();
+
+        assertThat(post(entry + "/note-reveals", "{\"reasonCode\":\"AUDIT_SAMPLING\"}",
+                TestTokens.serviceAccount("a-service", "AUDIT_READ"))).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(whitelist.reveals()).isEmpty();
+    }
+
     /** The auditor takes the entries from the audit trail and changes nothing. */
     @Test
     void anAuditorDoesNothingElseWithTheWhitelist() {
