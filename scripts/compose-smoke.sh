@@ -275,7 +275,7 @@ passed "transfer-service reaches Redis at its new address"
 # open for good (ADR-0028). Exit code 137 means docker killed one that needed longer than its grace period.
 container_identity() { # container_identity <service>: its container, and what compose compares to decide on a new one
   docker inspect --format \
-    '{{.Id}} config={{index .Config.Labels "com.docker.compose.config-hash"}} image={{.Image}}' \
+    '{{.Id}} config={{index .Config.Labels "com.docker.compose.config-hash"}} image={{.Image}} built={{index .Config.Labels "com.docker.compose.image"}} volumes={{range .Mounts}}{{.Name}},{{end}}' \
     "$(docker compose ps --all --quiet "$1")"
 }
 start_same_container() { # start_same_container <service>
