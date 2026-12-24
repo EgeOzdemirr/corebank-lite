@@ -320,6 +320,40 @@ class CaseworkApiTest {
                 .bodyJson().extractingPath("$.errorCode").isEqualTo("CASE_SELF_APPROVAL");
     }
 
+    /** Notes, parties and keys are opened by a person who answers for the reason, never by a machine (ADR-0033). */
+    @ParameterizedTest
+    @ValueSource(strings = {CASES + "/{id}/note-reveals", CASES + "/{id}/party-reveals",
+        CASES + "/{id}/evidence-notes-key-reveals", CASES + "/{id}/evidence-parties-key-reveals",
+        ALERTS + "/{id}/dismissal-note-reveals"})
+    void aServiceAccount_opensNothing_whateverRolesItHolds(String path) {
+        String machine = TestTokens.serviceAccount("a-service", "AUDIT_READ", "AML_ANALYST", "AML_SUPERVISOR");
+        String reveal = path.replace("{id}", UUID.randomUUID().toString());
+
+        assertThat(post(reveal, REASON, machine)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(post(reveal, REASON, ANALYST_TOKEN).getResponse().getStatus())
+                .as("a person gets past the security rules, as far as the request or the missing case")
+                .isIn(HttpStatus.NOT_FOUND.value(), HttpStatus.BAD_REQUEST.value());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {CASES + "/{id}/note-reveals", CASES + "/{id}/evidence-notes-key-reveals",
+        ALERTS + "/{id}/dismissal-note-reveals"})
+    void anAuditorWithTheSameRole_getsAsFarAsTheMissingCase(String path) {
+        String reveal = path.replace("{id}", UUID.randomUUID().toString());
+
+        assertThat(post(reveal, "{\"reasonCode\":\"AUDIT_SAMPLING\"}", AUDITOR_TOKEN))
+                .hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void aServiceAccount_readsNeitherACaseNorItsEvidencePack() {
+        String machine = TestTokens.serviceAccount("a-service", "AUDIT_READ", "AML_ANALYST", "AML_SUPERVISOR");
+        String caseFile = CASES + "/" + UUID.randomUUID();
+
+        assertThat(get(caseFile, machine)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(get(caseFile + "/evidence-pack", machine)).hasStatus(HttpStatus.FORBIDDEN);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/dismissal", "/dismissal-review"})
     void nobodyElse_decidesAboutAlerts(String decision) {

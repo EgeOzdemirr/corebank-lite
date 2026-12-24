@@ -1,7 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.security;
 
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
-import io.github.egeozdemirr.corebank.security.UserTokenConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -16,7 +15,8 @@ import org.springframework.security.web.SecurityFilterChain;
  * cases; supervisors decide on whitelist entries and closures and review the sampled dismissals (ADR-0032). That nobody
  * decides on their own work is the domain's rule. Both, and internal auditors, may open notes; AML staff may
  * open a case's parties. Every opening is recorded (ADR-0030), and the case decides which analyst may.
- * Tokens must name aml-monitor in their audience and a user (libs/security). The roles are checked here: the gateway
+ * Tokens must name aml-monitor in their audience and a user (libs/security), and only a person's token carries roles
+ * here, never a service account's ({@link StaffTokenConverter}). The roles are checked here: the gateway
  * checks only that a token is valid. Anything not listed is denied. The Kafka consumers and Kafka Streams are no HTTP
  * endpoints and are unaffected.
  */
@@ -62,7 +62,7 @@ public class SecurityConfig {
                         .hasAnyAuthority(Roles.AML_ANALYST, Roles.AML_SUPERVISOR, Roles.AUDIT_READ)
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new UserTokenConverter()))
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new StaffTokenConverter()))
                         .authenticationEntryPoint(problemHandler)
                         .accessDeniedHandler(problemHandler))
                 .exceptionHandling(exceptions -> exceptions

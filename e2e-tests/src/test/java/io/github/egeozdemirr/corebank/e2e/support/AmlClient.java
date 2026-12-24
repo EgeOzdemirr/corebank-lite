@@ -97,6 +97,11 @@ public final class AmlClient {
         return read(username, CASES + "/" + caseId + "/report-draft");
     }
 
+    /** One of the POSTs that open a note, a party or a key, for the reason in the body (ADR-0032, ADR-0034). */
+    public Response revealAs(String username, String path, Map<String, Object> reason) {
+        return act(username, path, reason);
+    }
+
     private Response read(String username, String path) {
         return client.get(CorebankEnvironment.AML_MONITOR, path, client.bearer(username));
     }

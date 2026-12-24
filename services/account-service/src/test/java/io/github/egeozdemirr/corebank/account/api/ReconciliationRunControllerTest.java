@@ -143,6 +143,16 @@ class ReconciliationRunControllerTest {
         Mockito.verifyNoInteractions(service);
     }
 
+    /** itgc-controls reads the runs for its control of the reconciliation (ADR-0033). */
+    @Test
+    void theCollector_readsTheRuns() {
+        given(service.listRuns(any())).willReturn(new PageResult<>(List.of(), 0, 20, 0));
+        String collector = TestTokens.forUser("itgc-collector").roles("ITGC_COLLECTOR").sign();
+
+        assertThat(mvc.get().uri(RUNS).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(collector)).exchange())
+                .hasStatus(HttpStatus.OK);
+    }
+
     /** Runs are recorded by the job only; the endpoint has no way to start or change one. */
     @Test
     void writes_areDenied() {

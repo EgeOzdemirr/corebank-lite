@@ -101,6 +101,7 @@ public final class CorebankEnvironment {
     private static final String KEYCLOAK_ISSUER = KEYCLOAK_IN_NETWORK + REALM_PATH;
     /** PostgreSQL's administrator: it creates the databases and roles, and no service uses it (ADR-0029). */
     private static final String DATABASE_ADMIN = "corebank";
+    private static final String KEYCLOAK_ADMIN = "e2e-admin";
     private static final String MAINTENANCE_DATABASE = "postgres";
     private static final String KAFKA = "kafka";
     /** The listener the services use inside the network: SASL_SSL with SCRAM-SHA-512 (ADR-0025). */
@@ -291,7 +292,7 @@ public final class CorebankEnvironment {
                 .withNetwork(network).withNetworkAliases(KEYCLOAK)
                 .withCommand("start-dev", "--import-realm")
                 .withEnv(Map.of(
-                        "KC_BOOTSTRAP_ADMIN_USERNAME", "e2e-admin",
+                        "KC_BOOTSTRAP_ADMIN_USERNAME", KEYCLOAK_ADMIN,
                         "KC_BOOTSTRAP_ADMIN_PASSWORD", keycloakAdminPassword,
                         "KC_HOSTNAME", KEYCLOAK_IN_NETWORK,
                         "KC_HEALTH_ENABLED", "true",
@@ -518,6 +519,19 @@ public final class CorebankEnvironment {
     /** A path of Keycloak's admin API for the realm, such as {@code /users}, as the tests reach it. */
     public String realmAdministrationUrl(String path) {
         return keycloakAsReachedByTests() + "/admin" + REALM_PATH + path;
+    }
+
+    /** Where Keycloak's own administrator, whom no service knows, asks for a token. */
+    String administratorTokenEndpoint() {
+        return keycloakAsReachedByTests() + "/realms/master/protocol/openid-connect/token";
+    }
+
+    String keycloakAdministrator() {
+        return KEYCLOAK_ADMIN;
+    }
+
+    String keycloakAdministratorPassword() {
+        return keycloakAdminPassword;
     }
 
     /** The password every synthetic realm user but the AML staff and the control reviewer got in this run. */

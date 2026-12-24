@@ -122,6 +122,12 @@
         "description": "A third party provider's client: asks customers for open banking consents and reads its own (ADR-0026). Never a person.",
         "composite": false,
         "clientRole": false
+      },
+      {
+        "name": "ITGC_COLLECTOR",
+        "description": "Service only: itgc-controls reads the check of the audit chain and the reconciliation runs, nothing else (ADR-0033). Never a person.",
+        "composite": false,
+        "clientRole": false
       }
     ]
   },
@@ -1103,7 +1109,7 @@
       "enabled": true,
       "serviceAccountClientId": "itgc-controls",
       "realmRoles": [
-        "AUDIT_READ"
+        "ITGC_COLLECTOR"
       ],
       "clientRoles": {
         "realm-management": [

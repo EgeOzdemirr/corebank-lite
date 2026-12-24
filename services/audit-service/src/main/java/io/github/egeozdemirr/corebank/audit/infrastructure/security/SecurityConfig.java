@@ -13,7 +13,8 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Who may call which HTTP endpoint (ADR-0012). Verifying the audit chain and listing its records (ADR-0021) need
- * {@code AUDIT_READ}; anything not listed is denied. The Kafka consumer is not an HTTP endpoint and is unaffected.
+ * {@code AUDIT_READ}; itgc-controls' service account may verify it too, but reads no record (ADR-0033). Anything not
+ * listed is denied. The Kafka consumer is not an HTTP endpoint and is unaffected.
  */
 @Configuration
 public class SecurityConfig {
@@ -34,7 +35,9 @@ public class SecurityConfig {
                     if (publicApiDocumentation) {
                         requests.requestMatchers(API_DOCUMENTATION).permitAll();
                     }
-                    requests.requestMatchers(HttpMethod.GET, VERIFY, RECORDS).hasAuthority(Roles.AUDIT_READ)
+                    requests.requestMatchers(HttpMethod.GET, VERIFY)
+                            .hasAnyAuthority(Roles.AUDIT_READ, Roles.ITGC_COLLECTOR)
+                            .requestMatchers(HttpMethod.GET, RECORDS).hasAuthority(Roles.AUDIT_READ)
                             .anyRequest().denyAll();
                 })
                 .oauth2ResourceServer(resourceServer -> resourceServer

@@ -133,6 +133,17 @@ class AuditControllerTest {
         verifyNoInteractions(verifyAuditChainService);
     }
 
+    /** itgc-controls checks the chain (ADR-0033); what the records say is for auditors. */
+    @Test
+    void theCollectorVerifiesTheChain_butReadsNoRecord() {
+        given(verifyAuditChainService.verify()).willReturn(ChainVerification.valid(0));
+        String collector = TestTokens.forUser("itgc-collector").roles("ITGC_COLLECTOR").sign();
+
+        assertThat(verifyAs(collector)).hasStatus(HttpStatus.OK);
+        assertThat(recordsAs(collector, "")).hasStatus(HttpStatus.FORBIDDEN);
+        verifyNoInteractions(readAuditRecordsService);
+    }
+
     @Test
     void tokensThatFailValidation_areUnauthorized() {
         assertThat(verifyAs(TestTokens.forUser(TestTokens.AUDITOR_USER).roles("AUDIT_READ")

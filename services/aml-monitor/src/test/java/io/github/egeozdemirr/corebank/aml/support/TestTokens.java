@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Signs access tokens shaped like the corebank realm's (ADR-0012) with a key only the tests know. Tests decode them
@@ -25,6 +26,8 @@ public final class TestTokens {
     public static final String ISSUER = "https://keycloak.test/realms/corebank";
     public static final String AUDIENCE = "aml-monitor";
 
+    /** The login session Keycloak names in every person's token, and in no service account's. */
+    private static final String LOGIN_SESSION = "sid";
     private static final int KEY_SIZE_BITS = 2048;
     private static final Duration LIFETIME = Duration.ofMinutes(5);
     private static final RSAKey SIGNING_KEY = generateKey();
@@ -43,6 +46,11 @@ public final class TestTokens {
     /** A staff login holding the given realm roles. */
     public static String staff(String subject, String... roles) {
         return forSubject(subject).roles(roles).sign();
+    }
+
+    /** The token of a client's service account, which nobody logged in for. */
+    public static String serviceAccount(String subject, String... roles) {
+        return forSubject(subject).roles(roles).withoutLoginSession().sign();
     }
 
     public static Builder forSubject(String subject) {
@@ -73,11 +81,17 @@ public final class TestTokens {
                     .audience(List.of(AUDIENCE))
                     .issueTime(Date.from(now))
                     .expirationTime(Date.from(now.plus(LIFETIME)))
+                    .claim(LOGIN_SESSION, UUID.randomUUID().toString())
                     .claim("realm_access", Map.of("roles", List.of()));
         }
 
         public Builder roles(String... roles) {
             claims.claim("realm_access", Map.of("roles", List.of(roles)));
+            return this;
+        }
+
+        public Builder withoutLoginSession() {
+            claims.claim(LOGIN_SESSION, null);
             return this;
         }
 

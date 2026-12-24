@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,19 +37,24 @@ class RealmExportE2EIT {
     private static final String AML_ANALYST = "AML_ANALYST";
     private static final String AML_SUPERVISOR = "AML_SUPERVISOR";
     private static final String ITGC_REVIEWER = "ITGC_REVIEWER";
+    private static final String ITGC_COLLECTOR = "ITGC_COLLECTOR";
     private static final String ITGC_CONTROLS = "itgc-controls";
     private static final String REALM_MANAGEMENT = "realm-management";
     private static final String ADMIN_API_SCOPE = "kc-admin-api";
-    /** Roles of clients, never of a person: services and the synthetic third party (ADR-0013, ADR-0026). */
-    private static final Map<String, Set<String>> CLIENT_ROLES = Map.of(
+    /**
+     * Roles of clients, never of a person: services and the synthetic third party (ADR-0013, ADR-0026, ADR-0033).
+     * {@link ItgcControlsE2EIT} keeps them equal to the service roles of itgc-controls' matrix.
+     */
+    static final Map<String, Set<String>> CLIENT_ROLES = Map.of(
             "transfer-service", Set.of(LEDGER_POSTING),
             "open-banking-service", Set.of(ACCOUNT_LOOKUP, PAYMENT_INITIATION),
-            "demo-tpp", Set.of(OB_TPP));
+            "demo-tpp", Set.of(OB_TPP),
+            ITGC_CONTROLS, Set.of(ITGC_COLLECTOR));
 
     /** Every role of the realm except Keycloak's own defaults (default-roles-corebank, offline_access, ...). */
     private static final Set<String> BUSINESS_ROLES = Set.of(TRANSFER_CREATE, TRANSFER_APPROVE, TRANSFER_REVERSE,
             ACCOUNT_ADMIN, USER_ADMIN, AUDIT_READ, LEDGER_POSTING, ACCOUNT_LOOKUP, PAYMENT_INITIATION, OB_TPP,
-            AML_ANALYST, AML_SUPERVISOR, ITGC_REVIEWER);
+            AML_ANALYST, AML_SUPERVISOR, ITGC_REVIEWER, ITGC_COLLECTOR);
 
     /**
      * Pairs one person must never hold together (segregation of duties): who proposes never approves, and whoever
@@ -112,7 +116,8 @@ class RealmExportE2EIT {
 
     /**
      * Each service account holds its own roles; open-banking-service may look accounts up, never post (ADR-0013), and
-     * itgc-controls holds only the auditors' reading role (ADR-0033). aml-monitor has no service account (ADR-0028).
+     * itgc-controls may collect what its controls read, without the auditors' role, which opens notes (ADR-0033).
+     * aml-monitor has no service account (ADR-0028).
      */
     @Test
     void clientRolesBelongToTheirServiceAccountsOnly() {
@@ -120,9 +125,7 @@ class RealmExportE2EIT {
         assertThat(persons()).noneMatch(user -> allRolesOf(user).stream().anyMatch(clientRoles::contains));
         Map<String, Set<String>> rolesByClient = serviceAccounts().stream().collect(Collectors.toMap(
                 account -> account.path("serviceAccountClientId").asString(), this::businessRolesOf));
-        Map<String, Set<String>> expected = new HashMap<>(CLIENT_ROLES);
-        expected.put(ITGC_CONTROLS, Set.of(AUDIT_READ));
-        assertThat(rolesByClient).isEqualTo(expected);
+        assertThat(rolesByClient).isEqualTo(CLIENT_ROLES);
     }
 
     /** Whoever tests a system cannot change it (ADR-0033): two rights to read, which only itgc-controls holds. */
@@ -136,7 +139,7 @@ class RealmExportE2EIT {
                 .isEqualTo(Map.of("service-account-" + ITGC_CONTROLS, Set.of("view-users", "view-events")));
 
         JsonNode account = element(realm.path("users"), "serviceAccountClientId", ITGC_CONTROLS);
-        assertThat(names(account.path("realmRoles"))).containsExactly(AUDIT_READ);
+        assertThat(names(account.path("realmRoles"))).containsExactly(ITGC_COLLECTOR);
         assertThat(names(realm.path("clients"), "clientId")).doesNotContain("aml-monitor");
     }
 

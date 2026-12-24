@@ -28,7 +28,8 @@ class SodMatrixFileTest {
     @Test
     void noPersonMayHoldAServiceRole() {
         assertThat(matrixInForce().serviceRoles()).map(RoleName::value)
-                .isEqualTo(List.of("ACCOUNT_LOOKUP", "LEDGER_POSTING", "OB_TPP", "PAYMENT_INITIATION"));
+                .isEqualTo(List.of("ACCOUNT_LOOKUP", "ITGC_COLLECTOR", "LEDGER_POSTING", "OB_TPP",
+                        "PAYMENT_INITIATION"));
     }
 
     private static SodMatrix matrixInForce() {
