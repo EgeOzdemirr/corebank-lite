@@ -326,7 +326,8 @@ line).
   alerts although it is covered; one just after a revocation may still be suppressed, on the record.
 - **A new proposal replaces the old state on the topic.** An event that occurred under an earlier entry but is read
   after a new proposal alerts. That is the safe direction.
-- **If the topic is lost, every match alerts again** until its entry is published anew. No job does that yet.
+- **If the topic is lost, every match alerts again** until its entry is announced anew, which a job does within minutes
+  (last amendment).
 - **A suppressed match keeps no parties.** ADR-0030 keeps those of alerted transfers only; after 96 hours they are
   found in the source system by the transfer id.
 - **The lists do not say why a person differs.** Dates of birth and nationalities are not stored here, so the analyst
@@ -422,3 +423,27 @@ account holders are. A beneficiary with an account at this bank is found as its 
 Tests: `PartyScreeningTest`, `HolderRescreeningTest`, `ScreeningTopologyTest` (a party on two lists; a whitelisted entry
 beside a second one), `RescreeningIT` (a holder on two lists alerted on once per entry, and not again),
 `LabelledEvaluationTest`.
+
+## Amendment: the topic is put right from the database (2026-12-24)
+
+"The database is the source of truth" was only half true: nothing brought the topic back when Kafka lost it, and every
+update did lose it (ADR-0025). A volume makes that rare, not impossible.
+
+- **A comparison** (job `aml-whitelist-restatement`, ShedLock) ten seconds after the start and every five minutes. It
+  reads the whole compacted topic, not detection's store, which is empty while it is restored and holds one instance's
+  partitions only.
+- **An approval in force that the topic lacks** is announced again: the same state in a new event, with the actor
+  `system:aml-whitelist-restatement`, through the outbox. Compaction makes a repetition harmless, and the audit trail
+  shows it for what it is.
+- **An approval the topic still has after its revocation** is announced as revoked. That is the dangerous direction,
+  because it keeps alerts back; a topic older than the database can cause it.
+- **An approval the database never held** cannot be put right from it. It is reported at ERROR and by the alarm
+  `CorebankAmlWhitelistUnfounded`; a new proposal for the match replaces it.
+- **No race with a decision.** Entries changed within the last minute are left out, because their own event may still be
+  in the outbox. The others are locked and announced as they are at that moment.
+- **Measured:** the gauges `aml_whitelist_entries_missing` and `aml_whitelist_entries_unfounded` show what the last
+  comparison found. One run puts a loss right, so a value that stays for 15 minutes raises
+  `CorebankAmlWhitelistIncomplete` or `CorebankAmlWhitelistUnfounded`.
+
+Until the first run a whitelisted match alerts, the safe direction. Tests: `RestateWhitelistServiceTest`,
+`WhitelistRestatementIT`, and the upgrade test, which deletes Kafka's volume and waits for the suppression to return.

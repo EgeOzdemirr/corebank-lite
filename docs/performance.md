@@ -112,13 +112,13 @@ The trail appends one record at a time across all instances, serialised by its h
 ## What the test found
 
 - **The audit and notification consumers stopped for good after an authentication error.**
-  - What happened: in one run Kafka was recreated under running services. It keeps its log, and with it its SCRAM
-    users, in the container (ADR-0025), so it was formatted again and refused every client until kafka-init had run.
+  - What happened: in one run Kafka was recreated under running services. It kept its log, and with it its SCRAM
+    users, in the container then (a volume since 2026-12-24, ADR-0025), so it was formatted again and refused every client until kafka-init had run.
   - Effect: the consumers of audit-service and notification-service stopped on that error ("Fatal consumer
     exception") and stayed healthy while consuming nothing. The producers of the outbox relays retried and recovered
     alone.
   - Loss: none here. The consumers had read everything before Kafka was recreated, and what came after waited in
-    Kafka until they were restarted. A recreated Kafka deletes events nobody has read yet (ADR-0025).
+    Kafka until they were restarted. A Kafka that loses its storage loses events nobody has read yet.
   - Fixed on 2026-12-13 (`libs/consumers`): a refused consumer waits 10 seconds and retries from its committed
     offset, and `CorebankConsumerNotConsuming` fires when one has consumed nothing for 5 minutes (ADR-0010,
     ADR-0018). `RefusedConsumerE2EIT` shows it with Kafka's real users.

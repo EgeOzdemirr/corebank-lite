@@ -52,7 +52,8 @@ plaintext client are refused on both listeners, and that the controller cannot b
 - The events are encrypted in transit only; the broker stores them unencrypted (ADR-0014's known limit stands).
 - The broker keeps its log in the container: recreating it deletes the events, `kafka-init` recreates topics and
   users, and the outboxes do not resend what was published. A volume would keep the data but also the formatted
-  metadata, so a changed admin password would need the volume deleted; locally the simpler behaviour wins.
+  metadata, so a changed admin password would need the volume deleted; locally the simpler behaviour wins. (Replaced on
+  2026-12-24 by the last amendment.)
 - An existing local `.env` needs the five new passwords before `docker compose up` (README, Run it). `KAFKA_HOST_PORT`
   and `KAFKA_BOOTSTRAP_SERVERS` now default to 9093; an `.env` that names 9092 keeps working, the number is only a port.
 - The passwords reach the containers as environment variables, like the other stores' (ADR-0006); production would use
@@ -115,3 +116,24 @@ open-banking-service also writes the `banking.payments.` prefix (`PaymentInitiat
 audit-service reads it, merged into the existing calls (still 10). No other service reads or writes it; checked by
 `KafkaAccessControlE2EIT` (transfer-service may not publish a payment event, audit-service reads the topic).
 
+## Amendment: Kafka keeps its data in a volume (2026-12-24)
+
+"The simpler behaviour wins" was decided for P1, whose consumers keep all they need in their databases. Nobody asked
+again when P4 came, and P4 keeps in Kafka what no database has: detection's windows of up to 72 hours (changelog
+topics), the whitelist detection reads, and the dead letters of 14 days. Every update threw these away without a word, so
+a pattern that spanned an update raised no alert. The owner asked whether this was a decision; it was not.
+
+- **A volume,** `kafka-data` (`p4-kafka-data` in P4's own project), at the image's own `/var/lib/kafka/data`. On
+  Kubernetes a StatefulSet with a volume claim (ADR-0027). It belongs to the databases: delete both or neither.
+- **The admin password** is in the storage. `infra/kafka/change-admin-password.sh` changes it in the running broker,
+  reading the new one from standard input; Kafka then restarts with it (`docs/inside-the-setup.md`). The services' users
+  are set by `kafka-init` on every start, as before.
+- **Stop detection first.** A transaction left open by a stop used to go with the log; now it stays (ADR-0028).
+- **The volume can still be lost.** Then the topics start empty, and only the whitelist comes back by itself, from
+  aml-monitor's database (ADR-0031). The outboxes do not send again what they sent.
+- **A first update** from a revision without the volume starts Kafka empty once more. Nothing moves the old log.
+
+**Tests.** `scripts/kafka-continuity.sh` notes topics' ends, consumer offsets, a dead letter per consumer, two of a
+pattern's three transfers and a whitelisted match, and looks for all of it afterwards. `compose-smoke.sh` runs it around
+new containers of Kafka and aml-monitor, `compose-upgrade-smoke.sh` around an update and then without the volume, and
+`scripts/kind-kafka-storage.sh` checks the volume claim and the password change on kind.

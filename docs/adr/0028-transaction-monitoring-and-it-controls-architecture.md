@@ -588,7 +588,10 @@ it open, nobody will ever end it, and whoever reads only committed records waits
 service just the same. The broker had not been killed: it wrote "shut down completed" within half a second and found
 its clean shutdown file on the next start. The same was seen outside Docker with Kafka 4.3.1 while producers committed
 all the time: 3 of 6 orderly stops of the broker skipped markers, and none of 5 when the producers had stopped first.
-No published report of this case was found.
+It is a published fault of Kafka, KAFKA-20734 ("Offline
+partition can cause loss of transaction markers", a blocker, since 4.3.0); this ADR first said that no report existed,
+which was wrong. The fix is merged for 4.3.3, 4.4.1 and 4.5.0, none of them released on 2026-12-24. With only that fix
+added to 4.3.1, none of 8 such stops skipped a marker, against 3 of 8 without it.
 
 **Decision.** Detection stops before Kafka.
 
@@ -597,7 +600,8 @@ No published report of this case was found.
   container alone.
 - Kafka and aml-monitor get 60 seconds to stop (`stop_grace_period`, `terminationGracePeriodSeconds`) instead of 10 and
   30. This was not the cause, but a service killed after 10 seconds leaves its transactions to a time-out.
-- The update command recreates Kafka's container, whose log goes with it, so no old transaction survives it. The test
+- Kafka's log outlives its container (ADR-0025), and so does a transaction left open. The update therefore stops the
+  containers before it recreates them (ADR-0024). The test
   had stopped Kafka alone, "as after a stop of the whole stack", which it was not. It stops both now, in compose's
   order, fails if either was killed, and at the end asks Kafka for hanging transactions.
 - An operator ends one with `kafka-transactions.sh` (`docs/inside-the-setup.md`, "A transaction that hangs"), and
@@ -606,5 +610,17 @@ No published report of this case was found.
   14407 records).
 
 **Not automatic.** A script that aborts whatever hangs could end a transaction another service is still working on,
-and would hide how often this happens. On Kubernetes the log goes with Kafka's pod (ADR-0027). A cluster of several
-brokers has another leader to send the markers to; this was not tested here.
+and would hide how often this happens. On Kubernetes `scripts/kind-up.sh` stops detection first (ADR-0027).
+Three brokers with three replicas skipped no marker in 6 stops of one broker, and did in 2 of 3 stops of all three
+together: replicas help as long as one is up.
+
+## Amendment: detection's state outlives an update (2026-12-24)
+
+Kafka's log is in a volume (ADR-0025), so detection's changelogs, up to 72 hours of windows, survive an update, and a
+pattern that spans one raises its alert (`scripts/kafka-continuity.sh`). Two things follow:
+
+- **A change to the topology must fit the state it finds.** Until now every update started from nothing. A renamed or
+  restructured store or a changed serialisation needs a new name or a reset of the application
+  (`kafka-streams-application-reset.sh`), which is a decision of that change.
+- **What is left of KAFKA-20734.** Kafka stopping alone, by a crash or an eviction, can still leave a transaction open
+  until this project runs Kafka 4.3.3. `CorebankConsumerNotConsuming` reports it, and an operator ends it.

@@ -176,3 +176,17 @@ changes the image with the earlier one. The next `up` takes the container for ou
 Kafka's events are gone. CI runs 2.38.2; its smoke test had passed all the same, because it did not compare the
 containers. README now starts a stopped stack with `--no-recreate`, and the test does the same and fails if Kafka's
 container is another one. The update command is unchanged: it makes new containers on purpose.
+
+## Amendment: an update stops the containers first (2026-12-24)
+
+Kafka's log is in a volume now (ADR-0025), which changes both commands above:
+
+- **Update:** `docker compose build`, `docker compose stop`, then `docker compose up -d --build --force-recreate --wait`.
+  `up --force-recreate` stops Kafka before aml-monitor (tried with Compose 5.8.1), and a transaction left open that way
+  (ADR-0028) would now outlive the update. `docker compose stop` stops aml-monitor first. The build before it keeps the
+  pause short.
+- **Start after a stop:** `docker compose up -d --wait`, without `--no-recreate`. Whether compose keeps the container or
+  makes a new one no longer matters to Kafka's data.
+
+`compose-smoke.sh` replaces the containers of Kafka and aml-monitor and checks what is left of Kafka's data
+(`scripts/kafka-continuity.sh`), instead of checking that the container is the same.

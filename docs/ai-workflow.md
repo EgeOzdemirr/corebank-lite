@@ -1862,3 +1862,10 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   after a stop keeps Kafka's data. With CI's Compose 2.38.2 it made a new container, and the test's message still said
   "on its own storage". **Caught by** the same test once aml-monitor was stopped too: it started without its topics
   and raised no alert. The AI had tried the stop order only with its own newer Compose, where the fault is fixed.
+- **A decision nobody took again (P4, 2026-12-24).** ADR-0025 let Kafka's data go with its container, which was right for
+  P1. P4 then put windows of 72 hours, the whitelist and the dead letters there, and the AI wrote "if the topic is lost,
+  every match alerts again; no job does that yet" as a limit, although every update lost the topic. The upgrade test
+  counted accounts and never asked what Kafka still had. **Found by** the owner asking whether this was a decision.
+- **"No published report was found" (P4, 2026-12-24).** The AI wrote that about Kafka's lost transaction markers after too
+  short a search; KAFKA-20734 describes them. **Found by** the owner asking to search Kafka's issue tracker before
+  reporting anything. Not finding something is a statement about the search, and the ADR now names the issue.

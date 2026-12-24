@@ -274,6 +274,8 @@ users' one.
 
 ```bash
 scripts/update-env.sh
+docker compose build
+docker compose stop
 docker compose up -d --build --force-recreate --wait
 ```
 
@@ -286,19 +288,21 @@ outside the repository), prints no password or key, and does nothing when the `.
 `postgres-databases` then creates the roles and hands each its database, with every row kept.
 
 This updates a running system and keeps its data volumes: compose rebuilds what changed and recreates every container
-from this revision's images and settings. `--force-recreate` is needed: Docker Compose 2.38 rebuilt the services'
+from this revision's images and settings. The stop comes first because Kafka must not stop while aml-monitor's
+detection runs (ADR-0028); `up --force-recreate` alone would do exactly that. `--force-recreate` is needed: Docker Compose 2.38 rebuilt the services'
 images but left their containers running the old ones, so they ran the old code (Compose 5.8 recreated them). Kafka,
 Redis and Keycloak run small images with the repository's scripts and realm inside (`infra/kafka`, `infra/redis`,
 `infra/keycloak`), so a changed script or realm is part of the new image (ADR-0024); Prometheus, Grafana and the
-blackbox exporter read their settings from `infra/` when they start. Kafka keeps its events inside its container, so
-it starts empty after an update ([Known limitations](#known-limitations)); the databases keep the outbox and what each consumer has processed.
-CI's "Compose upgrade test" starts the previous revision with its demo data, runs this command over it and checks
-that every container runs the image just built.
+blackbox exporter read their settings from `infra/` when they start. Kafka's
+events, consumer offsets and dead letters are in a volume (ADR-0025) and outlive the update, detection's state with them.
+CI's "Compose upgrade test" starts the previous revision with its demo data, runs these commands over it and checks
+that every container runs the image just built, that Kafka lost nothing and that a pattern begun before the update still
+raises its alert.
 
 ### Stop and clean up
 
 ```bash
-docker compose stop        # stops everything; `docker compose up -d --wait --no-recreate` starts it again with its data
+docker compose stop        # stops everything; `docker compose up -d --wait` starts it again with its data
 ```
 
 ```bash
@@ -306,11 +310,12 @@ docker compose down        # removes the containers and networks, keeps the data
 ```
 
 ```bash
-docker compose down -v     # also deletes the volumes: the databases and Prometheus's and Grafana's data
+docker compose down -v     # also deletes the volumes: the databases, Kafka's events and Prometheus's and Grafana's data
 ```
 
-Kafka and Keycloak keep nothing in a volume: removing Kafka's container deletes its events (`kafka-init` creates the
-topics again), and Keycloak imports its realm again on every start. The development certificates stay
+Keycloak keeps nothing in a volume and imports its realm again on every start. Kafka's volume belongs to the databases:
+delete both or neither. Without it `kafka-init` creates the topics again and aml-monitor announces the sanctions
+whitelist again from its database (ADR-0031), but events nobody had read are gone. The development certificates stay
 in `infra/tls/generated/` until they are renewed or deleted.
 
 ### On Kubernetes (kind)
@@ -341,7 +346,7 @@ kind delete cluster --name corebank-lite
 ```
 
 ```bash
-docker compose up -d --wait --no-recreate
+docker compose up -d --wait
 ```
 
 ### Inside the setup
@@ -643,8 +648,12 @@ removes it.
   stores the events as they are. Audit records written before ADR-0014 keep their plaintext message,
   because the trail is append-only. Locally the keys sit in `.env`; production would unwrap them with a KMS or HSM.
 - Kafka is one broker without TLS between client and broker certificates (no mTLS): a client proves itself with its
-  SCRAM password, which reaches the containers as an environment variable, and the broker keeps its log in the
-  container, so recreating it deletes the events (ADR-0025).
+  SCRAM password, which reaches the containers as an environment variable, and one volume
+  holds the only copy of the events (ADR-0025).
+- Kafka 4.3.1 can leave a transaction open for good when the broker stops under detection (KAFKA-20734, fixed in 4.3.3,
+  which is not released yet). The commands above stop detection first; Kafka restarting alone, after a crash for example,
+  can still do it. `CorebankConsumerNotConsuming` then fires, and `docs/inside-the-setup.md` says how to end it
+  (ADR-0028).
 - The development gRPC certificates expire (server 90 days, CA 365 days) and are read only at startup: renewing them
   needs `docker compose up -d` again and a restart of the services, and nothing warns before expiry (ADR-0013).
   Production would use cert-manager or a service mesh, with mTLS added below the token check.

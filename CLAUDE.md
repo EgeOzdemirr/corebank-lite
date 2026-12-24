@@ -66,9 +66,9 @@ Context for AI assistants (and humans) working in this repository.
 - `services/gateway/`: the single entry point (ADR-0015). `services/customer-service/`: a skeleton, not deployed and
   left out of P1 (decision K17); `docs/p4-handover.md` says what that leaves open.
 - `infra/k8s/`: Kustomize manifests (ADR-0027): `base/` holds the services (Deployment, Service, ConfigMap, network
-  policies; restricted Pod Security, read-only root, probes on the management port), `overlays/kind/` adds the
-  infrastructure. `scripts/kind-up.sh` runs it locally (Secrets from `.env`, never in a file); CI only renders and
-  checks it with kubeconform. A setting added to a service in `docker-compose.yml` goes into its ConfigMap too.
+  policies; restricted Pod Security, read-only root, probes on the management port), `base/kafka/` Kafka with its volume,
+  `overlays/kind/` adds the rest of the infrastructure. `scripts/kind-up.sh` runs it locally (Secrets from `.env`, never
+  in a file); CI renders and checks it with kubeconform and runs Kafka alone on kind (`scripts/kind-kafka-storage.sh`). A setting added to a service in `docker-compose.yml` goes into its ConfigMap too.
 - `e2e-tests/`: end-to-end tests of the whole system, in the `e2e` Maven profile only.
 - `load-tests/`: the k6 load test, run by `scripts/load-test.sh` in a compose project of its own (`corebank-perf`, never
   the working stack); method and results in `docs/performance.md`. A gateway limit is changed only for one run, and
@@ -112,7 +112,8 @@ Context for AI assistants (and humans) working in this repository.
   The sanctions whitelist (ADR-0031) suppresses a false match of one account and one list entry: an analyst proposes
   it from an alert, a supervisor who is somebody else approves. The database is the source of truth; `libs/outbox`
   feeds the compacted topic `banking.aml.whitelist.v1` (only aml-monitor may write it), which detection joins as a
-  `KTable`, never a `GlobalKTable` (its thread cannot be replaced). A suppression is always published and counted, and
+  `KTable`, never a `GlobalKTable` (its thread cannot be replaced). The job `aml-whitelist-restatement` compares the topic
+  with the database and announces again what the topic lost. A suppression is always published and counted, and
   whatever is unclear raises the alert. The note is encrypted and enters no event, log or reply but its recorded opening,
   which `AUDIT_READ` may do too, and nothing else here: audit does not depend on the staff it audits.
   Every account holder's name is kept encrypted in `screened_party` (group `corebank.aml-monitor.account-holders`);
@@ -155,8 +156,10 @@ Context for AI assistants (and humans) working in this repository.
   The services are on the internal `backend` network and publish no port; only the gateway reaches them (ADR-0015).
   `compose.debug.yml` publishes their APIs for debugging; `scripts/compose-smoke.sh` (CI) checks the whole setup.
   Kafka, Redis and Keycloak run small images with their scripts and realm inside (`pull_policy: build`), so a changed
-  script changes the image; never bind-mount a script that configures a long-running container. The update command is
-  `docker compose up -d --build --force-recreate --wait` (Compose 2.38 keeps a container whose image alone changed).
+  script changes the image; never bind-mount a script that configures a long-running container. An update is
+  `docker compose build`, `docker compose stop`, then `docker compose up -d --build --force-recreate --wait` (Compose 2.38
+  keeps a container whose image alone changed; recreating alone stops Kafka under detection, ADR-0028). Kafka's data is in
+  the volume `kafka-data` (ADR-0025); `scripts/kafka-continuity.sh` checks that a restart or an update keeps it.
   `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one, running
   `scripts/update-env.sh` (moves an older `.env`; never prints a secret) in between.
   `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo), and

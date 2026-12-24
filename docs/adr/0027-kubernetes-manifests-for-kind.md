@@ -20,6 +20,8 @@ manifests against the Kubernetes schemas only, and that the cluster runs locally
   `redis:6379` (TLS) and Keycloak at `keycloak:8080`, and the Secrets each service names: `<service>-env` with its
   passwords and keys, and its certificates (`account-service-tls`, `transfer-service-tls` or `service-ca`). No file in
   the repository holds a Secret.
+- `base/kafka/`: Kafka as a StatefulSet with a volume claim, its topics and users job and its network policy (amendment
+  below). Apart from the services' base, so an environment with a managed Kafka leaves it out.
 - `overlays/kind/`: the base plus `infrastructure/` (PostgreSQL, the databases job, Redis, Kafka, the topics and
   users job, Keycloak with the realm, Prometheus), the image tags, Keycloak's address as the tokens' issuer, and the
   gateway on a node port. The images are the ones compose builds (`corebank-lite/<name>:local`).
@@ -33,7 +35,8 @@ the infrastructure and waits for it, then the services and waits for them. Each 
 taken from its id (built without attestations, whose build time would change the id on every build), so a pod
 restarts when its image changed and only then: a second run with nothing changed changes no workload. The two jobs
 start only once the servers they set up have rolled out, and are recreated on every run: a Job cannot be changed, and
-their scripts are idempotent. A changed `.env` needs `kubectl -n corebank rollout restart deployment,statefulset`.
+their scripts are idempotent. A changed `.env` needs `kubectl -n corebank rollout restart deployment`
+after the script has run again; Kafka's and PostgreSQL's administrators keep their passwords in their storage.
 
 **Every pod meets the restricted Pod Security Standard**, enforced on the namespace `corebank`: not root, no privilege
 escalation, all capabilities dropped, the runtime's seccomp profile, no service account token, no service links (they
@@ -66,7 +69,7 @@ VM, where kind shares memory with everything else.
 | management ports 8090-8095 | Prometheus |
 | PostgreSQL | the five services with a database, the databases job |
 | Redis | transfer-service, the gateway |
-| Kafka | the five services that publish or consume, the topics job |
+| Kafka | the services that publish or consume, the topics job, Kafka itself |
 | Keycloak 8080 | anywhere (logins and the services' key fetches) |
 
 Everything else is denied in both directions; egress is allowed only to the namespace's own pods and to the cluster's
@@ -93,14 +96,30 @@ the compose smoke test already run the same images.
 
 ## Known limits
 
-- Kubernetes stops pods in no order, and Kafka should stop after aml-monitor (ADR-0028). Here it does not matter,
-  because Kafka's log goes with its pod; an overlay that keeps the log has to stop aml-monitor first.
+- Kubernetes stops pods in no order, and Kafka should stop after aml-monitor (ADR-0028). `scripts/kind-up.sh` stops
+  detection before it changes Kafka; a pod that is evicted or a node that restarts asks nobody (KAFKA-20734).
 - No Jaeger, Grafana, panel or blackbox exporter on kind: no span is sampled (trace ids still reach the logs),
   Prometheus has no alert rules, and the panel runs in compose only.
-- Kafka keeps its data in the pod (an emptyDir), like compose's container: a new Kafka pod starts empty and needs
-  `scripts/kind-up.sh` again to recreate the topics and users. PostgreSQL keeps its data on a volume until the cluster
-  is deleted.
+- Kafka and PostgreSQL keep their data on volumes of kind's local storage, which go with the cluster.
 - One replica of each service; no PodDisruptionBudget, HorizontalPodAutoscaler or Ingress.
 - The gateway sees the node's address as every client's, so its per-address rate limit (ADR-0015) is shared by all
   clients on kind.
 - kind and compose publish the same host ports, so only one of them runs at a time.
+
+## Amendment: Kafka on a volume of its own (2026-12-24)
+
+ADR-0025 says why Kafka's data must outlive its container. Here that is a StatefulSet with a `volumeClaimTemplate` in
+`base/kafka`, backed on kind by its local storage provider.
+
+- **Mounted exactly at `/var/lib/kafka/data`,** where the image declares a volume: containerd would lay an empty
+  anonymous volume over a mount further up. `subPath` keeps a file system's `lost+found` out of Kafka's directory.
+- **Kafka is among its own clients** in the network policy: the broker reaches itself through the Service, to write a
+  transaction's markers for example.
+- **`scripts/kind-up.sh` scales aml-monitor to 0** before it applies the infrastructure and deletes the Deployment an
+  older cluster runs Kafka as. Applying the services starts aml-monitor again.
+
+**One exception to "the cluster runs only locally" (K13).** The CI job "Kafka's volume on kind" runs
+`scripts/kind-kafka-storage.sh`: a cluster of its own with Kafka alone, whose pod is replaced twice, the second time with
+a new admin password. Cluster id, topics' ends, offsets, users and rights must be the same without `kafka-init`, and
+every committed event readable. Rendering the manifests cannot show that. The whole system still runs on kind only
+locally.
