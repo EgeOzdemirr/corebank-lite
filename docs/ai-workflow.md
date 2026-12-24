@@ -1858,3 +1858,7 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
 - **A refusal that answers a question (P4, 2026-12-24).** Refusing notes that name a party told the writer that a
   guessed name was right, without a trace; the AI had listed it as an accepted limit. **Decided by** the owner: what
   works like an opening is recorded like one.
+- **A start that threw Kafka's log away (P4, 2026-12-24).** README and the smoke test said that `docker compose up`
+  after a stop keeps Kafka's data. With CI's Compose 2.38.2 it made a new container, and the test's message still said
+  "on its own storage". **Caught by** the same test once aml-monitor was stopped too: it started without its topics
+  and raised no alert. The AI had tried the stop order only with its own newer Compose, where the fault is fixed.

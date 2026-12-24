@@ -303,7 +303,7 @@ verisiyle başlatır, bu komutu üzerinde çalıştırır ve her konteynerin az 
 ### Durdurma ve temizleme
 
 ```bash
-docker compose stop        # her şeyi durdurur; `docker compose up -d --wait` verisiyle yeniden başlatır
+docker compose stop        # her şeyi durdurur; `docker compose up -d --wait --no-recreate` verisiyle yeniden başlatır
 ```
 
 ```bash
@@ -346,7 +346,7 @@ kind delete cluster --name corebank-lite
 ```
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --wait --no-recreate
 ```
 
 ### Kurulumun içi

@@ -106,7 +106,7 @@ docker compose stop aml-monitor kafka
 ```
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --wait --no-recreate
 ```
 
 If `CorebankConsumerNotConsuming` names `corebank.aml-monitor.detection` and its log repeats "Restoration in progress"

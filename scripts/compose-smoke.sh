@@ -273,19 +273,15 @@ passed "transfer-service reaches Redis at its new address"
 # same cluster id (README, Stop and clean up). The same container is started, as after a stop of the whole stack, and
 # aml-monitor stops first, as compose does it then: a broker that stops while detection runs can leave a transaction
 # open for good (ADR-0028). Exit code 137 means docker killed one that needed longer than its grace period.
-container_identity() { # container_identity <service>: its container, and what compose compares to decide on a new one
-  docker inspect --format \
-    '{{.Id}} config={{index .Config.Labels "com.docker.compose.config-hash"}} image={{.Image}} built={{index .Config.Labels "com.docker.compose.image"}} volumes={{range .Mounts}}{{.Name}},{{end}}' \
-    "$(docker compose ps --all --quiet "$1")"
-}
+# --no-recreate, because Compose before 2.39 does not always record the image it built and then takes the container for
+# outdated (ADR-0024).
 start_same_container() { # start_same_container <service>
-  local before output after
-  before=$(container_identity "$1")
-  output=$(docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" "$1" 2>&1) \
+  local before output
+  before=$(docker compose ps --all --quiet "$1")
+  output=$(docker compose up --detach --no-deps --no-recreate --wait --wait-timeout "$WAIT_SECONDS" "$1" 2>&1) \
     || fail "$1 did not start again after a stop: $output"
-  after=$(container_identity "$1")
-  [[ "$after" == "$before" ]] \
-    || fail "$1 got a new container after a stop, so its files are gone: before $before, after $after: $output"
+  [[ "$(docker compose ps --all --quiet "$1")" == "$before" ]] \
+    || fail "$1 got a new container after a stop, so its files are gone: $output"
 }
 docker compose stop aml-monitor kafka > /dev/null 2>&1
 kafka_stopped_at=$SECONDS
