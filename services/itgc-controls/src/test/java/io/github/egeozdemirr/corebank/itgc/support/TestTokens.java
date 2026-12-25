@@ -73,11 +73,18 @@ public final class TestTokens {
                     .audience(List.of(AUDIENCE))
                     .issueTime(Date.from(now))
                     .expirationTime(Date.from(now.plus(LIFETIME)))
+                    .claim("sid", "a-login-session")
                     .claim("realm_access", Map.of("roles", List.of()));
         }
 
         public Builder roles(String... roles) {
             claims.claim("realm_access", Map.of("roles", List.of(roles)));
+            return this;
+        }
+
+        /** As a service account's token: no login session. */
+        public Builder withoutSession() {
+            claims.claim("sid", null);
             return this;
         }
 

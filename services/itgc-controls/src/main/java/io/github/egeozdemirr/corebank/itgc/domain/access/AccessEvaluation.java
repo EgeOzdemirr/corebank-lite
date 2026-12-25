@@ -74,12 +74,8 @@ public final class AccessEvaluation {
 
     /** An account younger than the period has had no time to go unused, and a disabled one is no way in. */
     private boolean isUnused(PersonAccount person, UseOfAccounts use) {
-        return use instanceof Known known && isStaff(person) && person.account().enabled()
+        return use instanceof Known known && roster.isStaff(person) && person.account().enabled()
                 && person.createdAt().isBefore(known.since()) && !known.usedAccounts().contains(person.id());
-    }
-
-    private boolean isStaff(PersonAccount person) {
-        return !person.customer() || roster.withLogin(person.login()).isPresent();
     }
 
     private static Finding unused(PersonAccount person, UseOfAccounts use) {

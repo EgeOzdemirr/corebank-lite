@@ -34,6 +34,7 @@ class ItgcControlsE2EIT {
 
     private static final String REVIEWER = "itgcreviewer1";
     private static final int OK = 200;
+    private static final int CREATED = 201;
     private static final int UNAUTHORIZED = 401;
     private static final int FORBIDDEN = 403;
     private static final String GET = "GET";
@@ -47,6 +48,8 @@ class ItgcControlsE2EIT {
 
     private static final String CONFLICTS = "ITGC-SOD-01";
     private static final String ACCESS = "ITGC-AR-01";
+    private static final String NOT_REMOVED = "REVIEWED_ACCESS_NOT_REMOVED";
+    private static final String OTHER_REVIEWER = "itgcreviewer2";
     private static final String PRIVILEGED_ACCOUNTS = "ITGC-AR-02";
     /** Longer than CONTROL_RAN: logins must have been on record for a minute before anybody can be called unused. */
     private static final Duration LOGINS_OBSERVED = Duration.ofSeconds(150);
@@ -244,6 +247,46 @@ class ItgcControlsE2EIT {
                     .body().path("unavailableTests").path(0).path("test").asString()).isEqualTo("UNUSED_ACCOUNT"));
             assertThat(openFindings()).containsAll(violations.expectedFindings());
         }
+    }
+
+    /**
+     * The access review through the gateway: nobody decides on their own access, a colleague does. A removal is a
+     * recommendation, so the account keeps its role until an administrator acts, and ITGC-AR-01 says so meanwhile. The
+     * audit trail learns who decided, not why.
+     */
+    @Test
+    void nobodyReviewsTheirOwnAccess_andARemovalIsFollowedUp() {
+        String login;
+        try (TemporaryPerson person = TemporaryPerson.holding(ENVIRONMENT, "AUDIT_READ")) {
+            login = person.login();
+            assertThat(CLIENT.openAccessReviewAs("auditor1").status()).as("auditors only read").isEqualTo(FORBIDDEN);
+            Response opened = CLIENT.openAccessReviewAs(REVIEWER);
+            assertThat(opened.status()).as(opened.body().toString()).isEqualTo(CREATED);
+            String review = opened.body().path("id").asString();
+
+            Response own = CLIENT.decideOnAccessAs(REVIEWER, review, CLIENT.userId(REVIEWER), "KEEP");
+            assertThat(own.status()).isEqualTo(FORBIDDEN);
+            assertThat(own.body().path("errorCode").asString()).isEqualTo("OWN_ACCESS");
+            assertThat(CLIENT.decideOnAccessAs(OTHER_REVIEWER, review, CLIENT.userId(REVIEWER), "KEEP").status())
+                    .isEqualTo(CREATED);
+            assertThat(CLIENT.decideOnAccessAs(REVIEWER, review, person.id(), "REMOVE").status()).isEqualTo(CREATED);
+
+            assertThat(CLIENT.accessReviewAs("auditor1", review).body().path("accounts").valueStream()
+                    .filter(account -> account.path("decision").isObject())).hasSize(2);
+            await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(openFindings())
+                    .contains(new ExpectedFinding(ACCESS, NOT_REMOVED, person.login())));
+            RealmResponse roles = CLIENT.administerAsItgcControls(GET,
+                    "/users/" + person.id() + "/role-mappings/realm", null);
+            assertThat(texts(roles.body(), "name")).as("nothing was written to Keycloak").contains("AUDIT_READ");
+            await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(new CorebankClient(ENVIRONMENT)
+                    .auditRecordsOf(review).body().toString()).contains("AccessReviewChanged", person.id())
+                    .doesNotContain(ItgcClient.ACCESS_REASON, person.login()));
+        }
+
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(findings()
+                .filter(finding -> NOT_REMOVED.equals(finding.path("code").asString()))
+                .filter(finding -> login.equals(finding.path("subjectName").asString()))
+                .map(finding -> finding.path("state").asString())).containsExactly("RESOLVED"));
     }
 
     /** It sees who holds a management role, by the realm's own permission, and nothing else of any client. */

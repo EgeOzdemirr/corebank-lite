@@ -77,6 +77,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.aml.case-record-deleted.v1` | `AmlCaseRecordDeleted` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: the whole record of a closed case or a dismissed alert was deleted 8 years after the decision; its id and both times, which ITGC-DAT-01 compares with the decision in the audit trail (ADR-0034) |
 | `banking.aml.party-name-refused.v1` | `AmlPartyNameRefused` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: a note was refused because it names a party, which confirms the name to its writer; who, the alert or the case, and when, never the name (ADR-0034) |
 | `banking.itgc.control-run.v1` | `ItgcControlRunCompleted` | control id, such as `ITGC-SOD-01` | P4's own: an IT general control ran; its version, what it judged by, the outcome (`EFFECTIVE`, `NOT_EFFECTIVE`, `SOURCE_UNAVAILABLE` with the reason), the tests without an answer and counts, never whom a finding is about (ADR-0033) |
+| `banking.itgc.access-review.v1` | `AccessReviewChanged` | access review id | P4's own: a reviewer opened an access review or decided on one account (`KEEP`, `REMOVE`); ids, the verdict and counts, never the reason, a login or a role (ADR-0033) |
 | `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
@@ -220,7 +221,10 @@ audience (the command-line client's do). So far it serves, for `ITGC_REVIEWER` a
 `GET /api/v1/itgc/sod-matrix`, `GET /api/v1/itgc/control-runs` (the latest runs, `?control=` for one control),
 `GET /api/v1/itgc/control-runs/{id}` (one run with its findings, the auditor's sample and, for ITGC-AR-02, every privileged account and
 recent role change) and `GET /api/v1/itgc/findings`
-(every finding, `OPEN` or `RESOLVED`).
+(every finding, `OPEN` or `RESOLVED`). Access reviews are under `/api/v1/itgc/access-reviews`: the latest ones and
+`/{id}`, one with its accounts and decisions, for both roles; `POST` on the first opens a review and
+`POST /{id}/accounts/{accountId}/decision` decides on one account, for `ITGC_REVIEWER` only and never on one's own
+access (403 `OWN_ACCESS`). A token without a login session gets 403 everywhere.
 
 **Realm roles** (ADR-0012), fixed names, conflicting roles never on one person:
 
@@ -237,7 +241,7 @@ recent role change) and `GET /api/v1/itgc/findings`
 | `OB_TPP` | Third party providers' clients |
 | `AML_ANALYST` | P4 staff: reads alerts and risk scores, triages alerts, works cases (`amlanalyst1`, `amlanalyst2`) |
 | `AML_SUPERVISOR` | P4 staff: approves what an analyst proposes (`amlsupervisor1`); never also an analyst or a transfer role |
-| `ITGC_REVIEWER` | P4 staff: reads the IT general controls (`itgcreviewer1`); never also `USER_ADMIN` or an AML role (ADR-0033) |
+| `ITGC_REVIEWER` | P4 staff: reads the IT general controls and decides in access reviews, never on their own access (`itgcreviewer1`, `itgcreviewer2`); never also `USER_ADMIN` or an AML role (ADR-0033) |
 
 The AML staff log in with `COREBANK_AML_USER_PASSWORD`, not the demo password, so that P1's demo password does not
 open transaction monitoring, and the reviewer with `COREBANK_ITGC_USER_PASSWORD`. `RealmExportE2EIT` keeps the roles

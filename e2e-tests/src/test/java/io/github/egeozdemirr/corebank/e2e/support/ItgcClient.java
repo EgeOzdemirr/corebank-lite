@@ -17,8 +17,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class ItgcClient {
 
+    /** What the tests write down as the reason; it must appear in no event. */
+    public static final String ACCESS_REASON = "decided by the end-to-end test";
+
     private static final String SOD_MATRIX = "/api/v1/itgc/sod-matrix";
     private static final String CONTROL_RUNS = "/api/v1/itgc/control-runs";
+    private static final String ACCESS_REVIEWS = "/api/v1/itgc/access-reviews";
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
     private final CorebankEnvironment environment;
@@ -48,6 +52,21 @@ public final class ItgcClient {
     /** Every finding with its state, through the gateway. */
     public Response findingsAs(String username) {
         return client.get(CorebankEnvironment.GATEWAY, "/api/v1/itgc/findings", client.bearer(username));
+    }
+
+    /** Opens an access review over the accounts as they are now. */
+    public Response openAccessReviewAs(String username) {
+        return client.post(CorebankEnvironment.GATEWAY, ACCESS_REVIEWS, Map.of(), client.bearer(username));
+    }
+
+    public Response accessReviewAs(String username, String reviewId) {
+        return client.get(CorebankEnvironment.GATEWAY, ACCESS_REVIEWS + "/" + reviewId, client.bearer(username));
+    }
+
+    public Response decideOnAccessAs(String username, String reviewId, String accountId, String verdict) {
+        return client.post(CorebankEnvironment.GATEWAY,
+                ACCESS_REVIEWS + "/" + reviewId + "/accounts/" + accountId + "/decision",
+                Map.of("verdict", verdict, "reason", ACCESS_REASON), client.bearer(username));
     }
 
     /** A path behind the gateway, read with itgc-controls' own token. */

@@ -12,6 +12,7 @@ E1007,amlanalyst1,AML analyst,ACTIVE
 E1008,amlanalyst2,AML analyst,ACTIVE
 E1009,amlsupervisor1,AML supervisor,ACTIVE
 E1010,itgcreviewer1,IT control reviewer,ACTIVE
+E1011,itgcreviewer2,IT control reviewer,ACTIVE
 E9001,seeded-conflict,AML analyst,ACTIVE
 E9002,seeded-leaver,Internal auditor,LEFT
 E9003,seeded-unused,Payments approver,ACTIVE
