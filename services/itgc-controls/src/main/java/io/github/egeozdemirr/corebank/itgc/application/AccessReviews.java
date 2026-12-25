@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.itgc.application;
 import io.github.egeozdemirr.corebank.itgc.domain.review.AccessDecision;
 import io.github.egeozdemirr.corebank.itgc.domain.review.AccessReview;
 import io.github.egeozdemirr.corebank.itgc.domain.review.RecommendedRemoval;
+import io.github.egeozdemirr.corebank.itgc.domain.review.StandingApproval;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,4 +25,7 @@ public interface AccessReviews {
 
     /** The accounts whose latest decision, in whichever review, was to remove their access. */
     List<RecommendedRemoval> recommendedRemovals();
+
+    /** The accounts whose latest decision, in whichever review, was to keep their access. */
+    List<StandingApproval> standingApprovals();
 }

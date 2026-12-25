@@ -18,6 +18,7 @@ import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
 import io.github.egeozdemirr.corebank.security.TokenProperties;
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ class AccessReviewApiTest {
     private static final String REVIEWS = "/api/v1/itgc/access-reviews";
     private static final String KEEP = "{\"verdict\": \"KEEP\", \"reason\": \"needed for the daily approvals\"}";
     private static final String ROLE = "ITGC_REVIEWER";
+    private static final String SECURITY = "INFOSEC_OFFICER";
 
     @Autowired
     private MockMvcTester mvc;
@@ -75,27 +77,48 @@ class AccessReviewApiTest {
         assertThat(reviews.find(review.id()).orElseThrow().decisions()).isEmpty();
     }
 
+    /** The reviewers decide on everybody but each other, and information security on them only. */
     @Test
-    void aColleaguesDecision_isShownInTheReview() {
-        assertThat(decide(TestReviews.REVIEWER, TestReviews.OTHER_REVIEWER, KEEP)).hasStatus(HttpStatus.CREATED)
+    void aReviewersAccessNeedsAnIndependentApproval() {
+        assertThat(decide(TestReviews.REVIEWER, TestReviews.OTHER_REVIEWER, KEEP)).hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("INDEPENDENT_APPROVAL_REQUIRED");
+        assertThat(decideAsSecurity(TestReviews.APPROVER)).hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("CONTROL_REVIEWER_REQUIRED");
+        assertThat(reviews.find(review.id()).orElseThrow().decisions()).isEmpty();
+    }
+
+    @Test
+    void anIndependentDecision_isShownInTheReview() {
+        assertThat(decideAsSecurity(TestReviews.REVIEWER)).hasStatus(HttpStatus.CREATED)
                 .bodyJson().isLenientlyEqualTo("""
-                        {"verdict": "KEEP", "decidedBy": "id-reviewer2", "decidedAt": "2026-12-25T06:00:00Z"}""");
-        assertThat(decide(TestReviews.REVIEWER, TestReviews.OTHER_REVIEWER, KEEP)).hasStatus(HttpStatus.CONFLICT)
+                        {"verdict": "KEEP", "decidedBy": "id-security1", "decidedAt": "2026-12-25T06:00:00Z"}""");
+        assertThat(decideAsSecurity(TestReviews.REVIEWER)).hasStatus(HttpStatus.CONFLICT)
                 .bodyJson().extractingPath("$.errorCode").isEqualTo("ALREADY_DECIDED");
 
-        assertThat(get(REVIEWS + "/" + review.id(), "AUDIT_READ")).hasStatusOk().bodyJson().isLenientlyEqualTo("""
-                {"status": "OPEN", "openedBy": "id-reviewer1", "accounts": [
-                  {"accountId": "id-reviewer1", "login": "reviewer1", "employeeId": "E1", "enabled": true,
-                   "realmRoles": ["ITGC_REVIEWER"],
-                   "decision": {"verdict": "KEEP", "reason": "needed for the daily approvals"}},
-                  {"login": "reviewer1-old", "decision": null}, {"login": "reviewer2"}, {"login": "checker1"},
-                  {"login": "orphan", "employeeId": null, "title": null}]}""");
+        for (String reader : List.of("AUDIT_READ", SECURITY)) {
+            assertThat(get(REVIEWS + "/" + review.id(), reader)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                    {"status": "OPEN", "openedBy": "id-reviewer1", "accounts": [
+                      {"accountId": "id-reviewer1", "login": "reviewer1", "employeeId": "E1", "enabled": true,
+                       "realmRoles": ["ITGC_REVIEWER"],
+                       "decision": {"verdict": "KEEP", "reason": "needed for the daily approvals"}},
+                      {"login": "reviewer1-old", "decision": null}, {"login": "reviewer2"}, {"login": "checker1"},
+                      {"login": "orphan", "employeeId": null, "title": null}, {"login": "security1"}]}""");
+        }
+    }
+
+    /** Its part ends with the reviewers' accounts: it opens no review and reads no control's result. */
+    @Test
+    void informationSecurityOpensNoReview() {
+        assertThat(post(REVIEWS, null, TestTokens.staff(TestReviews.SECURITY_OFFICER, SECURITY)))
+                .hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(get("/api/v1/itgc/control-runs", SECURITY)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(get("/api/v1/itgc/findings", SECURITY)).hasStatus(HttpStatus.FORBIDDEN);
     }
 
     @Test
     void aReviewCoversTheAccountsAsTheyAreNow() {
         assertThat(post(REVIEWS, null, TestTokens.staff(TestReviews.REVIEWER, ROLE))).hasStatus(HttpStatus.CREATED)
-                .bodyJson().extractingPath("$.accounts[*].login").asArray().hasSize(5).doesNotContain("customer1");
+                .bodyJson().extractingPath("$.accounts[*].login").asArray().hasSize(6).doesNotContain("customer1");
         assertThat(get(REVIEWS + "?limit=1", ROLE)).hasStatusOk().bodyJson().extractingPath("$.reviews").asArray()
                 .hasSize(1);
     }
@@ -154,6 +177,10 @@ class AccessReviewApiTest {
 
     private MvcTestResult decide(String accountId, String reviewer, String body) {
         return post(decisionOn(accountId), body, TestTokens.staff(reviewer, ROLE));
+    }
+
+    private MvcTestResult decideAsSecurity(String accountId) {
+        return post(decisionOn(accountId), KEEP, TestTokens.staff(TestReviews.SECURITY_OFFICER, SECURITY));
     }
 
     private String decisionOn(String accountId) {

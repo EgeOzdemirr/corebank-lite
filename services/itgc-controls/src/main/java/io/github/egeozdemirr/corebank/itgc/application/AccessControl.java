@@ -12,6 +12,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.Examination;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Finding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.domain.review.ReciprocalApprovals;
 import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewScope;
 import java.time.Clock;
 import java.time.Instant;
@@ -21,14 +22,15 @@ import org.springframework.stereotype.Service;
 
 /**
  * ITGC-AR-01: every account belongs to somebody who works here, is used, and holds what its owner's title needs; what a
- * reviewer decided to remove is gone (ADR-0033). Who used an account comes from the logins on record: without them, or
- * with fewer days of them than the test looks back, that one test has no answer, and the others stand.
+ * reviewer decided to remove is gone, and no two people approved each other (ADR-0033). Who used an account comes from
+ * the logins on record: without them, or with fewer days of them than the test looks back, that one test has no answer,
+ * and the others stand.
  */
 @Service
 class AccessControl implements ItgcControl {
 
     private static final ControlId ID = new ControlId("ITGC-AR-01");
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
     private final HrRoster roster;
     private final TitleRoles titleRoles;
@@ -58,7 +60,8 @@ class AccessControl implements ItgcControl {
     @Override
     public Examination examine() {
         List<PersonAccount> people = directory.people();
-        return new AccessEvaluation(roster, titleRoles).examine(people, useOf(people)).and(notRemoved(people));
+        return new AccessEvaluation(roster, titleRoles).examine(people, useOf(people)).and(notRemoved(people))
+                .and(new ReciprocalApprovals(reviews.standingApprovals()).among(people));
     }
 
     /** What a reviewer decided to remove and nobody removed: a recommendation alone changes no access. */

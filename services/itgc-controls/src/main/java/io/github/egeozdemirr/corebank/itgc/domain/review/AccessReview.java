@@ -4,13 +4,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
  * A campaign in which reviewers decide, account by account, whether each person keeps the access they have. The
  * accounts are those of the moment it was opened. Nobody decides on their own access: not on the account they are
- * logged in with, nor on another one of the same employee.
+ * logged in with, nor on another one of the same employee. The reviewers' own accounts are for somebody else to decide
+ * on ({@link ReviewDuty}).
  */
 public record AccessReview(UUID id, String openedBy, Instant openedAt, List<ReviewedAccount> accounts,
                            List<AccessDecision> decisions, boolean superseded) {
@@ -30,8 +32,13 @@ public record AccessReview(UUID id, String openedBy, Instant openedAt, List<Revi
         return new AccessReview(id, openedBy, openedAt, accounts, List.of(), false);
     }
 
-    /** This review with the reviewer's decision, unless a rule refuses it. */
-    public AccessReview decide(AccessDecision decision) {
+    /**
+     * This review with the reviewer's decision, unless a rule refuses it.
+     *
+     * @param rolesNow the reviewer's realm roles at this moment; the duty must follow from them and from those of the
+     *                 opening, so nobody decides by a role taken away or given to them meanwhile
+     */
+    public AccessReview decide(AccessDecision decision, Set<String> rolesNow) {
         ReviewedAccount account = account(decision.accountId())
                 .orElseThrow(() -> AccessReviewException.notInReview(id));
         ReviewedAccount reviewer = account(decision.decidedBy()).filter(ReviewedAccount::isAnEmployees)
@@ -39,6 +46,7 @@ public record AccessReview(UUID id, String openedBy, Instant openedAt, List<Revi
         if (reviewer.hasTheSameOwnerAs(account)) {
             throw AccessReviewException.ownAccess();
         }
+        ReviewDuty.on(account).requireOf(reviewer, rolesNow);
         if (decisionOn(account.id()).isPresent()) {
             throw AccessReviewException.alreadyDecided();
         }

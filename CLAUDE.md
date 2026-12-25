@@ -160,9 +160,11 @@ Context for AI assistants (and humans) working in this repository.
   which no other client may have. A credential goes into its container only with the control that uses it, a new right
   with the test that pins it. API: gateway `/api/v1/itgc/**`, roles `ITGC_REVIEWER` (`itgcreviewer1` and `itgcreviewer2`,
   `COREBANK_ITGC_USER_PASSWORD`) and `AUDIT_READ`; only people (`StaffTokenConverter`). In an access review nobody
-  decides on their own access, nor on another account of theirs (domain, API and the trigger of V6); `REMOVE` is only a
-  recommendation, which ITGC-AR-01 follows up, and its reason never leaves the database. The segregation of duties matrix is `sod-matrix.yml`: a changed matrix
-  is a new version (a changed known one stops the start), kept in the append-only `sod_matrix_version`;
+  decides on their own access, nor on another account of theirs (domain, API and the trigger of V6), and a reviewer's
+  account is for `INFOSEC_OFFICER` only (`ReviewDuty`, V7; `infosecofficer1` and `infosecofficer2`,
+  `COREBANK_INFOSEC_USER_PASSWORD`); two people who approved each other are ITGC-AR-01's `RECIPROCAL_APPROVAL`;
+  `REMOVE` is only a recommendation, which ITGC-AR-01 follows up, and its reason never leaves the database. The
+  segregation of duties matrix is `sod-matrix.yml`: a changed matrix is a new version (a changed known one stops the start), kept in the append-only `sod_matrix_version`;
   `RealmExportE2EIT.CONFLICTING_ROLES` lists the same pairs. A new service account, Keycloak administrator or database
   login gets its owner, reason and privileges in `privileged-accounts.yml` in the same change, or ITGC-AR-02 finds it. A
   new synthetic staff login gets its line in `hr-roster.csv` and its title's roles in `title-roles.yml` (ITGC-AR-01).

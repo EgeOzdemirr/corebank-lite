@@ -13,8 +13,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * The access review campaign (ADR-0033): a reviewer opens it over the accounts as they are now, and reviewers decide on
- * each. A decision to remove is a recommendation. This service writes nothing to Keycloak; ITGC-AR-01's next run says
- * whether somebody followed it.
+ * each, information security on the reviewers' own accounts. A decision to remove is a recommendation. This service
+ * writes nothing to Keycloak; ITGC-AR-01's next run says whether somebody followed it.
  */
 @Service
 public class AccessReviewService {
@@ -46,9 +46,10 @@ public class AccessReviewService {
     }
 
     public AccessDecision decide(UUID reviewId, String accountId, ReviewVerdict verdict, ReviewReason reason,
-                                 String reviewer) {
-        AccessDecision decision = new AccessDecision(accountId, verdict, reason, reviewer, clock.instant());
-        recorder.decide(reviewId, decision);
+                                 Reviewer reviewer) {
+        AccessDecision decision = new AccessDecision(accountId, verdict, reason, reviewer.accountId(),
+                clock.instant());
+        recorder.decide(reviewId, decision, reviewer.realmRoles());
         return decision;
     }
 

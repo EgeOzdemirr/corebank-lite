@@ -137,7 +137,8 @@ it. A service started without Jaeger running keeps working and drops its spans.
 **Identity (ADR-0012).** Keycloak imports the realm `corebank` from `infra/keycloak/realm-export.json` on every start.
 It has one synthetic login per role (two AML analysts), all with the password `COREBANK_DEMO_USER_PASSWORD` from
 `.env` except the AML staff, whose password is `COREBANK_AML_USER_PASSWORD`, so that P1's demo password does not open
-transaction monitoring, and the reviewer of the controls on both, whose password is `COREBANK_ITGC_USER_PASSWORD`:
+transaction monitoring, the reviewers of the controls on both, whose password is `COREBANK_ITGC_USER_PASSWORD`, and the
+information security officers who approve the reviewers' access, whose password is `COREBANK_INFOSEC_USER_PASSWORD`:
 
 | Login | Role | Notes |
 | --- | --- | --- |
@@ -150,6 +151,7 @@ transaction monitoring, and the reviewer of the controls on both, whose password
 | `amlanalyst1`, `amlanalyst2` | `AML_ANALYST` | P4 (ADR-0028); log in with `COREBANK_AML_USER_PASSWORD` |
 | `amlsupervisor1` | `AML_SUPERVISOR` | P4 (ADR-0028); same password; never also an analyst or a transfer role |
 | `itgcreviewer1`, `itgcreviewer2` | `ITGC_REVIEWER` | P4 (ADR-0033); two, since nobody reviews their own access; log in with `COREBANK_ITGC_USER_PASSWORD`; never also `USER_ADMIN` or an AML role |
+| `infosecofficer1`, `infosecofficer2` | `INFOSEC_OFFICER` | P4 (ADR-0033); decide on the control reviewers' access; log in with `COREBANK_INFOSEC_USER_PASSWORD`; never also `ITGC_REVIEWER`, `USER_ADMIN` or an AML role |
 
 The synthetic third party provider `demo-tpp` is a confidential client with the role `OB_TPP` and the secret
 `DEMO_TPP_CLIENT_SECRET` (ADR-0026). The client `itgc-controls` (secret

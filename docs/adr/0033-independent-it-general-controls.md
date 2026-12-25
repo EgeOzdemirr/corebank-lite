@@ -1,7 +1,8 @@
 # ADR-0033: IT general controls that are independent of what they control
 
 - **Status:** Accepted (the service and its rights; the controls follow step by step during P4)
-- **Date:** 2026-12-24; a role of its own in place of `AUDIT_READ` the same day
+- **Date:** 2026-12-24; a role of its own in place of `AUDIT_READ` the same day; an independent approval for the
+  reviewers on 2026-12-25
 - **Builds on:** ADR-0012 (realm), ADR-0015 (gateway), ADR-0025 (Kafka users), ADR-0028 (two P4 services), ADR-0029
   (database roles)
 
@@ -101,6 +102,19 @@ internal gRPC APIs.
 (`AUDIT_READ`) read the same API. Nobody else does, and a token without a login session has no role here either
 (`StaffTokenConverter`, now in `libs/security`): a decision is a person's.
 
+### Who approves the reviewers
+
+Amended on 2026-12-25. With reviewers only, `itgcreviewer1` and `itgcreviewer2` were the only ones who could decide on
+each other, and two people who approve each other prove nothing. So the access of an account with `ITGC_REVIEWER` is
+decided on by `INFOSEC_OFFICER`, information security, which has no other part in the controls: it reads access reviews
+and decides on the reviewers' accounts, opens no review and reads no control's result. Banks give this to information
+security or to the reviewer's manager. A manager is inside the line that is reviewed and may be a reviewer too;
+information security already answers for who has access to what, and its role is one the matrix can keep apart.
+
+The realm has two synthetic officers, `infosecofficer1` and `infosecofficer2`, whose own accounts the reviewers decide
+on. With one, whoever approved the officer would always be approved by them. They have a password of their own
+(`COREBANK_INFOSEC_USER_PASSWORD`): with the reviewers' password, a reviewer could log in as the one who approves them.
+
 ### The segregation of duties matrix is data with a version
 
 Which roles one person must not hold together is in `sod-matrix.yml` with the reason of each pair, changed only through
@@ -112,6 +126,9 @@ Besides the pairs P1 and ADR-0028 already kept apart, the reviewer conflicts wit
 
 - `USER_ADMIN`: whoever grants access would review it.
 - `AML_ANALYST` and `AML_SUPERVISOR`: whoever works cases would review the controls on them.
+
+`INFOSEC_OFFICER` conflicts with the same three and with `ITGC_REVIEWER` itself (version 3): whoever approves the
+reviewers is not one of them, does not give out access, and does not work what they test.
 
 The roles of services and of third parties are listed as well (`service-roles`, `ITGC_COLLECTOR` among them since version
 2): no person may hold one. An end-to-end test compares the matrix the service serves with the pairs and the client
@@ -170,6 +187,7 @@ each title needs (`title-roles.yml`). Both are named in each run by the start of
 | `ROLE_BEYOND_TITLE` | it holds a role its owner's title does not need |
 | `UNUSED_ACCOUNT` | nobody has logged in to it for 60 days, and it is older than that |
 | `REVIEWED_ACCESS_NOT_REMOVED` | a reviewer decided to remove its access, and it is still there (next section) |
+| `RECIPROCAL_APPROVAL` | its access was approved by somebody whose own access its owner approved (next section) |
 
 Customers are the members of the group `customers`. They are in no human resources list and may stay away, but hold a
 customer's roles only, and whoever is in the list is staff in any group: the group is no way around the review.
@@ -209,6 +227,17 @@ employee, so a second login is no way around it. Three layers hold it, each with
 2. the API takes the reviewer from the token, never from the request, and answers 403 `OWN_ACCESS`;
 3. the database refuses the row, by a check and a trigger, whatever the application says.
 
+**The reviewers do not decide on each other.** An account that held `ITGC_REVIEWER` when the campaign was opened is for
+`INFOSEC_OFFICER` to decide on, and every other one for `ITGC_REVIEWER`. The same three layers hold it: the domain
+(`ReviewDuty`), the API (403 `INDEPENDENT_APPROVAL_REQUIRED` or `CONTROL_REVIEWER_REQUIRED`) and the trigger (V7). The
+role counts only if it was held at the opening and is held now, and whoever holds both roles is not independent.
+
+**Two people who approved each other are a finding.** ITGC-AR-01 looks at the latest decision on each account, in
+whichever campaign: where A's access was kept by B and B's by A, it reports `RECIPROCAL_APPROVAL` on every account
+approved that way, with both employee numbers. It compares employees, not accounts, so a second login does not hide it.
+The rule above leaves an officer and a reviewer who approve each other, a reviewer's second account without the role,
+and what was decided before the rule. The finding ends when somebody else decides on either of them.
+
 Whoever is no employee in the campaign cannot decide in it: nobody could tell whose access is their own. A new
 colleague decides in the next campaign.
 
@@ -222,9 +251,10 @@ colleague decides in the next campaign.
   as a TCKN, an IBAN or a phone number, is refused.
 - **Without Keycloak there is no campaign:** 503, never an empty one, which would be complete at once.
 
-What it does not prevent: two reviewers can vouch for each other. The audit trail shows who decided on whom. An account
-whose owner is unknown (`ACCOUNT_NOT_IN_HR`) may belong to the reviewer; it is a finding of its own until it is
-explained.
+What it does not see: a circle of three or more, in which each approves the next. The audit trail shows who decided on
+whom. Without an officer the reviewers' accounts stay undecided and the campaign open; it never falls back to a
+colleague. An account whose owner is unknown (`ACCOUNT_NOT_IN_HR`) may belong to the reviewer; it is a finding of its
+own until it is explained.
 
 ### ITGC-AR-02: every privileged account has an owner and a reason
 
@@ -268,6 +298,10 @@ What it cannot see is said, not left out:
 | One outcome for the whole control as soon as one test has no answer | Simpler | A leaver found today would disappear behind a missing login record |
 | Carrying out a reviewer's `REMOVE` in Keycloak | Nothing is forgotten | The tester would change what it tests; its client would need the rights of a user administrator |
 | Comparing only the account ids for one's own access | No list of employees needed | A second login of the same person would be enough to approve oneself |
+| Reporting reviewers who approve each other, without keeping them from it | No further role | With two reviewers every complete campaign would have the finding, and a finding that is always there is soon ignored |
+| Internal audit (`AUDIT_READ`) approves the reviewers | No further role | Audit examines the reviews afterwards; it would examine its own decision, and its role reads only |
+| The user administrator approves the reviewers | No further role | Whoever gives out the access would approve it |
+| Refusing a decision that would be mutual | It never happens | With few people a campaign could not be finished, and two campaigns apart it may be harmless; a person judges a finding |
 | A campaign that must be finished before the next one | None is left undone | One missing reviewer would block every later campaign; a superseded one stays on record as unfinished |
 | Leaving the service's own database roles out of the privileged accounts | A shorter list | Nobody would notice a role that reaches a second database |
 | Switching off Keycloak's audience check | One token for everything | Every token of an administrator, wherever it was meant to go, would open the admin API |

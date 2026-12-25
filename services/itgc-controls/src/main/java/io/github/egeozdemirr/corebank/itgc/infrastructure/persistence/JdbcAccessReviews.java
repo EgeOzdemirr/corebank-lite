@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.review.RecommendedRemoval;
 import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewReason;
 import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewStatus;
 import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewVerdict;
+import io.github.egeozdemirr.corebank.itgc.domain.review.StandingApproval;
 import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewedAccount;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -22,18 +23,34 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** The access reviews; the database refuses to change a row, and a decision on one's own access (V6). */
+/**
+ * The access reviews; the database refuses to change a row, and a decision on one's own access (V6) or on a reviewer's
+ * by anybody but information security (V7).
+ */
 @Repository
 class JdbcAccessReviews implements AccessReviews {
 
     private static final String REVIEW_ID = "reviewId";
     private static final String ACCOUNT_ID = "accountId";
+    private static final String DECIDED_ACCOUNT = "account_id";
     private static final String SEPARATOR = " ";
     /** Whether a newer review exists; the id decides between two of the same instant. */
     private static final String REVIEW = """
             SELECT r.*, EXISTS (SELECT 1 FROM itgc_access_review newer
                                 WHERE (newer.opened_at, newer.id) > (r.opened_at, r.id)) AS superseded
             FROM itgc_access_review r
+            """;
+    /** The latest decision on each account, in whichever review, with account and reviewer as they were then. */
+    private static final String LATEST = """
+            WITH latest AS (
+                SELECT DISTINCT ON (d.account_id) d.account_id, d.review_id, d.verdict, a.realm_roles, a.employee_id,
+                       reviewer.employee_id AS approved_by
+                FROM itgc_access_decision d
+                JOIN itgc_access_review_account a USING (review_id, account_id)
+                JOIN itgc_access_review_account reviewer
+                     ON reviewer.review_id = d.review_id AND reviewer.account_id = d.decided_by
+                ORDER BY d.account_id, d.decided_at DESC, d.review_id)
+            SELECT * FROM latest
             """;
 
     private final JdbcClient jdbc;
@@ -105,7 +122,7 @@ class JdbcAccessReviews implements AccessReviews {
                         ORDER BY login, account_id""")
                 .param(REVIEW_ID, reviewId)
                 .query((row, rowNumber) -> new ReviewedAccount(
-                        new Subject(row.getString("account_id"), row.getString("login")), row.getBoolean("enabled"),
+                        new Subject(row.getString(DECIDED_ACCOUNT), row.getString("login")), row.getBoolean("enabled"),
                         roles(row), row.getString("employee_id"), row.getString("title")))
                 .list();
     }
@@ -115,7 +132,7 @@ class JdbcAccessReviews implements AccessReviews {
                         SELECT * FROM itgc_access_decision WHERE review_id = :reviewId
                         ORDER BY decided_at, account_id""")
                 .param(REVIEW_ID, reviewId)
-                .query((row, rowNumber) -> new AccessDecision(row.getString("account_id"),
+                .query((row, rowNumber) -> new AccessDecision(row.getString(DECIDED_ACCOUNT),
                         ReviewVerdict.valueOf(row.getString("verdict")), new ReviewReason(row.getString("reason")),
                         row.getString("decided_by"), instant(row, "decided_at")))
                 .list();
@@ -142,15 +159,17 @@ class JdbcAccessReviews implements AccessReviews {
 
     @Override
     public List<RecommendedRemoval> recommendedRemovals() {
-        return jdbc.sql("""
-                        WITH latest AS (
-                            SELECT DISTINCT ON (d.account_id) d.account_id, d.review_id, d.verdict, a.realm_roles
-                            FROM itgc_access_decision d
-                            JOIN itgc_access_review_account a USING (review_id, account_id)
-                            ORDER BY d.account_id, d.decided_at DESC, d.review_id)
-                        SELECT * FROM latest WHERE verdict = 'REMOVE' ORDER BY account_id""")
+        return jdbc.sql(LATEST + "WHERE verdict = 'REMOVE' ORDER BY account_id")
                 .query((row, rowNumber) -> new RecommendedRemoval(row.getObject("review_id", UUID.class),
-                        row.getString("account_id"), roles(row)))
+                        row.getString(DECIDED_ACCOUNT), roles(row)))
+                .list();
+    }
+
+    @Override
+    public List<StandingApproval> standingApprovals() {
+        return jdbc.sql(LATEST + "WHERE verdict = 'KEEP' ORDER BY account_id")
+                .query((row, rowNumber) -> new StandingApproval(row.getString(DECIDED_ACCOUNT),
+                        row.getString("employee_id"), row.getString("approved_by")))
                 .list();
     }
 

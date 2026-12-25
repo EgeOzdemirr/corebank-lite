@@ -33,6 +33,16 @@ public final class AccessReviewException extends DomainException {
                 "the reviewer is no employee in this review, so nobody can tell whose access is their own");
     }
 
+    static AccessReviewException somebodyElsesDuty(ReviewDuty duty) {
+        return duty == ReviewDuty.INDEPENDENT_APPROVAL
+                ? new AccessReviewException(ErrorCategory.FORBIDDEN, "INDEPENDENT_APPROVAL_REQUIRED",
+                        "a control reviewer's access is decided on by " + ReviewDuty.SECURITY_OFFICER
+                                + " only, held when the review was opened and now")
+                : new AccessReviewException(ErrorCategory.FORBIDDEN, "CONTROL_REVIEWER_REQUIRED",
+                        "this access is decided on by " + ReviewDuty.CONTROL_REVIEWER
+                                + " only, held when the review was opened and now");
+    }
+
     public static AccessReviewException alreadyDecided() {
         return new AccessReviewException(ErrorCategory.CONFLICT, "ALREADY_DECIDED",
                 "this account is already decided; a new review decides on it again");

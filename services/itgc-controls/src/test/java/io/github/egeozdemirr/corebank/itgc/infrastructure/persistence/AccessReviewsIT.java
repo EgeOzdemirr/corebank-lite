@@ -14,6 +14,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.review.AccessReviewException;
 import io.github.egeozdemirr.corebank.itgc.domain.review.RecommendedRemoval;
 import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewStatus;
 import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewVerdict;
+import io.github.egeozdemirr.corebank.itgc.domain.review.StandingApproval;
 import io.github.egeozdemirr.corebank.itgc.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.itgc.support.TestReviews;
 import java.nio.charset.StandardCharsets;
@@ -81,14 +82,14 @@ class AccessReviewsIT {
         assertThat(reviews.find(review.id()).orElseThrow().accounts())
                 .containsExactlyInAnyOrderElementsOf(review.accounts());
 
-        recorder.decide(review.id(), decision);
+        decide(review, decision);
 
         assertThat(reviews.find(review.id()).orElseThrow().decisions()).containsExactly(decision);
         assertThat(reviews.latest(1)).singleElement().satisfies(summary -> {
             assertThat(summary.id()).isEqualTo(review.id());
             assertThat(summary.status()).isEqualTo(ReviewStatus.OPEN);
             assertThat(List.of(summary.accountCount(), summary.decidedCount(), summary.removalCount()))
-                    .containsExactly(5, 1, 0);
+                    .containsExactly(6, 1, 0);
         });
         assertThat(reviews.find(UUID.randomUUID())).isEmpty();
     }
@@ -102,8 +103,39 @@ class AccessReviewsIT {
         assertThatThrownBy(() -> insertDecision(TestReviews.REVIEWER, decidedBy))
                 .isInstanceOf(DataAccessException.class).hasMessageContaining(refusal);
 
-        insertDecision(TestReviews.REVIEWER, TestReviews.OTHER_REVIEWER);
+        insertDecision(TestReviews.REVIEWER, TestReviews.SECURITY_OFFICER);
         assertThat(reviews.find(review.id()).orElseThrow().decisions()).hasSize(1);
+    }
+
+    /** Neither do two reviewers vouch for each other, nor does information security decide on anybody else. */
+    @ParameterizedTest
+    @CsvSource({TestReviews.REVIEWER + ", " + TestReviews.OTHER_REVIEWER + ", needs an independent approval",
+        TestReviews.REVIEWER + ", " + TestReviews.APPROVER + ", needs an independent approval",
+        TestReviews.APPROVER + ", " + TestReviews.SECURITY_OFFICER + ", for a control reviewer"})
+    void theDatabaseRefusesADecisionThatIsSomebodyElses(String accountId, String decidedBy, String refusal) {
+        assertThatThrownBy(() -> insertDecision(accountId, decidedBy))
+                .isInstanceOf(DataAccessException.class).hasMessageContaining(refusal);
+    }
+
+    /** The account is approved as whose it was in that review, by whoever the reviewer was there. */
+    @Test
+    void theLatestApprovalStands_untilAnotherDecision() {
+        decide(review, new AccessDecision(TestReviews.REVIEWER, ReviewVerdict.KEEP, TestReviews.REASON,
+                TestReviews.SECURITY_OFFICER, review.openedAt()));
+        StandingApproval approval = new StandingApproval(TestReviews.REVIEWER, "E1", "E4");
+        assertThat(reviews.standingApprovals()).contains(approval);
+
+        AccessReview next = TestReviews.opened(review.openedAt().plusSeconds(1));
+        recorder.open(next);
+        assertThat(reviews.standingApprovals()).as("a new review alone changes nothing").contains(approval);
+        decide(next, new AccessDecision(TestReviews.REVIEWER, ReviewVerdict.REMOVE, TestReviews.REASON,
+                TestReviews.SECURITY_OFFICER, next.openedAt()));
+        assertThat(reviews.standingApprovals()).extracting(StandingApproval::accountId)
+                .doesNotContain(TestReviews.REVIEWER);
+    }
+
+    private void decide(AccessReview decidedIn, AccessDecision decision) {
+        recorder.decide(decidedIn.id(), decision, TestReviews.rolesOf(decision.decidedBy()));
     }
 
     private void insertDecision(String accountId, String decidedBy) {
@@ -119,7 +151,7 @@ class AccessReviewsIT {
     void twoReviewersAtOnce_makeOneDecision() {
         List<CompletableFuture<Void>> attempts = Stream.of(TestReviews.REVIEWER, TestReviews.OTHER_REVIEWER)
                 .map(reviewer -> TestReviews.decision(TestReviews.APPROVER, ReviewVerdict.KEEP, reviewer))
-                .map(decision -> CompletableFuture.runAsync(() -> recorder.decide(review.id(), decision))).toList();
+                .map(decision -> CompletableFuture.runAsync(() -> decide(review, decision))).toList();
 
         assertThat(attempts.stream().filter(attempt -> refusedAsDecided(attempt)).count()).isOne();
         assertThat(reviews.find(review.id()).orElseThrow().decisions()).hasSize(1);
@@ -139,7 +171,7 @@ class AccessReviewsIT {
     /** A new review replaces the unfinished one, whose decisions stand until the new one has its own. */
     @Test
     void theLatestDecisionOnAnAccountCounts_inWhicheverReview() {
-        recorder.decide(review.id(), decisionIn(review, ReviewVerdict.REMOVE));
+        decide(review, decisionIn(review, ReviewVerdict.REMOVE));
         AccessReview next = TestReviews.opened(review.openedAt().plusSeconds(1));
         recorder.open(next);
 
@@ -149,7 +181,7 @@ class AccessReviewsIT {
         assertThat(reviews.recommendedRemovals()).contains(new RecommendedRemoval(review.id(), TestReviews.APPROVER,
                 Set.of("TRANSFER_APPROVE")));
 
-        recorder.decide(next.id(), decisionIn(next, ReviewVerdict.KEEP));
+        decide(next, decisionIn(next, ReviewVerdict.KEEP));
         assertThat(reviews.recommendedRemovals()).extracting(RecommendedRemoval::accountId)
                 .doesNotContain(TestReviews.APPROVER);
     }
@@ -162,7 +194,7 @@ class AccessReviewsIT {
     /** The audit trail learns who decided what about which account; the reason and the logins stay here. */
     @Test
     void everyStepIsAnnounced_withoutTheReasonOrALogin() {
-        recorder.decide(review.id(), TestReviews.decision(TestReviews.APPROVER, ReviewVerdict.REMOVE,
+        decide(review, TestReviews.decision(TestReviews.APPROVER, ReviewVerdict.REMOVE,
                 TestReviews.REVIEWER));
 
         List<String> stored = jdbc.sql("""
@@ -193,7 +225,7 @@ class AccessReviewsIT {
         "UPDATE itgc_access_decision SET verdict = 'KEEP'", "DELETE FROM itgc_access_decision",
         "TRUNCATE itgc_access_decision"})
     void nothingChangesOrRemovesAReview(String statement) {
-        insertDecision(TestReviews.REVIEWER, TestReviews.OTHER_REVIEWER);
+        insertDecision(TestReviews.REVIEWER, TestReviews.SECURITY_OFFICER);
 
         assertThatThrownBy(() -> jdbc.sql(statement).update()).isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("append-only");

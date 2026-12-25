@@ -21,3 +21,5 @@ corebank:
           roles: [AML_SUPERVISOR]
         - title: IT control reviewer
           roles: [ITGC_REVIEWER]
+        - title: Information security officer
+          roles: [INFOSEC_OFFICER]

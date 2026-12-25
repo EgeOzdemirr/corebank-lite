@@ -11,7 +11,8 @@
 # It also adds keys that came after a .env was made, only where they have no value, so a key in use is never replaced:
 # data encrypted with it could not be read again. AML_PII_KEYS and AML_IBAN_INDEX_KEY (ADR-0030) get random keys of
 # .env.example's form (openssl rand -base64 32), COREBANK_AML_USER_PASSWORD (the AML staff's logins, ADR-0028) and the
-# passwords of itgc-controls' reviewer, Kafka user and Keycloak client (ADR-0033) random ones (openssl rand -hex 24).
+# passwords of the control reviewers, the information security officers and itgc-controls' Kafka user and Keycloak client
+# (ADR-0033) random ones (openssl rand -hex 24).
 # ITGC_DB_NAME gets .env.example's value.
 #
 # Changes .env in place (back it up first, outside the repository) and prints names only, never a value of a password
@@ -101,6 +102,7 @@ add_key_if_missing AML_IBAN_INDEX_KEY "$(openssl rand -base64 32)"
 add_key_if_missing COREBANK_AML_USER_PASSWORD "$(openssl rand -hex 24)"
 add_example_if_missing ITGC_DB_NAME
 add_key_if_missing COREBANK_ITGC_USER_PASSWORD "$(openssl rand -hex 24)"
+add_key_if_missing COREBANK_INFOSEC_USER_PASSWORD "$(openssl rand -hex 24)"
 add_key_if_missing KAFKA_ITGC_CONTROLS_PASSWORD "$(openssl rand -hex 24)"
 add_key_if_missing ITGC_CONTROLS_CLIENT_SECRET "$(openssl rand -hex 24)"
 echo "update-env.sh: done; scripts/update-stack.sh brings the running stack to it"

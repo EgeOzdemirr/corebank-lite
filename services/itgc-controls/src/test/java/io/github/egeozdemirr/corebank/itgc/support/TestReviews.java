@@ -19,19 +19,24 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Two reviewers, one of them with a second account, an approver, an account nobody owns, and two customers. */
+/**
+ * Two reviewers, one of them with a second account, an information security officer, an approver, an account nobody
+ * owns, and two customers.
+ */
 public final class TestReviews {
 
     public static final Instant NOW = Instant.parse("2026-12-25T06:00:00Z");
     public static final String REVIEWER = "id-reviewer1";
     public static final String REVIEWERS_SECOND_ACCOUNT = "id-reviewer1-old";
     public static final String OTHER_REVIEWER = "id-reviewer2";
+    public static final String SECURITY_OFFICER = "id-security1";
     public static final String APPROVER = "id-checker1";
     public static final String ORPHAN = "id-orphan";
     public static final ReviewReason REASON = new ReviewReason("needed for the daily approvals");
     public static final ReviewScope SCOPE = new ReviewScope(new HrRoster(List.of(
             employee("E1", "reviewer1"), employee("E1", "reviewer1-old"), employee("E2", "reviewer2"),
-            employee("E3", "checker1"))), new TitleRoles(Map.of(), Set.of("TRANSFER_CREATE")));
+            employee("E3", "checker1"),
+            employee("E4", "security1"))), new TitleRoles(Map.of(), Set.of("TRANSFER_CREATE")));
 
     private TestReviews() {
     }
@@ -39,7 +44,8 @@ public final class TestReviews {
     public static List<PersonAccount> people() {
         return List.of(person("reviewer1", false, "ITGC_REVIEWER"), person("reviewer1-old", false),
                 person("reviewer2", false, "ITGC_REVIEWER"), person("checker1", false, "TRANSFER_APPROVE"),
-                person("orphan", false, "AUDIT_READ"), person("customer1", true, "TRANSFER_CREATE"),
+                person("orphan", false, "AUDIT_READ"), person("security1", false, "INFOSEC_OFFICER"),
+                person("customer1", true, "TRANSFER_CREATE"),
                 person("customer2", true));
     }
 
@@ -54,6 +60,16 @@ public final class TestReviews {
 
     public static AccessDecision decision(String accountId, ReviewVerdict verdict, String decidedBy) {
         return new AccessDecision(accountId, verdict, REASON, decidedBy, NOW);
+    }
+
+    /** The review with this decision, its reviewer holding the roles they held at the opening. */
+    public static AccessReview decided(AccessReview review, AccessDecision decision) {
+        return review.decide(decision, rolesOf(decision.decidedBy()));
+    }
+
+    public static Set<String> rolesOf(String accountId) {
+        return people().stream().filter(person -> person.id().equals(accountId))
+                .map(person -> person.account().realmRoles()).findFirst().orElse(Set.of());
     }
 
     private static Employee employee(String employeeId, String login) {

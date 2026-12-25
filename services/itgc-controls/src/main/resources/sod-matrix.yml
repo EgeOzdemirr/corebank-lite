@@ -4,7 +4,7 @@
 corebank:
   itgc:
     sod-matrix:
-      version: 2
+      version: 3
       conflicts:
         - roles: [TRANSFER_CREATE, TRANSFER_APPROVE]
           reason: whoever requests a transfer would approve it
@@ -30,5 +30,13 @@ corebank:
           reason: whoever works AML cases would review the controls on them
         - roles: [ITGC_REVIEWER, AML_SUPERVISOR]
           reason: whoever works AML cases would review the controls on them
+        - roles: [INFOSEC_OFFICER, ITGC_REVIEWER]
+          reason: whoever reviews access would approve their own reviewers' access
+        - roles: [INFOSEC_OFFICER, USER_ADMIN]
+          reason: whoever administers users would approve who reviews them
+        - roles: [INFOSEC_OFFICER, AML_ANALYST]
+          reason: whoever works AML cases would approve who reviews the controls on them
+        - roles: [INFOSEC_OFFICER, AML_SUPERVISOR]
+          reason: whoever works AML cases would approve who reviews the controls on them
       # Roles of services and of the third party's client; no person may hold one.
       service-roles: [LEDGER_POSTING, ACCOUNT_LOOKUP, PAYMENT_INITIATION, OB_TPP, ITGC_COLLECTOR]
