@@ -66,7 +66,9 @@ public final class ContractEvents {
     private static TransferPostedV1 transferPosted(EventCatalog definition, TransferPosting posting) {
         TransferPostedPayloadV1 payload = new TransferPostedPayloadV1()
                 .withPostingId(posting.transferId().value())
-                .withPostedAt(posting.occurredAt());
+                .withPostedAt(posting.occurredAt())
+                // Synthetic transfers name a checker exactly when they are above the threshold (Bank).
+                .withApprovalRequired(posting.checker().isPresent());
         payload.setTransferId(posting.transferId().value());
         payload.setSourceAccountId(posting.source().accountId().value());
         payload.setSourceIban(posting.source().iban().value());

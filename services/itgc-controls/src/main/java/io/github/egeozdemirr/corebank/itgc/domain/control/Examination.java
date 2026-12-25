@@ -47,7 +47,13 @@ public record Examination(Population population, List<Finding> findings, List<Ac
     /** What the verdict on the period rests on. A finding about something outside the population is about today. */
     public Examination within(AuditPeriod period) {
         return new Examination(population.since(period.startsAt()), findingsBefore(period, false),
-                acceptedBefore(period, false), unavailableTests, evidence);
+                acceptedBefore(period, false), unansweredWithin(period), evidence);
+    }
+
+    /** A test that only events from before the period leave open does not touch the verdict on it. */
+    private List<UnavailableTest> unansweredWithin(AuditPeriod period) {
+        return unavailableTests.stream().filter(test -> !test.isBefore(period))
+                .map(test -> new UnavailableTest(test.test(), test.reason())).toList();
     }
 
     /** What happened before the period, for a heading of its own. */

@@ -40,6 +40,15 @@
         "postedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "approvalRequired": {
+          "type": ["boolean", "null"],
+          "description": "Optional, added 2026-12-25. True when the amount was above the approval threshold of its currency at the request, so a checker had to approve the transfer: checkerUserId is then never null. Null or absent in events from before the field, which leaves the question open; it never means false (ITGC-APP-01, ADR-0033)."
+        },
+        "approvalPolicyVersion": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Optional, added 2026-12-25. The version of the approval thresholds the decision was made with, registered in transfer-service with its content. Null or absent for a transfer requested before the thresholds had versions."
         }
       },
       "required": ["postingId", "postedAt"],

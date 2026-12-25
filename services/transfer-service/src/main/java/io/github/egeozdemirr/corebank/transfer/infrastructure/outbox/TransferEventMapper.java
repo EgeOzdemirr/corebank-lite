@@ -42,7 +42,8 @@ final class TransferEventMapper {
                     .withCorrelationId(correlationId).withActorUserId(actorUserId)
                     .withPayload(details(new TransferRequestedPayloadV1()
                             .withRequestedAt(requested.requestedAt())
-                            .withApprovalRequired(requested.approvalRequired()), event));
+                            .withApprovalRequired(requested.approval().required())
+                            .withApprovalPolicyVersion(requested.approval().policyVersion().orElse(null)), event));
             case TransferApproved approved -> new TransferApprovedV1()
                     .withEventId(eventId).withEventType(definition.eventType())
                     .withSchemaVersion(definition.schemaVersion()).withOccurredAt(event.occurredAt())
@@ -56,7 +57,9 @@ final class TransferEventMapper {
                     .withPayload(details(new TransferPostedPayloadV1()
                             // The ledger posting of a transfer uses the transfer id as its posting id (ADR-0004).
                             .withPostingId(posted.transferId().value())
-                            .withPostedAt(posted.postedAt()), event));
+                            .withPostedAt(posted.postedAt())
+                            .withApprovalRequired(posted.approval().required())
+                            .withApprovalPolicyVersion(posted.approval().policyVersion().orElse(null)), event));
             case TransferFailed failed -> new TransferFailedV1()
                     .withEventId(eventId).withEventType(definition.eventType())
                     .withSchemaVersion(definition.schemaVersion()).withOccurredAt(event.occurredAt())

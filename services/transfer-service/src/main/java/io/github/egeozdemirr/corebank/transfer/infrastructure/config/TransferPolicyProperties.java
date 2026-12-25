@@ -9,11 +9,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * Transfer rules from configuration; checked again by {@code CurrencyPolicy} when the application starts.
  *
+ * @param version      names the values below in events; other values need the next version
  * @param businessZone time zone of the business day that daily limits and approval expiry count in
  * @param currencies   rules per ISO 4217 code; a currency without an entry cannot be transferred
  */
 @ConfigurationProperties("corebank.transfer.policy")
-public record TransferPolicyProperties(ZoneId businessZone, Map<String, CurrencyLimits> currencies) {
+public record TransferPolicyProperties(int version, ZoneId businessZone, Map<String, CurrencyLimits> currencies) {
 
     public TransferPolicyProperties {
         Objects.requireNonNull(businessZone, "businessZone");

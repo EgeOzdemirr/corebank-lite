@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.transfer.domain.transfer;
 
+import io.github.egeozdemirr.corebank.transfer.domain.policy.ApprovalDecision;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import java.util.Objects;
 
@@ -10,7 +11,7 @@ import java.util.Objects;
 public record TransferSnapshot(
         TransferId id,
         TransferOrder order,
-        boolean approvalRequired,
+        ApprovalDecision approval,
         TransferStatus status,
         UserId checker,
         TransferTimeline timeline,
@@ -19,6 +20,7 @@ public record TransferSnapshot(
     public TransferSnapshot {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(order, "order");
+        Objects.requireNonNull(approval, "approval");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(timeline, "timeline");
     }

@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.itgc.application.RecordEvidenceService;
 import io.github.egeozdemirr.corebank.itgc.domain.evidence.EventPosition;
 import io.github.egeozdemirr.corebank.itgc.domain.evidence.EventSource;
 import io.github.egeozdemirr.corebank.itgc.domain.transfer.TransferDecision;
+import io.github.egeozdemirr.corebank.itgc.domain.transfer.TransferDecision.Approval;
 import io.github.egeozdemirr.corebank.itgc.domain.transfer.TransferDecision.Kind;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -33,6 +34,7 @@ class ReversedTransferReader implements EvidenceReader {
     public void store(EventPosition position, ContractEvent event) {
         evidence.record(position, new TransferDecision(event.eventId(), Kind.REVERSAL,
                 event.value("reversalId", UUID::fromString), event.occurredAt(),
-                event.text("reversalRequesterUserId"), event.optionalText("reversalCheckerUserId")));
+                event.text("reversalRequesterUserId"), event.optionalText("reversalCheckerUserId"),
+                Approval.NOT_SAID));
     }
 }

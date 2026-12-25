@@ -129,7 +129,7 @@ class RecordEvidenceServiceTest {
 
     private static TransferDecision decision() {
         return new TransferDecision(UUID.randomUUID(), TransferDecision.Kind.TRANSFER, UUID.randomUUID(), NOW, "maker",
-                Optional.of("checker"));
+                Optional.of("checker"), TransferDecision.Approval.NOT_SAID);
     }
 
     private static final class InMemoryLedger implements EventLedger {

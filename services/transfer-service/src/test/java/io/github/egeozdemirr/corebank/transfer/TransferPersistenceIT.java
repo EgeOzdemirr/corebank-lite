@@ -13,16 +13,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.transfer.application.DuplicateIdempotencyKeyException;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
+import io.github.egeozdemirr.corebank.transfer.application.RegisterTransferPolicyService;
 import io.github.egeozdemirr.corebank.transfer.application.ReviewReason;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferLocker;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferReader;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferReviewQueue;
 import io.github.egeozdemirr.corebank.transfer.application.port.TransferWriter;
+import io.github.egeozdemirr.corebank.transfer.domain.policy.TransferPolicyConflictException;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.support.PostgresContainerConfiguration;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +40,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class TransferPersistenceIT {
 
     private static final LocalDate BUSINESS_DAY = ISTANBUL.businessDayOf(NOW);
+
+    @Autowired
+    private RegisterTransferPolicyService registration;
 
     @Autowired
     private TransferWriter transferWriter;
@@ -56,6 +62,20 @@ class TransferPersistenceIT {
     @Autowired
     private JdbcClient jdbcClient;
 
+    /** The service has registered its configured policy while it started. */
+    @Test
+    void aRegisteredPolicyVersion_keepsItsValues() {
+        assertThat(jdbcClient.sql("SELECT content FROM transfer_policy_version WHERE version = 1")
+                .query(String.class).single()).contains("TRY approval>50000.00 single<=100000.00 daily<=250000.00");
+        assertThatThrownBy(() -> registration.register(POLICY)).as("the same version without USD and EUR")
+                .isInstanceOf(TransferPolicyConflictException.class).hasMessageContaining("v1");
+        for (String change : List.of("UPDATE transfer_policy_version SET content = 'x'",
+                "DELETE FROM transfer_policy_version", "TRUNCATE transfer_policy_version CASCADE")) {
+            assertThatThrownBy(() -> jdbcClient.sql(change).update()).isInstanceOf(DataAccessException.class)
+                    .hasMessageContaining("append-only");
+        }
+    }
+
     @Test
     void transfer_roundTripsThroughEveryStep() {
         Transfer transfer = Transfer.request(TransferId.newId(), order("75000.00"), POLICY, NOW);
@@ -70,6 +90,7 @@ class TransferPersistenceIT {
 
         Transfer stored = transferReader.findById(transfer.id()).orElseThrow();
         assertThat(stored.snapshot().checker()).isEqualTo(CHECKER);
+        assertThat(stored.snapshot().approval()).isEqualTo(transfer.snapshot().approval());
         assertThat(stored.snapshot().timeline().postedAt()).contains(NOW.plusSeconds(61));
         assertThat(stored.order()).isEqualTo(transfer.order());
         assertThat(jdbcClient.sql("SELECT business_day FROM transfer WHERE id = :id").param("id", transfer.id().value())

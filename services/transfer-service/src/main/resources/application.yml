@@ -197,6 +197,9 @@ corebank:
       # legal process outside the system.
       window: 30d
     policy:
+      # Every transfer keeps the version its need for a checker was decided with, and its events name it. A version is
+      # registered with its values at the first start (transfer_policy_version): changed values need the next version.
+      version: 1
       # Daily limits and approval expiry count per business day of this zone (UTC+3, no daylight saving).
       business-zone: Europe/Istanbul
       # Synthetic values. A transfer needs a checker only if its amount is STRICTLY GREATER than the approval

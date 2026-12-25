@@ -407,6 +407,7 @@ no amount, IBAN, name or free text. Both tables are append-only.
 | Control | Finding | What it says |
 | --- | --- | --- |
 | ITGC-APP-01 | `MAKER_IS_CHECKER` | Somebody checked a transfer they had made |
+| ITGC-APP-01 | `TRANSFER_WITHOUT_REQUIRED_CHECKER` | A transfer above the approval threshold was posted and nobody had checked it |
 | ITGC-APP-01 | `REVERSAL_REQUESTER_IS_CHECKER` | Somebody checked a reversal they had asked for |
 | ITGC-APP-01 | `REVERSAL_WITHOUT_CHECKER` | Nobody checked a reversal, which always needs a second person (ADR-0009) |
 | ITGC-APP-02 | `APPROVER_IS_PROPOSER`, `APPROVER_IS_ASSIGNEE` | Whoever approved the closure had proposed it, or had the case |
@@ -423,13 +424,22 @@ no amount, IBAN, name or free text. Both tables are append-only.
   treated as a deviation (ISA 530).
 - **What a later control needs is kept from the start.** An event is read once and its row never changes, so a case step
   also keeps the outcome, which decides how long the case's records may stay (ITGC-DAT-01).
+- **Whether a check was needed is in the event, not the amount** (`approvalRequired` in `TransferPosted`, since
+  2026-12-25, ADR-0001), with the version of the thresholds that decided it (`approvalPolicyVersion`). transfer-service
+  registers every version with its values and does not start with other values under a known one. Each run lists how many
+  transfers each version judged (`APPROVAL_POLICY`).
+- **An event that does not say leaves that one test without an answer.** A transfer without a checker from before the
+  field makes `TRANSFER_WITHOUT_REQUIRED_CHECKER` an unavailable test (`NOT_PUBLISHED_YET`), so the run is never
+  `EFFECTIVE`, as long as such an event is in the audit period. That raises no alarm, since only a later period cures it.
+  An event that no longer says it after others did is `NOT_RECORDED`, which does.
 - **The population is every event**, dated by the time the publishing service gave it. No user can set that time.
 - **The dead-letter topic is the one thing the service sends to Kafka itself.** `IndependenceRules` allows it to one
   class, and Kafka's rights allow that topic and `banking.itgc.` only.
 - **Known limits.** What Kafka lost together with its topics, as every update did before it had a volume (ADR-0025),
-  leaves no trace in the offsets. A transfer without a checker is no finding, although it may have been above the approval
-  threshold: the amount is not kept. Two accounts of one person look like two people; ITGC-AR-01 looks for those. The
-  evidence has no end of its retention yet: it holds user ids, and the audit period decides how much of it is needed.
+  leaves no trace in the offsets. Whether a transfer needed a checker is transfer-service's own word: thresholds that
+  are wrong, or applied wrongly, are not found here, only which version was applied. Two accounts of one person look
+  like two people; ITGC-AR-01 looks for those. The evidence has no end of its retention yet: it holds user ids, and the
+  audit period decides how much of it is needed.
 
 ### ITGC-DAT-01: deleted when due, and not before
 

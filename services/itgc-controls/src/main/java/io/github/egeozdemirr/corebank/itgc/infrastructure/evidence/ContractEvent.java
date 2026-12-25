@@ -94,6 +94,19 @@ final class ContractEvent {
         return node.asBoolean();
     }
 
+    /** Empty if an optional field is null or missing, as in events from before the field. */
+    Optional<Boolean> flagIfSaid(String field) {
+        return isSaid(field) ? Optional.of(flag(field)) : Optional.empty();
+    }
+
+    Optional<Integer> numberIfSaid(String field) {
+        return isSaid(field) ? Optional.of(positiveNumber(field)) : Optional.empty();
+    }
+
+    private boolean isSaid(String field) {
+        return has(field) && !at(field).isNull();
+    }
+
     int positiveNumber(String field) {
         int number = at(field).asInt(0);
         if (number <= 0) {

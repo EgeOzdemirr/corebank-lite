@@ -47,6 +47,8 @@ Context for AI assistants (and humans) working in this repository.
   into a transfer of that customer on the OPEN_BANKING channel (the customer API refuses that channel); only
   `PAYMENT_INITIATION` reaches it, every other gRPC call is refused, and the HTTP API refuses that role's tokens. The
   relaying client is recorded as `initiatingClientId` (transfer table and transfer events).
+  `corebank.transfer.policy.version` names the thresholds and limits in every transfer: changed values need the next
+  version, or the service does not start (`transfer_policy_version`).
 - `services/audit-service/`: consumes every catalog topic into an append-only SHA-256 hash chain (ADR-0010, ADR-0011);
   JDBC only, no JPA.
 - `services/notification-service/`: consumes the posted, failed and reversed transfer topics and notifies the holders
