@@ -5,11 +5,13 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureProposal;
-import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft.ReportedAlert;
+import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.CaseEvidence;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RegisteredRuleVersion;
+import io.github.egeozdemirr.corebank.evidence.PackFile;
+import io.github.egeozdemirr.corebank.evidence.PdfReport;
 import java.util.List;
 
 /**

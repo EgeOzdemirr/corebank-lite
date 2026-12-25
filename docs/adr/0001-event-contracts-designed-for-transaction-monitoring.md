@@ -198,3 +198,20 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   would have to know the amount and the thresholds of that day. `TransferRequested` always had `approvalRequired` and
   gets the version too. Both are additive and optional, so v1 stays. Null or absent means the event does not say, never
   false (ITGC-APP-01, ADR-0033).
+- **2026-12-26: evidence packs are the sixth library, `libs/evidence`.** Two services make packs: aml-monitor one per closed
+  case (ADR-0034), itgc-controls one per audit period (ADR-0033). The owner decided to move what they have in common into
+  a library before the second one is written, the encryption and the keys included. It qualifies under the rule of
+  2026-12-08 twice over: a mistake in the encryption shows what a pack is meant to hide, and a mistake in the manifest
+  makes evidence worthless years later, when nobody can make it again. An auditor also has one script and one set of
+  rules for both.
+
+  `libs/evidence` holds the archive with its manifest and `SHA256SUMS` (`EvidenceArchive`), the tables (`CsvTable`), the
+  reports (`PdfReport`), the encryption of a confidential file (`EncryptedFile`, with SonarCloud's exception for S3329
+  and its reason), the random key of such a file (`PackKey`) and the form in which it is stored (`KeySafe`, over
+  `libs/crypto`). It knows no service, no domain and no Spring (ArchUnit). Each service keeps what is in its pack, who
+  may ask for a key, the table its keys are in and the condition under which a row, and with it the key, may be deleted:
+  those differ, and each service's database enforces its own.
+
+  A service's domain still depends on nothing but the JDK, so its value objects for a key and a digest stay in the domain,
+  and only its infrastructure uses the library. The move changes no behaviour: packs have the same files and the same
+  manifest (`EvidenceArchiveTest` pins its form), and keys stored before it open as they did.

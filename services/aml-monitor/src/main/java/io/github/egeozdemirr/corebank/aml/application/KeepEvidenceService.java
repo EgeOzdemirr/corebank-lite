@@ -41,7 +41,7 @@ public class KeepEvidenceService {
     public void keep(AmlCase closed) {
         boolean kept = false;
         try {
-            PackKeys packKeys = PackKeys.random();
+            PackKeys packKeys = keys.generate();
             EvidencePack pack = format.pack(evidence.of(closed), packKeys);
             packs.add(pack);
             keys.add(closed.id(), packKeys);

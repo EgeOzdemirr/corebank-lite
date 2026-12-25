@@ -1,36 +1,35 @@
-package io.github.egeozdemirr.corebank.aml.infrastructure.evidence;
+package io.github.egeozdemirr.corebank.evidence;
 
-import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import java.nio.charset.StandardCharsets;
 
 /** One file of a pack. */
-final class PackFile {
+public final class PackFile {
 
     private final String path;
     private final byte[] content;
 
-    PackFile(String path, byte[] content) {
+    public PackFile(String path, byte[] content) {
         this.path = path;
         this.content = content.clone();
     }
 
-    static PackFile text(String path, String content) {
+    public static PackFile text(String path, String content) {
         return new PackFile(path, content.getBytes(StandardCharsets.UTF_8));
     }
 
-    String path() {
+    public String path() {
         return path;
     }
 
-    byte[] content() {
+    public byte[] content() {
         return content.clone();
     }
 
-    int size() {
+    public int size() {
         return content.length;
     }
 
-    Sha256Digest digest() {
-        return Sha256Digest.of(content);
+    public String sha256() {
+        return Sha256.hexOf(content);
     }
 }

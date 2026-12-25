@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.aml.infrastructure.evidence;
+package io.github.egeozdemirr.corebank.evidence;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /** A table as RFC 4180 writes it: comma separated, CRLF, and quotes where a value needs them. */
-final class CsvTable {
+public final class CsvTable {
 
     private static final String LINE_END = "\r\n";
     private static final String QUOTE = "\"";
@@ -14,12 +14,12 @@ final class CsvTable {
     private final int columns;
     private final List<String> lines = new ArrayList<>();
 
-    CsvTable(String... header) {
+    public CsvTable(String... header) {
         this.columns = header.length;
         row((Object[]) header);
     }
 
-    CsvTable row(Object... values) {
+    public CsvTable row(Object... values) {
         if (values.length != columns) {
             throw new IllegalArgumentException("a row has a value for each of the " + columns + " columns");
         }
@@ -27,7 +27,7 @@ final class CsvTable {
         return this;
     }
 
-    PackFile as(String path) {
+    public PackFile as(String path) {
         return PackFile.text(path, lines.stream().map(line -> line + LINE_END).collect(Collectors.joining()));
     }
 

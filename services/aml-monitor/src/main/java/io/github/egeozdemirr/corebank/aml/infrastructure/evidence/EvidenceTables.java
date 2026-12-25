@@ -8,6 +8,8 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.CaseEvidence;
 import io.github.egeozdemirr.corebank.aml.domain.sanctions.SanctionsMatch;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
+import io.github.egeozdemirr.corebank.evidence.CsvTable;
+import io.github.egeozdemirr.corebank.evidence.PackFile;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;

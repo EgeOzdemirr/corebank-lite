@@ -14,6 +14,9 @@ import java.util.Optional;
 /** The keys of the packs' encrypted parts, one per part, themselves stored encrypted (ADR-0034). */
 public interface EvidenceKeys {
 
+    /** New random keys for one pack; they are kept only once they are added. */
+    PackKeys generate();
+
     void add(CaseId id, PackKeys keys);
 
     /** @return empty once the key is destroyed, or if the pack never had one */

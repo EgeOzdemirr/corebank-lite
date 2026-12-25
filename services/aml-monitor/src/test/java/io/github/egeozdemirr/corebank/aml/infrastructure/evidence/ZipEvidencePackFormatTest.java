@@ -8,11 +8,11 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.CaseEvidence;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
-import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
-import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import io.github.egeozdemirr.corebank.aml.support.PackFiles;
 import io.github.egeozdemirr.corebank.aml.support.TestCasework;
 import io.github.egeozdemirr.corebank.aml.support.TestEvidence;
+import io.github.egeozdemirr.corebank.aml.support.TestPackKeys;
+import io.github.egeozdemirr.corebank.evidence.Sha256;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -34,7 +34,7 @@ class ZipEvidencePackFormatTest {
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final ZipEvidencePackFormat format = new ZipEvidencePackFormat(jsonMapper, REVISION);
     private final CaseEvidence reported = TestEvidence.of(ClosureOutcome.STR_DRAFTED, ClosureReason.LISTED_PARTY);
-    private final EvidencePack pack = format.pack(reported, PackKeys.random());
+    private final EvidencePack pack = format.pack(reported, TestPackKeys.random());
 
     @Test
     void theManifest_namesEveryFile_theBuildAndTheCase() {
@@ -46,7 +46,7 @@ class ZipEvidencePackFormatTest {
                 MANIFEST, "SHA256SUMS");
         assertThat(manifest.get("encryption").values()).extracting(file -> file.get("part").asString() + " "
                 + file.get("file").asString()).containsExactly("NOTES notes.json.enc", "PARTIES parties.json.enc");
-        assertThat(Sha256Digest.of(files.get(MANIFEST))).isEqualTo(pack.manifestDigest());
+        assertThat(Sha256.hexOf(files.get(MANIFEST))).isEqualTo(pack.manifestDigest().hex());
         assertThat(manifest.get("caseId").asString()).isEqualTo(reported.closedCase().id().toString());
         assertThat(manifest.get("caseVersion").asInt()).isEqualTo(reported.steps().size());
         assertThat(manifest.get("applicationRevision").asString()).isEqualTo(REVISION);
@@ -54,7 +54,7 @@ class ZipEvidencePackFormatTest {
         assertThat(manifest.get("files").values()).hasSize(files.size() - 2).allSatisfy(file -> {
             byte[] content = files.get(file.get("path").asString());
             assertThat(file.get("size").asInt()).isEqualTo(content.length);
-            assertThat(file.get("sha256").asString()).isEqualTo(Sha256Digest.of(content).hex());
+            assertThat(file.get("sha256").asString()).isEqualTo(Sha256.hexOf(content));
         });
         assertThat(PackFiles.text(files, "SHA256SUMS")).contains(pack.manifestDigest() + "  " + MANIFEST + "\n");
     }
@@ -88,7 +88,7 @@ class ZipEvidencePackFormatTest {
                 "R05", "SDN-1001", reported.alerts().getFirst().alert().transfers().getFirst().toString());
         assertThat(draft).contains(ReportDraft.NOTICE, reported.closedCase().id().toString());
         assertThat(PackFiles.of(format.pack(TestEvidence.of(ClosureOutcome.FALSE_POSITIVE,
-                ClosureReason.NOT_THE_LISTED_PARTY), PackKeys.random()))).doesNotContainKey("report-draft.pdf");
+                ClosureReason.NOT_THE_LISTED_PARTY), TestPackKeys.random()))).doesNotContainKey("report-draft.pdf");
     }
 
     /**
@@ -97,7 +97,7 @@ class ZipEvidencePackFormatTest {
     @Test
     void theSameEvidence_givesTheSameFiles_butForTheEncryptedOnes() {
         Map<String, byte[]> files = PackFiles.of(pack);
-        Map<String, byte[]> again = PackFiles.of(format.pack(reported, PackKeys.random()));
+        Map<String, byte[]> again = PackFiles.of(format.pack(reported, TestPackKeys.random()));
 
         assertThat(again.keySet()).isEqualTo(files.keySet());
         assertThat(files.keySet()).filteredOn(name -> !Arrays.equals(files.get(name), again.get(name)))
@@ -115,23 +115,6 @@ class ZipEvidencePackFormatTest {
                 TestCasework.TEXT, TestCasework.PARTIES.sourceIban().value(),
                 TestCasework.PARTIES.targetIban().value(), TestCasework.PARTIES.beneficiaryName().value()));
         assertThat(PackFiles.text(files, "report.txt")).contains(EncryptedFiles.NOTES, EncryptedFiles.PARTIES);
-    }
-
-    @Test
-    void aLongRecord_goesOnOverSeveralPages() throws IOException {
-        PdfReport report = new PdfReport();
-        for (int line = 1; line <= 150; line++) {
-            report.line("line " + line);
-        }
-        report.line("word ".repeat(40) + "end").line("x".repeat(250));
-
-        byte[] content = report.as("long.pdf", TestCasework.NOW).content();
-
-        try (PDDocument document = Loader.loadPDF(content)) {
-            assertThat(document.getNumberOfPages()).isEqualTo(3);
-        }
-        assertThat(pdfText(content)).contains("line 1\n", "line 150\n", "end\n");
-        assertThat(pdfText(content).chars().filter(character -> character == 'x').count()).isEqualTo(250);
     }
 
     private static String pdfText(byte[] content) throws IOException {

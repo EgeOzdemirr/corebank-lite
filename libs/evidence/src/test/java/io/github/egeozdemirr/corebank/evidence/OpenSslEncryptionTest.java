@@ -1,8 +1,7 @@
-package io.github.egeozdemirr.corebank.aml.infrastructure.evidence;
+package io.github.egeozdemirr.corebank.evidence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,7 +12,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The encryption of a pack's notes and parties, checked against the real openssl (ADR-0034). */
+/** The encryption of a pack's confidential files, checked against the real openssl (ADR-0034). */
 class OpenSslEncryptionTest {
 
     private static final String TEXT = "{\"action\":\"CLOSURE_PROPOSED\",\"note\":\"Amount 1000 explained\"}";
@@ -22,7 +21,7 @@ class OpenSslEncryptionTest {
     private static final int HEADER_BYTES = 16;
     private static final int MAGIC_BYTES = 8;
 
-    private final EvidenceKey key = EvidenceKey.random();
+    private final PackKey key = PackKey.random();
 
     @TempDir
     private Path directory;
@@ -59,7 +58,8 @@ class OpenSslEncryptionTest {
 
     /**
      * Why the manifest's digest and its record in the audit trail are needed: whoever changes the file chooses what it
-     * says, without the key, and openssl opens it without a word. VerifyEvidencePackScriptTest shows who notices.
+     * says, without the key, and openssl opens it without a word. aml-monitor's VerifyEvidencePackScriptTest shows who
+     * notices.
      */
     @Test
     void theEncryptionAlone_doesNotNoticeAChange() throws Exception {

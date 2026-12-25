@@ -1,6 +1,5 @@
-package io.github.egeozdemirr.corebank.aml.infrastructure.evidence;
+package io.github.egeozdemirr.corebank.evidence;
 
-import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -39,7 +38,7 @@ final class OpenSslEncryption {
      * the process list of whoever opens the file (ADR-0034, the owner's decision of 2026-12-23).
      */
     @SuppressWarnings("java:S3329")
-    static byte[] encrypt(byte[] plaintext, EvidenceKey key) {
+    static byte[] encrypt(byte[] plaintext, PackKey key) {
         byte[] salt = new byte[SALT_BYTES];
         RANDOM.nextBytes(salt);
         try {
@@ -55,7 +54,7 @@ final class OpenSslEncryption {
         }
     }
 
-    private static byte[] derive(EvidenceKey key, byte[] salt) throws GeneralSecurityException {
+    private static byte[] derive(PackKey key, byte[] salt) throws GeneralSecurityException {
         PBEKeySpec specification = new PBEKeySpec(key.hex().toCharArray(), salt, ITERATIONS,
                 (KEY_BYTES + IV_BYTES) * Byte.SIZE);
         try {
