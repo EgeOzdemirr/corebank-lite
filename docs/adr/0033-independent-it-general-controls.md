@@ -438,8 +438,7 @@ no amount, IBAN, name or free text. Both tables are append-only.
 - **Known limits.** What Kafka lost together with its topics, as every update did before it had a volume (ADR-0025),
   leaves no trace in the offsets. Whether a transfer needed a checker is transfer-service's own word: thresholds that
   are wrong, or applied wrongly, are not found here, only which version was applied. Two accounts of one person look
-  like two people; ITGC-AR-01 looks for those. The evidence has no end of its retention yet: it holds user ids, and the
-  audit period decides how much of it is needed.
+  like two people; ITGC-AR-01 looks for those.
 
 ### ITGC-DAT-01: deleted when due, and not before
 
@@ -488,6 +487,34 @@ The first acceptance covers the pull requests since #56, the first one SonarClou
 whose branch was older than the analysis, had no quality gate that anybody could verify, so these 56 stay `OPEN`, and so
 does the first commit, which had no pull request. The control found #57, not the author of this record. All 57 are from
 before the audit period, so they are reported there and do not count against it.
+
+### The controls' own records are kept for 8 years
+
+A control finds breaches in what others keep, so what it keeps itself needs an end too. It holds data about staff:
+logins and user ids, employee numbers, titles and roles, who asked for, checked or decided what, and the reasons
+reviewers wrote. Of customers it holds logins and user ids, as holders of an account and as those who asked for a
+transfer. No field holds a name, an IBAN or a TCKN; a reviewer's reason is free text.
+
+| Record | Kept until |
+| --- | --- |
+| A run with its findings, accepted findings, sample, evidence and tests without an answer | 8 years after the run finished |
+| An access review with its accounts and decisions | 8 years after its last decision, or after its opening if nobody decided |
+| What the controls keep of events: decisions on transfers, reversals and cases, and events nobody could test | 8 years after it happened |
+| The decisions and deletions ITGC-DAT-01 compares | 8 years after the deletion: without its decision, a deletion in time would look like one nobody decided on |
+| Versions of the matrix and of the audit period | For good: they name no person, and older runs are read by them |
+
+- **Why 8 years.** It is the period of the case records (ADR-0034), so that a decision and the evidence that somebody
+  independent checked it end together. It is the owner's decision, not a period a law sets for these records.
+- **Legal confirmation is pending.** The records identify employees, also after they left. Whether 8 years is proportionate
+  for staff data under KVKK (Law No. 6698, art. 4 and 7), on what ground of art. 5 it rests, and what staff are told
+  about it, is for the bank's legal and data protection functions to confirm before real staff data enters the system.
+  The customers' user ids belong in the same question. Everything in this repository is synthetic.
+- **Nothing deletes them yet.** The tables refuse every deletion, and the first record is due in December 2034. The job is
+  a step of its own in the plan: one guarded way out of the append-only tables, as aml-monitor has (ADR-0034), an event
+  for every deletion, and ITGC-DAT-01 tests this service's own deletions like the monitoring's. That last part is a
+  self-review, which the report has to say.
+- **The audit trail keeps its events about the runs** (`ItgcControlRunCompleted`, `AccessReviewChanged`) under ADR-0011:
+  ids, verdicts and counts, never a login, a role or a reason.
 
 ## Options considered
 
