@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.itgc.support;
 
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -15,6 +16,7 @@ public final class TestEvents {
     public static final String BENEFICIARY = "Zeynep Sentetik";
     private static final String ACCOUNT = "11111111-1111-4111-8111-111111111111";
 
+    private static final String RETENTION_JOB = "system:aml-case-retention";
     private static final int PARTITION = 2;
     private static final long OFFSET = 5;
 
@@ -45,11 +47,45 @@ public final class TestEvents {
 
     /** The second step, which closes it at once. */
     public static String caseClosed(UUID caseId, String proposer, String approver) {
-        return envelope("AmlCaseChanged", approver, """
+        return caseClosed(caseId, proposer, approver, Instant.parse(OCCURRED_AT));
+    }
+
+    public static String caseClosed(UUID caseId, String proposer, String approver, Instant closedAt) {
+        return envelope("AmlCaseChanged", approver, closedAt, """
                 "caseId": "%s", "accountId": "%s", "customerId": null, "version": 2, "action": "CLOSED",
                 "status": "CLOSED", "alertIds": [], "reasonCode": "EXPECTED_ACTIVITY", "openedBy": "opener",
                 "assignedTo": "%s", "outcome": "FALSE_POSITIVE", "proposedBy": "%s", "closedBy": "%s\""""
                 .formatted(caseId, ACCOUNT, proposer, proposer, approver));
+    }
+
+    /** An analyst dismissed an alert, and no supervisor has to review it. */
+    public static String alertDismissed(UUID alertId, Instant dismissedAt) {
+        return envelope("AmlAlertTriaged", "analyst", dismissedAt, """
+                "alertId": "%s", "accountId": "%s", "decision": "DISMISSED", "reasonCode": "EXPECTED_ACTIVITY",
+                "sampledForReview": false, "dismissedBy": "analyst", "dismissedAt": "%s", "reviewedBy": null,
+                "reviewedAt": null""".formatted(alertId, ACCOUNT, dismissedAt));
+    }
+
+    public static String caseRecordDeleted(UUID caseId, Instant decidedAt, Instant deletedAt) {
+        return recordDeleted("CASE", "\"" + caseId + "\"", "null", decidedAt, deletedAt);
+    }
+
+    public static String dismissalRecordDeleted(UUID alertId, Instant decidedAt, Instant deletedAt) {
+        return recordDeleted("DISMISSED_ALERT", "null", "\"" + alertId + "\"", decidedAt, deletedAt);
+    }
+
+    /** The key of one part, NOTES or PARTIES, of a false positive's evidence pack. */
+    public static String keyDestroyed(UUID caseId, String part, Instant closedAt, Instant destroyedAt) {
+        return envelope("AmlEvidenceKeyDestroyed", RETENTION_JOB, destroyedAt, """
+                "caseId": "%s", "accountId": "%s", "part": "%s", "outcome": "FALSE_POSITIVE", "closedAt": "%s",
+                "destroyedAt": "%s\"""".formatted(caseId, ACCOUNT, part, closedAt, destroyedAt));
+    }
+
+    private static String recordDeleted(String type, String caseId, String alertId, Instant decidedAt,
+                                        Instant deletedAt) {
+        return envelope("AmlCaseRecordDeleted", RETENTION_JOB, deletedAt, """
+                "recordType": "%s", "caseId": %s, "alertId": %s, "accountId": "%s", "decidedAt": "%s",
+                "deletedAt": "%s\"""".formatted(type, caseId, alertId, ACCOUNT, decidedAt, deletedAt));
     }
 
     /** The event as a consumer gets it, somewhere in its topic. */
@@ -70,9 +106,13 @@ public final class TestEvents {
     }
 
     private static String envelope(String type, String actor, String payload) {
+        return envelope(type, actor, Instant.parse(OCCURRED_AT), payload);
+    }
+
+    private static String envelope(String type, String actor, Instant occurredAt, String payload) {
         return """
                 {"eventId": "%s", "eventType": "%s", "schemaVersion": 1, "occurredAt": "%s", "correlationId": "%s",
                  "actorUserId": "%s", "payload": {%s}}"""
-                .formatted(UUID.randomUUID(), type, OCCURRED_AT, UUID.randomUUID(), actor, payload);
+                .formatted(UUID.randomUUID(), type, occurredAt, UUID.randomUUID(), actor, payload);
     }
 }
