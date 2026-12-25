@@ -3,12 +3,17 @@ package io.github.egeozdemirr.corebank.itgc.infrastructure.scheduling;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 
+import io.github.egeozdemirr.corebank.itgc.application.ChangeHistory;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRunSummary;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRuns;
 import io.github.egeozdemirr.corebank.itgc.application.ItgcControl;
 import io.github.egeozdemirr.corebank.itgc.application.LoginRecords;
 import io.github.egeozdemirr.corebank.itgc.application.PeopleDirectory;
 import io.github.egeozdemirr.corebank.itgc.application.UserDirectory;
+import io.github.egeozdemirr.corebank.itgc.domain.change.BranchProtection;
+import io.github.egeozdemirr.corebank.itgc.domain.change.BranchRule;
+import io.github.egeozdemirr.corebank.itgc.domain.change.ChangePolicy;
+import io.github.egeozdemirr.corebank.itgc.domain.change.RequiredCheck;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
@@ -18,6 +23,8 @@ import io.github.egeozdemirr.corebank.itgc.support.TestRuns;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -55,6 +62,12 @@ class ControlSchedulerIT {
 
     @MockitoBean
     private LoginRecords logins;
+
+    @MockitoBean
+    private ChangeHistory history;
+
+    @Autowired
+    private ChangePolicy policy;
 
     @Test
     void everyControlHasAJobOfItsOwn() {
@@ -103,8 +116,42 @@ class ControlSchedulerIT {
                 .containsOnly(ControlOutcome.SOURCE_UNAVAILABLE);
     }
 
+    /**
+     * Who may bypass the branch's rules stays unseen for good, which is no alarm; a missing or expired token is one,
+     * because somebody can replace it.
+     */
+    @Test
+    void whatNobodyCanChange_isNoAlarm_andAMissingTokenIsOne() {
+        ItgcControl changes = control(new ControlId("ITGC-CM-01"));
+        given(history.changes()).willReturn(List.of());
+        given(history.protection()).willReturn(asDeclared());
+
+        scheduler.runLocked(changes);
+        assertThat(finished("itgc-cm-01", "success")).isOne();
+        assertThat(finished("itgc-cm-01", "failure")).isZero();
+
+        jdbc.sql("UPDATE shedlock SET lock_until = now() AT TIME ZONE 'utc' - INTERVAL '1 hour'").update();
+        given(history.changes()).willThrow(new SourceUnavailableException(UnavailableReason.NO_TOKEN));
+        scheduler.runLocked(changes);
+        assertThat(finished("itgc-cm-01", "failure")).isOne();
+
+        assertThat(runs.latest(changes.definition().id(), 2)).extracting(ControlRunSummary::unavailableReason)
+                .containsExactly(UnavailableReason.NO_TOKEN, UnavailableReason.NEEDS_WRITE_ACCESS);
+        assertThat(meters.get("corebank.itgc.source.token.expiry").tag("source", "github").gauge().value()).isNaN();
+    }
+
+    private BranchProtection asDeclared() {
+        return new BranchProtection(
+                policy.branchRules().stream().map(rule -> new BranchRule(rule, Map.of())).toList(),
+                policy.requiredChecks().stream().map(RequiredCheck::name).collect(Collectors.toSet()));
+    }
+
     private long finished(String outcome) {
-        return meters.get("corebank.jobs.run").tags("task", "itgc-ar-01", "outcome", outcome).timer().count();
+        return finished("itgc-ar-01", outcome);
+    }
+
+    private long finished(String task, String outcome) {
+        return meters.get("corebank.jobs.run").tags("task", task, "outcome", outcome).timer().count();
     }
 
     private ItgcControl sodControl() {

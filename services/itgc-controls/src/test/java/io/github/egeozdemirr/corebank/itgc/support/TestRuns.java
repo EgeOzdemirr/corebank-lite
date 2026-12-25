@@ -60,7 +60,11 @@ public final class TestRuns {
     }
 
     public static ControlRun withoutSource(ControlId control, Instant finishedAt) {
-        return run(control, finishedAt, new ControlResult.SourceUnavailable(UnavailableReason.NO_ANSWER));
+        return withoutSource(control, finishedAt, UnavailableReason.NO_ANSWER);
+    }
+
+    public static ControlRun withoutSource(ControlId control, Instant finishedAt, UnavailableReason reason) {
+        return run(control, finishedAt, new ControlResult.SourceUnavailable(reason));
     }
 
     private static ControlRun run(ControlId control, Instant finishedAt, ControlResult result) {

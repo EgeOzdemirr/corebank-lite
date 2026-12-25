@@ -62,7 +62,7 @@ class OutboxControlRunEvents implements ControlRunEvents {
                 .withBasis(run.control().basis())
                 .withOutcome(Outcome.valueOf(run.outcome().name()))
                 .withUnavailableReason(run.result().unavailableReason()
-                        .map(reason -> UnavailableReason.valueOf(reason.name())).orElse(null))
+                        .map(reason -> UnavailableReason.valueOf(reason.announcedAs().name())).orElse(null))
                 .withStartedAt(run.startedAt())
                 .withFinishedAt(run.finishedAt());
         return switch (run.result()) {
