@@ -61,6 +61,12 @@ replays into 409s or state errors, and approvals and rejections would lose their
 after the response was decided, the response stands, the record stays IN_PROGRESS until its lease ends, and an ERROR
 line is logged.
 
+**Connected before the first request** (2026-12-26). The first connection of a cold service loads the TLS and client
+classes. It took 0.14 s on a fast machine, 0.8 s on a slowed one and later requests 1 to 5 ms, so on a busy machine the
+first transfer after a start could get a 503 although Redis was up. transfer-service therefore connects while it
+starts, before its web server takes requests (`RedisConnectionAtStartup`). Without Redis it logs a WARN and starts all
+the same: reads need no Redis.
+
 ### Layer 2: the database, for creation
 
 `transfer.idempotency_key` with a unique index on `(maker_user_id, idempotency_key)`. A second transfer with the same

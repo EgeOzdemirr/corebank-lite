@@ -1907,3 +1907,9 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   written the same way would have passed, and in the real stack every transfer would have gone to the dead-letter topic.
   **Found by** the AI opening the contract before writing the tests' events. The integration test now checks each of its
   events against the published schema before it sends it, and the end-to-end test looks for a real transfer.
+- **The first request paid for the connection (P4, 2026-12-26).** Since week 2 transfer-service gave Redis one second and
+  connected on the first request; nobody had asked how long a cold first connection takes. **Caught by** the end-to-end
+  tests on `main`, once in months of runs: the first transfer got a 503 although Redis was up. The log that would have
+  proved it was gone, because a later test had replaced the container, so the cause was measured instead (0.14 s on a
+  fast machine, 0.8 s on a slowed one, then 1 to 5 ms). The service connects while it starts now, and the end-to-end
+  tests keep the log of every container they kill.
