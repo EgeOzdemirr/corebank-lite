@@ -81,21 +81,15 @@ jobs:
         run: for dashboard in infra/grafana/dashboards/*.json; do python3 -m json.tool "$dashboard" > /dev/null; done
 
   # The Kubernetes manifests (ADR-0027): the base and the kind overlay rendered by kustomize, then checked against the
-  # schemas of the Kubernetes version kind's node runs (infra/k8s/kind/cluster.yaml); unknown fields are errors. The
-  # whole system runs on a cluster locally only (scripts/kind-up.sh). No Maven, so no cache.
+  # schemas in infra/k8s/schemas, so without a download. The whole system runs on a cluster locally only
+  # (scripts/kind-up.sh). No Maven, so no cache.
   kubernetes:
     name: Kubernetes manifests (kubeconform)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - name: Render and validate the base and the kind overlay
-        run: |
-          for kustomization in base base/kafka overlays/kind/infrastructure overlays/kind; do
-            echo "::group::$kustomization"
-            docker run --rm -v "$PWD/infra/k8s:/k8s:ro" registry.k8s.io/kubectl:v1.36.1 kustomize "/k8s/$kustomization" \
-              | docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary -kubernetes-version 1.37.0 -
-            echo "::endgroup::"
-          done
+        run: scripts/check-k8s-manifests.sh
 
   # Kafka's StatefulSet alone on a kind cluster of its own (ADR-0025, ADR-0027): what it held must outlive its pod. The
   # runner image brings kind and kubectl. No Maven, so no cache.
