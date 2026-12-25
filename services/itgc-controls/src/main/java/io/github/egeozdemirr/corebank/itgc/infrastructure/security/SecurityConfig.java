@@ -12,8 +12,9 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Who may call which part of the ITGC API (ADR-0033): the control reviewer and auditors read the segregation of
- * duties matrix, the controls' runs, their findings and the access reviews; only the reviewer opens a review and
- * decides in it. The staff the controls look at read nothing here, and only a person has a role here
+ * duties matrix, the controls' runs, their findings and the access reviews; only the reviewer opens a review. The
+ * reviewer decides in it, and information security on the reviewers' own access; which account is whose to decide on is
+ * the domain's rule. The staff the controls look at read nothing here, and only a person has a role here
  * ({@link StaffTokenConverter}). Tokens must name itgc-controls in their audience and a user (libs/security); the
  * gateway checks only that a token is valid. Anything not listed is denied.
  */
@@ -35,11 +36,14 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(HttpMethod.GET, SOD_MATRIX, CONTROL_RUNS, CONTROL_RUN, FINDINGS,
-                                ACCESS_REVIEWS, ACCESS_REVIEW)
+                        .requestMatchers(HttpMethod.GET, SOD_MATRIX, CONTROL_RUNS, CONTROL_RUN, FINDINGS)
                         .hasAnyAuthority(Roles.ITGC_REVIEWER, Roles.AUDIT_READ)
-                        .requestMatchers(HttpMethod.POST, ACCESS_REVIEWS, ACCESS_DECISION)
+                        .requestMatchers(HttpMethod.GET, ACCESS_REVIEWS, ACCESS_REVIEW)
+                        .hasAnyAuthority(Roles.ITGC_REVIEWER, Roles.INFOSEC_OFFICER, Roles.AUDIT_READ)
+                        .requestMatchers(HttpMethod.POST, ACCESS_REVIEWS)
                         .hasAuthority(Roles.ITGC_REVIEWER)
+                        .requestMatchers(HttpMethod.POST, ACCESS_DECISION)
+                        .hasAnyAuthority(Roles.ITGC_REVIEWER, Roles.INFOSEC_OFFICER)
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(new StaffTokenConverter()))

@@ -223,8 +223,9 @@ audience (the command-line client's do). So far it serves, for `ITGC_REVIEWER` a
 recent role change) and `GET /api/v1/itgc/findings`
 (every finding, `OPEN` or `RESOLVED`). Access reviews are under `/api/v1/itgc/access-reviews`: the latest ones and
 `/{id}`, one with its accounts and decisions, for both roles; `POST` on the first opens a review and
-`POST /{id}/accounts/{accountId}/decision` decides on one account, for `ITGC_REVIEWER` only and never on one's own
-access (403 `OWN_ACCESS`). A token without a login session gets 403 everywhere.
+`POST /{id}/accounts/{accountId}/decision` decides on one account, never on one's own access (403 `OWN_ACCESS`).
+`ITGC_REVIEWER` opens reviews and decides on everybody but the reviewers; `INFOSEC_OFFICER` reads the reviews and
+decides on the reviewers only (403 `INDEPENDENT_APPROVAL_REQUIRED`, `CONTROL_REVIEWER_REQUIRED`). A token without a login session gets 403 everywhere.
 
 **Realm roles** (ADR-0012), fixed names, conflicting roles never on one person:
 
@@ -242,10 +243,12 @@ access (403 `OWN_ACCESS`). A token without a login session gets 403 everywhere.
 | `AML_ANALYST` | P4 staff: reads alerts and risk scores, triages alerts, works cases (`amlanalyst1`, `amlanalyst2`) |
 | `AML_SUPERVISOR` | P4 staff: approves what an analyst proposes (`amlsupervisor1`); never also an analyst or a transfer role |
 | `ITGC_REVIEWER` | P4 staff: reads the IT general controls and decides in access reviews, never on their own access (`itgcreviewer1`, `itgcreviewer2`); never also `USER_ADMIN` or an AML role (ADR-0033) |
+| `INFOSEC_OFFICER` | Staff: information security, decides on the control reviewers' own access in access reviews and nothing else (`infosecofficer1`, `infosecofficer2`); never also `ITGC_REVIEWER`, `USER_ADMIN` or an AML role (ADR-0033) |
 
 The AML staff log in with `COREBANK_AML_USER_PASSWORD`, not the demo password, so that P1's demo password does not
-open transaction monitoring, and the reviewer with `COREBANK_ITGC_USER_PASSWORD`. `RealmExportE2EIT` keeps the roles
-that conflict apart.
+open transaction monitoring, the reviewers with `COREBANK_ITGC_USER_PASSWORD` and the information security
+officers, who approve them, with `COREBANK_INFOSEC_USER_PASSWORD`. `RealmExportE2EIT` keeps the roles that conflict
+apart.
 
 Keycloak records logins and admin events (who changed which user or role) for P4's access reviews; they are in
 Keycloak, not in Kafka or the audit trail (ADR-0012).

@@ -50,6 +50,8 @@ class ItgcControlsE2EIT {
     private static final String ACCESS = "ITGC-AR-01";
     private static final String NOT_REMOVED = "REVIEWED_ACCESS_NOT_REMOVED";
     private static final String OTHER_REVIEWER = "itgcreviewer2";
+    private static final String SECURITY_OFFICER = "infosecofficer1";
+    private static final String RECIPROCAL_APPROVAL = "RECIPROCAL_APPROVAL";
     private static final String PRIVILEGED_ACCOUNTS = "ITGC-AR-02";
     /** Longer than CONTROL_RAN: logins must have been on record for a minute before anybody can be called unused. */
     private static final Duration LOGINS_OBSERVED = Duration.ofSeconds(150);
@@ -250,7 +252,8 @@ class ItgcControlsE2EIT {
     }
 
     /**
-     * The access review through the gateway: nobody decides on their own access, a colleague does. A removal is a
+     * The access review through the gateway: nobody decides on their own access, nor one reviewer on
+     * the other's: information security does. A removal is a
      * recommendation, so the account keeps its role until an administrator acts, and ITGC-AR-01 says so meanwhile. The
      * audit trail learns who decided, not why.
      */
@@ -260,15 +263,15 @@ class ItgcControlsE2EIT {
         try (TemporaryPerson person = TemporaryPerson.holding(ENVIRONMENT, "AUDIT_READ")) {
             login = person.login();
             assertThat(CLIENT.openAccessReviewAs("auditor1").status()).as("auditors only read").isEqualTo(FORBIDDEN);
-            Response opened = CLIENT.openAccessReviewAs(REVIEWER);
-            assertThat(opened.status()).as(opened.body().toString()).isEqualTo(CREATED);
-            String review = opened.body().path("id").asString();
+            String review = openAccessReview();
 
             Response own = CLIENT.decideOnAccessAs(REVIEWER, review, CLIENT.userId(REVIEWER), "KEEP");
             assertThat(own.status()).isEqualTo(FORBIDDEN);
             assertThat(own.body().path("errorCode").asString()).isEqualTo("OWN_ACCESS");
-            assertThat(CLIENT.decideOnAccessAs(OTHER_REVIEWER, review, CLIENT.userId(REVIEWER), "KEEP").status())
-                    .isEqualTo(CREATED);
+            Response colleague = CLIENT.decideOnAccessAs(OTHER_REVIEWER, review, CLIENT.userId(REVIEWER), "KEEP");
+            assertThat(colleague.status()).isEqualTo(FORBIDDEN);
+            assertThat(colleague.body().path("errorCode").asString()).isEqualTo("INDEPENDENT_APPROVAL_REQUIRED");
+            keep(SECURITY_OFFICER, review, REVIEWER);
             assertThat(CLIENT.decideOnAccessAs(REVIEWER, review, person.id(), "REMOVE").status()).isEqualTo(CREATED);
 
             assertThat(CLIENT.accessReviewAs("auditor1", review).body().path("accounts").valueStream()
@@ -287,6 +290,34 @@ class ItgcControlsE2EIT {
                 .filter(finding -> NOT_REMOVED.equals(finding.path("code").asString()))
                 .filter(finding -> login.equals(finding.path("subjectName").asString()))
                 .map(finding -> finding.path("state").asString())).containsExactly("RESOLVED"));
+    }
+
+    /**
+     * Information security approves a reviewer, who approves them in return: ITGC-AR-01 reports both, until another
+     * officer decides on the reviewer.
+     */
+    @Test
+    void twoPeopleWhoApproveEachOther_areAFindingUntilSomebodyElseDecides() {
+        List<ExpectedFinding> both = Stream.of(REVIEWER, SECURITY_OFFICER)
+                .map(login -> new ExpectedFinding(ACCESS, RECIPROCAL_APPROVAL, login)).toList();
+        String review = openAccessReview();
+        keep(SECURITY_OFFICER, review, REVIEWER);
+        keep(REVIEWER, review, SECURITY_OFFICER);
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(openFindings()).containsAll(both));
+
+        keep("infosecofficer2", openAccessReview(), REVIEWER);
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(openFindings()).doesNotContainAnyElementsOf(both));
+    }
+
+    private static String openAccessReview() {
+        Response opened = CLIENT.openAccessReviewAs(REVIEWER);
+        assertThat(opened.status()).as(opened.body().toString()).isEqualTo(CREATED);
+        return opened.body().path("id").asString();
+    }
+
+    private static void keep(String reviewer, String review, String login) {
+        Response decision = CLIENT.decideOnAccessAs(reviewer, review, CLIENT.userId(login), "KEEP");
+        assertThat(decision.status()).as(decision.body().toString()).isEqualTo(CREATED);
     }
 
     /** It sees who holds a management role, by the realm's own permission, and nothing else of any client. */
@@ -327,9 +358,9 @@ class ItgcControlsE2EIT {
                         finding.path("code").asString(), finding.path("subjectName").asString())).toList();
     }
 
-    /** Neither the AML staff nor the reviewer reads the user directory; only the service's client does (K12). */
+    /** No staff reads the user directory; only the service's client does (K12). */
     @ParameterizedTest
-    @ValueSource(strings = {REVIEWER, "amlanalyst1", "amlsupervisor1", "auditor1"})
+    @ValueSource(strings = {REVIEWER, SECURITY_OFFICER, "amlanalyst1", "amlsupervisor1", "auditor1"})
     void noStaffTokenReadsTheUsersInKeycloak(String username) {
         assertThat(CLIENT.readRealmAs(username, "/users").status()).isEqualTo(UNAUTHORIZED);
     }

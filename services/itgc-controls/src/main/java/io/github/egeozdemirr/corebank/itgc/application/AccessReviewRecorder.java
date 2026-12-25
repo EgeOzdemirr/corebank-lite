@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.itgc.application;
 import io.github.egeozdemirr.corebank.itgc.domain.review.AccessDecision;
 import io.github.egeozdemirr.corebank.itgc.domain.review.AccessReview;
 import io.github.egeozdemirr.corebank.itgc.domain.review.AccessReviewException;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,11 +26,15 @@ public class AccessReviewRecorder {
         events.opened(review);
     }
 
-    /** One decision at a time in a review, so two reviewers cannot decide on the same account. */
+    /**
+     * One decision at a time in a review, so two reviewers cannot decide on the same account.
+     *
+     * @param rolesNow the realm roles of whoever decides
+     */
     @Transactional
-    public void decide(UUID reviewId, AccessDecision decision) {
+    public void decide(UUID reviewId, AccessDecision decision, Set<String> rolesNow) {
         AccessReview decided = reviews.findForDecision(reviewId)
-                .orElseThrow(() -> AccessReviewException.noSuchReview(reviewId)).decide(decision);
+                .orElseThrow(() -> AccessReviewException.noSuchReview(reviewId)).decide(decision, rolesNow);
         reviews.addDecision(reviewId, decision);
         events.decided(decided, decision);
     }

@@ -6,12 +6,14 @@ import io.github.egeozdemirr.corebank.itgc.application.AccessReviews;
 import io.github.egeozdemirr.corebank.itgc.domain.review.AccessDecision;
 import io.github.egeozdemirr.corebank.itgc.domain.review.AccessReview;
 import io.github.egeozdemirr.corebank.itgc.domain.review.RecommendedRemoval;
+import io.github.egeozdemirr.corebank.itgc.domain.review.StandingApproval;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /** The reviews in memory, and the steps announced about them. */
 public final class InMemoryAccessReviews implements AccessReviews, AccessReviewEvents {
@@ -19,6 +21,7 @@ public final class InMemoryAccessReviews implements AccessReviews, AccessReviewE
     private final Map<UUID, AccessReview> reviews = new LinkedHashMap<>();
     private final List<AccessReview> announced = new ArrayList<>();
     private final List<RecommendedRemoval> removals = new ArrayList<>();
+    private final List<StandingApproval> approvals = new ArrayList<>();
 
     @Override
     public void add(AccessReview review) {
@@ -27,7 +30,9 @@ public final class InMemoryAccessReviews implements AccessReviews, AccessReviewE
 
     @Override
     public void addDecision(UUID reviewId, AccessDecision decision) {
-        reviews.computeIfPresent(reviewId, (id, review) -> review.decide(decision));
+        reviews.computeIfPresent(reviewId, (id, review) -> new AccessReview(id, review.openedBy(),
+                review.openedAt(), review.accounts(),
+                Stream.concat(review.decisions().stream(), Stream.of(decision)).toList(), review.superseded()));
     }
 
     @Override
@@ -50,6 +55,15 @@ public final class InMemoryAccessReviews implements AccessReviews, AccessReviewE
     @Override
     public List<RecommendedRemoval> recommendedRemovals() {
         return List.copyOf(removals);
+    }
+
+    @Override
+    public List<StandingApproval> standingApprovals() {
+        return List.copyOf(approvals);
+    }
+
+    public void approve(StandingApproval approval) {
+        approvals.add(approval);
     }
 
     public void recommend(RecommendedRemoval removal) {

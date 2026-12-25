@@ -1,13 +1,16 @@
 package io.github.egeozdemirr.corebank.itgc.api;
 
 import io.github.egeozdemirr.corebank.itgc.application.AccessReviewService;
+import io.github.egeozdemirr.corebank.itgc.application.Reviewer;
 import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewReason;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,7 +20,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The access review campaign (ADR-0033): reviewers open it and decide; auditors read it. */
+/**
+ * The access review campaign (ADR-0033): reviewers open it and decide, information security on the reviewers' own
+ * access; auditors read it.
+ */
 @RestController
 @RequestMapping("/api/v1/itgc/access-reviews")
 class AccessReviewController {
@@ -54,6 +60,11 @@ class AccessReviewController {
     AccessDecisionResponse decide(@PathVariable UUID id, @PathVariable String accountId,
                                   @Valid @RequestBody AccessDecisionRequest request, Authentication reviewer) {
         return AccessDecisionResponse.from(reviews.decide(id, accountId, request.verdict(),
-                new ReviewReason(request.reason()), reviewer.getName()));
+                new ReviewReason(request.reason()), reviewerOf(reviewer)));
+    }
+
+    private static Reviewer reviewerOf(Authentication token) {
+        return new Reviewer(token.getName(), token.getAuthorities().stream().map(GrantedAuthority::getAuthority)
+                .collect(Collectors.toUnmodifiableSet()));
     }
 }

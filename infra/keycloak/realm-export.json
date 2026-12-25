@@ -100,6 +100,12 @@
         "clientRole": false
       },
       {
+        "name": "INFOSEC_OFFICER",
+        "description": "Information security officer: decides on the control reviewers' own access in an access review (ADR-0033). Never reviews the controls, administers users nor works AML cases.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
         "name": "LEDGER_POSTING",
         "description": "Service only: the internal gRPC ledger API of account-service. Never a person.",
         "composite": false,
@@ -1121,6 +1127,44 @@
       "realmRoles": [
         "default-roles-corebank",
         "ITGC_REVIEWER"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000014",
+      "username": "infosecofficer1",
+      "email": "infosecofficer1@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_INFOSEC_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "INFOSEC_OFFICER"
+      ],
+      "groups": []
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000015",
+      "username": "infosecofficer2",
+      "email": "infosecofficer2@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_INFOSEC_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "INFOSEC_OFFICER"
       ],
       "groups": []
     },

@@ -14,6 +14,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -41,6 +43,7 @@ class RealmExportE2EIT {
     private static final String AML_ANALYST = "AML_ANALYST";
     private static final String AML_SUPERVISOR = "AML_SUPERVISOR";
     private static final String ITGC_REVIEWER = "ITGC_REVIEWER";
+    private static final String INFOSEC_OFFICER = "INFOSEC_OFFICER";
     private static final String ITGC_COLLECTOR = "ITGC_COLLECTOR";
     private static final String ITGC_CONTROLS = "itgc-controls";
     private static final String REALM_MANAGEMENT = "realm-management";
@@ -58,13 +61,14 @@ class RealmExportE2EIT {
     /** Every role of the realm except Keycloak's own defaults (default-roles-corebank, offline_access, ...). */
     private static final Set<String> BUSINESS_ROLES = Set.of(TRANSFER_CREATE, TRANSFER_APPROVE, TRANSFER_REVERSE,
             ACCOUNT_ADMIN, USER_ADMIN, AUDIT_READ, LEDGER_POSTING, ACCOUNT_LOOKUP, PAYMENT_INITIATION, OB_TPP,
-            AML_ANALYST, AML_SUPERVISOR, ITGC_REVIEWER, ITGC_COLLECTOR);
+            AML_ANALYST, AML_SUPERVISOR, ITGC_REVIEWER, INFOSEC_OFFICER, ITGC_COLLECTOR);
 
     /**
      * Pairs one person must never hold together (segregation of duties): who proposes never approves, and whoever
      * moves money never monitors it (ADR-0028), and whoever reviews the controls neither administers users nor works
-     * AML cases (ADR-0033). {@link ItgcControlsE2EIT} keeps them equal to itgc-controls' matrix. P4's access review
-     * adds users that break them on purpose, outside this file (K13).
+     * AML cases, and whoever approves the reviewers' access is none of these (ADR-0033). {@link ItgcControlsE2EIT}
+     * keeps them equal to itgc-controls' matrix. P4's access review adds users that break them on purpose, outside this
+     * file (K13).
      */
     static final List<Set<String>> CONFLICTING_ROLES = List.of(
             Set.of(TRANSFER_CREATE, TRANSFER_APPROVE),
@@ -75,11 +79,14 @@ class RealmExportE2EIT {
             Set.of(AML_SUPERVISOR, TRANSFER_CREATE), Set.of(AML_SUPERVISOR, TRANSFER_APPROVE),
             Set.of(AML_SUPERVISOR, TRANSFER_REVERSE),
             Set.of(ITGC_REVIEWER, USER_ADMIN),
-            Set.of(ITGC_REVIEWER, AML_ANALYST), Set.of(ITGC_REVIEWER, AML_SUPERVISOR));
+            Set.of(ITGC_REVIEWER, AML_ANALYST), Set.of(ITGC_REVIEWER, AML_SUPERVISOR),
+            Set.of(INFOSEC_OFFICER, ITGC_REVIEWER), Set.of(INFOSEC_OFFICER, USER_ADMIN),
+            Set.of(INFOSEC_OFFICER, AML_ANALYST), Set.of(INFOSEC_OFFICER, AML_SUPERVISOR));
     /** The AML staff's logins have a password of their own, so P1's demo password does not open monitoring. */
     private static final Set<String> AML_ROLES = Set.of(AML_ANALYST, AML_SUPERVISOR);
     private static final String AML_PASSWORD = "${COREBANK_AML_USER_PASSWORD}";
     private static final String ITGC_PASSWORD = "${COREBANK_ITGC_USER_PASSWORD}";
+    private static final String INFOSEC_PASSWORD = "${COREBANK_INFOSEC_USER_PASSWORD}";
 
     /** The roles that have work in the management panel (ADR-0020); USER_ADMIN works in Keycloak's console. */
     private static final Set<String> PANEL_ROLES =
@@ -169,16 +176,20 @@ class RealmExportE2EIT {
         assertThat(client.path("directAccessGrantsEnabled").asBoolean()).isFalse();
     }
 
-    /** Two, since nobody reviews their own access; their password opens no other login and no other opens theirs. */
-    @Test
-    void theControlReviewersHaveAPasswordOfTheirOwn() {
-        assertThat(persons()).filteredOn(user -> businessRolesOf(user).contains(ITGC_REVIEWER))
-                .map(user -> user.path("username").asString())
-                .containsExactlyInAnyOrder("itgcreviewer1", "itgcreviewer2");
+    /**
+     * Two reviewers, since nobody reviews their own access, and two information security officers, so that whoever
+     * approves a reviewer need not be approved by the same one. Neither pair's password opens any other login.
+     */
+    @ParameterizedTest
+    @CsvSource({ITGC_REVIEWER + ", itgcreviewer, " + ITGC_PASSWORD,
+        INFOSEC_OFFICER + ", infosecofficer, " + INFOSEC_PASSWORD})
+    void thoseWhoDecideOnAccess_areTwoWithAPasswordOfTheirOwn(String role, String login, String password) {
+        assertThat(persons()).filteredOn(user -> businessRolesOf(user).contains(role))
+                .map(user -> user.path("username").asString()).containsExactlyInAnyOrder(login + "1", login + "2");
         assertThat(persons()).allSatisfy(user -> assertThat(list(user.path("credentials")))
                 .as(user.path("username").asString()).allSatisfy(credential ->
-                        assertThat(ITGC_PASSWORD.equals(credential.path("value").asString()))
-                                .isEqualTo(businessRolesOf(user).contains(ITGC_REVIEWER))));
+                        assertThat(password.equals(credential.path("value").asString()))
+                                .isEqualTo(businessRolesOf(user).contains(role))));
     }
 
     @Test

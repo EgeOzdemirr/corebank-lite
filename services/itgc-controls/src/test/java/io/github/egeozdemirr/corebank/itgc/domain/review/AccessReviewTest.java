@@ -33,17 +33,55 @@ class AccessReviewTest {
         AccessDecision withTheSecond = TestReviews.decision(TestReviews.REVIEWER, ReviewVerdict.KEEP,
                 TestReviews.REVIEWERS_SECOND_ACCOUNT);
 
-        assertRefused(() -> review.decide(onTheSecond), "OWN_ACCESS", ErrorCategory.FORBIDDEN);
-        assertRefused(() -> review.decide(withTheSecond), "OWN_ACCESS", ErrorCategory.FORBIDDEN);
+        assertRefused(() -> TestReviews.decided(review, onTheSecond), "OWN_ACCESS", ErrorCategory.FORBIDDEN);
+        assertRefused(() -> TestReviews.decided(review, withTheSecond), "OWN_ACCESS", ErrorCategory.FORBIDDEN);
     }
 
     @Test
     void aColleagueDecides() {
-        AccessDecision decision = TestReviews.decision(TestReviews.REVIEWER, ReviewVerdict.KEEP,
+        AccessDecision decision = TestReviews.decision(TestReviews.APPROVER, ReviewVerdict.KEEP,
                 TestReviews.OTHER_REVIEWER);
 
-        assertThat(review.decide(decision).decisionOn(TestReviews.REVIEWER)).hasValue(decision);
-        assertThat(review.decisionOn(TestReviews.REVIEWER)).as("the review itself does not change").isEmpty();
+        assertThat(TestReviews.decided(review, decision).decisionOn(TestReviews.APPROVER)).hasValue(decision);
+        assertThat(review.decisionOn(TestReviews.APPROVER)).as("the review itself does not change").isEmpty();
+    }
+
+    /** Two reviewers could vouch for each other, so neither decides on the other: information security does. */
+    @Test
+    void aReviewersAccessIsForInformationSecurityOnly() {
+        AccessDecision byAColleague = TestReviews.decision(TestReviews.REVIEWER, ReviewVerdict.KEEP,
+                TestReviews.OTHER_REVIEWER);
+        AccessDecision independent = TestReviews.decision(TestReviews.REVIEWER, ReviewVerdict.KEEP,
+                TestReviews.SECURITY_OFFICER);
+
+        assertRefused(() -> TestReviews.decided(review, byAColleague), "INDEPENDENT_APPROVAL_REQUIRED",
+                ErrorCategory.FORBIDDEN);
+        assertThat(TestReviews.decided(review, independent).decisionOn(TestReviews.REVIEWER)).hasValue(independent);
+    }
+
+    @Test
+    void everybodyElsesAccess_isForTheReviewers() {
+        AccessDecision decision = TestReviews.decision(TestReviews.APPROVER, ReviewVerdict.KEEP,
+                TestReviews.SECURITY_OFFICER);
+
+        assertRefused(() -> TestReviews.decided(review, decision), "CONTROL_REVIEWER_REQUIRED",
+                ErrorCategory.FORBIDDEN);
+    }
+
+    /** A role given or taken away since the opening gives no duty, and both roles together are not independent. */
+    @Test
+    void theDutyFollowsFromTheRolesThenAndNow() {
+        AccessDecision byAColleague = TestReviews.decision(TestReviews.REVIEWER, ReviewVerdict.KEEP,
+                TestReviews.OTHER_REVIEWER);
+        AccessDecision independent = TestReviews.decision(TestReviews.REVIEWER, ReviewVerdict.KEEP,
+                TestReviews.SECURITY_OFFICER);
+
+        assertRefused(() -> review.decide(byAColleague, Set.of("INFOSEC_OFFICER")),
+                "INDEPENDENT_APPROVAL_REQUIRED", ErrorCategory.FORBIDDEN);
+        for (Set<String> rolesNow : List.of(Set.of("AUDIT_READ"), Set.of("INFOSEC_OFFICER", "ITGC_REVIEWER"))) {
+            assertRefused(() -> review.decide(independent, rolesNow), "INDEPENDENT_APPROVAL_REQUIRED",
+                    ErrorCategory.FORBIDDEN);
+        }
     }
 
     /** Whether the access is their own cannot be told of somebody nobody knows. */
@@ -52,24 +90,24 @@ class AccessReviewTest {
     void aReviewerWhoIsNoEmployeeInTheReview_isRefused(String reviewer) {
         AccessDecision decision = TestReviews.decision(TestReviews.APPROVER, ReviewVerdict.KEEP, reviewer);
 
-        assertRefused(() -> review.decide(decision), "REVIEWER_NOT_IN_REVIEW", ErrorCategory.FORBIDDEN);
+        assertRefused(() -> TestReviews.decided(review, decision), "REVIEWER_NOT_IN_REVIEW", ErrorCategory.FORBIDDEN);
     }
 
     @Test
     void aDecisionIsFinal() {
-        AccessReview decided = review.decide(TestReviews.decision(TestReviews.APPROVER, ReviewVerdict.REMOVE,
-                TestReviews.REVIEWER));
+        AccessReview decided = TestReviews.decided(review, TestReviews.decision(TestReviews.APPROVER,
+                ReviewVerdict.REMOVE, TestReviews.REVIEWER));
         AccessDecision again = TestReviews.decision(TestReviews.APPROVER, ReviewVerdict.KEEP,
                 TestReviews.OTHER_REVIEWER);
 
-        assertRefused(() -> decided.decide(again), "ALREADY_DECIDED", ErrorCategory.CONFLICT);
+        assertRefused(() -> TestReviews.decided(decided, again), "ALREADY_DECIDED", ErrorCategory.CONFLICT);
     }
 
     @Test
     void anAccountOutsideTheReview_isNotFound() {
         AccessDecision customer = TestReviews.decision("id-customer1", ReviewVerdict.KEEP, TestReviews.REVIEWER);
 
-        assertRefused(() -> review.decide(customer), "ACCOUNT_NOT_IN_REVIEW", ErrorCategory.NOT_FOUND);
+        assertRefused(() -> TestReviews.decided(review, customer), "ACCOUNT_NOT_IN_REVIEW", ErrorCategory.NOT_FOUND);
     }
 
     @Test
@@ -79,29 +117,32 @@ class AccessReviewTest {
         AccessDecision late = TestReviews.decision(TestReviews.APPROVER, ReviewVerdict.KEEP, TestReviews.REVIEWER);
 
         assertThat(replaced.status()).isEqualTo(ReviewStatus.SUPERSEDED);
-        assertRefused(() -> replaced.decide(late), "ACCESS_REVIEW_SUPERSEDED", ErrorCategory.CONFLICT);
+        assertRefused(() -> TestReviews.decided(replaced, late), "ACCESS_REVIEW_SUPERSEDED", ErrorCategory.CONFLICT);
     }
 
-    /** It takes two: the last account is always the reviewer's own. */
+    /** It takes a reviewer, a colleague for the reviewer's second account, and information security for both. */
     @Test
     void theReviewIsCompleteOnceEveryAccountIsDecided() {
-        AccessReview byOne = review;
-        for (String account : List.of(TestReviews.OTHER_REVIEWER, TestReviews.APPROVER, TestReviews.ORPHAN)) {
-            byOne = byOne.decide(TestReviews.decision(account, ReviewVerdict.KEEP, TestReviews.REVIEWER));
+        AccessReview unfinished = review;
+        for (String account : List.of(TestReviews.APPROVER, TestReviews.ORPHAN, TestReviews.SECURITY_OFFICER)) {
+            unfinished = keep(unfinished, account, TestReviews.REVIEWER);
         }
-        assertThat(byOne.status()).isEqualTo(ReviewStatus.OPEN);
+        unfinished = keep(unfinished, TestReviews.REVIEWERS_SECOND_ACCOUNT, TestReviews.OTHER_REVIEWER);
+        unfinished = keep(unfinished, TestReviews.REVIEWER, TestReviews.SECURITY_OFFICER);
+        assertThat(unfinished.status()).isEqualTo(ReviewStatus.OPEN);
 
-        AccessReview byBoth = byOne
-                .decide(TestReviews.decision(TestReviews.REVIEWER, ReviewVerdict.KEEP, TestReviews.OTHER_REVIEWER))
-                .decide(TestReviews.decision(TestReviews.REVIEWERS_SECOND_ACCOUNT, ReviewVerdict.REMOVE,
-                        TestReviews.OTHER_REVIEWER));
-        assertThat(byBoth.status()).isEqualTo(ReviewStatus.COMPLETED);
+        assertThat(keep(unfinished, TestReviews.OTHER_REVIEWER, TestReviews.SECURITY_OFFICER).status())
+                .isEqualTo(ReviewStatus.COMPLETED);
+    }
+
+    private static AccessReview keep(AccessReview review, String accountId, String reviewer) {
+        return TestReviews.decided(review, TestReviews.decision(accountId, ReviewVerdict.KEEP, reviewer));
     }
 
     @Test
     void everybodyButOrdinaryCustomersIsReviewed() {
         assertThat(review.accounts()).extracting(account -> account.subject().name())
-                .containsExactly("reviewer1", "reviewer1-old", "reviewer2", "checker1", "orphan");
+                .containsExactly("reviewer1", "reviewer1-old", "reviewer2", "checker1", "orphan", "security1");
 
         PersonAccount customerWithMore = TestReviews.person("customer3", true, "TRANSFER_CREATE", "AUDIT_READ");
         assertThat(TestReviews.SCOPE.accountsOf(List.of(customerWithMore))).hasSize(1);

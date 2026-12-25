@@ -19,6 +19,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableTest;
 import io.github.egeozdemirr.corebank.itgc.domain.review.RecommendedRemoval;
 import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewScope;
+import io.github.egeozdemirr.corebank.itgc.domain.review.StandingApproval;
 import io.github.egeozdemirr.corebank.itgc.support.InMemoryAccessReviews;
 import java.time.Clock;
 import java.time.Duration;
@@ -71,6 +72,16 @@ class AccessControlTest {
         assertThat(control(records(NOW.minus(PERIOD), true), reviews).examine().findings()).containsExactly(
                 new Finding("REVIEWED_ACCESS_NOT_REMOVED", CHECKER.account().subject(),
                         "removal decided in review " + review));
+    }
+
+    @Test
+    void approvalsInReturn_areAFinding() {
+        InMemoryAccessReviews reviews = new InMemoryAccessReviews();
+        reviews.approve(new StandingApproval(CHECKER.id(), "E1", "E2"));
+        reviews.approve(new StandingApproval("id-2", "E2", "E1"));
+
+        assertThat(control(records(NOW.minus(PERIOD), true), reviews).examine().findings()).containsExactly(
+                new Finding("RECIPROCAL_APPROVAL", CHECKER.account().subject(), "E1 and E2 approved each other"));
     }
 
     @Test

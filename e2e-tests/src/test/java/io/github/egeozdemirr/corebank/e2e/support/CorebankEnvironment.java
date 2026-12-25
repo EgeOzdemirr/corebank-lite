@@ -153,6 +153,8 @@ public final class CorebankEnvironment {
     private static final String AML_STAFF_PREFIX = "aml";
     /** So has the reviewer of the IT general controls (itgcreviewer1, ADR-0033). */
     private static final String ITGC_STAFF_PREFIX = "itgc";
+    /** And the information security officers, who decide on the reviewers' access (infosecofficer1, ADR-0033). */
+    private static final String INFOSEC_STAFF_PREFIX = "infosec";
     /**
      * Consents unanswered for 15 seconds expire, and the expiry job looks every second, so a test sees an expiry
      * (ADR-0026). Still far longer than a test takes to authorise a consent it just requested.
@@ -233,6 +235,7 @@ public final class CorebankEnvironment {
     /** The AML staff's own password (ADR-0028), so that the demo password does not open transaction monitoring. */
     private final String amlUserPassword = "e2e-aml-" + UUID.randomUUID();
     private final String itgcUserPassword = "e2e-itgc-" + UUID.randomUUID();
+    private final String infosecUserPassword = "e2e-infosec-" + UUID.randomUUID();
     private final String keycloakAdminPassword = UUID.randomUUID().toString();
     private final String transferServiceClientSecret = UUID.randomUUID().toString();
     private final String openBankingServiceClientSecret = UUID.randomUUID().toString();
@@ -313,6 +316,7 @@ public final class CorebankEnvironment {
                         "DEMO_TPP_CLIENT_SECRET", demoTppClientSecret,
                         "COREBANK_PANEL_URL", PANEL_URL))
                 .withEnv("COREBANK_ITGC_USER_PASSWORD", itgcUserPassword)
+                .withEnv("COREBANK_INFOSEC_USER_PASSWORD", infosecUserPassword)
                 .withEnv("ITGC_CONTROLS_CLIENT_SECRET", itgcControlsClientSecret)
                 .withCopyFileToContainer(MountableFile.forHostPath(
                         repository.resolve("infra/keycloak/realm-export.json")),
@@ -576,10 +580,13 @@ public final class CorebankEnvironment {
         return demoUserPassword;
     }
 
-    /** The named synthetic realm user's password in this run: the AML staff's, the reviewer's or the demo password. */
+    /** The named synthetic realm user's password in this run: that of their group of staff, or the demo password. */
     public String passwordOf(String username) {
         if (username.startsWith(ITGC_STAFF_PREFIX)) {
             return itgcUserPassword;
+        }
+        if (username.startsWith(INFOSEC_STAFF_PREFIX)) {
+            return infosecUserPassword;
         }
         return username.startsWith(AML_STAFF_PREFIX) ? amlUserPassword : demoUserPassword;
     }
