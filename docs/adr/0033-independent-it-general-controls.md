@@ -367,8 +367,9 @@ which each run names in its basis.
 - **Each report shows the acceptance in full** (`RISK_ACCEPTANCE`): its state (`IN_FORCE`, `EXPIRED`), whether its review is
   overdue, how many findings it covers and how many in its scope stay open.
 
-The first acceptance covers the pull requests since #56, the first one SonarCloud analysed. The 55 before it had no quality
-gate that anybody could verify, so they stay `OPEN`, and so does the first commit, which had no pull request.
+The first acceptance covers the pull requests since #56, the first one SonarCloud analysed. The 55 before it and #57,
+whose branch was older than the analysis, had no quality gate that anybody could verify, so these 56 stay `OPEN`, and so
+does the first commit, which had no pull request. The control found #57, not the author of this record.
 
 ## Options considered
 

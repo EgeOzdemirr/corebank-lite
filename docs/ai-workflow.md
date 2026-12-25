@@ -1893,3 +1893,7 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   a fixture, and every test of them would have passed. The service sits on compose's internal network, so in the real
   stack no request would ever have left it, and the control would have reported `NO_ANSWER` for good. **Found by** the AI
   reading the compose file before writing the adapter; the service has a network of its own for this now.
+- **"All since #56" was one too many (P4, 2026-12-25).** The AI wrote into ADR-0033 that the first risk acceptance covers
+  every pull request since SonarCloud's first analysis. **Caught by** replaying GitHub's real answers through the control
+  before opening the pull request: #57 was cut from a branch without the analysis, so its compensating control does not
+  hold and it stays `OPEN`. The test of each compensating control for each finding is what tells them apart.
