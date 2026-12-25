@@ -8,6 +8,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.infrastructure.source.SourceReader;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -28,7 +29,7 @@ class KeycloakLoginRecordsTest {
     private final RestClient.Builder builder = RestClient.builder().baseUrl(TestKeycloak.REALM);
     private final MockRestServiceServer keycloak = MockRestServiceServer.bindTo(builder).build();
     private final KeycloakLoginRecords logins = new KeycloakLoginRecords(
-            new KeycloakAdminReader(builder.build(), () -> "the-token"),
+            new SourceReader(builder, () -> "the-token"),
             TestKeycloak.properties(1, "itgc-controls"), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test

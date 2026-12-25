@@ -1,32 +1,44 @@
-package io.github.egeozdemirr.corebank.itgc.infrastructure.keycloak;
+package io.github.egeozdemirr.corebank.itgc.infrastructure.source;
 
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.security.ServiceTokenUnavailableException;
+import java.net.URI;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * GET requests to Keycloak's admin API. Whatever keeps an answer from being read ends the control without a verdict;
- * exception messages, which can quote Keycloak's answer, are never logged here.
+ * GET requests, with this service's own token, to a system the controls test. Whatever keeps an answer from being read
+ * ends the control without a verdict; exception messages, which can quote the system's answer, are never logged here.
  */
-class KeycloakAdminReader {
+public final class SourceReader {
 
     private final RestClient http;
     private final Supplier<String> token;
 
-    KeycloakAdminReader(RestClient http, Supplier<String> token) {
-        this.http = http;
+    public SourceReader(RestClient.Builder http, Supplier<String> token) {
+        this.http = http.build();
         this.token = token;
     }
 
+    /** A reader that waits no longer than the timeout to connect, nor for one answer. */
+    public static SourceReader of(URI address, Duration requestTimeout, Supplier<String> token) {
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(requestTimeout);
+        requestFactory.setReadTimeout(requestTimeout);
+        return new SourceReader(
+                RestClient.builder().baseUrl(address.toString()).requestFactory(requestFactory), token);
+    }
+
     /** The answer, or empty if what the path names no longer exists. */
-    <T> Optional<T> read(ParameterizedTypeReference<T> type, String path, Object... variables) {
+    public <T> Optional<T> read(ParameterizedTypeReference<T> type, String path, Object... variables) {
         try {
             return Optional.of(request(type, path, variables));
         } catch (HttpClientErrorException.NotFound gone) {

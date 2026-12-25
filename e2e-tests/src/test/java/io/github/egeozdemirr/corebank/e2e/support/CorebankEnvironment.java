@@ -405,6 +405,7 @@ public final class CorebankEnvironment {
                 "ITGC_DB_PASSWORD", login(ITGC_DATABASE).password(),
                 "ITGC_CONTROLS_CLIENT_SECRET", itgcControlsClientSecret,
                 "KEYCLOAK_ADMIN_URI", KEYCLOAK_IN_NETWORK + "/admin/realms/corebank",
+                "GATEWAY_URI", "http://" + GATEWAY + ":" + GATEWAY_HTTP_PORT,
                 "SPRING_APPLICATION_JSON", FAST_CONTROLS));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).

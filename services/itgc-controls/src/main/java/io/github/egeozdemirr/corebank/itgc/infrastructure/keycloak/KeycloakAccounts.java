@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.itgc.infrastructure.keycloak;
 import io.github.egeozdemirr.corebank.itgc.domain.access.AccountKind;
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.infrastructure.source.SourceReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -27,10 +28,10 @@ class KeycloakAccounts {
     };
     private static final String SERVICE_ACCOUNT_PREFIX = "service-account-";
 
-    private final KeycloakAdminReader keycloak;
+    private final SourceReader keycloak;
     private final KeycloakProperties properties;
 
-    KeycloakAccounts(KeycloakAdminReader keycloak, KeycloakProperties properties) {
+    KeycloakAccounts(SourceReader keycloak, KeycloakProperties properties) {
         this.keycloak = keycloak;
         this.properties = properties;
     }

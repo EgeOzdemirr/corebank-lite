@@ -39,6 +39,12 @@ spring:
             client-secret: ${ITGC_CONTROLS_CLIENT_SECRET}
             authorization-grant-type: client_credentials
             scope: kc-admin-api
+          # The same client's token for the services behind the gateway: without that scope it opens nothing in Keycloak.
+          corebank-gateway:
+            provider: corebank
+            client-id: itgc-controls
+            client-secret: ${ITGC_CONTROLS_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
         provider:
           corebank:
             token-uri: ${KEYCLOAK_TOKEN_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/token}
@@ -99,6 +105,14 @@ corebank:
       customers-group: customers
       # This service's own login must be on record this recently, or logins are not recorded. Its token lives 5 minutes.
       own-login-within: 15m
+    # ITGC-OPS-01 and ITGC-OPS-02 read the nightly reconciliation's runs and the check of the audit chain through the
+    # gateway (ADR-0015). The reconciliation runs at 02:00; two hours are for a late start and a long run (ADR-0023).
+    operations:
+      gateway-uri: ${GATEWAY_URI:http://localhost:8083}
+      token-registration: corebank-gateway
+      request-timeout: 60s
+      page-size: 100
+      reconciliation-within: 26h
     # ITGC-CM-01 reads the repository with a token that can change nothing and see no other one. Without a token, or once
     # it has expired, the control gives no verdict (SOURCE_UNAVAILABLE).
     github:
@@ -124,6 +138,8 @@ corebank:
         itgc-ar-01: 13h         # every 6 hours
         itgc-ar-02: 13h         # every 6 hours
         itgc-cm-01: 13h         # every 6 hours
+        itgc-ops-01: 13h        # every 6 hours
+        itgc-ops-02: 13h        # every 6 hours
   outbox:
     relay:
       enabled: true
