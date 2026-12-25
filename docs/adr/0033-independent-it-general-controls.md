@@ -300,6 +300,10 @@ colleague decides in the next campaign.
   as a TCKN, an IBAN or a phone number, is refused.
 - **Without Keycloak there is no campaign:** 503, never an empty one, which would be complete at once.
 
+**In the panel** (2026-12-26, ADR-0020) a reviewer opens a campaign and decides, information security decides on the
+reviewers, and auditors read every decision with its reason. The page offers people only the accounts they may decide on;
+it is a help and not a layer: the three above refuse whatever a page sends.
+
 What it does not see: a circle of three or more, in which each approves the next. The audit trail shows who decided on
 whom. Without an officer the reviewers' accounts stay undecided and the campaign open; it never falls back to a
 colleague. An account whose owner is unknown (`ACCOUNT_NOT_IN_HR`) may belong to the reviewer; it is a finding of its

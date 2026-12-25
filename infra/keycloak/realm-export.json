@@ -1251,7 +1251,8 @@
         "AUDIT_READ",
         "AML_ANALYST",
         "AML_SUPERVISOR",
-        "ITGC_REVIEWER"
+        "ITGC_REVIEWER",
+        "INFOSEC_OFFICER"
       ]
     }
   ],
@@ -1302,6 +1303,13 @@
       "alias": "panel staff only - not ITGC_REVIEWER",
       "config": {
         "condUserRole": "ITGC_REVIEWER",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "panel staff only - not INFOSEC_OFFICER",
+      "config": {
+        "condUserRole": "INFOSEC_OFFICER",
         "negate": "true"
       }
     },
@@ -1422,6 +1430,14 @@
           "priority": 70,
           "userSetupAllowed": false,
           "authenticatorConfig": "panel staff only - not ITGC_REVIEWER"
+        },
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 80,
+          "userSetupAllowed": false,
+          "authenticatorConfig": "panel staff only - not INFOSEC_OFFICER"
         },
         {
           "authenticator": "deny-access-authenticator",

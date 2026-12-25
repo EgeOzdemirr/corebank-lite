@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { missingPartiesText, REVEAL_REASONS, TransferParties } from './alert';
-import { ReasonForm, ReasonFormValues } from './reason-form';
+import { ReasonForm, ReasonFormValues } from '../shared/reason-form';
 
 /** Opens the parties of one transfer for a reason; true when they were opened. */
 export type OpenParties = (transferId: string, reason: string) => Promise<boolean>;

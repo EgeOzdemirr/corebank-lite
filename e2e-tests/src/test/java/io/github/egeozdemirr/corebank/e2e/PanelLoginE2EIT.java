@@ -37,7 +37,8 @@ class PanelLoginE2EIT {
         "auditor1, AUDIT_READ",
         "amlanalyst1, AML_ANALYST",
         "amlsupervisor1, AML_SUPERVISOR",
-        "itgcreviewer1, ITGC_REVIEWER"
+        "itgcreviewer1, ITGC_REVIEWER",
+        "infosecofficer1, INFOSEC_OFFICER"
     })
     void staff_getATokenForTheGatewayAndServicesWithTheirOwnStaffRoleOnly(String username, String role) {
         SignIn signIn = panel.signIn(username);

@@ -315,7 +315,8 @@ infrastructure (implements application ports)
   `-DskipE2ETests` skips the end-to-end tests) and in two CI jobs with a 20-minute limit
   each: "End-to-end tests (transaction monitoring)" runs the classes tagged `@Tag("aml")`, "End-to-end tests" all
   others; tag every new AML class. The panel's browser tests are Playwright in `e2e-tests/browser`, run by
-  `PanelBrowserE2EIT`, `AmlCaseBrowserE2EIT` and `ItgcReportBrowserE2EIT` in the Playwright image; keep that image's version equal to
+  `PanelBrowserE2EIT`, `AmlCaseBrowserE2EIT`,
+  `ItgcReportBrowserE2EIT` and `AccessReviewBrowserE2EIT` in the Playwright image; keep that image's version equal to
   `@playwright/test`. A test that closes a case uses a customer of its own (`ScreenedPayee`): a closure waits for every
   alert of the customer.
   A test that approves a transfer it requested, or counts on a daily limit, calls
