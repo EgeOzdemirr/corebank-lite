@@ -9,14 +9,17 @@ import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.Databases;
+import io.github.egeozdemirr.corebank.e2e.support.ItgcClient;
 import io.github.egeozdemirr.corebank.e2e.support.PersonalData;
 import io.github.egeozdemirr.corebank.e2e.support.ScreenedPayee;
 import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 /**
  * An alert's way to a decision (ADR-0032), from the customer's payment to the audit trail, with the real services,
@@ -84,6 +87,7 @@ class AmlCaseFlowE2EIT {
         assertThat(closed.text("status")).isEqualTo("CLOSED");
         assertThat(closed.body().at("/closure/closedBy").asString()).isEqualTo(aml.staffId(SUPERVISOR));
 
+        assertTheControlFindsNothingWrongWith(caseId);
         assertReportDraftIsMasked(caseId, alertId, laterAlertId);
         assertEveryStepIsInTheAuditTrail();
         personalData.assertNotLogged(environment);
@@ -131,6 +135,21 @@ class AmlCaseFlowE2EIT {
 
         assertThat(parties.text("beneficiaryName")).isEqualTo(LISTED_NAME);
         assertThat(parties.text("targetIban")).isEqualTo(payee.iban());
+    }
+
+    /** ITGC-APP-02 reads every step of the case and has nothing against its closure (ADR-0033). */
+    private void assertTheControlFindsNothingWrongWith(String caseId) {
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.testedCaseSteps(caseId))
+                .extracting(step -> step.get("action")).startsWith("OPENED").endsWith("CLOSED"));
+        ItgcClient controls = new ItgcClient(environment);
+        Instant everyStepRead = Instant.now();
+        await().atMost(EVENTUAL).untilAsserted(() -> {
+            JsonNode run = controls.controlRunsAs("itgcreviewer1", "ITGC-APP-02").body().path("runs").path(0);
+            assertThat(Instant.parse(run.path("startedAt").asString())).isAfter(everyStepRead);
+            assertThat(run.path("populationSize").asInt()).as(run.toString()).isPositive();
+        });
+        assertThat(controls.findingsAs("itgcreviewer1").body().path("findings").valueStream()
+                .map(finding -> finding.path("subjectName").asString())).doesNotContain("closure of case " + caseId);
     }
 
     private void assertReportDraftIsMasked(String caseId, String... alertIds) {

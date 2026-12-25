@@ -94,6 +94,19 @@ public final class Databases {
                 FROM notification WHERE transfer_id = ?::uuid""", transferId);
     }
 
+    /** What itgc-controls keeps of a transfer or a reversal: who asked for it and who checked it (ADR-0033). */
+    public List<Map<String, Object>> testedDecision(String transferOrReversalId) {
+        return query(CorebankEnvironment.ITGC_DATABASE, """
+                SELECT kind, requested_by, checked_by
+                FROM tested_transfer_decision WHERE decision_id = ?::uuid""", transferOrReversalId);
+    }
+
+    /** The actions of a case's steps as itgc-controls read them, in order. */
+    public List<Map<String, Object>> testedCaseSteps(String caseId) {
+        return query(CorebankEnvironment.ITGC_DATABASE, """
+                SELECT action, actor FROM tested_case_step WHERE case_id = ?::uuid ORDER BY step_number""", caseId);
+    }
+
     /**
      * Changes an audit record's encrypted message behind the application's back, as someone with database superuser
      * rights could: the triggers that refuse updates are switched off for this session only (ADR-0011). One bit of

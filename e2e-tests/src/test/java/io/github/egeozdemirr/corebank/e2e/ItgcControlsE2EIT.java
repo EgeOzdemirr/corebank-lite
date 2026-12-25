@@ -364,6 +364,14 @@ class ItgcControlsE2EIT {
         });
     }
 
+    /** ITGC-APP-01 and ITGC-APP-02 have read everything their topics hold; whatever they found, they saw it all. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ITGC-APP-01", "ITGC-APP-02"})
+    void theControlsOverEvents_giveAVerdict(String controlId) {
+        await().atMost(CONTROL_RAN).untilAsserted(() ->
+                assertThat(outcomes(controlId)).containsAnyOf("EFFECTIVE", "NOT_EFFECTIVE"));
+    }
+
     /** ITGC-OPS-02: a record changed behind audit-service's back is a finding until the chain holds again. */
     @Test
     void aChangedAuditRecord_isFoundAndResolved() {

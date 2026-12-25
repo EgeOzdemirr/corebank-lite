@@ -176,7 +176,10 @@ Context for AI assistants (and humans) working in this repository.
   network `itgc-sources`, its way out; nothing else joins it. Broken changes are made up in `github/violations.json`,
   never on `main`. P1 is read through the gateway only (`GATEWAY_URI`, `GatewayReader`; ITGC-OPS-01 the reconciliation's
   runs, ITGC-OPS-02 the audit chain), with a token of its own registration, without `kc-admin-api`; every HTTP source is
-  a `SourceReader`, for which whatever is not understood is no verdict. Every run judges the audit period of `audit-period.yml` (its start is the owner's decision; a changed
+  a `SourceReader`, for which whatever is not understood is no verdict. A control over events reads this service's own
+  append-only record of them: an `EvidenceReader` per event type (group `corebank.itgc-controls.evidence`) keeps ids and
+  codes only, `EventReading` refuses a verdict while the topic is not read to its end, and what cannot be read is an
+  `EVENT_NOT_TESTED` finding (`EventExamination`), never left out. Every run judges the audit period of `audit-period.yml` (its start is the owner's decision; a changed
   one is a new version): a control over events gives its `Population` their times, from a clock whoever is tested does
   not set, and the frame reports what is older under `beforePeriod`, outside outcome and counts. A risk is accepted
   only by the owner, in `risk-acceptances.yml` (`RiskAcceptancesFileTest` pins the entries): the finding stays, as

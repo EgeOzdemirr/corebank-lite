@@ -17,6 +17,8 @@ import java.util.Set;
  */
 final class IndependenceRules {
 
+    private static final String DEAD_LETTERS =
+            "io.github.egeozdemirr.corebank.itgc.infrastructure.evidence.DeadLetterConfig";
     private static final String PERSISTENCE = "..itgc.infrastructure.persistence..";
     private static final List<String> HTTP_CLIENT_PACKAGES = List.of("org.springframework.web.client",
             "org.springframework.web.reactive.function.client", "java.net.http");
@@ -40,8 +42,13 @@ final class IndependenceRules {
             .orShould().dependOnClassesThat().haveFullyQualifiedName("java.net.HttpURLConnection")
             .orShould().dependOnClassesThat().resideInAPackage("org.springframework.web.service..");
 
-    /** Topics are read by consumers; what the service publishes about itself goes through its outbox (ADR-0007). */
+    /**
+     * Topics are read by consumers; what the service publishes about itself goes through its outbox (ADR-0007). Only
+     * the error handler sends events it cannot read to the service's own dead-letter topic (ADR-0010), and Kafka gives
+     * the service no right to write to a topic it tests.
+     */
     static final ArchRule NOTHING_PUBLISHES_TO_OR_ADMINISTERS_KAFKA = noClasses()
+            .that().doNotHaveFullyQualifiedName(DEAD_LETTERS)
             .should().dependOnClassesThat().resideInAnyPackage("org.apache.kafka.clients.producer..",
                     "org.apache.kafka.clients.admin..", "org.apache.kafka.streams..")
             .orShould().dependOnClassesThat().haveNameMatching(

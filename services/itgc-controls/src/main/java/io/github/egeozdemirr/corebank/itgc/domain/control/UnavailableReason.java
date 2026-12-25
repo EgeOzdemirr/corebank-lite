@@ -23,6 +23,8 @@ public enum UnavailableReason {
     TOKEN_EXPIRED,
     /** The source answered as it answers anybody: it did not count the token, whatever it let the service see. */
     TOKEN_NOT_COUNTED,
+    /** The source holds events this service has not read yet, so nobody can say what they show. */
+    EVENTS_NOT_READ,
     /** The source shows it only to those who may also change it, which a control may not. */
     NEEDS_WRITE_ACCESS;
 
@@ -31,6 +33,7 @@ public enum UnavailableReason {
         return switch (this) {
             case TOKEN_EXPIRED, TOKEN_NOT_COUNTED -> ACCESS_REFUSED;
             case NEEDS_WRITE_ACCESS -> OWN_RIGHTS_NOT_VISIBLE;
+            case EVENTS_NOT_READ -> NO_ANSWER;
             default -> this;
         };
     }

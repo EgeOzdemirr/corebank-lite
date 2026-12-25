@@ -7,19 +7,21 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import java.net.URI;
 import java.net.http.HttpRequest;
+import java.util.List;
 import java.util.stream.Stream;
+import org.apache.kafka.clients.admin.Admin;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.core.KafkaOperations;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
 
 /**
  * A rule that finds nothing in the service proves little unless it finds what it forbids: each breach below is found
- * by its rule, and reading is allowed. Kafka's and Keycloak's clients are not on the class path, so their rules have
- * no example here.
+ * by its rule, and reading is allowed. Keycloak's client is not on the class path, so its rule has no example here.
  */
 class IndependenceRulesTest {
 
@@ -42,7 +44,9 @@ class IndependenceRulesTest {
                 Arguments.of(IndependenceRules.HTTP_CALLS_ONLY_READ, DeletesWithRestClient.class),
                 Arguments.of(IndependenceRules.HTTP_CALLS_ONLY_READ, PutsWithTheJdkClient.class),
                 Arguments.of(IndependenceRules.NO_OTHER_HTTP_CLIENT, UsesRestTemplate.class),
-                Arguments.of(IndependenceRules.ONLY_PERSISTENCE_KNOWS_THE_DATABASE, UsesADatabase.class));
+                Arguments.of(IndependenceRules.ONLY_PERSISTENCE_KNOWS_THE_DATABASE, UsesADatabase.class),
+                Arguments.of(IndependenceRules.NOTHING_PUBLISHES_TO_OR_ADMINISTERS_KAFKA, PublishesToKafka.class),
+                Arguments.of(IndependenceRules.NOTHING_PUBLISHES_TO_OR_ADMINISTERS_KAFKA, AdministersKafka.class));
     }
 
     private static JavaClasses only(Class<?> type) {
@@ -81,6 +85,20 @@ class IndependenceRulesTest {
 
         void write(RestTemplate client) {
             client.delete(CONTROLLED_SYSTEM);
+        }
+    }
+
+    private static final class PublishesToKafka {
+
+        void write(KafkaOperations<String, String> kafka) {
+            kafka.send("banking.transfers.posted.v1", "forged");
+        }
+    }
+
+    private static final class AdministersKafka {
+
+        void write(Admin kafka) {
+            kafka.deleteTopics(List.of("banking.transfers.posted.v1"));
         }
     }
 

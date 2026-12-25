@@ -14,8 +14,10 @@ the ADRs it names; where this note and an ADR differ, the ADR wins.
   it tests, the monitoring included, and holds the Keycloak and GitHub read rights apart from personal data
   (ADR-0028). It writes to its own database only (ADR-0033). So far it runs ITGC-SOD-01, conflicting roles,
   ITGC-AR-01, access against the human resources list, ITGC-AR-02, privileged accounts, ITGC-CM-01, the changes on
-  `main`, ITGC-OPS-01, the nightly reconciliation, and ITGC-OPS-02, the audit chain, every six hours; the other controls
-  follow. The last two read P1 through the gateway (`GATEWAY_URI`). ITGC-CM-01 reads GitHub with `GITHUB_ITGC_TOKEN`, which is
+  `main`, ITGC-OPS-01, the nightly reconciliation, ITGC-OPS-02, the audit chain, ITGC-APP-01, transfers and
+  reversals, and ITGC-APP-02, closures of cases, every six hours; ITGC-DAT-01 follows. The OPS controls read P1 through the
+  gateway (`GATEWAY_URI`). The APP controls read events in the group `corebank.itgc-controls.evidence` and keep user
+  ids, ids and codes of them, nothing else. ITGC-CM-01 reads GitHub with `GITHUB_ITGC_TOKEN`, which is
   optional: without it the control reports `SOURCE_UNAVAILABLE`.
 - `tools/synthetic-generator/`: produces events that follow the same schemas, so `aml-monitor` can run and be tested
   without P1 (below).
