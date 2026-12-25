@@ -3,9 +3,11 @@ package io.github.egeozdemirr.corebank.itgc.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.itgc.domain.acceptance.RiskAcceptances;
 import io.github.egeozdemirr.corebank.itgc.domain.change.BranchProtection;
 import io.github.egeozdemirr.corebank.itgc.domain.change.BranchRule;
 import io.github.egeozdemirr.corebank.itgc.domain.change.Change;
+import io.github.egeozdemirr.corebank.itgc.domain.change.ChangeCompensations;
 import io.github.egeozdemirr.corebank.itgc.domain.change.ChangePolicy;
 import io.github.egeozdemirr.corebank.itgc.domain.change.RequiredCheck;
 import io.github.egeozdemirr.corebank.itgc.domain.control.EvidenceLine;
@@ -51,9 +53,11 @@ class ChangeManagementControlTest {
 
     private static Map<String, String> tokenLineOf(Optional<Instant> expiresAt) {
         ItgcControl control = new ChangeManagementControl(
-                new ChangePolicy(3, "main", Set.of("deletion"), List.of(new RequiredCheck("build", NOW))),
-                new OneChange(), () -> new TokenHealth(GITHUB, expiresAt), TWO_WEEKS, Clock.fixed(NOW, ZoneOffset.UTC));
-        assertThat(control.definition().basis()).isEqualTo("change-policy v3");
+                new ChangeCompensations(new ChangePolicy(3, "main", Set.of("deletion"),
+                        List.of(new RequiredCheck("build", NOW))), "gate"),
+                new RiskAcceptances(2, List.of()), new OneChange(), () -> new TokenHealth(GITHUB, expiresAt), TWO_WEEKS,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        assertThat(control.definition().basis()).isEqualTo("change-policy v3 risk-acceptances v2");
         List<EvidenceLine> evidence = control.examine().evidence();
         assertThat(evidence).extracting(EvidenceLine::kind).containsExactly("BRANCH_RULE", "SOURCE_TOKEN");
         return evidence.getLast().item().facts();

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (the service and its rights; the controls follow step by step during P4)
 - **Date:** 2026-12-24; a role of its own in place of `AUDIT_READ` the same day; an independent approval for the
-  reviewers and change management on GitHub on 2026-12-25
+  reviewers, change management on GitHub and accepted risks on 2026-12-25
 - **Builds on:** ADR-0012 (realm), ADR-0015 (gateway), ADR-0025 (Kafka users), ADR-0028 (two P4 services), ADR-0029
   (database roles)
 
@@ -151,7 +151,7 @@ A control says what it is and tests its source; everything else is the same for 
 - **A run names what it judged by:** the control, the version of its test and that of its data, such as `sod-matrix v2`.
 - **Runs, findings and samples are append-only**, by trigger. A finding's state is derived from the runs: `OPEN` if the
   latest run that had an answer to its test has it, `RESOLVED` if a later one no longer does. A run without its source
-  changes neither. Accepting a risk will add a state and not change an outcome.
+  changes neither. `RISK_ACCEPTED` stands for `OPEN` while an acceptance covers it (below), and changes no outcome.
 - **Each run enters the audit chain** as `ItgcControlRunCompleted` on `banking.itgc.control-run.v1`, in the transaction
   that stores it, by the actor `system:itgc-<control>`. It holds the outcome and counts and nobody's id.
 - **Each control is a job** of its own name (`itgc-sod-01`), every six hours, under a lock and the job metrics of
@@ -329,6 +329,10 @@ data. A 200 therefore proves nothing about the token. Every single answer is che
 The audit trail's event is older than three of these reasons. It names the wider one they belong to (`ACCESS_REFUSED`,
 `OWN_RIGHTS_NOT_VISIBLE`); the run itself keeps the exact one.
 
+**The missing second person.** This is one developer's project, so every pull request is a `NO_INDEPENDENT_APPROVAL`. The
+owner accepted that risk (RA-2026-001, next section); a `SELF_APPROVED` one, a red check or a push without a pull request
+is not accepted.
+
 **A way out.** GitHub is on the internet, and the services' network has no route there (ADR-0015). itgc-controls alone
 is also on a network of its own, `itgc-sources`, which publishes nothing and holds nobody else; on Kubernetes a policy
 allows it HTTPS to public addresses. Compose cannot limit that way to GitHub's addresses, which change. Whoever took over
@@ -343,6 +347,28 @@ an independent approval, and no required check that was not green.
 
 What it does not see: an approver who also pushed to the branch counts as independent of its author, and runs GitHub
 has deleted would appear as checks that were not green.
+
+### An accepted risk is reported, not hidden
+
+`risk-acceptances.yml` lists what an owner accepts for a while: one kind of finding of one control, with scope, owner,
+rationale, compensating controls, and the days it was accepted, is reviewed next and ends. A missing field, an
+acceptance without an end or two for the same risk stop the start. A change to it is a pull request with a new version,
+which each run names in its basis.
+
+- **The finding stays a finding.** A covered one is reported with the acceptance's id and the state `RISK_ACCEPTED`, the
+  accepted ones are counted apart (`acceptedFindingCount`, in the audit trail's event too), and the control stays
+  `NOT_EFFECTIVE`.
+- **Compensating controls are tested for each finding.** `REQUIRED_CI_CHECKS`: every check required at the time was green
+  on the merged commit. `SONARCLOUD_QUALITY_GATE`: so was the job that waits for SonarCloud's gate. If one fails, that
+  finding is `OPEN`. `AI_REVIEW_OWNER_APPROVAL` is the owner's word, with the pull request template's checklist and
+  `docs/ai-workflow.md` behind it; the report lists it as declared, never as tested.
+- **It ends by itself.** After `valid-until` the findings are `OPEN` again. The state is derived when it is read, so that
+  holds also while the control cannot read its source, and for an acceptance taken out of the file.
+- **Each report shows the acceptance in full** (`RISK_ACCEPTANCE`): its state (`IN_FORCE`, `EXPIRED`), whether its review is
+  overdue, how many findings it covers and how many in its scope stay open.
+
+The first acceptance covers the pull requests since #56, the first one SonarCloud analysed. The 55 before it had no quality
+gate that anybody could verify, so they stay `OPEN`, and so does the first commit, which had no pull request.
 
 ## Options considered
 
@@ -366,6 +392,10 @@ has deleted would appear as checks that were not green.
 | The user administrator approves the reviewers | No further role | Whoever gives out the access would approve it |
 | Refusing a decision that would be mutual | It never happens | With few people a campaign could not be finished, and two campaigns apart it may be harmless; a person judges a finding |
 | A campaign that must be finished before the next one | None is left undone | One missing reviewer would block every later campaign; a superseded one stays on record as unfinished |
+| Leaving accepted findings out of the report | A clean report | Nobody would see what was accepted, or that it had grown |
+| `EFFECTIVE` once every finding is accepted | A goal one can reach | Accepting a risk does not make the control work |
+| Accepting the pull requests from before SonarCloud as well | No old open findings | The acceptance names a compensating control they did not have |
+| Storing the acceptance's end with the finding | One table to ask | An acceptance taken back would go on until the next run that reads its source |
 | Reading GitHub without a token, as the repository is public | No secret at all | 60 requests an hour, about a fifth of one run; the day it became private the control would go blind |
 | Trusting a 200 from GitHub | Nothing to check | An expired or mistyped setting would go unnoticed as long as the repository is public |
 | A GitHub App instead of a personal token | Belongs to no person, short-lived tokens | A private key to keep and a second kind of login in the service, for one repository with one owner; right for an organisation |

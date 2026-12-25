@@ -14,18 +14,29 @@ public sealed interface ControlResult {
 
     /**
      * The control read its source. The outcome follows from the findings and, without any, from whether every test had
-     * its answer: what could not be tested is never clean.
+     * its answer: what could not be tested is never clean. An accepted finding is a finding like any other here.
      */
     record Concluded(int populationSize, String populationSha256, Sample sample, List<Finding> findings,
-                     List<UnavailableTest> unavailableTests, List<EvidenceLine> evidence)
+                     List<AcceptedFinding> acceptedFindings, List<UnavailableTest> unavailableTests,
+                     List<EvidenceLine> evidence)
             implements ControlResult {
 
         public Concluded {
             Objects.requireNonNull(populationSha256, "populationSha256");
             Objects.requireNonNull(sample, "sample");
             findings = List.copyOf(findings);
+            acceptedFindings = List.copyOf(acceptedFindings);
             unavailableTests = List.copyOf(unavailableTests);
             evidence = List.copyOf(evidence);
+            if (!findings.containsAll(acceptedFindings.stream().map(AcceptedFinding::finding).toList())) {
+                throw new IllegalArgumentException("only what the run found can be accepted");
+            }
+        }
+
+        /** The acceptance that covers the finding; empty while it is open. */
+        public Optional<String> acceptanceOf(Finding finding) {
+            return acceptedFindings.stream().filter(accepted -> accepted.finding().equals(finding))
+                    .map(AcceptedFinding::acceptanceId).findFirst();
         }
 
         @Override

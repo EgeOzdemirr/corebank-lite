@@ -1,0 +1,24 @@
+# Risks the owner accepts for a while (ADR-0033). An accepted finding stays in every report, as RISK_ACCEPTED with the id
+# here, is counted apart, and leaves the control NOT_EFFECTIVE. It is accepted only while the entry is in force and every
+# compensating control a run can verify holds for that very finding; otherwise it is OPEN. Changes go through a pull
+# request and get the next version; an entry with a field missing stops the start.
+corebank:
+  itgc:
+    risk-acceptances:
+      version: 1
+      # The CI job that waits for SonarCloud's quality gate and fails when it is red.
+      quality-gate-check: SonarCloud analysis
+      entries:
+        - id: RA-2026-001
+          control: ITGC-CM-01
+          finding: NO_INDEPENDENT_APPROVAL
+          scope: Pull requests merged into main without a second person's approval
+          owner: EgeOzdemirr
+          rationale: A portfolio project with one developer; there is no second person who could approve.
+          compensating-controls:
+            - REQUIRED_CI_CHECKS         # verified for each pull request
+            - SONARCLOUD_QUALITY_GATE    # verified for each pull request
+            - AI_REVIEW_OWNER_APPROVAL   # declared; the pull request template's checklist and docs/ai-workflow.md
+          accepted-on: 2026-12-25
+          valid-until: 2027-06-30
+          next-review: 2027-03-31

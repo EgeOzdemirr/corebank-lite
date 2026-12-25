@@ -69,6 +69,7 @@ class OutboxControlRunEvents implements ControlRunEvents {
             case Concluded concluded -> payload.withPopulationSize(concluded.populationSize())
                     .withSampleSize(concluded.sample().items().size())
                     .withFindingCount(concluded.findings().size())
+                    .withAcceptedFindingCount(concluded.acceptedFindings().size())
                     .withUnavailableTests(concluded.unavailableTests().stream().map(test -> new UnavailableTestV1()
                             .withTest(test.test()).withReason(test.reason().name())).toList());
             case SourceUnavailable withoutSource -> payload.withPopulationSize(0).withSampleSize(0).withFindingCount(0);

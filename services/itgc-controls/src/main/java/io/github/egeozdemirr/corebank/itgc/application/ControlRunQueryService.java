@@ -1,7 +1,10 @@
 package io.github.egeozdemirr.corebank.itgc.application;
 
+import io.github.egeozdemirr.corebank.itgc.domain.acceptance.RiskAcceptances;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -13,9 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class ControlRunQueryService {
 
     private final ControlRuns runs;
+    private final RiskAcceptances acceptances;
+    private final Clock clock;
 
-    public ControlRunQueryService(ControlRuns runs) {
+    public ControlRunQueryService(ControlRuns runs, RiskAcceptances acceptances, Clock clock) {
         this.runs = runs;
+        this.acceptances = acceptances;
+        this.clock = clock;
     }
 
     /** The latest runs, newest first, of one control or, with {@code null}, of all. */
@@ -28,6 +35,6 @@ public class ControlRunQueryService {
     }
 
     public List<TrackedFinding> trackedFindings() {
-        return runs.trackedFindings();
+        return runs.trackedFindings(acceptances.idsInForceOn(LocalDate.now(clock)));
     }
 }

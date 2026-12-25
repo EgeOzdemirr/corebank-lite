@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.itgc.support;
 
+import io.github.egeozdemirr.corebank.itgc.domain.control.AcceptedFinding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlDefinition;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult;
@@ -24,6 +25,7 @@ public final class TestRuns {
     public static final Instant FINISHED_AT = Instant.parse("2026-12-24T06:00:03Z");
     public static final String SEED = "5eed";
     public static final String UNUSED = "UNUSED_ACCOUNT";
+    public static final String ACCEPTANCE = "RA-2026-001";
     private static final long RUN_SECONDS = 3;
     private static final int SAMPLE_SIZE = 2;
 
@@ -43,15 +45,23 @@ public final class TestRuns {
     public static ControlRun concluded(ControlId control, Instant finishedAt, Finding... findings) {
         Population population = new Population(List.of(account(1), account(2), account(3)));
         return run(control, finishedAt, new ControlResult.Concluded(population.size(), population.sha256(),
-                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings), List.of(),
+                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings), List.of(), List.of(),
                 List.of(new EvidenceLine("NOTE", account(1)))));
+    }
+
+    /** A run that found a conflict its owner accepted and one nobody did. */
+    public static ControlRun partlyAccepted(ControlId control, Instant finishedAt, Finding accepted, Finding open) {
+        Population population = new Population(List.of(account(1), account(2)));
+        return run(control, finishedAt, new ControlResult.Concluded(population.size(), population.sha256(),
+                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(open, accepted),
+                List.of(new AcceptedFinding(accepted, ACCEPTANCE)), List.of(), List.of()));
     }
 
     /** A run over one account that could not run the test making UNUSED_ACCOUNT, and found what is given. */
     public static ControlRun withoutLogins(ControlId control, Instant finishedAt, Finding... findings) {
         Population population = new Population(List.of(account(1)));
         return run(control, finishedAt, new ControlResult.Concluded(population.size(), population.sha256(),
-                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings),
+                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings), List.of(),
                 List.of(new UnavailableTest(UNUSED, UnavailableReason.OBSERVED_TOO_SHORT)), List.of()));
     }
 

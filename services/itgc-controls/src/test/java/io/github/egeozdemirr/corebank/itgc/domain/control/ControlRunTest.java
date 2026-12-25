@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.itgc.support.TestRuns;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +31,23 @@ class ControlRunTest {
         assertThat(nothingFound.result().unavailableReason()).hasValue(UnavailableReason.OBSERVED_TOO_SHORT);
         assertThat(found.outcome()).isEqualTo(ControlOutcome.NOT_EFFECTIVE);
         assertThat(found.result().unavailableReason()).isEmpty();
+    }
+
+    /** An acceptance hides nothing: with nothing but accepted findings the control is still not effective. */
+    @Test
+    void anAcceptedFinding_isStillAFinding() {
+        Finding accepted = TestRuns.conflict(1);
+        List<AcceptedFinding> acceptances = List.of(new AcceptedFinding(accepted, TestRuns.ACCEPTANCE));
+        Sample sample = new Sample(TestRuns.SEED, List.of());
+        ControlResult.Concluded run = new ControlResult.Concluded(1, "sha", sample, List.of(accepted), acceptances,
+                List.of(), List.of());
+
+        assertThat(run.outcome()).isEqualTo(ControlOutcome.NOT_EFFECTIVE);
+        assertThat(run.acceptanceOf(accepted)).hasValue(TestRuns.ACCEPTANCE);
+        assertThat(run.acceptanceOf(TestRuns.conflict(2))).isEmpty();
+        List<Finding> nothingFound = List.of();
+        assertThatThrownBy(() -> new ControlResult.Concluded(1, "sha", sample, nothingFound, acceptances, List.of(),
+                List.of())).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

@@ -34,7 +34,6 @@ public record ChangePolicy(int version, String branch, Set<String> branchRules, 
     /** Only whoever may change the rules sees who may bypass them, so this test never has an answer. */
     public static final String BYPASS_ALLOWED = "BYPASS_ALLOWED";
     private static final String BRANCH_RULE = "BRANCH_RULE";
-    private static final int SHORT_SHA_LENGTH = 8;
 
     public ChangePolicy {
         Objects.requireNonNull(branch, "branch");
@@ -59,8 +58,13 @@ public record ChangePolicy(int version, String branch, Set<String> branchRules, 
                 protection.rules().stream().map(this::asEvidence).toList());
     }
 
+    /** Whether every check the branch required when it was merged was green. */
+    boolean requiredChecksPassed(MergedPullRequest pullRequest) {
+        return failedChecks(pullRequest).findAny().isEmpty();
+    }
+
     private Stream<Finding> breachesOf(Change change) {
-        Subject subject = subjectOf(change);
+        Subject subject = change.subject();
         return change.pullRequest()
                 .map(pullRequest -> Stream.concat(approvalBreach(pullRequest, subject),
                         failedChecks(pullRequest).map(check -> new Finding(REQUIRED_CHECK_NOT_GREEN, subject, check))))
@@ -117,12 +121,7 @@ public record ChangePolicy(int version, String branch, Set<String> branchRules, 
             facts.put("requiredChecks", checksFor(pullRequest).collect(Collectors.joining(", ")));
             facts.put("requiredChecksNotGreen", failedChecks(pullRequest).collect(Collectors.joining(", ")));
         }, () -> facts.put("pushedBy", change.author()));
-        return new ExaminedItem(subjectOf(change), facts);
-    }
-
-    private static Subject subjectOf(Change change) {
-        return new Subject(change.sha(), change.pullRequest().map(pullRequest -> "#" + pullRequest.number())
-                .orElseGet(() -> change.sha().substring(0, Math.min(SHORT_SHA_LENGTH, change.sha().length()))));
+        return new ExaminedItem(change.subject(), facts);
     }
 
     private EvidenceLine asEvidence(BranchRule rule) {
