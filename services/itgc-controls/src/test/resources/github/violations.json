@@ -1,0 +1,901 @@
+{
+ "description": "GitHub's answers about a synthetic repository whose changes break the change policy on purpose, and every finding they must cause (ITGC-CM-01, ADR-0033). #1 breaks nothing: it was approved and its check was red only until it ran again.",
+ "expectedFindings": [
+  {
+   "code": "CHANGE_WITHOUT_PULL_REQUEST",
+   "subject": "a2000000",
+   "matter": "pushed by author",
+   "why": "pushed past a pull request that was closed, not merged"
+  },
+  {
+   "code": "SELF_APPROVED",
+   "subject": "#3",
+   "matter": "opened by author",
+   "why": "the author approved it"
+  },
+  {
+   "code": "REQUIRED_CHECK_NOT_GREEN",
+   "subject": "#4",
+   "matter": "End-to-end tests",
+   "why": "merged with a red check"
+  },
+  {
+   "code": "NO_INDEPENDENT_APPROVAL",
+   "subject": "#5",
+   "matter": "opened by author",
+   "why": "nobody reviewed it"
+  },
+  {
+   "code": "NO_INDEPENDENT_APPROVAL",
+   "subject": "#6",
+   "matter": "opened by author",
+   "why": "approved before its last commit"
+  },
+  {
+   "code": "NO_INDEPENDENT_APPROVAL",
+   "subject": "#7",
+   "matter": "opened by author",
+   "why": "the approval was withdrawn"
+  },
+  {
+   "code": "NO_INDEPENDENT_APPROVAL",
+   "subject": "#8",
+   "matter": "opened by author",
+   "why": "approved only after the merge"
+  },
+  {
+   "code": "REQUIRED_CHECK_NOT_GREEN",
+   "subject": "#9",
+   "matter": "Build, quality gates and tests",
+   "why": "green only in a new attempt after the merge"
+  },
+  {
+   "code": "REQUIRED_CHECK_NOT_GREEN",
+   "subject": "#10",
+   "matter": "Build, quality gates and tests",
+   "why": "no run for the pull request; one after the push does not count"
+  },
+  {
+   "code": "REQUIRED_CHECK_NOT_GREEN",
+   "subject": "#10",
+   "matter": "Secret scan (gitleaks)",
+   "why": "the same; the later checks were not required yet"
+  },
+  {
+   "code": "REQUIRED_CHECK_NOT_GREEN",
+   "subject": "#11",
+   "matter": "Resolve dependencies",
+   "why": "skipped, not passed"
+  },
+  {
+   "code": "BRANCH_RULES_DIFFER",
+   "subject": "main",
+   "matter": "missing rule: non_fast_forward",
+   "why": "somebody allowed force pushes"
+  },
+  {
+   "code": "BRANCH_RULES_DIFFER",
+   "subject": "main",
+   "matter": "missing check: End-to-end tests (transaction monitoring)",
+   "why": "somebody stopped requiring it"
+  },
+  {
+   "code": "BRANCH_RULES_DIFFER",
+   "subject": "main",
+   "matter": "undeclared check: Style",
+   "why": "required, but not in change-policy.yml"
+  }
+ ],
+ "answers": {
+  "/pulls/1/reviews": [
+   {
+    "user": {
+     "login": "reviewer"
+    },
+    "state": "CHANGES_REQUESTED",
+    "commit_id": "b100000000000000000000000000000000000000",
+    "submitted_at": "2026-12-26T09:00:00Z"
+   },
+   {
+    "user": {
+     "login": "reviewer"
+    },
+    "state": "APPROVED",
+    "commit_id": "b100000000000000000000000000000000000000",
+    "submitted_at": "2026-12-26T11:30:00Z"
+   },
+   {
+    "user": {
+     "login": "reviewer"
+    },
+    "state": "COMMENTED",
+    "commit_id": "b100000000000000000000000000000000000000",
+    "submitted_at": "2026-12-26T11:40:00Z"
+   }
+  ],
+  "/actions/runs/1001/jobs": {
+   "total_count": 6,
+   "jobs": [
+    {
+     "name": "End-to-end tests",
+     "conclusion": "failure",
+     "completed_at": "2026-12-26T10:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Build, quality gates and tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Secret scan (gitleaks)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests (transaction monitoring)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    }
+   ]
+  },
+  "/pulls/3/reviews": [
+   {
+    "user": {
+     "login": "author"
+    },
+    "state": "APPROVED",
+    "commit_id": "b300000000000000000000000000000000000000",
+    "submitted_at": "2026-12-26T11:30:00Z"
+   }
+  ],
+  "/actions/runs/1003/jobs": {
+   "total_count": 5,
+   "jobs": [
+    {
+     "name": "Build, quality gates and tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Secret scan (gitleaks)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests (transaction monitoring)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    }
+   ]
+  },
+  "/pulls/4/reviews": [
+   {
+    "user": {
+     "login": "reviewer"
+    },
+    "state": "APPROVED",
+    "commit_id": "b400000000000000000000000000000000000000",
+    "submitted_at": "2026-12-26T11:30:00Z"
+   }
+  ],
+  "/actions/runs/1004/jobs": {
+   "total_count": 5,
+   "jobs": [
+    {
+     "name": "End-to-end tests",
+     "conclusion": "failure",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Build, quality gates and tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Secret scan (gitleaks)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests (transaction monitoring)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    }
+   ]
+  },
+  "/pulls/5/reviews": [],
+  "/actions/runs/1005/jobs": {
+   "total_count": 5,
+   "jobs": [
+    {
+     "name": "Build, quality gates and tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Secret scan (gitleaks)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests (transaction monitoring)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    }
+   ]
+  },
+  "/pulls/6/reviews": [
+   {
+    "user": {
+     "login": "reviewer"
+    },
+    "state": "APPROVED",
+    "commit_id": "cccccccccccccccccccccccccccccccccccccccc",
+    "submitted_at": "2026-12-26T09:30:00Z"
+   }
+  ],
+  "/actions/runs/1006/jobs": {
+   "total_count": 5,
+   "jobs": [
+    {
+     "name": "Build, quality gates and tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Secret scan (gitleaks)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests (transaction monitoring)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    }
+   ]
+  },
+  "/pulls/7/reviews": [
+   {
+    "user": {
+     "login": "reviewer"
+    },
+    "state": "DISMISSED",
+    "commit_id": "b700000000000000000000000000000000000000",
+    "submitted_at": "2026-12-26T09:30:00Z"
+   }
+  ],
+  "/actions/runs/1007/jobs": {
+   "total_count": 5,
+   "jobs": [
+    {
+     "name": "Build, quality gates and tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Secret scan (gitleaks)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests (transaction monitoring)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    }
+   ]
+  },
+  "/pulls/8/reviews": [
+   {
+    "user": {
+     "login": "reviewer"
+    },
+    "state": "APPROVED",
+    "commit_id": "b800000000000000000000000000000000000000",
+    "submitted_at": "2026-12-26T12:30:00Z"
+   }
+  ],
+  "/actions/runs/1008/jobs": {
+   "total_count": 5,
+   "jobs": [
+    {
+     "name": "Build, quality gates and tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Secret scan (gitleaks)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests (transaction monitoring)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    }
+   ]
+  },
+  "/pulls/9/reviews": [
+   {
+    "user": {
+     "login": "reviewer"
+    },
+    "state": "APPROVED",
+    "commit_id": "b900000000000000000000000000000000000000",
+    "submitted_at": "2026-12-26T11:30:00Z"
+   }
+  ],
+  "/actions/runs/1009/jobs": {
+   "total_count": 6,
+   "jobs": [
+    {
+     "name": "Secret scan (gitleaks)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests (transaction monitoring)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Build, quality gates and tests",
+     "conclusion": "failure",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Build, quality gates and tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T13:00:00Z",
+     "status": "completed"
+    }
+   ]
+  },
+  "/pulls/10/reviews": [
+   {
+    "user": {
+     "login": "reviewer"
+    },
+    "state": "APPROVED",
+    "commit_id": "ba00000000000000000000000000000000000000",
+    "submitted_at": "2026-10-20T11:30:00Z"
+   }
+  ],
+  "/pulls/11/reviews": [
+   {
+    "user": {
+     "login": "reviewer"
+    },
+    "state": "APPROVED",
+    "commit_id": "bb00000000000000000000000000000000000000",
+    "submitted_at": "2026-12-26T11:30:00Z"
+   }
+  ],
+  "/actions/runs/1011/jobs": {
+   "total_count": 5,
+   "jobs": [
+    {
+     "name": "Build, quality gates and tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Secret scan (gitleaks)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "End-to-end tests (transaction monitoring)",
+     "conclusion": "success",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    },
+    {
+     "name": "Resolve dependencies",
+     "conclusion": "skipped",
+     "completed_at": "2026-12-26T11:00:00Z",
+     "status": "completed"
+    }
+   ]
+  },
+  "/commits": [
+   {
+    "sha": "a100000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-12-26T12:00:00Z"
+     }
+    }
+   },
+   {
+    "sha": "a200000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-12-26T12:00:00Z"
+     }
+    }
+   },
+   {
+    "sha": "a300000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-12-26T12:00:00Z"
+     }
+    }
+   },
+   {
+    "sha": "a400000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-12-26T12:00:00Z"
+     }
+    }
+   },
+   {
+    "sha": "a500000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-12-26T12:00:00Z"
+     }
+    }
+   },
+   {
+    "sha": "a600000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-12-26T12:00:00Z"
+     }
+    }
+   },
+   {
+    "sha": "a700000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-12-26T12:00:00Z"
+     }
+    }
+   },
+   {
+    "sha": "a800000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-12-26T12:00:00Z"
+     }
+    }
+   },
+   {
+    "sha": "a900000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-12-26T12:00:00Z"
+     }
+    }
+   },
+   {
+    "sha": "aa00000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-10-20T12:00:00Z"
+     }
+    }
+   },
+   {
+    "sha": "ab00000000000000000000000000000000000000",
+    "author": {
+     "login": "author"
+    },
+    "commit": {
+     "committer": {
+      "date": "2026-12-26T12:00:00Z"
+     }
+    }
+   }
+  ],
+  "/pulls": [
+   {
+    "number": 1,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": "2026-12-26T12:00:00Z",
+    "merge_commit_sha": "a100000000000000000000000000000000000000",
+    "head": {
+     "sha": "b100000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   {
+    "number": 2,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": null,
+    "merge_commit_sha": "a200000000000000000000000000000000000000",
+    "head": {
+     "sha": "b200000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   {
+    "number": 3,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": "2026-12-26T12:00:00Z",
+    "merge_commit_sha": "a300000000000000000000000000000000000000",
+    "head": {
+     "sha": "b300000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   {
+    "number": 4,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": "2026-12-26T12:00:00Z",
+    "merge_commit_sha": "a400000000000000000000000000000000000000",
+    "head": {
+     "sha": "b400000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   {
+    "number": 5,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": "2026-12-26T12:00:00Z",
+    "merge_commit_sha": "a500000000000000000000000000000000000000",
+    "head": {
+     "sha": "b500000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   {
+    "number": 6,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": "2026-12-26T12:00:00Z",
+    "merge_commit_sha": "a600000000000000000000000000000000000000",
+    "head": {
+     "sha": "b600000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   {
+    "number": 7,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": "2026-12-26T12:00:00Z",
+    "merge_commit_sha": "a700000000000000000000000000000000000000",
+    "head": {
+     "sha": "b700000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   {
+    "number": 8,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": "2026-12-26T12:00:00Z",
+    "merge_commit_sha": "a800000000000000000000000000000000000000",
+    "head": {
+     "sha": "b800000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   {
+    "number": 9,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": "2026-12-26T12:00:00Z",
+    "merge_commit_sha": "a900000000000000000000000000000000000000",
+    "head": {
+     "sha": "b900000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   {
+    "number": 10,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": "2026-10-20T12:00:00Z",
+    "merge_commit_sha": "aa00000000000000000000000000000000000000",
+    "head": {
+     "sha": "ba00000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   },
+   {
+    "number": 11,
+    "user": {
+     "login": "author"
+    },
+    "merged_at": "2026-12-26T12:00:00Z",
+    "merge_commit_sha": "ab00000000000000000000000000000000000000",
+    "head": {
+     "sha": "bb00000000000000000000000000000000000000"
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  ],
+  "/actions/runs": {
+   "total_count": 10,
+   "workflow_runs": [
+    {
+     "id": 1001,
+     "event": "pull_request",
+     "head_sha": "b100000000000000000000000000000000000000"
+    },
+    {
+     "id": 1003,
+     "event": "pull_request",
+     "head_sha": "b300000000000000000000000000000000000000"
+    },
+    {
+     "id": 1004,
+     "event": "pull_request",
+     "head_sha": "b400000000000000000000000000000000000000"
+    },
+    {
+     "id": 1005,
+     "event": "pull_request",
+     "head_sha": "b500000000000000000000000000000000000000"
+    },
+    {
+     "id": 1006,
+     "event": "pull_request",
+     "head_sha": "b600000000000000000000000000000000000000"
+    },
+    {
+     "id": 1007,
+     "event": "pull_request",
+     "head_sha": "b700000000000000000000000000000000000000"
+    },
+    {
+     "id": 1008,
+     "event": "pull_request",
+     "head_sha": "b800000000000000000000000000000000000000"
+    },
+    {
+     "id": 1009,
+     "event": "pull_request",
+     "head_sha": "b900000000000000000000000000000000000000"
+    },
+    {
+     "id": 1011,
+     "event": "pull_request",
+     "head_sha": "bb00000000000000000000000000000000000000"
+    },
+    {
+     "id": 2000,
+     "event": "push",
+     "head_sha": "ba00000000000000000000000000000000000000"
+    }
+   ]
+  },
+  "/rules/branches/main": [
+   {
+    "type": "deletion"
+   },
+   {
+    "type": "pull_request",
+    "parameters": {
+     "required_approving_review_count": 0,
+     "allowed_merge_methods": [
+      "squash"
+     ]
+    }
+   },
+   {
+    "type": "required_status_checks",
+    "parameters": {
+     "strict_required_status_checks_policy": false,
+     "required_status_checks": [
+      {
+       "context": "Build, quality gates and tests",
+       "integration_id": 15368
+      },
+      {
+       "context": "Secret scan (gitleaks)",
+       "integration_id": 15368
+      },
+      {
+       "context": "End-to-end tests",
+       "integration_id": 15368
+      },
+      {
+       "context": "Resolve dependencies",
+       "integration_id": 15368
+      },
+      {
+       "context": "Style",
+       "integration_id": 15368
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

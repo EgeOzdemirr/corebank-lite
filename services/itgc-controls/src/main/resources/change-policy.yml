@@ -1,0 +1,22 @@
+# How a change may reach the branch, which ITGC-CM-01 tests every change on it against (ADR-0033). Changes go through a
+# pull request; a changed policy gets the next version. Every check names the time the branch's ruleset began to
+# require it, from the ruleset's history: a change merged earlier could not wait for it. A check added to the ruleset or
+# removed from it is changed here in the same pull request, or the control reports BRANCH_RULES_DIFFER.
+corebank:
+  itgc:
+    change-policy:
+      version: 1
+      repository: EgeOzdemirr/corebank-lite
+      branch: main
+      branch-rules: [pull_request, required_status_checks, non_fast_forward, deletion]
+      required-checks:
+        - name: Build, quality gates and tests
+          required-from: 2026-10-06T17:28:59Z
+        - name: Secret scan (gitleaks)
+          required-from: 2026-10-06T17:28:59Z
+        - name: End-to-end tests
+          required-from: 2026-12-04T11:49:14Z
+        - name: Resolve dependencies
+          required-from: 2026-12-04T11:49:14Z
+        - name: End-to-end tests (transaction monitoring)
+          required-from: 2026-12-24T18:46:08Z

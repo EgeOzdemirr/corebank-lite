@@ -2,13 +2,14 @@ spring:
   application:
     name: itgc-controls
   config:
-    # What the controls judge by (ADR-0033): the segregation of duties matrix in force, the declared privileged accounts
-    # and the titles' roles. Local runs read secrets from the repository's .env (never committed); containers get real
+    # What the controls judge by (ADR-0033): the segregation of duties matrix in force, the declared privileged accounts,
+    # the titles' roles and how a change may reach main. Local runs read secrets from the repository's .env (never committed); containers get real
     # env variables.
     import:
       - classpath:sod-matrix.yml
       - classpath:privileged-accounts.yml
       - classpath:title-roles.yml
+      - classpath:change-policy.yml
       - optional:file:.env[.properties]
       - optional:file:../../.env[.properties]
   # The service's own database, the only place it writes to (ADR-0033); its role may connect to no other (ADR-0029).
@@ -96,6 +97,20 @@ corebank:
       customers-group: customers
       # This service's own login must be on record this recently, or logins are not recorded. Its token lives 5 minutes.
       own-login-within: 15m
+    # ITGC-CM-01 reads the repository with a token that can change nothing and see no other one. Without a token, or once
+    # it has expired, the control gives no verdict (SOURCE_UNAVAILABLE).
+    github:
+      api-uri: ${GITHUB_API_URI:https://api.github.com}
+      token: ${GITHUB_ITGC_TOKEN:}
+      request-timeout: 10s
+      max-retries: 2
+      retry-delay: 1s
+      page-size: 100
+      # Requests an hour GitHub allows without a token. The repository is public, so GitHub answers without one too; an
+      # answer that names no higher limit did not count the token.
+      anonymous-limit: 60
+      # The report warns from here on; the alarm CorebankItgcTokenExpiring has the same 14 days.
+      warn-before: 14d
   # How long each scheduled job may go without a successful run before the CorebankJobStale alarm fires (ADR-0018). A run
   # that could not read its source is no success.
   jobs:
@@ -106,6 +121,7 @@ corebank:
         itgc-sod-01: 13h        # every 6 hours
         itgc-ar-01: 13h         # every 6 hours
         itgc-ar-02: 13h         # every 6 hours
+        itgc-cm-01: 13h         # every 6 hours
   outbox:
     relay:
       enabled: true

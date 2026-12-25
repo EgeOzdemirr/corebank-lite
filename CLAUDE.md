@@ -168,6 +168,13 @@ Context for AI assistants (and humans) working in this repository.
   `RealmExportE2EIT.CONFLICTING_ROLES` lists the same pairs. A new service account, Keycloak administrator or database
   login gets its owner, reason and privileges in `privileged-accounts.yml` in the same change, or ITGC-AR-02 finds it. A
   new synthetic staff login gets its line in `hr-roster.csv` and its title's roles in `title-roles.yml` (ITGC-AR-01).
+  ITGC-CM-01 judges every commit on `main` by `change-policy.yml` (a changed policy is a new version; a change to the
+  ruleset's required checks, or a renamed CI job, changes it in the same pull request, with the time the ruleset began
+  to require it). It reads GitHub with `GITHUB_ITGC_TOKEN` (optional, given to itgc-controls only): every answer must
+  show that the token counted (`x-ratelimit-limit` above 60), since the repository is public and a 200 proves nothing,
+  and names its expiry (warning and `CorebankItgcTokenExpiring` from 14 days). itgc-controls alone is also on the
+  network `itgc-sources`, its way out; nothing else joins it. Broken changes are made up in `github/violations.json`,
+  never on `main`. A new `UnavailableReason` maps to one the event's contract knows (`announcedAs`).
   Accounts that break a rule on purpose are added by `scripts/itgc-violations.sh` only, never by the realm file;
   `itgc-violations.json` lists every finding they must cause, and `ItgcControlsE2EIT` expects all of them.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by

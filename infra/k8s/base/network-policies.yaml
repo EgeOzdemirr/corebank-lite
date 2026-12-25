@@ -1,6 +1,6 @@
 # Who may talk to whom (ADR-0027), the rules of compose's networks made explicit (ADR-0015, ADR-0024): nothing is
 # allowed unless a policy below allows it. Every pod may resolve names and reach the pods of its own namespace, nothing
-# outside it; what reaches a service is then limited port by port. An environment whose infrastructure lives outside
+# outside it (itgc-controls alone also GitHub); what reaches a service is then limited port by port. An environment whose infrastructure lives outside
 # the namespace adds an egress policy for it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -32,6 +32,26 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
+---
+# itgc-controls also reads GitHub's API (ITGC-CM-01, ADR-0033), on the internet: HTTPS only, and no private address, so
+# it is no way to another namespace or the nodes.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: itgc-controls-https-to-the-internet
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: itgc-controls
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+      ports:
+        - protocol: TCP
+          port: 443
 ---
 # The gateway is the single entry point (ADR-0015): its API port is open to every client.
 apiVersion: networking.k8s.io/v1

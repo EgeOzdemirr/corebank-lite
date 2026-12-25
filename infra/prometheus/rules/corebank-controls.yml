@@ -1,0 +1,24 @@
+# Alerts about the sources of the IT general controls (ADR-0033). Tests in ../tests. A control that gives no verdict at
+# all, as without its token or once that has expired, is CorebankJobFailing's and CorebankJobStale's (itgc-cm-01).
+groups:
+  - name: corebank-controls
+    rules:
+      # The token a control reads its source with expires: afterwards the control is blind. The time comes from GitHub's own
+      # answers, on every run (six hours), so it is not a number until the first answer after a restart (a minute) and
+      # follows a new token by itself. The newest answer on any instance counts. Within 14 days, like the report's
+      # own warning (corebank.itgc.github.warn-before).
+      - alert: CorebankItgcTokenExpiring
+        expr: |
+          max by (service, source) (corebank_itgc_source_token_expiry_seconds) - time() < 14 * 86400
+            and max by (service, source) (corebank_itgc_source_token_expiry_seconds) - time() >= 3 * 86400
+        labels:
+          severity: warning
+        annotations: &token_expiring
+          summary: "The {{ $labels.source }} token of {{ $labels.service }} expires in {{ $value | humanizeDuration }}"
+          description: "Once it expires, ITGC-CM-01 can no longer read the changes and reports SOURCE_UNAVAILABLE. Make a new token and put it into .env as GITHUB_ITGC_TOKEN (docs/inside-the-setup.md), then recreate {{ $labels.service }}."
+      # Within 3 days, or already expired.
+      - alert: CorebankItgcTokenExpiring
+        expr: max by (service, source) (corebank_itgc_source_token_expiry_seconds) - time() < 3 * 86400
+        labels:
+          severity: critical
+        annotations: *token_expiring

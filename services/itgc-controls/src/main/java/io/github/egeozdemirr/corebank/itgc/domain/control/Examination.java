@@ -31,4 +31,10 @@ public record Examination(Population population, List<Finding> findings, List<Un
         return new Examination(population, Stream.concat(findings.stream(), furtherFindings.stream()).toList(),
                 unavailableTests, evidence);
     }
+
+    /** The same examination with further lines for its report. */
+    public Examination withEvidence(List<EvidenceLine> furtherEvidence) {
+        return new Examination(population, findings, unavailableTests,
+                Stream.concat(evidence.stream(), furtherEvidence.stream()).toList());
+    }
 }

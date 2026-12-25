@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -182,6 +183,22 @@ class ControlRunsIT {
                 .isEmpty();
         assertThat(jsonMapper.readTree(event).path("payload").path("unavailableReason").asString())
                 .isEqualTo("NO_ANSWER");
+    }
+
+    /** The run keeps the exact reason; the event's contract is older than the last three and names the wider one. */
+    @ParameterizedTest
+    @EnumSource(UnavailableReason.class)
+    void everyReasonIsStored_andAnnouncedAsTheContractKnowsIt(UnavailableReason reason) {
+        ControlRun run = TestRuns.withoutSource(new ControlId("ITGC-TJ-01"), TestRuns.FINISHED_AT, reason);
+
+        recorder.record(run);
+
+        assertThat(runs.find(run.id())).hasValue(run);
+        String event = storedEvent(run);
+        assertThat(new ContractSchemaValidator().validate(EventCatalog.ITGC_CONTROL_RUN_COMPLETED_V1, event))
+                .isEmpty();
+        assertThat(jsonMapper.readTree(event).path("payload").path("unavailableReason").asString())
+                .isEqualTo(reason.announcedAs().name());
     }
 
     @Test

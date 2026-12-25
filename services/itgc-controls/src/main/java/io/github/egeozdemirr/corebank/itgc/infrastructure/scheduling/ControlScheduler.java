@@ -6,7 +6,6 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.Concluded;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.SourceUnavailable;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
-import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.infrastructure.config.ControlProperties;
 import io.github.egeozdemirr.corebank.jobs.RunOutcome;
 import io.github.egeozdemirr.corebank.jobs.ScheduledJobMetrics;
@@ -81,12 +80,11 @@ class ControlScheduler implements SchedulingConfigurer {
     }
 
     /**
-     * A test without an answer fails the job, so somebody is called, except where only time can help: records too young
-     * would raise the alarm for weeks, and the runs say so anyway.
+     * A test without an answer fails the job, so somebody is called, unless nobody can do anything about it.
      */
     private static RunOutcome outcomeOf(Concluded concluded) {
         return concluded.unavailableTests().stream()
-                .allMatch(test -> test.reason() == UnavailableReason.OBSERVED_TOO_SHORT)
-                ? RunOutcome.SUCCEEDED : RunOutcome.FAILED;
+                .anyMatch(test -> test.reason().callsForAction())
+                ? RunOutcome.FAILED : RunOutcome.SUCCEEDED;
     }
 }

@@ -13,7 +13,9 @@ the ADRs it names; where this note and an ADR differ, the ADR wins.
 - `services/itgc-controls/`: the IT general controls, a service of its own so that it is independent of the systems
   it tests, the monitoring included, and holds the Keycloak and GitHub read rights apart from personal data
   (ADR-0028). It writes to its own database only (ADR-0033). So far it runs ITGC-SOD-01, conflicting roles,
-  ITGC-AR-01, access against the human resources list, and ITGC-AR-02, privileged accounts, every six hours; the other controls follow.
+  ITGC-AR-01, access against the human resources list, ITGC-AR-02, privileged accounts, and ITGC-CM-01, the changes on
+  `main`, every six hours; the other controls follow. ITGC-CM-01 reads GitHub with `GITHUB_ITGC_TOKEN`, which is
+  optional: without it the control reports `SOURCE_UNAVAILABLE`.
 - `tools/synthetic-generator/`: produces events that follow the same schemas, so `aml-monitor` can run and be tested
   without P1 (below).
 - P4 started on 2026-12-17; the modules are added step by step, and nothing in P1's producers changes (ADR-0001,

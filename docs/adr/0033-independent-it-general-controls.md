@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (the service and its rights; the controls follow step by step during P4)
 - **Date:** 2026-12-24; a role of its own in place of `AUDIT_READ` the same day; an independent approval for the
-  reviewers on 2026-12-25
+  reviewers and change management on GitHub on 2026-12-25
 - **Builds on:** ADR-0012 (realm), ADR-0015 (gateway), ADR-0025 (Kafka users), ADR-0028 (two P4 services), ADR-0029
   (database roles)
 
@@ -29,6 +29,7 @@ system that would be changed and by the service's own code:
 | PostgreSQL | the role `itgc_controls`, owner of `corebank_itgc` | it may connect to no other database (ADR-0029) | `DatabaseIsolationE2EIT` |
 | Keycloak | the client `itgc-controls` with `view-users`, `view-events` and a look at the client `realm-management` | the admin API: 403 | `ItgcControlsE2EIT` |
 | The services, through the gateway | the realm role `ITGC_COLLECTOR` in the same client's token | every service's endpoint rules and audiences | `ItgcControlsE2EIT` |
+| GitHub | a token for this repository only, with read access to contents, pull requests and workflow runs | the token's permissions | ArchUnit below |
 | Kafka | the user `itgc-controls`: Read on the topics below | Kafka's access control lists | `KafkaAccessControlE2EIT` |
 | Its own code | - | ArchUnit: HTTP calls only read; no Kafka producer or administration client, no Keycloak administration client, no internal gRPC API | `IndependenceRules` |
 
@@ -281,6 +282,68 @@ What it cannot see is said, not left out:
 - **Role changes** are those Keycloak still has. A realm imported again, as the local stack does when Keycloak's
   container is replaced, starts without any.
 
+### ITGC-CM-01: every change on `main` was approved and tested
+
+The control reads this repository on GitHub. Its population is every commit on `main`; `change-policy.yml` says what
+each of them must have been through, and a change to it is a pull request with a new version.
+
+| Finding | What it says |
+| --- | --- |
+| `CHANGE_WITHOUT_PULL_REQUEST` | No pull request names the commit as its merge. A commit that also belongs to an open or closed one is still a push past it |
+| `NO_INDEPENDENT_APPROVAL` | Nobody had approved when it was merged |
+| `SELF_APPROVED` | Only whoever opened it had |
+| `REQUIRED_CHECK_NOT_GREEN` | A check the branch required at that time had not succeeded on the merged commit |
+| `BRANCH_RULES_DIFFER` | The branch's rules or required checks on GitHub are not the declared ones |
+
+- **Judged as it stood at the merge.** An approval counts if it is the reviewer's latest verdict and was given for the
+  very commit that was merged; one that came later, was withdrawn or was given before the last push does not. A check
+  counts by its last result before the merge: a new attempt afterwards changes nothing, and a skipped check did not pass.
+- **A check counts from the day it was required.** Two of today's five checks came with the end-to-end tests, a fifth
+  when they were split. The policy names each one's time, from the ruleset's own history. GitHub shows that history only
+  to administrators, so the times are declared, and `BRANCH_RULES_DIFFER` reports it when policy and ruleset part.
+- **Results come from the workflow runs.** GitHub's API of checks is closed to a token for one repository only; the
+  runs' jobs, every attempt of them, say the same.
+- **The report shows the branch's rules** as GitHub applies them (`BRANCH_RULE`), such as
+  `required_approving_review_count: 0`.
+- **Who may bypass the rules stays unseen, and the run says so.** GitHub shows that list only to whoever may change it.
+  Every run names the test `BYPASS_ALLOWED` as unavailable (`NEEDS_WRITE_ACCESS`), so this control never says
+  `EFFECTIVE`. It raises no alarm, since the only cure would be a right the service must not have. A bypass that was used
+  does show: as a commit without a pull request or a check that was not green.
+
+**The token.** A fine-grained personal access token for this repository only, with read access to its contents, pull
+requests and workflow runs, given to this service alone (`GITHUB_ITGC_TOKEN`). It can change nothing on GitHub, and the
+adapter sends only GET.
+
+**The control watches its own source.** The repository is public, so GitHub answers 200 without a token too, with the same
+data. A 200 therefore proves nothing about the token. Every single answer is checked:
+
+- The request limit (`x-ratelimit-limit`) must be above the anonymous 60, or the run ends with `TOKEN_NOT_COUNTED`.
+- The expiry (`github-authentication-token-expiration`) is on every report (`SOURCE_TOKEN`). From 14 days before, the
+  report and the log warn (`EXPIRES_SOON`), and `CorebankItgcTokenExpiring` fires, critical from 3 days on. A token
+  without an expiry is reported as `NO_EXPIRY_DATE`.
+- No token (`NO_TOKEN`), an expired one (`TOKEN_EXPIRED`) or a refused one (`ACCESS_REFUSED`) end the run with
+  `SOURCE_UNAVAILABLE`; the job counts as failed, so `CorebankJobFailing` and `CorebankJobStale` fire. The service itself
+  starts and runs its other controls without a token.
+- A list that GitHub cuts short ends the run, too. A partial history would look clean.
+
+The audit trail's event is older than three of these reasons. It names the wider one they belong to (`ACCESS_REFUSED`,
+`OWN_RIGHTS_NOT_VISIBLE`); the run itself keeps the exact one.
+
+**A way out.** GitHub is on the internet, and the services' network has no route there (ADR-0015). itgc-controls alone
+is also on a network of its own, `itgc-sources`, which publishes nothing and holds nobody else; on Kubernetes a policy
+allows it HTTPS to public addresses. Compose cannot limit that way to GitHub's addresses, which change. Whoever took over
+this service could therefore send out what it holds: logins, roles and findings, but no customer's data. A deployment
+would put a proxy with a list of allowed hosts in between.
+
+**The seeded violations** are answers of GitHub made up for a test (`github/violations.json`), since nobody pushes an
+unapproved change to `main` to try a control. `SeededViolationsTest` reads them over HTTP with the real adapter and
+policy and expects every listed finding and no other. Replayed with this repository's real answers on 2026-12-25 (134
+commits), the control found the first commit, which was pushed before the branch had rules, 133 pull requests without
+an independent approval, and no required check that was not green.
+
+What it does not see: an approver who also pushed to the branch counts as independent of its author, and runs GitHub
+has deleted would appear as checks that were not green.
+
 ## Options considered
 
 | Option | For | Against |
@@ -303,6 +366,12 @@ What it cannot see is said, not left out:
 | The user administrator approves the reviewers | No further role | Whoever gives out the access would approve it |
 | Refusing a decision that would be mutual | It never happens | With few people a campaign could not be finished, and two campaigns apart it may be harmless; a person judges a finding |
 | A campaign that must be finished before the next one | None is left undone | One missing reviewer would block every later campaign; a superseded one stays on record as unfinished |
+| Reading GitHub without a token, as the repository is public | No secret at all | 60 requests an hour, about a fifth of one run; the day it became private the control would go blind |
+| Trusting a 200 from GitHub | Nothing to check | An expired or mistyped setting would go unnoticed as long as the repository is public |
+| A GitHub App instead of a personal token | Belongs to no person, short-lived tokens | A private key to keep and a second kind of login in the service, for one repository with one owner; right for an organisation |
+| `Administration: read` for the token, to see the rules' history | No declared dates | It opens far more than the rules, and still not who may bypass them |
+| Judging every change by today's required checks | No dates in the policy | Each change from before a check existed would be a finding nobody can resolve |
+| itgc-controls on the `edge` network | One network fewer | The panel and the other containers there would reach its API without the gateway |
 | Leaving the service's own database roles out of the privileged accounts | A shorter list | Nobody would notice a role that reaches a second database |
 | Switching off Keycloak's audience check | One token for everything | Every token of an administrator, wherever it was meant to go, would open the admin API |
 

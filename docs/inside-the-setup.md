@@ -90,7 +90,7 @@ Prometheus scrapes them inside the compose network (ADR-0024), and a service run
 or not succeeding within its limit, an outbox event
 waiting more than 5 minutes for Kafka, the gateway's rate limiter failing open, an event sent to a dead-letter topic,
 a review queue growing, a reversal request waiting more than a day for a checker, a certificate expiring within 14
-days, a failing TLS handshake with Redis, a nightly reconciliation that found the balances and the ledger apart
+days, the controls' token for GitHub expiring within 14 days (ADR-0033), a failing TLS handshake with Redis, a nightly reconciliation that found the balances and the ledger apart
 (ADR-0023), or at the gateway more than 5% server errors, a p95 above one second, or a surge of refused requests (401
 and 403, a security alarm). Grafana's dashboard "corebank-lite
 overview" shows the services, the firing alerts, HTTP traffic, latency and errors, memory, database connections, Kafka
@@ -176,6 +176,34 @@ Without a token the APIs answer 401, without the role 403, both as problem detai
 needs a token too, except on a developer machine: account-service opens it with `SPRING_PROFILES_ACTIVE=local`,
 transfer-service with `TRANSFER_PUBLIC_API_DOCUMENTATION=true`, audit-service with
 `AUDIT_PUBLIC_API_DOCUMENTATION=true`.
+
+**The token for GitHub (ADR-0033).** ITGC-CM-01 tests the changes on `main` and reads them from GitHub's API, the only
+address outside this setup that a service calls. Without a token the control reports `SOURCE_UNAVAILABLE` and the
+alarm `CorebankJobFailing` fires for `itgc-cm-01`; everything else works. The token must belong to somebody with access
+to the repository named in `change-policy.yml`.
+
+1. GitHub: Settings, Developer settings, Personal access tokens, Fine-grained tokens, "Generate new token".
+2. Expiration: 90 days, never "No expiration". Repository access: "Only select repositories", this repository alone.
+3. Repository permissions, all "Read-only": Contents, Pull requests, Actions. Metadata comes with them. Nothing else.
+4. Add it to `.env` without showing it or leaving it in the shell's history:
+
+   ```bash
+   if grep -q "^GITHUB_ITGC_TOKEN=." .env; then echo "already set"; else printf "Token: "; read -rs T; echo; echo "GITHUB_ITGC_TOKEN=$T" >> .env; unset T; fi
+   ```
+
+5. Check that GitHub counts it:
+
+   ```bash
+   printf 'Authorization: Bearer %s\n' "$(grep '^GITHUB_ITGC_TOKEN=' .env | tail -n 1 | cut -d= -f2-)" | curl -s -D - -o /dev/null -H @- https://api.github.com/rate_limit | grep -i '^HTTP\|^x-ratelimit-limit\|token-expiration'
+   ```
+
+   The status alone proves nothing: this repository is public, so GitHub answers 200 without a token too. The token
+   counts if `x-ratelimit-limit` is `5000` (without one it is `60`), and `github-authentication-token-expiration` names
+   the day it expires.
+6. `docker compose up -d --no-deps itgc-controls` gives it to the service.
+
+From 14 days before that day every report of the control warns and `CorebankItgcTokenExpiring` fires. For a new token,
+delete the old line from `.env`, repeat the steps and delete the old token on GitHub.
 
 **Gateway (ADR-0015).** Clients call `http://localhost:8083` with the same paths as the services
 (`/api/v1/accounts/**`, `/api/v1/transfers/**`, `/api/v1/reversals`, `/audit/**`); any other path gets 403. The

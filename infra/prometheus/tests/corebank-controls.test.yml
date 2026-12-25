@@ -1,0 +1,64 @@
+# promtool test rules infra/prometheus/tests/*.yml (CI job "Monitoring rules"). Times in the series are Unix seconds of
+# the test's own clock, which starts at 0.
+rule_files:
+  - ../rules/corebank-controls.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a source's token warns from 14 days before it expires, is critical from 3 days, and a new one ends it
+    interval: 1d
+    input_series:
+      # Expires on day 20; replaced on day 21 by one that lasts until day 111.
+      - series: 'corebank_itgc_source_token_expiry_seconds{service="itgc-controls", instance="a", source="github"}'
+        values: "1728000x20 9590400x4"
+      # Another instance has asked nothing since it started.
+      - series: 'corebank_itgc_source_token_expiry_seconds{service="itgc-controls", instance="b", source="github"}'
+        values: "NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN"
+    alert_rule_test:
+      - eval_time: 6d
+        alertname: CorebankItgcTokenExpiring
+        exp_alerts: []
+      - eval_time: 7d
+        alertname: CorebankItgcTokenExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: itgc-controls
+              source: github
+            exp_annotations:
+              summary: "The github token of itgc-controls expires in 13d 0h 0m 0s"
+              description: "Once it expires, ITGC-CM-01 can no longer read the changes and reports SOURCE_UNAVAILABLE. Make a new token and put it into .env as GITHUB_ITGC_TOKEN (docs/inside-the-setup.md), then recreate itgc-controls."
+      - eval_time: 18d
+        alertname: CorebankItgcTokenExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: itgc-controls
+              source: github
+            exp_annotations:
+              summary: "The github token of itgc-controls expires in 2d 0h 0m 0s"
+              description: "Once it expires, ITGC-CM-01 can no longer read the changes and reports SOURCE_UNAVAILABLE. Make a new token and put it into .env as GITHUB_ITGC_TOKEN (docs/inside-the-setup.md), then recreate itgc-controls."
+      - eval_time: 20d
+        alertname: CorebankItgcTokenExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: itgc-controls
+              source: github
+            exp_annotations:
+              summary: "The github token of itgc-controls expires in 0s"
+              description: "Once it expires, ITGC-CM-01 can no longer read the changes and reports SOURCE_UNAVAILABLE. Make a new token and put it into .env as GITHUB_ITGC_TOKEN (docs/inside-the-setup.md), then recreate itgc-controls."
+      - eval_time: 22d
+        alertname: CorebankItgcTokenExpiring
+        exp_alerts: []
+
+  - name: without an answer that names an expiry nothing fires here
+    interval: 1h
+    input_series:
+      - series: 'corebank_itgc_source_token_expiry_seconds{service="itgc-controls", instance="a", source="github"}'
+        values: "NaN NaN NaN NaN NaN NaN"
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: CorebankItgcTokenExpiring
+        exp_alerts: []

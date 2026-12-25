@@ -83,9 +83,12 @@ readonly SECRETS=(
   "aml-monitor-env AML_DB_USERNAME AML_DB_PASSWORD KAFKA_AML_MONITOR_PASSWORD AML_PII_KEYS AML_IBAN_INDEX_KEY"
   "itgc-controls-env ITGC_DB_USERNAME ITGC_DB_PASSWORD KAFKA_ITGC_CONTROLS_PASSWORD ITGC_CONTROLS_CLIENT_SECRET
     POSTGRES_ADMIN_USERNAME ACCOUNT_DB_USERNAME TRANSFER_DB_USERNAME AUDIT_DB_USERNAME NOTIFICATION_DB_USERNAME
-    OPEN_BANKING_DB_USERNAME AML_DB_USERNAME"
+    OPEN_BANKING_DB_USERNAME AML_DB_USERNAME GITHUB_ITGC_TOKEN"
   "gateway-env REDIS_GATEWAY_USERNAME REDIS_GATEWAY_PASSWORD"
 )
+
+# Keys that may have no value: without the token ITGC-CM-01 reports SOURCE_UNAVAILABLE (ADR-0033).
+readonly OPTIONAL_KEYS="GITHUB_ITGC_TOKEN"
 
 # Each certificate Secret as "<secret> <file> ...", from infra/tls/generated.
 readonly CERTIFICATE_SECRETS=(
@@ -105,6 +108,7 @@ check_prerequisites() {
   for entry in "${SECRETS[@]}"; do
     read -r -a pairs <<< "${entry//$'\n'/ }"
     for pair in "${pairs[@]:1}"; do
+      [[ " $OPTIONAL_KEYS " != *" ${pair#*=} "* ]] || continue
       [[ -n "$(env_value "${pair#*=}")" ]] || fail "${pair#*=} has no value in .env (see .env.example)"
     done
   done

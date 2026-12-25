@@ -58,7 +58,9 @@ class ManagementEndpointsIT {
         HttpResponse<String> metrics = get(PROMETHEUS);
 
         assertThat(metrics.statusCode()).isEqualTo(OK);
-        assertThat(metrics.body()).contains("jvm_memory_used_bytes", "application=\"itgc-controls\"");
+        assertThat(metrics.body()).contains("jvm_memory_used_bytes", "application=\"itgc-controls\"",
+                // The alarm CorebankItgcTokenExpiring reads this series.
+                "corebank_itgc_source_token_expiry_seconds{");
     }
 
     @ParameterizedTest
