@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.itgc.infrastructure.security;
 
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
-import io.github.egeozdemirr.corebank.security.UserTokenConverter;
+import io.github.egeozdemirr.corebank.security.StaffTokenConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -11,10 +11,11 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Who may call which part of the ITGC API (ADR-0033): the control reviewer and auditors read the segregation of duties
- * matrix, the controls' runs and their findings. The staff the controls look at read nothing here. Tokens must name
- * itgc-controls in their audience and a user (libs/security); the gateway checks only that a token is valid. Anything
- * not listed is denied.
+ * Who may call which part of the ITGC API (ADR-0033): the control reviewer and auditors read the segregation of
+ * duties matrix, the controls' runs, their findings and the access reviews; only the reviewer opens a review and
+ * decides in it. The staff the controls look at read nothing here, and only a person has a role here
+ * ({@link StaffTokenConverter}). Tokens must name itgc-controls in their audience and a user (libs/security); the
+ * gateway checks only that a token is valid. Anything not listed is denied.
  */
 @Configuration
 public class SecurityConfig {
@@ -23,6 +24,9 @@ public class SecurityConfig {
     static final String CONTROL_RUNS = "/api/v1/itgc/control-runs";
     static final String CONTROL_RUN = "/api/v1/itgc/control-runs/{id}";
     static final String FINDINGS = "/api/v1/itgc/findings";
+    static final String ACCESS_REVIEWS = "/api/v1/itgc/access-reviews";
+    static final String ACCESS_REVIEW = "/api/v1/itgc/access-reviews/{id}";
+    static final String ACCESS_DECISION = "/api/v1/itgc/access-reviews/{id}/accounts/{accountId}/decision";
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, ProblemDetailSecurityHandler problemHandler) {
@@ -31,11 +35,14 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(HttpMethod.GET, SOD_MATRIX, CONTROL_RUNS, CONTROL_RUN, FINDINGS)
+                        .requestMatchers(HttpMethod.GET, SOD_MATRIX, CONTROL_RUNS, CONTROL_RUN, FINDINGS,
+                                ACCESS_REVIEWS, ACCESS_REVIEW)
                         .hasAnyAuthority(Roles.ITGC_REVIEWER, Roles.AUDIT_READ)
+                        .requestMatchers(HttpMethod.POST, ACCESS_REVIEWS, ACCESS_DECISION)
+                        .hasAuthority(Roles.ITGC_REVIEWER)
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new UserTokenConverter()))
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new StaffTokenConverter()))
                         .authenticationEntryPoint(problemHandler)
                         .accessDeniedHandler(problemHandler))
                 .exceptionHandling(exceptions -> exceptions

@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.aml.infrastructure.security;
 
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
+import io.github.egeozdemirr.corebank.security.StaffTokenConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;

@@ -31,6 +31,11 @@ public final class HrRoster {
         return Optional.ofNullable(byLogin.get(login));
     }
 
+    /** Whoever is in the list is staff in any group; everybody else is unless they are a customer. */
+    public boolean isStaff(PersonAccount person) {
+        return !person.customer() || byLogin.containsKey(person.login());
+    }
+
     public Collection<Employee> employees() {
         return List.copyOf(byLogin.values());
     }

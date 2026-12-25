@@ -17,6 +17,9 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableExcep
 import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableTest;
+import io.github.egeozdemirr.corebank.itgc.domain.review.RecommendedRemoval;
+import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewScope;
+import io.github.egeozdemirr.corebank.itgc.support.InMemoryAccessReviews;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +27,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** Whether the logins on record can answer who uses an account at all. */
@@ -56,6 +60,19 @@ class AccessControlTest {
         assertNoAnswer(failing(UnavailableReason.ACCESS_REFUSED), UnavailableReason.ACCESS_REFUSED);
     }
 
+    /** A reviewer's word removes nothing; the control finds what nobody did. */
+    @Test
+    void aRemovalNobodyCarriedOut_isAFinding() {
+        UUID review = UUID.randomUUID();
+        InMemoryAccessReviews reviews = new InMemoryAccessReviews();
+        reviews.recommend(new RecommendedRemoval(review, CHECKER.id(), Set.of()));
+        reviews.recommend(new RecommendedRemoval(review, "somebody-deleted", Set.of()));
+
+        assertThat(control(records(NOW.minus(PERIOD), true), reviews).examine().findings()).containsExactly(
+                new Finding("REVIEWED_ACCESS_NOT_REMOVED", CHECKER.account().subject(),
+                        "removal decided in review " + review));
+    }
+
     @Test
     void theBasisNamesTheListTheTitlesAndThePeriod() {
         assertThat(control(records(NOW, true)).definition().basis()).isEqualTo("hr-roster " + ROSTER.version()
@@ -75,8 +92,12 @@ class AccessControlTest {
     }
 
     private static AccessControl control(LoginRecords logins) {
-        return new AccessControl(ROSTER, TITLES, () -> List.of(CHECKER), logins, new UnusedAfter(PERIOD),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+        return control(logins, new InMemoryAccessReviews());
+    }
+
+    private static AccessControl control(LoginRecords logins, AccessReviews reviews) {
+        return new AccessControl(new ReviewScope(ROSTER, TITLES), () -> List.of(CHECKER), logins, reviews,
+                new UnusedAfter(PERIOD), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static LoginRecords records(Instant observedSince, boolean loggedIn) {

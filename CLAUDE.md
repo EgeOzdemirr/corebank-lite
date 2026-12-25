@@ -25,7 +25,8 @@ Context for AI assistants (and humans) working in this repository.
 - `libs/security/`: access tokens of the servlet services (ADR-0012, ADR-0013, ADR-0018) as Spring Boot
   auto-configuration: token rules and decoder, realm roles, 401/403 problem details, the management chain, and the
   service account token for internal gRPC calls, the token's user (`TokenSubjects`: never a `system:` subject) and
-  `UserTokenConverter` (user and realm roles). Knows no service or domain (ArchUnit); each service keeps its endpoint
+  `UserTokenConverter` (user and realm roles), and `StaffTokenConverter` for services only people use (no login
+  session, no role; aml-monitor and itgc-controls). Knows no service or domain (ArchUnit); each service keeps its endpoint
   rules and client registration, and a converter of its own only if it reads more from the token, taking the user from
   `TokenSubjects`. The gateway is reactive and keeps its own.
 - `libs/consumers/`: Kafka consumers wait and retry when Kafka refuses their credentials or access, and never stop
@@ -157,8 +158,10 @@ Context for AI assistants (and humans) working in this repository.
   opens notes), `view-users`, `view-events` and a look at the client `realm-management` (without it Keycloak hides who
   administers the realm behind an empty answer); the admin API needs a token asked for with the scope `kc-admin-api`,
   which no other client may have. A credential goes into its container only with the control that uses it, a new right
-  with the test that pins it. API: gateway `/api/v1/itgc/**`, roles `ITGC_REVIEWER` (`itgcreviewer1`,
-  `COREBANK_ITGC_USER_PASSWORD`) and `AUDIT_READ`. The segregation of duties matrix is `sod-matrix.yml`: a changed matrix
+  with the test that pins it. API: gateway `/api/v1/itgc/**`, roles `ITGC_REVIEWER` (`itgcreviewer1` and `itgcreviewer2`,
+  `COREBANK_ITGC_USER_PASSWORD`) and `AUDIT_READ`; only people (`StaffTokenConverter`). In an access review nobody
+  decides on their own access, nor on another account of theirs (domain, API and the trigger of V6); `REMOVE` is only a
+  recommendation, which ITGC-AR-01 follows up, and its reason never leaves the database. The segregation of duties matrix is `sod-matrix.yml`: a changed matrix
   is a new version (a changed known one stops the start), kept in the append-only `sod_matrix_version`;
   `RealmExportE2EIT.CONFLICTING_ROLES` lists the same pairs. A new service account, Keycloak administrator or database
   login gets its owner, reason and privileges in `privileged-accounts.yml` in the same change, or ITGC-AR-02 finds it. A

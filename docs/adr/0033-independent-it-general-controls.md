@@ -95,9 +95,11 @@ internal gRPC APIs.
 
 ### The reviewer
 
-`ITGC_REVIEWER` is a person: it reads the controls and, later, decides on access reviews. The one synthetic reviewer,
-`itgcreviewer1`, has a password of its own (`COREBANK_ITGC_USER_PASSWORD`), because the demo password opens the logins of
-those they review. Auditors (`AUDIT_READ`) read the same API. Nobody else does.
+`ITGC_REVIEWER` is a person: it reads the controls and decides in access reviews. There are two synthetic reviewers,
+`itgcreviewer1` and `itgcreviewer2`, since nobody reviews their own access. They have a password of their own
+(`COREBANK_ITGC_USER_PASSWORD`), because the demo password opens the logins of those they review. Auditors
+(`AUDIT_READ`) read the same API. Nobody else does, and a token without a login session has no role here either
+(`StaffTokenConverter`, now in `libs/security`): a decision is a person's.
 
 ### The segregation of duties matrix is data with a version
 
@@ -167,6 +169,7 @@ each title needs (`title-roles.yml`). Both are named in each run by the start of
 | `LEAVER_STILL_ENABLED` | its owner has left and it still works |
 | `ROLE_BEYOND_TITLE` | it holds a role its owner's title does not need |
 | `UNUSED_ACCOUNT` | nobody has logged in to it for 60 days, and it is older than that |
+| `REVIEWED_ACCESS_NOT_REMOVED` | a reviewer decided to remove its access, and it is still there (next section) |
 
 Customers are the members of the group `customers`. They are in no human resources list and may stay away, but hold a
 customer's roles only, and whoever is in the list is staff in any group: the group is no way around the review.
@@ -177,7 +180,7 @@ logged in, recording is off, or the events are gone. Keycloak answers 200 to all
 deletes them, and a development Keycloak made anew has none (ADR-0012). So the control first looks for two events. Its
 own login of a moment ago must be on record, or logins are not recorded (`NOT_RECORDED`). The oldest event must be older
 than the 60 days, or the record is too short (`OBSERVED_TOO_SHORT`). Otherwise the test for unused accounts has no
-answer, and the other three stand. The period must stay below the 90 days the realm keeps events for.
+answer, and the others stand. The period must stay below the 90 days the realm keeps events for.
 
 A record that is too short does not fail the job: only time cures it, and an alarm for 60 days would be switched off.
 Every other missing answer does.
@@ -192,6 +195,36 @@ What it does not see:
   That error is a finding too many, never one too few.
 - An administrator can set an account's date of creation, and a later one makes it look too young to be unused.
 - The list has no date of its own. A real one would, and a run without a fresh list would have no answer.
+
+### The access review campaign
+
+Rules find what breaks a rule. Whether somebody still needs a role that fits their title is a judgement, so people make
+it. A reviewer opens a campaign (`POST /api/v1/itgc/access-reviews`); it holds every account as it is at that moment,
+except customers with a customer's roles only. Reviewers then decide on each: `KEEP` or `REMOVE`, with a reason.
+
+**Nobody decides on their own access.** That is the account they are logged in with and every other account of the same
+employee, so a second login is no way around it. Three layers hold it, each with its own test:
+
+1. the domain (`AccessReview.decide`) compares the accounts and the employees;
+2. the API takes the reviewer from the token, never from the request, and answers 403 `OWN_ACCESS`;
+3. the database refuses the row, by a check and a trigger, whatever the application says.
+
+Whoever is no employee in the campaign cannot decide in it: nobody could tell whose access is their own. A new
+colleague decides in the next campaign.
+
+- **`REMOVE` is a recommendation.** This service has no right to change Keycloak and gets none for this. An
+  administrator removes the access; ITGC-AR-01's next run reports `REVIEWED_ACCESS_NOT_REMOVED` until the account is
+  disabled or has lost every role the reviewer saw. The latest decision on an account counts, in whichever campaign.
+- **Campaigns, accounts and decisions are append-only.** A decision is final; a new campaign decides anew. The status
+  is derived: `COMPLETED` once every account is decided, `SUPERSEDED` if a newer campaign came first.
+- **Each step enters the audit chain** as `AccessReviewChanged` on `banking.itgc.access-review.v1`: who, which account,
+  which verdict. The reason stays in the service's database, where auditors read it. A reason with a long number, such
+  as a TCKN, an IBAN or a phone number, is refused.
+- **Without Keycloak there is no campaign:** 503, never an empty one, which would be complete at once.
+
+What it does not prevent: two reviewers can vouch for each other. The audit trail shows who decided on whom. An account
+whose owner is unknown (`ACCOUNT_NOT_IN_HR`) may belong to the reviewer; it is a finding of its own until it is
+explained.
 
 ### ITGC-AR-02: every privileged account has an owner and a reason
 
@@ -233,6 +266,9 @@ What it cannot see is said, not left out:
 | `view-clients` to see who administers the realm | One word in the realm file | It shows every client with its secret |
 | Calling an account unused as soon as no login is on record | An answer from the first day | After every new Keycloak each account would be a finding, or, with the test left out, the control would look clean |
 | One outcome for the whole control as soon as one test has no answer | Simpler | A leaver found today would disappear behind a missing login record |
+| Carrying out a reviewer's `REMOVE` in Keycloak | Nothing is forgotten | The tester would change what it tests; its client would need the rights of a user administrator |
+| Comparing only the account ids for one's own access | No list of employees needed | A second login of the same person would be enough to approve oneself |
+| A campaign that must be finished before the next one | None is left undone | One missing reviewer would block every later campaign; a superseded one stays on record as unfinished |
 | Leaving the service's own database roles out of the privileged accounts | A shorter list | Nobody would notice a role that reaches a second database |
 | Switching off Keycloak's audience check | One token for everything | Every token of an administrator, wherever it was meant to go, would open the admin API |
 

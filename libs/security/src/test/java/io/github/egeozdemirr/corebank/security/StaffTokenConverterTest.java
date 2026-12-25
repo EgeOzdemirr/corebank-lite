@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.aml.infrastructure.security;
+package io.github.egeozdemirr.corebank.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

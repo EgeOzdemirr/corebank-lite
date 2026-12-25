@@ -37,6 +37,8 @@ import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.Scope;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.AccessReviewChangedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.AccessReviewChangedV1;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedV1;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.UnavailableTestV1;
@@ -449,6 +451,43 @@ class EventSchemaConformanceTest {
 
         assertThat(List.of(effectiveWithFindings, notEffectiveWithoutFindings, unavailableWithoutReason))
                 .allSatisfy(event -> assertThat(validateControlRun(event)).isNotEmpty());
+    }
+
+    /** An opening decides nothing; a decision names the account and the verdict. */
+    @Test
+    void accessReviewChanged_onlyWhatFitsTheStep_conformsToSchema() {
+        AccessReviewChangedV1 decided = accessReviewOpened();
+        decided.getPayload().withStep(AccessReviewChangedPayloadV1.Step.DECIDED).withDecidedCount(1)
+                .withAccountId(UUID.randomUUID().toString()).withVerdict(AccessReviewChangedPayloadV1.Verdict.REMOVE);
+        AccessReviewChangedV1 decidedWithoutVerdict = accessReviewOpened();
+        decidedWithoutVerdict.getPayload().withStep(AccessReviewChangedPayloadV1.Step.DECIDED).withDecidedCount(1)
+                .withAccountId(UUID.randomUUID().toString());
+        AccessReviewChangedV1 openedWithVerdict = accessReviewOpened();
+        openedWithVerdict.getPayload().setVerdict(AccessReviewChangedPayloadV1.Verdict.KEEP);
+
+        assertThat(List.of(accessReviewOpened(), decided))
+                .allSatisfy(event -> assertThat(validateAccessReview(event)).isEmpty());
+        assertThat(List.of(decidedWithoutVerdict, openedWithVerdict))
+                .allSatisfy(event -> assertThat(validateAccessReview(event)).isNotEmpty());
+    }
+
+    private List<String> validateAccessReview(AccessReviewChangedV1 event) {
+        return List.copyOf(validator.validate(EventCatalog.ACCESS_REVIEW_CHANGED_V1,
+                jsonMapper.writeValueAsString(event)));
+    }
+
+    private static AccessReviewChangedV1 accessReviewOpened() {
+        UUID reviewId = UUID.randomUUID();
+        return new AccessReviewChangedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType("AccessReviewChanged")
+                .withSchemaVersion(1)
+                .withOccurredAt(Instant.parse("2026-12-25T06:00:00Z"))
+                .withCorrelationId(reviewId.toString())
+                .withActorUserId("a1000000-0000-4000-8000-000000000012")
+                .withPayload(new AccessReviewChangedPayloadV1().withReviewId(reviewId)
+                        .withStep(AccessReviewChangedPayloadV1.Step.OPENED)
+                        .withStatus(AccessReviewChangedPayloadV1.Status.OPEN).withAccountCount(11).withDecidedCount(0));
     }
 
     @Test

@@ -169,11 +169,12 @@ class RealmExportE2EIT {
         assertThat(client.path("directAccessGrantsEnabled").asBoolean()).isFalse();
     }
 
-    /** One reviewer, whose password opens no other login and whom no other password opens. */
+    /** Two, since nobody reviews their own access; their password opens no other login and no other opens theirs. */
     @Test
-    void theControlReviewerHasAPasswordOfTheirOwn() {
+    void theControlReviewersHaveAPasswordOfTheirOwn() {
         assertThat(persons()).filteredOn(user -> businessRolesOf(user).contains(ITGC_REVIEWER))
-                .map(user -> user.path("username").asString()).containsExactly("itgcreviewer1");
+                .map(user -> user.path("username").asString())
+                .containsExactlyInAnyOrder("itgcreviewer1", "itgcreviewer2");
         assertThat(persons()).allSatisfy(user -> assertThat(list(user.path("credentials")))
                 .as(user.path("username").asString()).allSatisfy(credential ->
                         assertThat(ITGC_PASSWORD.equals(credential.path("value").asString()))

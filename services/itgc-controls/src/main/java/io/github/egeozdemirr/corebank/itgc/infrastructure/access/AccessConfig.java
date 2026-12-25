@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.itgc.infrastructure.access;
 import io.github.egeozdemirr.corebank.itgc.domain.access.HrRoster;
 import io.github.egeozdemirr.corebank.itgc.domain.access.TitleRoles;
 import io.github.egeozdemirr.corebank.itgc.domain.access.UnusedAfter;
+import io.github.egeozdemirr.corebank.itgc.domain.review.ReviewScope;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,6 +21,11 @@ class AccessConfig {
     @Bean
     TitleRoles titleRoles(AccessProperties properties) {
         return properties.toTitleRoles();
+    }
+
+    @Bean
+    ReviewScope reviewScope(HrRoster hrRoster, TitleRoles titleRoles) {
+        return new ReviewScope(hrRoster, titleRoles);
     }
 
     @Bean

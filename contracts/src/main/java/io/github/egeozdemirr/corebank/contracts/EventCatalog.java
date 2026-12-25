@@ -57,7 +57,10 @@ public enum EventCatalog {
             "aml/aml-party-name-refused.v1.json"),
     /** Keyed by the control, so that one control's results stay in order (ADR-0033). */
     ITGC_CONTROL_RUN_COMPLETED_V1("ItgcControlRunCompleted", 1, "banking.itgc.control-run.v1",
-            "itgc/itgc-control-run-completed.v1.json");
+            "itgc/itgc-control-run-completed.v1.json"),
+    /** Keyed by the review, so that its opening comes before its decisions (ADR-0033). */
+    ACCESS_REVIEW_CHANGED_V1("AccessReviewChanged", 1, "banking.itgc.access-review.v1",
+            "itgc/access-review-changed.v1.json");
 
     /** Base of every schema {@code $id}; schemas are packaged on the classpath under {@link #SCHEMA_CLASSPATH_ROOT}. */
     public static final String SCHEMA_ID_BASE = "https://egeozdemirr.github.io/corebank-lite/schemas/";

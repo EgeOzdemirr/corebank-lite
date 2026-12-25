@@ -149,7 +149,7 @@ transaction monitoring, and the reviewer of the controls on both, whose password
 | `auditor1` | `AUDIT_READ` | opens the notes of whitelist entries in the AML API too, on the record (ADR-0031) |
 | `amlanalyst1`, `amlanalyst2` | `AML_ANALYST` | P4 (ADR-0028); log in with `COREBANK_AML_USER_PASSWORD` |
 | `amlsupervisor1` | `AML_SUPERVISOR` | P4 (ADR-0028); same password; never also an analyst or a transfer role |
-| `itgcreviewer1` | `ITGC_REVIEWER` | P4 (ADR-0033); logs in with `COREBANK_ITGC_USER_PASSWORD`; never also `USER_ADMIN` or an AML role |
+| `itgcreviewer1`, `itgcreviewer2` | `ITGC_REVIEWER` | P4 (ADR-0033); two, since nobody reviews their own access; log in with `COREBANK_ITGC_USER_PASSWORD`; never also `USER_ADMIN` or an AML role |
 
 The synthetic third party provider `demo-tpp` is a confidential client with the role `OB_TPP` and the secret
 `DEMO_TPP_CLIENT_SECRET` (ADR-0026). The client `itgc-controls` (secret

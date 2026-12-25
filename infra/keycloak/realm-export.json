@@ -1106,6 +1106,25 @@
       "groups": []
     },
     {
+      "id": "a1000000-0000-4000-8000-000000000013",
+      "username": "itgcreviewer2",
+      "email": "itgcreviewer2@corebank.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${COREBANK_ITGC_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-corebank",
+        "ITGC_REVIEWER"
+      ],
+      "groups": []
+    },
+    {
       "id": "a1000000-0000-4000-8000-000000000101",
       "username": "service-account-transfer-service",
       "enabled": true,
