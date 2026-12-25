@@ -83,9 +83,11 @@ their client, and the internet) do not. The tokens and TLS still decide what a c
 remove whole paths.
 
 **CI** renders the base, the infrastructure and the kind overlay with `kubectl kustomize` (the `registry.k8s.io/kubectl`
-image) and checks them with kubeconform against the schemas of Kubernetes 1.37, unknown fields included. The cluster
-itself is not started in CI: it needs about five minutes and 4 GB more, and the end-to-end tests (Testcontainers) and
-the compose smoke test already run the same images.
+image) and checks them with kubeconform against the schemas of Kubernetes 1.37, unknown fields included
+(`scripts/check-k8s-manifests.sh`). The schemas are in the repository (`infra/k8s/schemas`): kubeconform downloads them on
+each run otherwise, and a failed download turned the check red twice on 25 December 2026. The cluster itself is not
+started in CI: it needs about five minutes and 4 GB more, and the end-to-end tests (Testcontainers) and the compose
+smoke test already run the same images.
 
 ## Consequences
 

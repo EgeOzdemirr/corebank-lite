@@ -69,7 +69,8 @@ Context for AI assistants (and humans) working in this repository.
 - `infra/k8s/`: Kustomize manifests (ADR-0027): `base/` holds the services (Deployment, Service, ConfigMap, network
   policies; restricted Pod Security, read-only root, probes on the management port), `base/kafka/` Kafka with its volume,
   `overlays/kind/` adds the rest of the infrastructure. `scripts/kind-up.sh` runs it locally (Secrets from `.env`, never
-  in a file); CI renders and checks it with kubeconform and runs Kafka alone on kind (`scripts/kind-kafka-storage.sh`). A setting added to a service in `docker-compose.yml` goes into its ConfigMap too.
+  in a file); CI renders and checks it with kubeconform (`scripts/check-k8s-manifests.sh`; a new kind of resource needs its schema in
+  `infra/k8s/schemas`) and runs Kafka alone on kind (`scripts/kind-kafka-storage.sh`). A setting added to a service in `docker-compose.yml` goes into its ConfigMap too.
 - `e2e-tests/`: end-to-end tests of the whole system, in the `e2e` Maven profile only.
 - `load-tests/`: the k6 load test, run by `scripts/load-test.sh` in a compose project of its own (`corebank-perf`, never
   the working stack); method and results in `docs/performance.md`. A gateway limit is changed only for one run, and
