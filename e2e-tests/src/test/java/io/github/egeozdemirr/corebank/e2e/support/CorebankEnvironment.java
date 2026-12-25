@@ -10,6 +10,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -256,6 +257,8 @@ public final class CorebankEnvironment {
     private final String redisGatewayPassword = newKey();
     /** Kafka's admin and one password per service user (ADR-0025), new every run. */
     private final String kafkaAdminPassword = newKey();
+    /** The output of containers that were killed, by the name of the file it is kept in. */
+    private final Map<String, String> logsOfKilled = new LinkedHashMap<>();
     private final Map<String, String> kafkaPasswords = KAFKA_PASSWORD_VARIABLES.keySet().stream()
             .collect(Collectors.toUnmodifiableMap(service -> service, service -> newKey()));
     private final Path certificates;
@@ -650,6 +653,7 @@ public final class CorebankEnvironment {
     public String kill(String service) {
         GenericContainer<?> container = container(service);
         String logs = container.getLogs();
+        logsOfKilled.put("%s-killed-%d.log".formatted(service, logsOfKilled.size() + 1), logs);
         container.stop();
         return logs;
     }
@@ -661,7 +665,8 @@ public final class CorebankEnvironment {
 
     /**
      * Keeps every service's output under target/e2e-logs for a failed CI run (synthetic data only), with the panel's,
-     * Keycloak's and Jaeger's: when logins or trace queries fail, their side of the story is needed too.
+     * Keycloak's and Jaeger's: when logins or trace queries fail, their side of the story is needed too. A service
+     * that a test killed has a file for each of its containers, so an earlier test's failure can still be explained.
      */
     public void saveLogs(Path directory) {
         try {
@@ -671,6 +676,9 @@ public final class CorebankEnvironment {
                 if (container(service).isRunning()) {
                     Files.writeString(directory.resolve(service + ".log"), logs(service), StandardCharsets.UTF_8);
                 }
+            }
+            for (Map.Entry<String, String> killed : logsOfKilled.entrySet()) {
+                Files.writeString(directory.resolve(killed.getKey()), killed.getValue(), StandardCharsets.UTF_8);
             }
             for (Map.Entry<String, GenericContainer<?>> infrastructure : Map.of(PANEL, panel, KEYCLOAK, keycloak,
                     JAEGER, jaeger).entrySet()) {
