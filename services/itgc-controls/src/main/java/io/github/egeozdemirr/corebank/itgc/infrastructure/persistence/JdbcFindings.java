@@ -26,6 +26,53 @@ class JdbcFindings {
     private static final String ACCEPTANCE_ID = "acceptanceId";
     private static final String BEFORE_PERIOD = "beforePeriod";
 
+    /**
+     * Counting the runs that no longer had a finding numbers its occurrences: the runs that found it since the same
+     * absence are one occurrence, and the next absence resolves it.
+     */
+    private static final String OCCURRENCES = """
+            WITH breach AS (
+                SELECT DISTINCT r.control_id, f.code, f.subject_id, f.matter
+                FROM itgc_finding f
+                JOIN itgc_control_run r ON r.id = f.run_id),
+            answer AS (
+                SELECT b.*, r.id AS run_id, r.finished_at, f.line_number, f.subject_name, f.before_period,
+                       f.run_id IS NOT NULL AS is_found
+                FROM breach b
+                JOIN itgc_control_run r
+                       ON r.control_id = b.control_id AND r.population_sha256 IS NOT NULL
+                LEFT JOIN itgc_finding f
+                       ON f.run_id = r.id AND f.code = b.code AND f.subject_id = b.subject_id
+                      AND f.matter = b.matter
+                WHERE f.run_id IS NOT NULL
+                   OR NOT EXISTS (SELECT 1 FROM itgc_unavailable_test u
+                                  WHERE u.run_id = r.id AND u.test = b.code)),
+            numbered AS (
+                SELECT *, count(*) FILTER (WHERE NOT is_found)
+                              OVER (PARTITION BY control_id, code, subject_id, matter
+                                    ORDER BY finished_at, run_id) AS absences
+                FROM answer)
+            SELECT n.control_id, n.code, n.subject_id, n.matter,
+                   (array_agg(n.subject_name ORDER BY n.finished_at DESC)
+                       FILTER (WHERE is_found))[1] AS subject_name,
+                   (array_agg(n.before_period ORDER BY n.finished_at DESC)
+                       FILTER (WHERE is_found))[1] AS is_before_period,
+                   bool_and(is_found) AS is_open,
+                   (array_agg(c.acceptance_id ORDER BY n.finished_at DESC)
+                       FILTER (WHERE is_found))[1] AS acceptance_id,
+                   min(n.finished_at) FILTER (WHERE is_found) AS first_found_at,
+                   max(n.finished_at) FILTER (WHERE is_found) AS last_found_at,
+                   min(n.finished_at) FILTER (WHERE NOT is_found) AS resolved_at
+            FROM numbered n
+            LEFT JOIN itgc_accepted_finding c ON c.run_id = n.run_id AND c.line_number = n.line_number
+            GROUP BY n.control_id, n.code, n.subject_id, n.matter,
+                     CASE WHEN is_found THEN absences ELSE absences - 1 END
+            HAVING bool_or(is_found)
+            ORDER BY is_before_period, is_open DESC,
+                     CASE WHEN bool_and(is_found) THEN (array_agg(c.acceptance_id
+                         ORDER BY n.finished_at DESC) FILTER (WHERE is_found))[1] END NULLS FIRST,
+                     last_found_at DESC, n.control_id, n.code, n.subject_id, n.matter""";
+
     private final JdbcClient jdbc;
 
     JdbcFindings(JdbcClient jdbc) {
@@ -105,47 +152,27 @@ class JdbcFindings {
                 .list();
     }
 
-    /** A finding is open if the latest run that had an answer to its test has it; the others are left out. */
+    /**
+     * A finding is open until a run that had an answer to its test no longer has it; the runs without an answer say
+     * nothing.
+     */
     List<TrackedFinding> tracked(Set<String> acceptancesInForce) {
-        return jdbc.sql("""
-                        WITH test AS (
-                            SELECT DISTINCT r.control_id, f.code
-                            FROM itgc_finding f
-                            JOIN itgc_control_run r ON r.id = f.run_id),
-                        latest_answer AS (
-                            SELECT DISTINCT ON (t.control_id, t.code) t.control_id, t.code, r.id
-                            FROM test t
-                            JOIN itgc_control_run r ON r.control_id = t.control_id
-                            WHERE r.population_sha256 IS NOT NULL
-                              AND NOT EXISTS (SELECT 1 FROM itgc_unavailable_test u
-                                              WHERE u.run_id = r.id AND u.test = t.code)
-                            ORDER BY t.control_id, t.code, r.finished_at DESC, r.id)
-                        SELECT r.control_id, f.code, f.subject_id, f.matter,
-                               (array_agg(f.subject_name ORDER BY r.finished_at DESC))[1] AS subject_name,
-                               (array_agg(f.before_period ORDER BY r.finished_at DESC))[1] AS is_before_period,
-                               bool_or(r.id = a.id) AS is_open,
-                               max(c.acceptance_id) FILTER (WHERE r.id = a.id) AS acceptance_id,
-                               min(r.finished_at) AS first_found_at, max(r.finished_at) AS last_found_at
-                        FROM itgc_finding f
-                        JOIN itgc_control_run r ON r.id = f.run_id
-                        JOIN latest_answer a ON a.control_id = r.control_id AND a.code = f.code
-                        LEFT JOIN itgc_accepted_finding c ON c.run_id = f.run_id AND c.line_number = f.line_number
-                        GROUP BY r.control_id, f.code, f.subject_id, f.matter
-                        ORDER BY is_before_period, is_open DESC, acceptance_id NULLS FIRST, last_found_at DESC,
-                                 r.control_id, f.code, f.subject_id, f.matter""")
+        return jdbc.sql(OCCURRENCES)
                 .query((row, rowNumber) -> trackedFinding(row, acceptancesInForce))
                 .list();
     }
 
     private static TrackedFinding trackedFinding(ResultSet row, Set<String> acceptancesInForce)
             throws SQLException {
+        boolean open = row.getBoolean("is_open");
         String acceptanceId = row.getString("acceptance_id");
-        boolean accepted = acceptanceId != null && acceptancesInForce.contains(acceptanceId);
+        boolean accepted = open && acceptanceId != null && acceptancesInForce.contains(acceptanceId);
         FindingState found = accepted ? FindingState.RISK_ACCEPTED : FindingState.OPEN;
         return new TrackedFinding(new ControlId(row.getString("control_id")), finding(row),
-                row.getBoolean("is_open") ? found : FindingState.RESOLVED,
+                open ? found : FindingState.RESOLVED,
                 row.getBoolean("is_before_period"), accepted ? acceptanceId : null,
-                instant(row, "first_found_at"), instant(row, "last_found_at"));
+                instant(row, "first_found_at"), instant(row, "last_found_at"),
+                open ? null : instant(row, "resolved_at"));
     }
 
     private static Finding finding(ResultSet row) throws SQLException {

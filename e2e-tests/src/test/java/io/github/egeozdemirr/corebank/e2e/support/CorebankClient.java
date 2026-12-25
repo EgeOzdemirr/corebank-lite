@@ -509,6 +509,12 @@ public final class CorebankClient {
                 Map.of(AUTHORIZATION_HEADER, "Bearer " + accessToken));
     }
 
+    /** The controls with a token obtained elsewhere, as the management panel reads them (ADR-0033). */
+    public Response controlsWith(String accessToken) {
+        return get(CorebankEnvironment.GATEWAY, "/api/v1/itgc/controls",
+                Map.of(AUTHORIZATION_HEADER, "Bearer " + accessToken));
+    }
+
     /** The audit records of one correlation, newest first, as auditor1 reads them: messages masked (ADR-0021). */
     public Response auditRecordsOf(String correlationId) {
         return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/records?correlationId=" + correlationId,

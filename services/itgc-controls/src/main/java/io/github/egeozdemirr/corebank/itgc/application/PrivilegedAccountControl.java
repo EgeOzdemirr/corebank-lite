@@ -43,6 +43,11 @@ class PrivilegedAccountControl implements ItgcControl {
     }
 
     @Override
+    public String title() {
+        return "Every privileged account has an owner and a reason";
+    }
+
+    @Override
     public Examination examine() {
         Examination accounts = register.examine(
                 sources.stream().flatMap(source -> source.privilegedAccounts().stream()).toList());

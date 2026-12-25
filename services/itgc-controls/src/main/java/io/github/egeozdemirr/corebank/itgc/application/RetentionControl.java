@@ -33,6 +33,11 @@ class RetentionControl implements ItgcControl {
     }
 
     @Override
+    public String title() {
+        return "Records are deleted when due, and not before";
+    }
+
+    @Override
     public Examination examine() {
         return evidence.review().examine(policy, clock.instant(), evidence.untested());
     }

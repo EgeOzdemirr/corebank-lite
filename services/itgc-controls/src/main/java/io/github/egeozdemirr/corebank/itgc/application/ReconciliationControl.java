@@ -30,6 +30,11 @@ class ReconciliationControl implements ItgcControl {
     }
 
     @Override
+    public String title() {
+        return "The ledger is reconciled in time";
+    }
+
+    @Override
     public Examination examine() {
         return policy.examine(runs.all(), clock.instant());
     }

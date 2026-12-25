@@ -18,8 +18,8 @@ public interface ControlRuns {
     List<ControlRunSummary> latest(ControlId control, int limit);
 
     /**
-     * Every finding ever made, followed from run to run, the open ones first and those from before
-     * the audit period last.
+     * Every finding ever made, followed from run to run until it was resolved, the open ones first and those from
+     * before the audit period last.
      *
      * @param acceptancesInForce the acceptances that count today; what another one covered is open again
      */

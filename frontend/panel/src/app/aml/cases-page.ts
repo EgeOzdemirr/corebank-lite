@@ -2,10 +2,12 @@ import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { choiceFrom } from '../shared/choice';
 import { describeLoadError, pageNumberFrom, restartListWith } from '../shared/list-page';
 import { Pager } from '../shared/pager';
+import { shortId } from '../shared/short-id';
 import { AmlCase, CASE_STATUSES, CASES_URL } from './aml-case';
-import { amlListRequest, AmlPage, choiceFrom, shortId } from './aml-page';
+import { amlListRequest, AmlPage } from './aml-page';
 import { AmlStaff } from './aml-staff';
 
 /**

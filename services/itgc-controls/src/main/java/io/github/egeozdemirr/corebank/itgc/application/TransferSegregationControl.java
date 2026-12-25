@@ -30,6 +30,11 @@ class TransferSegregationControl implements ItgcControl {
     }
 
     @Override
+    public String title() {
+        return "A second person decided on every transfer that needs one";
+    }
+
+    @Override
     public Examination examine() {
         reading.requireReadToTheEnd(EventSource.TRANSFERS);
         return TransferSegregation.examine(decisions.all(), ledger.untested(EventSource.TRANSFERS));

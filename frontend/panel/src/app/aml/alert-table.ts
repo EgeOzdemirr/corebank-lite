@@ -2,8 +2,8 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MoneyPipe } from '../shared/money.pipe';
+import { shortId } from '../shared/short-id';
 import { AlertSummary } from './alert';
-import { shortId } from './aml-page';
 
 /** Alerts as rows, each leading to its own page; optionally with one action on each. */
 @Component({

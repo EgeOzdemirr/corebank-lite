@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { AlertSummary } from './alert';
 import { AmlCase } from './aml-case';
 import { CasePage } from './case-page';
-import { AmlPageTest } from './testing/aml-page-test';
+import { PageTest } from '../testing/page-test';
 import {
   alert,
   ALERT_ID,
@@ -21,14 +21,14 @@ async function open(
   roles: string[],
   shown: AmlCase,
   ...undecided: AlertSummary[]
-): Promise<AmlPageTest<CasePage>> {
-  const page = new AmlPageTest(CasePage, roles, { caseId: CASE_ID });
+): Promise<PageTest<CasePage>> {
+  const page = new PageTest(CasePage, roles, { caseId: CASE_ID });
   await answer(page, shown, ...undecided);
   return page;
 }
 
 async function answer(
-  page: AmlPageTest<CasePage>,
+  page: PageTest<CasePage>,
   shown: AmlCase,
   ...undecided: AlertSummary[]
 ): Promise<void> {
@@ -36,13 +36,13 @@ async function answer(
   await page.answer(`${URL}/undecided-alerts`, pageOf(...undecided));
 }
 
-function approveButton(page: AmlPageTest<CasePage>): HTMLButtonElement | undefined {
+function approveButton(page: PageTest<CasePage>): HTMLButtonElement | undefined {
   return [...page.element.querySelectorAll('button')].find(
     (button) => button.textContent?.trim() === 'Approve closure',
   );
 }
 
-async function shows(page: AmlPageTest<CasePage>, text: string): Promise<void> {
+async function shows(page: PageTest<CasePage>, text: string): Promise<void> {
   await vi.waitFor(() => {
     TestBed.tick();
     expect(page.text).toContain(text);
@@ -75,7 +75,7 @@ describe('CasePage', () => {
   });
 
   it('does not offer an approval while the undecided alerts are not known', async () => {
-    const page = new AmlPageTest(CasePage, ['AML_SUPERVISOR'], { caseId: CASE_ID });
+    const page = new PageTest(CasePage, ['AML_SUPERVISOR'], { caseId: CASE_ID });
     await page.answerFirst(URL, caseFile(pendingCase()));
     await vi.waitFor(() => {
       TestBed.tick();

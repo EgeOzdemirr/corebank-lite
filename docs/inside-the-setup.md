@@ -168,8 +168,8 @@ token() { curl -s -d client_id=corebank-cli -d grant_type=password -d username="
 ```
 
 The management panel logs in through its own client, `corebank-panel` (ADR-0020): authorization code with PKCE, for
-staff only. Its tokens carry only `TRANSFER_APPROVE`, `TRANSFER_REVERSE`, `ACCOUNT_ADMIN`, `AUDIT_READ`, `AML_ANALYST`
-or `AML_SUPERVISOR`; a customer or the user administrator is refused at the login form. Keycloak sends its logins back
+staff only. Its tokens carry only `TRANSFER_APPROVE`, `TRANSFER_REVERSE`, `ACCOUNT_ADMIN`, `AUDIT_READ`, `AML_ANALYST`,
+`AML_SUPERVISOR` or `ITGC_REVIEWER`; a customer or the user administrator is refused at the login form. Keycloak sends its logins back
 only to `COREBANK_PANEL_URL` (default `http://localhost:4200`). Refresh tokens work once.
 
 Without a token the APIs answer 401, without the role 403, both as problem details with an `errorCode`. Swagger UI
@@ -405,8 +405,9 @@ a 202; it never creates or posts a second transfer. The same key with another bo
 request is still running gets 409 with `Retry-After`. Use a new key for every new request (ADR-0006).
 
 **Management panel** (staff only, ADR-0020, ADR-0022): <http://localhost:4200> once the gateway and the services run.
-Sign in as `checker1`, `reverser1`, `accountadmin1` or `auditor1` with the demo password, or as `amlanalyst1`,
-`amlanalyst2` or `amlsupervisor1` with `COREBANK_AML_USER_PASSWORD`; a customer is refused. The menu shows only the
+Sign in as `checker1`, `reverser1`, `accountadmin1` or `auditor1` with the demo password, as `amlanalyst1`,
+`amlanalyst2` or `amlsupervisor1` with `COREBANK_AML_USER_PASSWORD`, or as `itgcreviewer1` or `itgcreviewer2` with
+`COREBANK_ITGC_USER_PASSWORD`; a customer is refused. The menu shows only the
 pages the person's roles open:
 
 - **Accounts** (`ACCOUNT_ADMIN`): every account with its balance.
@@ -423,6 +424,11 @@ pages the person's roles open:
   decision and the report draft, and leads to the customer's risk score.
 - **Dismissal reviews** (`AML_SUPERVISOR`): the sampled dismissals, to uphold or overturn.
 - **Sanctions whitelist** (`AML_ANALYST`, `AML_SUPERVISOR`): the proposed entries; supervisors decide.
+- **Controls** (`ITGC_REVIEWER`, `AUDIT_READ`): the IT general controls (ADR-0033), each with its latest outcome and how
+  regularly it ran in the audit period: the interval it should run at, the runs, those without a verdict, the missed ones
+  and the longest pause. A control leads to its runs, and a run to its findings, its tests without an answer, its sample
+  and what happened before the period.
+- **Control findings** (`ITGC_REVIEWER`, `AUDIT_READ`): every finding with the time it was opened and resolved.
 
 Every decision asks once more. Those on transfers and reversals send an `Idempotency-Key`, which is reused when the
 outcome is unknown. Lists are

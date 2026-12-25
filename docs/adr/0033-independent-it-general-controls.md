@@ -151,7 +151,8 @@ A control says what it is and tests its source; everything else is the same for 
 - **A run names what it judged by:** the control, the version of its test and that of its data, such as `sod-matrix v2`.
 - **Runs, findings and samples are append-only**, by trigger. A finding's state is derived from the runs: `OPEN` if the
   latest run that had an answer to its test has it, `RESOLVED` if a later one no longer does. A run without its source
-  changes neither. `RISK_ACCEPTED` stands for `OPEN` while an acceptance covers it (below), and changes no outcome.
+  changes neither. A finding that comes back is a new line, so each line has one opening, one resolution and the time
+  between them. `RISK_ACCEPTED` stands for `OPEN` while an acceptance covers it (below), and changes no outcome.
 - **Each run enters the audit chain** as `ItgcControlRunCompleted` on `banking.itgc.control-run.v1`, in the transaction
   that stores it, by the actor `system:itgc-<control>`. It holds the outcome and counts and nobody's id.
 - **Each control is a job** of its own name (`itgc-sod-01`), every six hours, under a lock and the job metrics of
@@ -160,6 +161,28 @@ A control says what it is and tests its source; everything else is the same for 
 
 The reviewer and auditors read runs under `/api/v1/itgc/control-runs` and findings under `/api/v1/itgc/findings`. Nobody
 starts a run, changes one or dismisses a finding there.
+
+### Did the control run throughout the period?
+
+(2026-12-26, asked for by the owner.) A verdict says what a run found. An auditor asks first whether the control ran at all
+between two verdicts, and nothing in a clean run shows that the ten before it are missing. So
+`GET /api/v1/itgc/controls` lists every control, also one that never ran, with:
+
+- **the expected interval**, today six hours from the end of a run to the start of the next, and **the runs** counted;
+- **the missed runs:** a pause of `n` whole intervals between two runs, or since the last one, holds `n - 1` runs that
+  were due and did not start. A late run is not a missed one;
+- **the longest pause** without a run, with its start and end;
+- **the runs without a verdict**, and the longest time without one. A control that runs every six hours and never reads
+  its source is regular and still says nothing.
+
+Counting starts with the audit period, or with a control's first run if that came later, and the report says which.
+The time before a control's first run is no pause: there was no control, and hiding that in a number of missed runs, or
+leaving it out, would both be wrong. The stack is a demo that its owner stops, so its pauses are real and shown as such.
+Everything is derived from the runs on record, which nobody can add later or remove. The interval is today's setting,
+not kept with each run: a change of it is a pull request, which ITGC-CM-01 tests.
+
+Reviewers and auditors read all of this in the management panel too (`Controls`, `Control findings`; ADR-0020). It shows
+what the API gives and starts, changes or dismisses nothing.
 
 ### Every verdict is on an audit period
 

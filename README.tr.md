@@ -286,7 +286,7 @@ olmasını bekler. [Demo](#demo) buradan itibaren sistemi adım adım gezdirir.
 
 | Açılacak | Adres | Giriş |
 | --- | --- | --- |
-| Yönetim paneli (personel) | <http://localhost:4200> | `checker1`, `reverser1`, `accountadmin1`, `auditor1` ve `COREBANK_DEMO_USER_PASSWORD`; AML personeli `amlanalyst1`, `amlsupervisor1` ve `COREBANK_AML_USER_PASSWORD` |
+| Yönetim paneli (personel) | <http://localhost:4200> | `checker1`, `reverser1`, `accountadmin1`, `auditor1` ve `COREBANK_DEMO_USER_PASSWORD`; AML personeli `amlanalyst1`, `amlsupervisor1` ve `COREBANK_AML_USER_PASSWORD`; kontrol gözden geçirenler `itgcreviewer1`, `itgcreviewer2` ve `COREBANK_ITGC_USER_PASSWORD` |
 | Gateway (istemcilerin API'si) | <http://localhost:8083> | bir demo kullanıcısının token'ı ([docs/inside-the-setup.md](docs/inside-the-setup.md) içinde Identity, İngilizce) |
 | AML API'si (`/api/v1/aml`, gateway üzerinden) | <http://localhost:8083> | `amlanalyst1`, `amlanalyst2` ya da `amlsupervisor1`'in `COREBANK_AML_USER_PASSWORD` ile alınan token'ı |
 | ITGC API'si (`/api/v1/itgc`, gateway üzerinden) | <http://localhost:8083> | `itgcreviewer1` ya da `itgcreviewer2`'nin `COREBANK_ITGC_USER_PASSWORD` ile alınan token'ı ya da `auditor1`'in token'ı; erişim gözden geçirmeleri için ayrıca `infosecofficer1` ya da `infosecofficer2`'nin `COREBANK_INFOSEC_USER_PASSWORD` ile alınan token'ı |

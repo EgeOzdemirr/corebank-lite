@@ -39,6 +39,11 @@ public final class ItgcClient {
         return client.get(CorebankEnvironment.ITGC_CONTROLS, SOD_MATRIX, client.bearer(username));
     }
 
+    /** Every control with its latest run and how regularly it ran, through the gateway. */
+    public Response controlsAs(String username) {
+        return client.get(CorebankEnvironment.GATEWAY, "/api/v1/itgc/controls", client.bearer(username));
+    }
+
     /** The runs of one control, newest first, through the gateway. */
     public Response controlRunsAs(String username, String controlId) {
         return client.get(CorebankEnvironment.GATEWAY, CONTROL_RUNS + "?control=" + controlId,

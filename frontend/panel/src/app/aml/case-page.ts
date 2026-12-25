@@ -14,6 +14,7 @@ import { ActionResult } from '../shared/action-error';
 import { ActionNotice } from '../shared/action-notice';
 import { ConfirmButton } from '../shared/confirm-button';
 import { describeLoadError } from '../shared/list-page';
+import { shortId } from '../shared/short-id';
 import { AlertSummary, REVEAL_REASONS } from './alert';
 import { AlertTable } from './alert-table';
 import { AmlActions } from './aml-actions';
@@ -26,7 +27,7 @@ import {
   ClosureReason,
   RETURN_REASONS,
 } from './aml-case';
-import { amlListRequest, AmlPage, shortId } from './aml-page';
+import { amlListRequest, AmlPage } from './aml-page';
 import { AmlStaff } from './aml-staff';
 import { ReasonForm, ReasonFormValues } from './reason-form';
 import { ReportDraftView } from './report-draft';

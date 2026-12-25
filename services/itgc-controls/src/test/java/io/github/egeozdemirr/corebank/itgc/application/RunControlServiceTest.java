@@ -129,6 +129,11 @@ class RunControlServiceTest {
             }
 
             @Override
+            public String title() {
+                return "a control for tests";
+            }
+
+            @Override
             public Examination examine() {
                 return examination.get();
             }

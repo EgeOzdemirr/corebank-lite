@@ -7,9 +7,10 @@ import { ActionNotice } from '../shared/action-notice';
 import { ConfirmButton } from '../shared/confirm-button';
 import { describeLoadError, pageNumberFrom } from '../shared/list-page';
 import { Pager } from '../shared/pager';
+import { shortId } from '../shared/short-id';
 import { ALERTS_URL, Dismissal, DISMISSAL_REVIEWS_URL, DismissalToReview } from './alert';
 import { AmlActions } from './aml-actions';
-import { amlListRequest, AmlPage, shortId } from './aml-page';
+import { amlListRequest, AmlPage } from './aml-page';
 import { AmlStaff } from './aml-staff';
 
 /** The sample of dismissed alerts a supervisor checks (ADR-0032). The alert's own page has the facts and the note. */

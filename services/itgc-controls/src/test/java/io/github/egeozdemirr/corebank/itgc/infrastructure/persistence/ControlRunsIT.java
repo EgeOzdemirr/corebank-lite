@@ -13,11 +13,13 @@ import io.github.egeozdemirr.corebank.itgc.application.ControlRunSummary;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRuns;
 import io.github.egeozdemirr.corebank.itgc.application.FindingState;
 import io.github.egeozdemirr.corebank.itgc.application.RunCounts;
+import io.github.egeozdemirr.corebank.itgc.application.RunHistory;
 import io.github.egeozdemirr.corebank.itgc.application.TrackedFinding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Finding;
+import io.github.egeozdemirr.corebank.itgc.domain.control.RunSpan;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.support.PostgresContainerConfiguration;
 import io.github.egeozdemirr.corebank.itgc.support.TestRuns;
@@ -54,6 +56,9 @@ class ControlRunsIT {
 
     @Autowired
     private ControlRuns runs;
+
+    @Autowired
+    private RunHistory history;
 
     @Autowired
     private ControlRunEvents events;
@@ -120,9 +125,58 @@ class ControlRunsIT {
         recorder.record(TestRuns.concluded(control, third, kept));
 
         assertThat(findingsOf(control)).containsExactly(
-                new TrackedFinding(control, kept, FindingState.OPEN, false, null, TestRuns.FINISHED_AT, third),
+                new TrackedFinding(control, kept, FindingState.OPEN, false, null, TestRuns.FINISHED_AT, third,
+                        null),
                 new TrackedFinding(control, fixed, FindingState.RESOLVED, false, null, TestRuns.FINISHED_AT,
-                        TestRuns.FINISHED_AT));
+                        TestRuns.FINISHED_AT, third));
+    }
+
+    /** Each time has its own opening and resolution; what a run could not test, it did not resolve. */
+    @Test
+    void aFindingThatComesBack_isANewLineWithATimeOfItsOwn() {
+        ControlId control = new ControlId("ITGC-TN-01");
+        Finding returning = TestRuns.unused(1);
+        Instant second = TestRuns.FINISHED_AT.plus(SIX_HOURS);
+        Instant untested = second.plus(SIX_HOURS);
+        Instant gone = untested.plus(SIX_HOURS);
+        Instant stillGone = gone.plus(SIX_HOURS);
+        Instant back = stillGone.plus(SIX_HOURS);
+        recorder.record(TestRuns.concluded(control, TestRuns.FINISHED_AT, returning));
+        recorder.record(TestRuns.concluded(control, second, returning));
+        recorder.record(TestRuns.withoutLogins(control, untested));
+        recorder.record(TestRuns.concluded(control, gone));
+        recorder.record(TestRuns.concluded(control, stillGone));
+        recorder.record(TestRuns.concluded(control, back, returning));
+
+        assertThat(findingsOf(control)).containsExactly(
+                new TrackedFinding(control, returning, FindingState.OPEN, false, null, back, back, null),
+                new TrackedFinding(control, returning, FindingState.RESOLVED, false, null, TestRuns.FINISHED_AT,
+                        second, gone));
+    }
+
+    /** A test may find some breaches and have no answer for the rest: what it did find is open. */
+    @Test
+    void aFindingOfARunThatCouldNotTestEverything_isOpen() {
+        ControlId control = new ControlId("ITGC-TO-01");
+
+        recorder.record(TestRuns.withoutLogins(control, TestRuns.FINISHED_AT, TestRuns.unused(1)));
+
+        assertThat(findingsOf(control)).extracting(TrackedFinding::state, TrackedFinding::resolvedAt)
+                .containsExactly(tuple(FindingState.OPEN, null));
+    }
+
+    @Test
+    void theHistoryOfAControl_isEveryRunAndWhetherItCameToAVerdict() {
+        ControlId control = new ControlId("ITGC-TP-01");
+        Instant second = TestRuns.FINISHED_AT.plus(SIX_HOURS);
+        Instant third = second.plus(SIX_HOURS);
+        recorder.record(TestRuns.withoutSource(control, third));
+        recorder.record(TestRuns.concluded(control, TestRuns.FINISHED_AT, TestRuns.conflict(1)));
+        recorder.record(TestRuns.withoutLogins(control, second));
+
+        assertThat(history.of(control)).extracting(RunSpan::finishedAt, RunSpan::verdict).containsExactly(
+                tuple(TestRuns.FINISHED_AT, true), tuple(second, false), tuple(third, false));
+        assertThat(history.of(new ControlId("ITGC-TQ-01"))).isEmpty();
     }
 
     /**
