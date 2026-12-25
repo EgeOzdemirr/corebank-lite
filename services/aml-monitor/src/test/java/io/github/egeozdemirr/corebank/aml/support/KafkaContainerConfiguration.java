@@ -6,6 +6,7 @@ import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.kafka.config.StreamsBuilderFactoryBeanConfigurer;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.testcontainers.kafka.KafkaContainer;
@@ -36,5 +37,15 @@ public class KafkaContainerConfiguration {
                         Stream.of(EventCatalog.values()).map(EventCatalog::topic), Stream.of(DEAD_LETTER_TOPIC))
                 .map(topic -> TopicBuilder.name(topic).partitions(PARTITIONS).replicas(1).build())
                 .toArray(NewTopic[]::new));
+    }
+
+    /**
+     * Spring stops the contexts it caches while another one is in use, and starts them again. A stream does not leave
+     * its group when it stops, so the next start would wait for the old member's session to end; stopped again in that
+     * time it hangs, keeps the lock on its state directory, and no later start succeeds.
+     */
+    @Bean
+    StreamsBuilderFactoryBeanConfigurer leavesItsGroupOnClose() {
+        return factoryBean -> factoryBean.setLeaveGroupOnClose(true);
     }
 }
