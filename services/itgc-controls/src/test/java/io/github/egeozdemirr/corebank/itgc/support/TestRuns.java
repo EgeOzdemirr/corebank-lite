@@ -11,6 +11,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.Population;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Sample;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableTest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ public final class TestRuns {
     public static final ControlId SOD = new ControlId("ITGC-SOD-01");
     public static final Instant FINISHED_AT = Instant.parse("2026-12-24T06:00:03Z");
     public static final String SEED = "5eed";
+    public static final String UNUSED = "UNUSED_ACCOUNT";
     private static final long RUN_SECONDS = 3;
     private static final int SAMPLE_SIZE = 2;
 
@@ -41,8 +43,20 @@ public final class TestRuns {
     public static ControlRun concluded(ControlId control, Instant finishedAt, Finding... findings) {
         Population population = new Population(List.of(account(1), account(2), account(3)));
         return run(control, finishedAt, new ControlResult.Concluded(population.size(), population.sha256(),
-                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings),
+                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings), List.of(),
                 List.of(new EvidenceLine("NOTE", account(1)))));
+    }
+
+    /** A run over one account that could not run the test making UNUSED_ACCOUNT, and found what is given. */
+    public static ControlRun withoutLogins(ControlId control, Instant finishedAt, Finding... findings) {
+        Population population = new Population(List.of(account(1)));
+        return run(control, finishedAt, new ControlResult.Concluded(population.size(), population.sha256(),
+                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings),
+                List.of(new UnavailableTest(UNUSED, UnavailableReason.OBSERVED_TOO_SHORT)), List.of()));
+    }
+
+    public static Finding unused(int account) {
+        return new Finding(UNUSED, account(account).subject(), "no login for 60d");
     }
 
     public static ControlRun withoutSource(ControlId control, Instant finishedAt) {

@@ -55,7 +55,7 @@
             "NOT_EFFECTIVE",
             "SOURCE_UNAVAILABLE"
           ],
-          "description": "SOURCE_UNAVAILABLE says that the control could not read what it tests; it is no verdict."
+          "description": "SOURCE_UNAVAILABLE says that the control could not read what it tests, or that it found nothing but could not run each of its tests; it is no verdict."
         },
         "unavailableReason": {
           "type": [
@@ -68,14 +68,41 @@
             "NO_TOKEN",
             "OWN_RIGHTS_NOT_VISIBLE",
             "UNEXPECTED_ANSWER",
+            "NOT_RECORDED",
+            "OBSERVED_TOO_SHORT",
             null
           ],
-          "description": "Why the source could not be read; null unless the outcome is SOURCE_UNAVAILABLE."
+          "description": "Why there is no verdict: the source's reason, or the first unavailable test's; null unless the outcome is SOURCE_UNAVAILABLE."
+        },
+        "unavailableTests": {
+          "type": "array",
+          "description": "The tests of the control the source could not answer; absent or empty if each one ran. With NOT_EFFECTIVE the other tests' findings stand.",
+          "items": {
+            "javaType": "io.github.egeozdemirr.corebank.contracts.events.itgc.UnavailableTestV1",
+            "type": "object",
+            "properties": {
+              "test": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+                "description": "The code of the findings the test makes."
+              },
+              "reason": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{1,31}$",
+                "description": "Why it had no answer, for example OBSERVED_TOO_SHORT."
+              }
+            },
+            "required": [
+              "test",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
         },
         "populationSize": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many items the control tested, all of them; 0 with SOURCE_UNAVAILABLE."
+          "description": "How many items the control tested, all of them; 0 if it could not read its source at all."
         },
         "sampleSize": {
           "type": "integer",
@@ -120,6 +147,9 @@
             },
             "unavailableReason": {
               "type": "null"
+            },
+            "unavailableTests": {
+              "maxItems": 0
             }
           }
         },
@@ -152,8 +182,30 @@
             },
             "unavailableReason": {
               "type": "string"
+            },
+            "unavailableTests": {
+              "maxItems": 0
             }
           }
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "SOURCE_UNAVAILABLE"
+            },
+            "findingCount": {
+              "const": 0
+            },
+            "unavailableTests": {
+              "minItems": 1
+            },
+            "unavailableReason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "unavailableTests"
+          ]
         }
       ],
       "additionalProperties": false

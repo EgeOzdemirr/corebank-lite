@@ -322,6 +322,13 @@ passed "the demo data loads through the gateway"
 docker compose --profile demo run --rm demo-alerts >/dev/null || fail "the demo alerts were not raised (README, Demo)"
 passed "the demo transfers raise their alerts"
 
+# End-to-end tests prove that the controls find these accounts; here only that the command works (ADR-0033).
+for step in seed remove; do
+  docker compose --profile demo run --rm itgc-violations "$step" >/dev/null \
+    || fail "itgc-violations $step did not work (README, Demo)"
+done
+passed "the accounts that break the access rules on purpose can be added and removed"
+
 # aml <token> <GET or POST> <path below /api/v1/aml> [<JSON body>]: the answer's body
 aml() {
   local body=()

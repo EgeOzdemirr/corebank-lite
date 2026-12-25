@@ -86,8 +86,8 @@ Context for AI assistants (and humans) working in this repository.
   8096, database `corebank_aml`, JDBC only), `services/itgc-controls/` (IT general controls, below; HTTP 8086, management 8097,
   database `corebank_itgc`, JDBC only; a control is an `ItgcControl` that names what it judges by and tests its whole
   population, and `RunControlService` does the rest: sample by recorded seed, append-only run and findings, the event
-  `ItgcControlRunCompleted`; whatever cannot be read, or might be hidden, is `SOURCE_UNAVAILABLE`, never clean; a
-  finding's state is derived, never stored; a new client with a service account goes into
+  `ItgcControlRunCompleted`; whatever cannot be read, or might be hidden, is `SOURCE_UNAVAILABLE`, never clean, also
+  for a single test (`UnavailableTest`); a finding's state is derived, never stored; a new client with a service account goes into
   `corebank.itgc.keycloak.service-clients`) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
   without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
   same for the same seed, and nothing in it reads the clock (ArchUnit)). aml-monitor
@@ -161,7 +161,10 @@ Context for AI assistants (and humans) working in this repository.
   `COREBANK_ITGC_USER_PASSWORD`) and `AUDIT_READ`. The segregation of duties matrix is `sod-matrix.yml`: a changed matrix
   is a new version (a changed known one stops the start), kept in the append-only `sod_matrix_version`;
   `RealmExportE2EIT.CONFLICTING_ROLES` lists the same pairs. A new service account, Keycloak administrator or database
-  login gets its owner, reason and privileges in `privileged-accounts.yml` in the same change, or ITGC-AR-02 finds it.
+  login gets its owner, reason and privileges in `privileged-accounts.yml` in the same change, or ITGC-AR-02 finds it. A
+  new synthetic staff login gets its line in `hr-roster.csv` and its title's roles in `title-roles.yml` (ITGC-AR-01).
+  Accounts that break a rule on purpose are added by `scripts/itgc-violations.sh` only, never by the realm file;
+  `itgc-violations.json` lists every finding they must cause, and `ItgcControlsE2EIT` expects all of them.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
   the service's own role, which may connect to no other database; created when missing on every start by
   `postgres-databases`; the superuser `POSTGRES_ADMIN_USERNAME` is for administration only, ADR-0029; Redis, Kafka in KRaft mode, topic and dead-letter topic creation) and

@@ -2,6 +2,8 @@ package io.github.egeozdemirr.corebank.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -23,6 +25,8 @@ class RealmExportE2EIT {
 
     private static final Path REALM_FILE = Path.of(System.getProperty("corebank.repository.dir", ".."),
             "infra", "keycloak", "realm-export.json");
+    private static final Path HR_ROSTER = Path.of(System.getProperty("corebank.repository.dir", ".."),
+            "services", "itgc-controls", "src", "main", "resources", "hr-roster.csv");
 
     private static final String TRANSFER_CREATE = "TRANSFER_CREATE";
     private static final String TRANSFER_APPROVE = "TRANSFER_APPROVE";
@@ -190,6 +194,17 @@ class RealmExportE2EIT {
                     .allSatisfy(credential -> assertThat(AML_PASSWORD.equals(credential.path("value").asString()))
                             .isEqualTo(amlStaffMember));
         });
+    }
+
+    /** A staff login the list does not have would be a finding of ITGC-AR-01 in every new installation (ADR-0033). */
+    @Test
+    void theHumanResourcesListHasEveryStaffLogin_andNoCustomer() throws IOException {
+        Set<String> listed = Files.readAllLines(HR_ROSTER).stream().filter(line -> line.startsWith("E"))
+                .map(line -> line.split(",")[1]).filter(login -> !login.startsWith("seeded-"))
+                .collect(Collectors.toSet());
+
+        assertThat(persons().stream().filter(user -> !names(user.path("groups")).contains(CUSTOMERS_GROUP))
+                .map(user -> user.path("username").asString())).containsExactlyInAnyOrderElementsOf(listed);
     }
 
     @Test

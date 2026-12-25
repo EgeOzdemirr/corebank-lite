@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.itgc.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
@@ -109,6 +110,49 @@ class ControlRunsIT {
                         TestRuns.FINISHED_AT));
     }
 
+    /** Six hours later the realm has lost its logins: nobody knows whether the account is used, so it stays found. */
+    @Test
+    void aFindingStaysOpenWhileItsOwnTestHasNoAnswer() {
+        ControlId control = new ControlId("ITGC-TH-01");
+        Finding unused = TestRuns.unused(1);
+        Finding conflict = TestRuns.conflict(1);
+        Instant second = TestRuns.FINISHED_AT.plus(SIX_HOURS);
+        recorder.record(TestRuns.concluded(control, TestRuns.FINISHED_AT, unused, conflict));
+
+        ControlRun withoutLogins = TestRuns.withoutLogins(control, second);
+        recorder.record(withoutLogins);
+
+        assertThat(runs.find(withoutLogins.id())).hasValue(withoutLogins);
+        assertThat(runs.latest(control, 1)).singleElement().satisfies(run -> {
+            assertThat(run.outcome()).isEqualTo(ControlOutcome.SOURCE_UNAVAILABLE);
+            assertThat(run.unavailableReason()).isEqualTo(UnavailableReason.OBSERVED_TOO_SHORT);
+            assertThat(run.populationSize()).isOne();
+        });
+        assertThat(findingsOf(control)).extracting(TrackedFinding::finding, TrackedFinding::state)
+                .containsExactlyInAnyOrder(tuple(unused, FindingState.OPEN), tuple(conflict, FindingState.RESOLVED));
+
+        recorder.record(TestRuns.concluded(control, second.plus(SIX_HOURS)));
+        assertThat(findingsOf(control)).extracting(TrackedFinding::state).containsOnly(FindingState.RESOLVED);
+    }
+
+    @Test
+    void theEventNamesTheTestsWithoutAnAnswer_withAndWithoutFindings() {
+        ControlRun nothingFound = TestRuns.withoutLogins(new ControlId("ITGC-TI-01"), TestRuns.FINISHED_AT);
+        ControlRun found = TestRuns.withoutLogins(new ControlId("ITGC-TI-01"), TestRuns.FINISHED_AT,
+                TestRuns.conflict(1));
+        recorder.record(nothingFound);
+        recorder.record(found);
+
+        for (ControlRun run : List.of(nothingFound, found)) {
+            String event = storedEvent(run);
+            assertThat(new ContractSchemaValidator().validate(EventCatalog.ITGC_CONTROL_RUN_COMPLETED_V1, event))
+                    .isEmpty();
+            JsonNode payload = jsonMapper.readTree(event).path("payload");
+            assertThat(payload.path("outcome").asString()).isEqualTo(run.outcome().name());
+            assertThat(payload.path("unavailableTests").path(0).path("test").asString()).isEqualTo(TestRuns.UNUSED);
+        }
+    }
+
     /** The audit trail gets the verdict and the counts; whom it is about stays here. */
     @Test
     void theStoredEventConformsToItsContract_andNamesNobody() {
@@ -151,9 +195,12 @@ class ControlRunsIT {
     @ValueSource(strings = {"UPDATE itgc_control_run SET outcome = 'EFFECTIVE'", "DELETE FROM itgc_finding",
         "UPDATE itgc_finding SET matter = 'changed'", "DELETE FROM itgc_sample", "UPDATE itgc_sample SET facts = '{}'",
         "TRUNCATE itgc_control_run CASCADE", "TRUNCATE itgc_finding", "TRUNCATE itgc_sample",
-        "UPDATE itgc_evidence SET kind = 'changed'", "DELETE FROM itgc_evidence", "TRUNCATE itgc_evidence"})
+        "UPDATE itgc_evidence SET kind = 'changed'", "DELETE FROM itgc_evidence", "TRUNCATE itgc_evidence",
+        "UPDATE itgc_unavailable_test SET reason = 'changed'", "DELETE FROM itgc_unavailable_test",
+        "TRUNCATE itgc_unavailable_test"})
     void theDatabaseRefusesToChangeOrRemoveEvidence(String statement) {
         recorder.record(TestRuns.concluded(new ControlId("ITGC-TG-01"), TestRuns.FINISHED_AT, TestRuns.conflict(1)));
+        recorder.record(TestRuns.withoutLogins(new ControlId("ITGC-TG-01"), TestRuns.FINISHED_AT));
 
         assertThatThrownBy(() -> jdbc.sql(statement).update()).isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("append-only");

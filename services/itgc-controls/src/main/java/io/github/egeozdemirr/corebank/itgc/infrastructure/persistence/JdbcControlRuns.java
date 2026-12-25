@@ -15,6 +15,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.Finding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Sample;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableTest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -44,18 +45,18 @@ class JdbcControlRuns implements ControlRuns {
     public void add(ControlRun run) {
         switch (run.result()) {
             case Concluded concluded -> {
-                insert(run, null, concluded.populationSize(), concluded.populationSha256(),
+                insert(run, concluded.populationSize(), concluded.populationSha256(),
                         concluded.sample().seed());
                 addFindings(run.id(), concluded.findings());
+                addUnavailableTests(run.id(), concluded.unavailableTests());
                 items.addSample(run.id(), concluded.sample().items());
                 items.addEvidence(run.id(), concluded.evidence());
             }
-            case SourceUnavailable unavailable -> insert(run, unavailable.reason(), 0, null, null);
+            case SourceUnavailable withoutSource -> insert(run, 0, null, null);
         }
     }
 
-    private void insert(ControlRun run, UnavailableReason reason, int populationSize, String populationSha256,
-                        String sampleSeed) {
+    private void insert(ControlRun run, int populationSize, String populationSha256, String sampleSeed) {
         jdbc.sql("""
                         INSERT INTO itgc_control_run (id, control_id, control_version, basis, outcome,
                                                       unavailable_reason, population_size, population_sha256,
@@ -67,7 +68,7 @@ class JdbcControlRuns implements ControlRuns {
                 .param("controlVersion", run.control().version())
                 .param("basis", run.control().basis())
                 .param("outcome", run.outcome().name())
-                .param("reason", reason == null ? null : reason.name())
+                .param("reason", run.result().unavailableReason().map(Enum::name).orElse(null))
                 .param("populationSize", populationSize)
                 .param("populationSha256", populationSha256)
                 .param("sampleSeed", sampleSeed)
@@ -92,6 +93,16 @@ class JdbcControlRuns implements ControlRuns {
         }
     }
 
+    private void addUnavailableTests(UUID runId, List<UnavailableTest> tests) {
+        for (UnavailableTest test : tests) {
+            jdbc.sql("INSERT INTO itgc_unavailable_test (run_id, test, reason) VALUES (:runId, :test, :reason)")
+                    .param(RUN_ID, runId)
+                    .param("test", test.test())
+                    .param("reason", test.reason().name())
+                    .update();
+        }
+    }
+
     @Override
     public Optional<ControlRun> find(UUID id) {
         return jdbc.sql("SELECT * FROM itgc_control_run WHERE id = :runId")
@@ -102,19 +113,26 @@ class JdbcControlRuns implements ControlRuns {
     }
 
     private ControlResult result(UUID id, ResultSet row) throws SQLException {
-        String reason = row.getString("unavailable_reason");
-        if (reason != null) {
-            return new SourceUnavailable(UnavailableReason.valueOf(reason));
+        if (row.getString("population_sha256") == null) {
+            return new SourceUnavailable(UnavailableReason.valueOf(row.getString("unavailable_reason")));
         }
         return new Concluded(row.getInt("population_size"), row.getString("population_sha256"),
                 new Sample(row.getString("sample_seed"), items.sampleOf(id)), findingsOf(id),
-                items.evidenceOf(id));
+                unavailableTestsOf(id), items.evidenceOf(id));
     }
 
     private List<Finding> findingsOf(UUID runId) {
         return jdbc.sql("SELECT * FROM itgc_finding WHERE run_id = :runId ORDER BY line_number")
                 .param(RUN_ID, runId)
                 .query((row, rowNumber) -> finding(row))
+                .list();
+    }
+
+    private List<UnavailableTest> unavailableTestsOf(UUID runId) {
+        return jdbc.sql("SELECT test, reason FROM itgc_unavailable_test WHERE run_id = :runId ORDER BY test")
+                .param(RUN_ID, runId)
+                .query((row, rowNumber) -> new UnavailableTest(row.getString("test"),
+                        UnavailableReason.valueOf(row.getString("reason"))))
                 .list();
     }
 
@@ -132,22 +150,29 @@ class JdbcControlRuns implements ControlRuns {
                 .list();
     }
 
-    /** A finding is open if the control's latest run with a verdict has it; runs without one are left out. */
+    /** A finding is open if the latest run that had an answer to its test has it; the others are left out. */
     @Override
     public List<TrackedFinding> trackedFindings() {
         return jdbc.sql("""
-                        WITH latest_verdict AS (
-                            SELECT DISTINCT ON (control_id) control_id, id
-                            FROM itgc_control_run
-                            WHERE outcome <> 'SOURCE_UNAVAILABLE'
-                            ORDER BY control_id, finished_at DESC, id)
+                        WITH test AS (
+                            SELECT DISTINCT r.control_id, f.code
+                            FROM itgc_finding f
+                            JOIN itgc_control_run r ON r.id = f.run_id),
+                        latest_answer AS (
+                            SELECT DISTINCT ON (t.control_id, t.code) t.control_id, t.code, r.id
+                            FROM test t
+                            JOIN itgc_control_run r ON r.control_id = t.control_id
+                            WHERE r.population_sha256 IS NOT NULL
+                              AND NOT EXISTS (SELECT 1 FROM itgc_unavailable_test u
+                                              WHERE u.run_id = r.id AND u.test = t.code)
+                            ORDER BY t.control_id, t.code, r.finished_at DESC, r.id)
                         SELECT r.control_id, f.code, f.subject_id, f.matter,
                                (array_agg(f.subject_name ORDER BY r.finished_at DESC))[1] AS subject_name,
-                               bool_or(r.id = v.id) AS is_open,
+                               bool_or(r.id = a.id) AS is_open,
                                min(r.finished_at) AS first_found_at, max(r.finished_at) AS last_found_at
                         FROM itgc_finding f
                         JOIN itgc_control_run r ON r.id = f.run_id
-                        JOIN latest_verdict v ON v.control_id = r.control_id
+                        JOIN latest_answer a ON a.control_id = r.control_id AND a.code = f.code
                         GROUP BY r.control_id, f.code, f.subject_id, f.matter
                         ORDER BY is_open DESC, last_found_at DESC, r.control_id, f.code, f.subject_id, f.matter""")
                 .query((row, rowNumber) -> new TrackedFinding(new ControlId(row.getString(CONTROL_ID)), finding(row),

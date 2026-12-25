@@ -2,9 +2,15 @@ spring:
   application:
     name: itgc-controls
   config:
-    # The segregation of duties matrix in force and the declared privileged accounts (ADR-0033). Local runs read secrets
-    # from the repository's .env (never committed); containers get real env variables.
-    import: "classpath:sod-matrix.yml,classpath:privileged-accounts.yml,optional:file:.env[.properties],optional:file:../../.env[.properties]"
+    # What the controls judge by (ADR-0033): the segregation of duties matrix in force, the declared privileged accounts
+    # and the titles' roles. Local runs read secrets from the repository's .env (never committed); containers get real
+    # env variables.
+    import:
+      - classpath:sod-matrix.yml
+      - classpath:privileged-accounts.yml
+      - classpath:title-roles.yml
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
   # The service's own database, the only place it writes to (ADR-0033); its role may connect to no other (ADR-0029).
   datasource:
     url: ${ITGC_DB_URL:jdbc:postgresql://localhost:5432/corebank_itgc}
@@ -69,6 +75,11 @@ corebank:
       interval: 6h
       initial-delay: 1m
       lock-at-most-for: 30m
+    # ITGC-AR-01: the synthetic human resources list, and how long an account may go without a login. The realm keeps
+    # logins for 90 days, so a longer period would never have an answer.
+    access:
+      hr-roster: classpath:hr-roster.csv
+      unused-after: 60d
     keycloak:
       admin-uri: ${KEYCLOAK_ADMIN_URI:http://localhost:8180/admin/realms/corebank}
       request-timeout: 5s
@@ -81,6 +92,10 @@ corebank:
       # What Keycloak gives every account.
       ordinary-realm-roles: [default-roles-corebank, offline_access, uma_authorization]
       role-change-window: 30d
+      # Its members are customers; everybody else must be in the human resources list.
+      customers-group: customers
+      # This service's own login must be on record this recently, or logins are not recorded. Its token lives 5 minutes.
+      own-login-within: 15m
   # How long each scheduled job may go without a successful run before the CorebankJobStale alarm fires (ADR-0018). A run
   # that could not read its source is no success.
   jobs:
@@ -89,6 +104,7 @@ corebank:
         outbox-relay: 5m        # runs every 500 ms
         outbox-cleanup: 3h      # hourly
         itgc-sod-01: 13h        # every 6 hours
+        itgc-ar-01: 13h         # every 6 hours
         itgc-ar-02: 13h         # every 6 hours
   outbox:
     relay:

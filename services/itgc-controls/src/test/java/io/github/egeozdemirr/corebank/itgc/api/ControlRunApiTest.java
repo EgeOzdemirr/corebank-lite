@@ -93,6 +93,18 @@ class ControlRunApiTest {
                  "sample": null, "findings": []}""");
     }
 
+    /** What the other tests found stands beside the test nobody could run. */
+    @Test
+    void aTestWithoutAnAnswer_isShownBesideTheFindings() {
+        ControlRun partial = TestRuns.withoutLogins(TestRuns.SOD, TestRuns.FINISHED_AT, TestRuns.conflict(1));
+        given(queries.get(partial.id())).willReturn(partial);
+
+        assertThat(get(RUNS + "/" + partial.id(), REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {"outcome": "NOT_EFFECTIVE", "unavailableReason": null, "population": {"size": 1},
+                 "findings": [{"code": "CONFLICTING_ROLES"}],
+                 "unavailableTests": [{"test": "UNUSED_ACCOUNT", "reason": "OBSERVED_TOO_SHORT"}]}""");
+    }
+
     @Test
     void findingsAreShownWithTheirState() {
         assertThat(get(FINDINGS, REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""

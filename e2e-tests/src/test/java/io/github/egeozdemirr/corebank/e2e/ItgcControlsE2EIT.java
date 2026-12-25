@@ -8,6 +8,8 @@ import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcClient;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcClient.RealmResponse;
+import io.github.egeozdemirr.corebank.e2e.support.ItgcViolations;
+import io.github.egeozdemirr.corebank.e2e.support.ItgcViolations.ExpectedFinding;
 import io.github.egeozdemirr.corebank.e2e.support.MachineClient;
 import io.github.egeozdemirr.corebank.e2e.support.TemporaryPerson;
 import java.time.Duration;
@@ -43,7 +45,11 @@ class ItgcControlsE2EIT {
     /** The controls run every ten seconds here; two runs and the way to the audit trail fit easily. */
     private static final Duration CONTROL_RAN = Duration.ofSeconds(60);
 
+    private static final String CONFLICTS = "ITGC-SOD-01";
+    private static final String ACCESS = "ITGC-AR-01";
     private static final String PRIVILEGED_ACCOUNTS = "ITGC-AR-02";
+    /** Longer than CONTROL_RAN: logins must have been on record for a minute before anybody can be called unused. */
+    private static final Duration LOGINS_OBSERVED = Duration.ofSeconds(150);
     private static final CorebankEnvironment ENVIRONMENT = CorebankEnvironment.get();
     private static final ItgcClient CLIENT = new ItgcClient(ENVIRONMENT);
 
@@ -154,9 +160,9 @@ class ItgcControlsE2EIT {
         String login;
         try (TemporaryPerson person = TemporaryPerson.holding(ENVIRONMENT, "AML_ANALYST", "TRANSFER_CREATE")) {
             login = person.login();
-            await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(stateOfFindingAbout(person.login()))
+            await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(stateOfFindingAbout(CONFLICTS, person.login()))
                     .isEqualTo("OPEN"));
-            JsonNode run = latestRun("ITGC-SOD-01", "NOT_EFFECTIVE");
+            JsonNode run = latestRun(CONFLICTS, "NOT_EFFECTIVE");
 
             JsonNode details = CLIENT.controlRunAs(REVIEWER, run.path("id").asString()).body();
             assertThat(details.path("findings").valueStream()).anySatisfy(finding -> {
@@ -169,7 +175,8 @@ class ItgcControlsE2EIT {
             assertAnnounced(run, person);
         }
 
-        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(stateOfFindingAbout(login)).isEqualTo("RESOLVED"));
+        await().atMost(CONTROL_RAN).untilAsserted(
+                () -> assertThat(stateOfFindingAbout(CONFLICTS, login)).isEqualTo("RESOLVED"));
     }
 
     /** The audit trail holds the verdict, the counts and the job that ran the control, and nobody's id or login. */
@@ -192,8 +199,8 @@ class ItgcControlsE2EIT {
         try (TemporaryPerson person = TemporaryPerson.holding(ENVIRONMENT, "USER_ADMIN");
              MachineClient machine = MachineClient.holding(ENVIRONMENT, "AUDIT_READ", "audit-service")) {
             await().atMost(CONTROL_RAN).untilAsserted(() -> {
-                assertThat(stateOfFindingAbout(person.login())).isEqualTo("OPEN");
-                assertThat(stateOfFindingAbout(machine.login())).isEqualTo("OPEN");
+                assertThat(stateOfFindingAbout(PRIVILEGED_ACCOUNTS, person.login())).isEqualTo("OPEN");
+                assertThat(stateOfFindingAbout(PRIVILEGED_ACCOUNTS, machine.login())).isEqualTo("OPEN");
             });
             JsonNode report = CLIENT.controlRunAs(REVIEWER, latestRun(PRIVILEGED_ACCOUNTS, "NOT_EFFECTIVE")
                     .path("id").asString()).body();
@@ -218,6 +225,27 @@ class ItgcControlsE2EIT {
                         .asString()).isEqualTo("EFFECTIVE"));
     }
 
+    /**
+     * The accounts seeded to break the rules, by the demo's own script: every finding its list expects is there. Then
+     * the realm loses its logins, as a Keycloak made anew does. The test for unused accounts has no answer any more and
+     * says so, and what it found before is not resolved by that.
+     */
+    @Test
+    void everySeededViolationIsFound_andLostLoginsResolveNothing() {
+        try (ItgcViolations violations = ItgcViolations.seed(ENVIRONMENT)) {
+            await().atMost(LOGINS_OBSERVED).untilAsserted(() ->
+                    assertThat(openFindings()).containsAll(violations.expectedFindings()));
+            assertThat(violations.expectedFindings()).hasSize(5);
+            assertThat(violations.check()).contains("found").doesNotContain("MISSING", "no answer");
+
+            violations.forgetLogins();
+            await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(CLIENT.controlRunAs(REVIEWER,
+                    CLIENT.controlRunsAs(REVIEWER, ACCESS).body().path("runs").path(0).path("id").asString())
+                    .body().path("unavailableTests").path(0).path("test").asString()).isEqualTo("UNUSED_ACCOUNT"));
+            assertThat(openFindings()).containsAll(violations.expectedFindings());
+        }
+    }
+
     /** It sees who holds a management role, by the realm's own permission, and nothing else of any client. */
     @Test
     void itsClientSeesTheManagementClientOnly() {
@@ -240,10 +268,20 @@ class ItgcControlsE2EIT {
                 .filter(run -> outcome.equals(run.path("outcome").asString())).findFirst().orElseThrow();
     }
 
-    private static String stateOfFindingAbout(String login) {
-        return CLIENT.findingsAs(REVIEWER).body().path("findings").valueStream()
+    private static String stateOfFindingAbout(String controlId, String login) {
+        return findings().filter(finding -> controlId.equals(finding.path("controlId").asString()))
                 .filter(finding -> login.equals(finding.path("subjectName").asString()))
                 .map(finding -> finding.path("state").asString()).findFirst().orElse("none");
+    }
+
+    private static Stream<JsonNode> findings() {
+        return CLIENT.findingsAs(REVIEWER).body().path("findings").valueStream();
+    }
+
+    private static List<ExpectedFinding> openFindings() {
+        return findings().filter(finding -> "OPEN".equals(finding.path("state").asString()))
+                .map(finding -> new ExpectedFinding(finding.path("controlId").asString(),
+                        finding.path("code").asString(), finding.path("subjectName").asString())).toList();
     }
 
     /** Neither the AML staff nor the reviewer reads the user directory; only the service's client does (K12). */

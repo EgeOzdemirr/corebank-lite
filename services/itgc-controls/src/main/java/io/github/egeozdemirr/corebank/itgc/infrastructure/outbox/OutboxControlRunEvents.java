@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunComple
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1.Outcome;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1.UnavailableReason;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedV1;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.UnavailableTestV1;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRunEvents;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.Concluded;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.SourceUnavailable;
@@ -60,14 +61,17 @@ class OutboxControlRunEvents implements ControlRunEvents {
                 .withControlVersion(run.control().version())
                 .withBasis(run.control().basis())
                 .withOutcome(Outcome.valueOf(run.outcome().name()))
+                .withUnavailableReason(run.result().unavailableReason()
+                        .map(reason -> UnavailableReason.valueOf(reason.name())).orElse(null))
                 .withStartedAt(run.startedAt())
                 .withFinishedAt(run.finishedAt());
         return switch (run.result()) {
             case Concluded concluded -> payload.withPopulationSize(concluded.populationSize())
                     .withSampleSize(concluded.sample().items().size())
-                    .withFindingCount(concluded.findings().size());
-            case SourceUnavailable unavailable -> payload.withPopulationSize(0).withSampleSize(0).withFindingCount(0)
-                    .withUnavailableReason(UnavailableReason.valueOf(unavailable.reason().name()));
+                    .withFindingCount(concluded.findings().size())
+                    .withUnavailableTests(concluded.unavailableTests().stream().map(test -> new UnavailableTestV1()
+                            .withTest(test.test()).withReason(test.reason().name())).toList());
+            case SourceUnavailable withoutSource -> payload.withPopulationSize(0).withSampleSize(0).withFindingCount(0);
         };
     }
 }
