@@ -2,7 +2,7 @@ package io.github.egeozdemirr.corebank.itgc.application;
 
 import io.github.egeozdemirr.corebank.itgc.domain.control.AuditPeriod;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Continuity;
-import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
+import io.github.egeozdemirr.corebank.itgc.domain.control.ControlDefinition;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
@@ -40,9 +40,9 @@ public class ControlOverviewService {
     }
 
     private ControlOverview.Line line(ItgcControl control, Instant now) {
-        ControlId id = control.definition().id();
-        return new ControlOverview.Line(new ControlSummary(control.definition(), control.title()),
-                runs.latest(id, 1).stream().findFirst(),
-                Continuity.of(history.of(id), period.startsAt(), now, schedule.interval()));
+        ControlDefinition definition = control.definition();
+        return new ControlOverview.Line(new ControlSummary(definition, control.title()),
+                runs.latest(definition.id(), 1).stream().findFirst(),
+                Continuity.of(history.of(definition.id()), period.startsAt(), now, schedule.interval()));
     }
 }

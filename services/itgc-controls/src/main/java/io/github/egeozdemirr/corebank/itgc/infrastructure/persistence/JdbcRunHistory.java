@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
 import io.github.egeozdemirr.corebank.itgc.domain.control.RunSpan;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -20,13 +21,14 @@ class JdbcRunHistory implements RunHistory {
 
     @Override
     public List<RunSpan> of(ControlId control) {
+        Objects.requireNonNull(control, "control");
         return jdbc.sql("""
                         SELECT started_at, finished_at, outcome <> :noVerdict AS verdict FROM itgc_control_run
                         WHERE control_id = :controlId ORDER BY started_at, finished_at""")
                 .param("noVerdict", ControlOutcome.SOURCE_UNAVAILABLE.name())
                 .param("controlId", control.value())
-                .query((row, rowNumber) -> new RunSpan(Columns.instant(row, "started_at"),
-                        Columns.instant(row, "finished_at"), row.getBoolean("verdict")))
+                .query((row, rowNumber) -> new RunSpan(row.getTimestamp("started_at").toInstant(),
+                        row.getTimestamp("finished_at").toInstant(), row.getBoolean("verdict")))
                 .list();
     }
 }
