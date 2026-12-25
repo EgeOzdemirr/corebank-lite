@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableExcep
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.domain.privileged.RoleChange;
 import io.github.egeozdemirr.corebank.itgc.infrastructure.keycloak.KeycloakAccounts.Role;
+import io.github.egeozdemirr.corebank.itgc.infrastructure.source.SourceReader;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,12 +30,12 @@ class KeycloakRoleChanges implements RoleChangeLog {
     private static final Pattern ACCOUNT_IN_PATH = Pattern.compile("users/([0-9a-f-]{36})/role-mappings/.*");
     private static final String GRANT = "CREATE";
 
-    private final KeycloakAdminReader keycloak;
+    private final SourceReader keycloak;
     private final KeycloakProperties properties;
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
-    KeycloakRoleChanges(KeycloakAdminReader keycloak, KeycloakProperties properties, JsonMapper jsonMapper,
+    KeycloakRoleChanges(SourceReader keycloak, KeycloakProperties properties, JsonMapper jsonMapper,
                         Clock clock) {
         this.keycloak = keycloak;
         this.properties = properties;

@@ -378,6 +378,26 @@ before the audit period.
 What it does not see: an approver who also pushed to the branch counts as independent of its author, and runs GitHub
 has deleted would appear as checks that were not green.
 
+### ITGC-OPS-01 and ITGC-OPS-02: the reconciliation runs, and the audit trail holds
+
+Both read P1 through the gateway, like everybody else (ADR-0015), with the token that carries `ITGC_COLLECTOR`. It is
+asked for without `kc-admin-api`, apart from the one for Keycloak.
+
+| Control | Finding | What it says |
+| --- | --- | --- |
+| ITGC-OPS-01 | `NO_RECENT_RECONCILIATION` | Balances and ledger (ADR-0023) were not compared in the last 26 hours, or never |
+| ITGC-OPS-01 | `LEDGER_NOT_BALANCED` | The latest comparison found a difference |
+| ITGC-OPS-02 | `AUDIT_CHAIN_BROKEN` | The hash chain (ADR-0011) does not hold, with the reason and the first record |
+
+- **Both judge today.** A difference that a later comparison no longer sees was put right, which is what comparing is for.
+  Its run stays in the report (`UNBALANCED_RECONCILIATION`), and the finding of that night is `RESOLVED`, not gone.
+- **The population of ITGC-OPS-01 is every run on record.** An answer with fewer runs than it announces is no verdict.
+- **An empty audit trail is no verdict either** (`NOT_RECORDED`). audit-service calls it valid, since nothing in it is
+  wrong. The controls' own results are in the trail, so an empty one was emptied or is not being written.
+- **Known limits.** A night without a comparison is found while it is missing, not from the runs afterwards: if
+  itgc-controls was down as well, only the gap between two runs shows it. ITGC-OPS-02 asks audit-service about its own
+  chain, so it sees no more than ADR-0011 does: whoever rewrites every record and the head consistently is not found.
+
 ### An accepted risk is reported, not hidden
 
 `risk-acceptances.yml` lists what an owner accepts for a while: one kind of finding of one control, with scope, owner,
@@ -428,6 +448,8 @@ before the audit period, so they are reported there and do not count against it.
 | `EFFECTIVE` once every finding is accepted | A goal one can reach | Accepting a risk does not make the control work |
 | Accepting the pull requests from before SonarCloud as well | No old open findings | The acceptance names a compensating control they did not have |
 | Storing the acceptance's end with the finding | One table to ask | An acceptance taken back would go on until the next run that reads its source |
+| One token for Keycloak and the services | One client registration | A service that leaks it would open the user directory |
+| Every unbalanced comparison is a finding for good | Nothing to look up in the report | A difference that was found and put right would count against the control that found it |
 | An audit period for ITGC-CM-01 only | Less to build | The next control over events would need its own, and two controls could judge different periods in one report |
 | Leaving out what happened before the period | A shorter report | Nobody would see what the start of the period takes out of the verdict |
 | Dating a change by its commit | One field, always there | Whoever pushes past the pull requests writes that date, and could move the push out of the period |

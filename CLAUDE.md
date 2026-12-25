@@ -174,7 +174,9 @@ Context for AI assistants (and humans) working in this repository.
   show that the token counted (`x-ratelimit-limit` above 60), since the repository is public and a 200 proves nothing,
   and names its expiry (warning and `CorebankItgcTokenExpiring` from 14 days). itgc-controls alone is also on the
   network `itgc-sources`, its way out; nothing else joins it. Broken changes are made up in `github/violations.json`,
-  never on `main`. Every run judges the audit period of `audit-period.yml` (its start is the owner's decision; a changed
+  never on `main`. P1 is read through the gateway only (`GATEWAY_URI`, `GatewayReader`; ITGC-OPS-01 the reconciliation's
+  runs, ITGC-OPS-02 the audit chain), with a token of its own registration, without `kc-admin-api`; every HTTP source is
+  a `SourceReader`, for which whatever is not understood is no verdict. Every run judges the audit period of `audit-period.yml` (its start is the owner's decision; a changed
   one is a new version): a control over events gives its `Population` their times, from a clock whoever is tested does
   not set, and the frame reports what is older under `beforePeriod`, outside outcome and counts. A risk is accepted
   only by the owner, in `risk-acceptances.yml` (`RiskAcceptancesFileTest` pins the entries): the finding stays, as

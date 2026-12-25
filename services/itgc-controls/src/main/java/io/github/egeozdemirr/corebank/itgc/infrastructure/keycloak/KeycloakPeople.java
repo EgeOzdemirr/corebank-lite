@@ -5,6 +5,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.access.PersonAccount;
 import io.github.egeozdemirr.corebank.itgc.domain.access.UserAccount;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
 import io.github.egeozdemirr.corebank.itgc.infrastructure.keycloak.KeycloakAccounts.User;
+import io.github.egeozdemirr.corebank.itgc.infrastructure.source.SourceReader;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -20,11 +21,11 @@ class KeycloakPeople implements PeopleDirectory {
     private static final ParameterizedTypeReference<List<Group>> GROUPS = new ParameterizedTypeReference<>() {
     };
 
-    private final KeycloakAdminReader keycloak;
+    private final SourceReader keycloak;
     private final KeycloakAccounts accounts;
     private final KeycloakProperties properties;
 
-    KeycloakPeople(KeycloakAdminReader keycloak, KeycloakAccounts accounts, KeycloakProperties properties) {
+    KeycloakPeople(SourceReader keycloak, KeycloakAccounts accounts, KeycloakProperties properties) {
         this.keycloak = keycloak;
         this.accounts = accounts;
         this.properties = properties;

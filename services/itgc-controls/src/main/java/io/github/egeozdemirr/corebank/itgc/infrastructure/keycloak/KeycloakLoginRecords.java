@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.itgc.infrastructure.keycloak;
 import io.github.egeozdemirr.corebank.itgc.application.LoginRecords;
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.infrastructure.source.SourceReader;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -21,11 +22,11 @@ class KeycloakLoginRecords implements LoginRecords {
     private static final ParameterizedTypeReference<List<UserEvent>> EVENTS = new ParameterizedTypeReference<>() {
     };
 
-    private final KeycloakAdminReader keycloak;
+    private final SourceReader keycloak;
     private final KeycloakProperties properties;
     private final Clock clock;
 
-    KeycloakLoginRecords(KeycloakAdminReader keycloak, KeycloakProperties properties, Clock clock) {
+    KeycloakLoginRecords(SourceReader keycloak, KeycloakProperties properties, Clock clock) {
         this.keycloak = keycloak;
         this.properties = properties;
         this.clock = clock;

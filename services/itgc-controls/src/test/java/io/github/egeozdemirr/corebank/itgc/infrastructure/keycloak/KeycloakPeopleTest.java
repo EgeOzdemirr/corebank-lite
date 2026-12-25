@@ -11,6 +11,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.access.UserAccount;
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.infrastructure.source.SourceReader;
 import java.time.Instant;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +30,7 @@ class KeycloakPeopleTest {
     private final RestClient.Builder builder = RestClient.builder().baseUrl(TestKeycloak.REALM);
     private final MockRestServiceServer keycloak = MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true)
             .build();
-    private final KeycloakAdminReader reader = new KeycloakAdminReader(builder.build(), () -> "the-token");
+    private final SourceReader reader = new SourceReader(builder, () -> "the-token");
     private final KeycloakProperties properties = TestKeycloak.properties(PAGE_SIZE, "itgc-controls");
     private final KeycloakPeople people = new KeycloakPeople(reader, new KeycloakAccounts(reader, properties),
             properties);

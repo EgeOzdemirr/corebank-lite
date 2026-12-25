@@ -16,6 +16,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.access.UserAccount;
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.infrastructure.source.SourceReader;
 import java.io.IOException;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ class KeycloakUserDirectoryTest {
     private final RestClient.Builder builder = RestClient.builder().baseUrl(REALM);
     private final MockRestServiceServer keycloak = MockRestServiceServer.bindTo(builder).build();
     private final KeycloakUserDirectory directory = new KeycloakUserDirectory(new KeycloakAccounts(
-            new KeycloakAdminReader(builder.build(), () -> "the-token"),
+            new SourceReader(builder, () -> "the-token"),
             TestKeycloak.properties(PAGE_SIZE, "itgc-controls", "not-there")));
 
     @Test

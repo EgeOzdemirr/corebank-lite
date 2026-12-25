@@ -12,6 +12,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.domain.privileged.AccountSystem;
 import io.github.egeozdemirr.corebank.itgc.domain.privileged.PrivilegedAccount;
 import io.github.egeozdemirr.corebank.itgc.domain.privileged.RoleChange;
+import io.github.egeozdemirr.corebank.itgc.infrastructure.source.SourceReader;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -44,7 +45,7 @@ class KeycloakPrivilegedAccountsTest {
     private final RestClient.Builder builder = RestClient.builder().baseUrl(TestKeycloak.REALM);
     private final MockRestServiceServer keycloak = MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true)
             .build();
-    private final KeycloakAdminReader reader = new KeycloakAdminReader(builder.build(), () -> "the-token");
+    private final SourceReader reader = new SourceReader(builder, () -> "the-token");
     private final KeycloakProperties properties = TestKeycloak.properties(PAGE_SIZE, "itgc-controls");
     private final KeycloakRoleChanges roleChanges = new KeycloakRoleChanges(reader, properties,
             JsonMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC));

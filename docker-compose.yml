@@ -583,6 +583,8 @@ services:
       ITGC_CONTROLS_CLIENT_SECRET: ${ITGC_CONTROLS_CLIENT_SECRET:?set ITGC_CONTROLS_CLIENT_SECRET in .env}
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token
       KEYCLOAK_ADMIN_URI: http://keycloak:8080/admin/realms/corebank
+      # The reconciliation's runs and the check of the audit chain, through the gateway like everybody else (ADR-0015).
+      GATEWAY_URI: http://gateway:8083
       # Optional: reads the repository's changes on GitHub. Without it ITGC-CM-01 reports SOURCE_UNAVAILABLE.
       GITHUB_ITGC_TOKEN: ${GITHUB_ITGC_TOKEN:-}
       # The logins privileged-accounts.yml declares (ITGC-AR-02): their names only, never a password.

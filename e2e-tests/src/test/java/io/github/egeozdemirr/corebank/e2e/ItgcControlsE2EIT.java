@@ -54,6 +54,9 @@ class ItgcControlsE2EIT {
     private static final String RECIPROCAL_APPROVAL = "RECIPROCAL_APPROVAL";
     private static final String CHANGES = "ITGC-CM-01";
     private static final String PRIVILEGED_ACCOUNTS = "ITGC-AR-02";
+    private static final String RECONCILIATION = "ITGC-OPS-01";
+    private static final String AUDIT_TRAIL = "ITGC-OPS-02";
+    private static final long FIRST_RECORD = 1;
     /** Longer than CONTROL_RAN: logins must have been on record for a minute before anybody can be called unused. */
     private static final Duration LOGINS_OBSERVED = Duration.ofSeconds(150);
     private static final CorebankEnvironment ENVIRONMENT = CorebankEnvironment.get();
@@ -349,6 +352,40 @@ class ItgcControlsE2EIT {
         assertThat(run.path("unavailableReason").asString()).isEqualTo("NO_TOKEN");
         assertThat(run.path("period").path("startsOn").asString()).isEqualTo("2026-12-09");
         assertThat(run.path("populationSize").asInt()).isZero();
+    }
+
+    /** ITGC-OPS-01 reads the reconciliation's runs, every ten seconds here, through the gateway with its own token. */
+    @Test
+    void theNightlyReconciliation_isReadThroughTheGateway() {
+        await().atMost(CONTROL_RAN).untilAsserted(() -> {
+            JsonNode run = CLIENT.controlRunsAs(REVIEWER, RECONCILIATION).body().path("runs").path(0);
+            assertThat(run.path("outcome").asString()).as(run.toString()).isEqualTo("EFFECTIVE");
+            assertThat(run.path("populationSize").asInt()).isPositive();
+        });
+    }
+
+    /** ITGC-OPS-02: a record changed behind audit-service's back is a finding until the chain holds again. */
+    @Test
+    void aChangedAuditRecord_isFoundAndResolved() {
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(outcomes(AUDIT_TRAIL)).contains("EFFECTIVE"));
+
+        ENVIRONMENT.databases().flipAuditCiphertextBit(FIRST_RECORD);
+        try {
+            await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(findings()).anySatisfy(finding -> {
+                assertThat(finding.path("controlId").asString()).isEqualTo(AUDIT_TRAIL);
+                assertThat(finding.path("state").asString()).isEqualTo("OPEN");
+                assertThat(finding.path("matter").asString()).isEqualTo("RECORD_HASH_MISMATCH at record 1");
+            }));
+        } finally {
+            ENVIRONMENT.databases().flipAuditCiphertextBit(FIRST_RECORD);
+        }
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(
+                stateOfFindingAbout(AUDIT_TRAIL, "hash chain of the audit trail")).isEqualTo("RESOLVED"));
+    }
+
+    private static List<String> outcomes(String controlId) {
+        return CLIENT.controlRunsAs(REVIEWER, controlId).body().path("runs").valueStream()
+                .map(run -> run.path("outcome").asString()).toList();
     }
 
     private static JsonNode latestRun(String controlId, String outcome) {

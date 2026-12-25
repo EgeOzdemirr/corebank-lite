@@ -10,6 +10,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.privileged.PrivilegedAccount;
 import io.github.egeozdemirr.corebank.itgc.domain.privileged.RoleChange;
 import io.github.egeozdemirr.corebank.itgc.infrastructure.keycloak.KeycloakAccounts.Role;
 import io.github.egeozdemirr.corebank.itgc.infrastructure.keycloak.KeycloakAccounts.User;
+import io.github.egeozdemirr.corebank.itgc.infrastructure.source.SourceReader;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,12 +34,12 @@ class KeycloakPrivilegedAccounts implements PrivilegedAccountSource {
     private static final ParameterizedTypeReference<RoleMappings> MAPPINGS = new ParameterizedTypeReference<>() {
     };
 
-    private final KeycloakAdminReader keycloak;
+    private final SourceReader keycloak;
     private final KeycloakAccounts accounts;
     private final KeycloakRoleChanges roleChanges;
     private final KeycloakProperties properties;
 
-    KeycloakPrivilegedAccounts(KeycloakAdminReader keycloak, KeycloakAccounts accounts,
+    KeycloakPrivilegedAccounts(SourceReader keycloak, KeycloakAccounts accounts,
                                KeycloakRoleChanges roleChanges, KeycloakProperties properties) {
         this.keycloak = keycloak;
         this.accounts = accounts;
