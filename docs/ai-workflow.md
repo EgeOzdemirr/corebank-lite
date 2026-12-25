@@ -1902,3 +1902,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   push to before the period. **Found by** the AI asking who sets each field, before writing the split: a push is now dated
   by the pull request merged on top of it. The same look showed that the adapter lost GitHub's order of the commits, which
   this needs. A seeded violation, dated back on purpose, holds it.
+- **Test events shaped like the code that reads them (P4, 2026-12-25).** The AI wrote the reader of the transfer events for
+  itgc-controls from memory, with the maker inside an object `transfer`, which the contract does not have. Test events
+  written the same way would have passed, and in the real stack every transfer would have gone to the dead-letter topic.
+  **Found by** the AI opening the contract before writing the tests' events. The integration test now checks each of its
+  events against the published schema before it sends it, and the end-to-end test looks for a real transfer.

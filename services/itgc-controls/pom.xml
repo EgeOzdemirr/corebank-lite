@@ -91,6 +91,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-kafka</artifactId>
         </dependency>
+        <!-- Retries refused Kafka credentials instead of stopping, and shows whether it consumes (ADR-0010). -->
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>consumers</artifactId>
+        </dependency>
         <!-- Metrics of the controls and the outbox's jobs (ADR-0018); each control runs once per cluster (ADR-0008). -->
         <dependency>
             <groupId>io.github.egeozdemirr</groupId>
@@ -153,6 +158,11 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-kafka</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- ContractSchemaValidator: the stored event is checked against its JSON Schema. -->

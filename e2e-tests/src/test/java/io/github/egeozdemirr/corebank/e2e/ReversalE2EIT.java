@@ -102,6 +102,15 @@ class ReversalE2EIT {
                         "TRANSFER_REVERSAL_CREDITED/EMAIL/" + posted.sourceAccountId(),
                         "TRANSFER_REVERSAL_DEBITED/EMAIL/" + posted.targetAccountId(),
                         "TRANSFER_REVERSAL_DEBITED/SMS/" + posted.targetAccountId()));
+        assertKeptForTheControls(posted.transferId(), "TRANSFER", client.makerId(), null);
+        assertKeptForTheControls(reversalId, "REVERSAL", client.reverserId(), client.reversalCheckerId());
+    }
+
+    /** ITGC-APP-01 tests what P1 really publishes: who asked and who checked, nothing else (ADR-0033). */
+    private void assertKeptForTheControls(String id, String kind, String requestedBy, String checkedBy) {
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(databases.testedDecision(id)).singleElement()
+                .satisfies(decision -> assertThat(decision).containsEntry("kind", kind)
+                        .containsEntry("requested_by", requestedBy).containsEntry("checked_by", checkedBy)));
     }
 
     /**

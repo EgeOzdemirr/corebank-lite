@@ -398,6 +398,39 @@ asked for without `kc-admin-api`, apart from the one for Keycloak.
   itgc-controls was down as well, only the gap between two runs shows it. ITGC-OPS-02 asks audit-service about its own
   chain, so it sees no more than ADR-0011 does: whoever rewrites every record and the head consistently is not found.
 
+### ITGC-APP-01 and ITGC-APP-02: a second person decided
+
+The two controls over events. The service reads the topics itself, in the group `corebank.itgc-controls.evidence`, and
+keeps for each event who asked, who decided, when and with which code (`tested_transfer_decision`, `tested_case_step`):
+no amount, IBAN, name or free text. Both tables are append-only.
+
+| Control | Finding | What it says |
+| --- | --- | --- |
+| ITGC-APP-01 | `MAKER_IS_CHECKER` | Somebody checked a transfer they had made |
+| ITGC-APP-01 | `REVERSAL_REQUESTER_IS_CHECKER` | Somebody checked a reversal they had asked for |
+| ITGC-APP-01 | `REVERSAL_WITHOUT_CHECKER` | Nobody checked a reversal, which always needs a second person (ADR-0009) |
+| ITGC-APP-02 | `APPROVER_IS_PROPOSER`, `APPROVER_IS_ASSIGNEE` | Whoever approved the closure had proposed it, or had the case |
+| ITGC-APP-02 | `APPROVER_WORKED_ON_CASE` | They had worked on it earlier, at any time (ADR-0032) |
+| ITGC-APP-02 | `CLOSURE_WITHOUT_APPROVER`, `CLOSURE_WITHOUT_REASON` | The closure names no approver or no reason |
+| ITGC-APP-02 | `CASE_STEPS_NOT_SEEN` | Earlier steps of the case are not on record, so nobody can say who worked on it |
+| Both | `EVENT_NOT_TESTED` | Events on the topic that no test could look at |
+
+- **What is not read yet gives no verdict.** A control first asks Kafka for the end of its topics and waits until the
+  consumer has stored everything up to there. After 30 seconds the run ends with `EVENTS_NOT_READ`.
+- **What can never be read is a finding, not a gap in silence.** An event that is not what its contract says goes to the
+  dead-letter topic (ADR-0010) and is `EVENT_NOT_TESTED`. So are events Kafka deleted before the service had read them:
+  a partition's offsets have no holes, so a skipped one shows. Auditors do the same: an item that cannot be tested is
+  treated as a deviation (ISA 530).
+- **What a later control needs is kept from the start.** An event is read once and its row never changes, so a case step
+  also keeps the outcome, which decides how long the case's records may stay (ITGC-DAT-01).
+- **The population is every event**, dated by the time the publishing service gave it. No user can set that time.
+- **The dead-letter topic is the one thing the service sends to Kafka itself.** `IndependenceRules` allows it to one
+  class, and Kafka's rights allow that topic and `banking.itgc.` only.
+- **Known limits.** What Kafka lost together with its topics, as every update did before it had a volume (ADR-0025),
+  leaves no trace in the offsets. A transfer without a checker is no finding, although it may have been above the approval
+  threshold: the amount is not kept. Two accounts of one person look like two people; ITGC-AR-01 looks for those. The
+  evidence has no end of its retention yet: it holds user ids, and the audit period decides how much of it is needed.
+
 ### An accepted risk is reported, not hidden
 
 `risk-acceptances.yml` lists what an owner accepts for a while: one kind of finding of one control, with scope, owner,
@@ -450,6 +483,8 @@ before the audit period, so they are reported there and do not count against it.
 | Storing the acceptance's end with the finding | One table to ask | An acceptance taken back would go on until the next run that reads its source |
 | One token for Keycloak and the services | One client registration | A service that leaks it would open the user directory |
 | Every unbalanced comparison is a finding for good | Nothing to look up in the report | A difference that was found and put right would count against the control that found it |
+| Reading the decisions from audit-service instead of Kafka | One source, already checked by ITGC-OPS-02 | It needs `AUDIT_READ` or a new way into records with personal data, for a machine |
+| Leaving out what cannot be read, with a note | No finding about something nobody did | The population looks clean although nobody has seen all of it |
 | An audit period for ITGC-CM-01 only | Less to build | The next control over events would need its own, and two controls could judge different periods in one report |
 | Leaving out what happened before the period | A shorter report | Nobody would see what the start of the period takes out of the verdict |
 | Dating a change by its commit | One field, always there | Whoever pushes past the pull requests writes that date, and could move the push out of the period |

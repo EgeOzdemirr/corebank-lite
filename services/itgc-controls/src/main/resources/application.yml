@@ -61,6 +61,10 @@ spring:
       sasl.jaas.config: org.apache.kafka.common.security.scram.ScramLoginModule required username="itgc-controls" password="${KAFKA_ITGC_CONTROLS_PASSWORD}";
       ssl.truststore.type: PEM
       ssl.truststore.location: ${KAFKA_TLS_CA:../../infra/tls/generated/ca.crt}
+    consumer:
+      # What the controls over events test (ADR-0010, ADR-0033): one group, corebank.<service>.<purpose>.
+      group-id: corebank.itgc-controls.evidence
+      auto-offset-reset: earliest
     producer:
       # Outbox relay (ADR-0007): a send counts only once every in-sync replica has the event, and the idempotent
       # producer keeps one key's events in order inside a partition even when it retries.
@@ -113,6 +117,14 @@ corebank:
       request-timeout: 60s
       page-size: 100
       reconciliation-within: 26h
+    # The events ITGC-APP-01 and ITGC-APP-02 test. Waits of 1, 2, 4, 8, 16 seconds, then every 30 seconds, without a limit.
+    # A control starts only once everything its topics hold has been read; otherwise it gives no verdict.
+    evidence:
+      dead-letter-topic: banking.dlt.itgc-controls
+      initial-backoff: 1s
+      backoff-multiplier: 2
+      max-backoff: 30s
+      read-within: 30s
     # ITGC-CM-01 reads the repository with a token that can change nothing and see no other one. Without a token, or once
     # it has expired, the control gives no verdict (SOURCE_UNAVAILABLE).
     github:
@@ -140,6 +152,8 @@ corebank:
         itgc-cm-01: 13h         # every 6 hours
         itgc-ops-01: 13h        # every 6 hours
         itgc-ops-02: 13h        # every 6 hours
+        itgc-app-01: 13h        # every 6 hours
+        itgc-app-02: 13h        # every 6 hours
   outbox:
     relay:
       enabled: true
