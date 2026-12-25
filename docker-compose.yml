@@ -570,7 +570,8 @@ services:
       context: .
       target: itgc-controls
     image: corebank-lite/itgc-controls:local
-    networks: [backend]
+    # The only service with a way out, for GitHub's API (ITGC-CM-01); nobody else is on that network.
+    networks: [backend, itgc-sources]
     depends_on: *backing-services
     environment:
       <<: [*service-environment, *token-check]
@@ -582,6 +583,8 @@ services:
       ITGC_CONTROLS_CLIENT_SECRET: ${ITGC_CONTROLS_CLIENT_SECRET:?set ITGC_CONTROLS_CLIENT_SECRET in .env}
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token
       KEYCLOAK_ADMIN_URI: http://keycloak:8080/admin/realms/corebank
+      # Optional: reads the repository's changes on GitHub. Without it ITGC-CM-01 reports SOURCE_UNAVAILABLE.
+      GITHUB_ITGC_TOKEN: ${GITHUB_ITGC_TOKEN:-}
       # The logins privileged-accounts.yml declares (ITGC-AR-02): their names only, never a password.
       POSTGRES_ADMIN_USERNAME: ${POSTGRES_ADMIN_USERNAME}
       ACCOUNT_DB_USERNAME: ${ACCOUNT_DB_USERNAME}
@@ -749,9 +752,11 @@ volumes:
 # the gateway, Keycloak (whose keys the services fetch), Prometheus and Jaeger are on both. PostgreSQL, Redis and Kafka
 # stay published on the loopback interface as developer tools; Docker publishes no port of a container whose networks
 # are all internal, so infrastructure-ports exists for that alone and holds nothing else. compose.debug.yml publishes
-# the services' own ports for debugging.
+# the services' own ports for debugging. itgc-sources is itgc-controls' own way out: one of its sources, GitHub, is on the
+# internet (ADR-0033). It is apart from edge, so the panel and the other containers there still reach no service.
 networks:
   backend:
     internal: true
   edge:
+  itgc-sources:
   infrastructure-ports:

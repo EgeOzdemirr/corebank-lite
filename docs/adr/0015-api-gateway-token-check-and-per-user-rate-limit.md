@@ -89,7 +89,8 @@ Redis is down they get 503 from transfer-service whatever the gateway lets throu
 
 - **Requests without a valid token were not rate limited** until the limit per client address (amendment below).
 - **Only the gateway reaches the services in docker compose (amended with ADR-0024).** The services sit on an
-  internal network, `backend`, that publishes nothing and has no route out; people reach the gateway, the panel,
+  internal network, `backend`, that publishes nothing and has no route out (itgc-controls alone has one, on a network
+  of its own that nobody else is on; ADR-0033); people reach the gateway, the panel,
   Keycloak and the monitoring UIs on `edge`, and only the gateway (with Keycloak, Prometheus and Jaeger) is on both.
   `scripts/compose-smoke.sh`, a CI job, checks that no service port is published and that the panel's container on
   `edge` reaches the gateway but none of the services. Two ways around it remain, both deliberate and local:

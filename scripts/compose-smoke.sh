@@ -185,7 +185,7 @@ panel_reaches() {
 }
 
 panel_reaches http://gateway:8083/ || fail "the panel's container gets no answer from the gateway"
-for service_address in account-service:8080 transfer-service:8081 audit-service:8082; do
+for service_address in account-service:8080 transfer-service:8081 audit-service:8082 itgc-controls:8086; do
   if panel_reaches "http://$service_address/"; then
     fail "the panel's container reaches $service_address directly"
   fi

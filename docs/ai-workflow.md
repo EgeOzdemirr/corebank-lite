@@ -1884,3 +1884,12 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   **Found by** the owner's review: only the audience kept a machine from the reasons of decisions. The service has a role
   of its own now, and aml-monitor gives roles to people only. The first idea for that check, Keycloak's `client_id`
   claim, would have refused nothing: a look at real tokens showed that this realm's service accounts do not carry it.
+- **A 200 that proved nothing (P4, 2026-12-25).** The AI's instructions for the owner's read-only GitHub token ended with
+  a check: five addresses must answer 200. This repository is public, so they answer 200 without a token as well, and a
+  token GitHub ignored would have passed. **Caught by** the owner, who looked at the request limit and the expiry in the
+  headers instead. The instructions now say so, and ITGC-CM-01 checks both on every answer: a run whose token did not
+  count is `SOURCE_UNAVAILABLE`, not a clean one (ADR-0033).
+- **A control behind a network without a way out (P4, 2026-12-25).** The plan for ITGC-CM-01 named a token, an adapter and
+  a fixture, and every test of them would have passed. The service sits on compose's internal network, so in the real
+  stack no request would ever have left it, and the control would have reported `NO_ANSWER` for good. **Found by** the AI
+  reading the compose file before writing the adapter; the service has a network of its own for this now.

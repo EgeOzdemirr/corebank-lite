@@ -52,6 +52,7 @@ class ItgcControlsE2EIT {
     private static final String OTHER_REVIEWER = "itgcreviewer2";
     private static final String SECURITY_OFFICER = "infosecofficer1";
     private static final String RECIPROCAL_APPROVAL = "RECIPROCAL_APPROVAL";
+    private static final String CHANGES = "ITGC-CM-01";
     private static final String PRIVILEGED_ACCOUNTS = "ITGC-AR-02";
     /** Longer than CONTROL_RAN: logins must have been on record for a minute before anybody can be called unused. */
     private static final Duration LOGINS_OBSERVED = Duration.ofSeconds(150);
@@ -335,6 +336,18 @@ class ItgcControlsE2EIT {
         assertThat(CLIENT.administerAsItgcControls(PUT, managementClient, NOTHING).status()).isEqualTo(FORBIDDEN);
         assertThat(CLIENT.administerAsItgcControls(POST, own + "/role-mappings" + managementClient, List.of())
                 .status()).isEqualTo(FORBIDDEN);
+    }
+
+    /** No token for GitHub is configured here: the control says so, and the service runs the others all the same. */
+    @Test
+    void withoutATokenForGitHub_theChangeControlGivesNoVerdict() {
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(
+                CLIENT.controlRunsAs(REVIEWER, CHANGES).body().path("runs").path(0).path("outcome").asString())
+                .isEqualTo("SOURCE_UNAVAILABLE"));
+
+        JsonNode run = latestRun(CHANGES, "SOURCE_UNAVAILABLE");
+        assertThat(run.path("unavailableReason").asString()).isEqualTo("NO_TOKEN");
+        assertThat(run.path("populationSize").asInt()).isZero();
     }
 
     private static JsonNode latestRun(String controlId, String outcome) {
