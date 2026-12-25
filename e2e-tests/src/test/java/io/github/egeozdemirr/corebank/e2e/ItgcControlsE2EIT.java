@@ -347,6 +347,7 @@ class ItgcControlsE2EIT {
 
         JsonNode run = latestRun(CHANGES, "SOURCE_UNAVAILABLE");
         assertThat(run.path("unavailableReason").asString()).isEqualTo("NO_TOKEN");
+        assertThat(run.path("period").path("startsOn").asString()).isEqualTo("2026-12-09");
         assertThat(run.path("populationSize").asInt()).isZero();
     }
 

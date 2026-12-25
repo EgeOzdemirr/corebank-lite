@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.itgc.domain.change.Change;
 import io.github.egeozdemirr.corebank.itgc.domain.change.ChangePolicy;
+import io.github.egeozdemirr.corebank.itgc.domain.control.AuditPeriod;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Examination;
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
@@ -12,6 +13,8 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +54,19 @@ class SeededViolationsTest {
         assertThat(examination.findings()).extracting(finding -> String.join(" | ", finding.code(),
                 finding.subject().name(), finding.matter())).containsExactlyInAnyOrderElementsOf(expected);
         assertThat(examination.population().size()).isEqualTo(violations.path("answers").path("/commits").size());
+    }
+
+    /** #10 was merged before the audit period. a2000000 only says so: GitHub shows what was merged on top of it. */
+    @Test
+    void onlyWhatGitHubDatesBeforeThePeriod_isReportedApart() {
+        AuditPeriod period = new AuditPeriod(1, LocalDate.parse("2026-12-09"), ZoneId.of("Europe/Istanbul"), "why");
+        Examination examination = examine(FakeGitHub.TOKEN);
+
+        assertThat(examination.before(period).findings()).hasSize(2)
+                .extracting(finding -> finding.subject().name()).containsOnly("#10");
+        assertThat(examination.before(period).populationSize()).isOne();
+        assertThat(examination.within(period).findings()).extracting(finding -> finding.subject().name())
+                .contains("a2000000").doesNotContain("#10");
     }
 
     @Test

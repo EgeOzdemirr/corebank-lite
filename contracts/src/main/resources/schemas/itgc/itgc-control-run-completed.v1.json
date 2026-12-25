@@ -120,6 +120,28 @@
           "default": 0,
           "description": "How many of the findings are covered by a risk acceptance in force; they count as findings all the same. Absent or 0 without any."
         },
+        "auditPeriodVersion": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Version of the audit period the outcome and its counts are about. Absent or null in an event from before there were periods."
+        },
+        "auditPeriodStart": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "When that period began. What happened before it changes neither the outcome nor the other counts."
+        },
+        "findingCountBeforePeriod": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "How many findings the run made about what happened before the period; none of them is in findingCount. Absent or 0 without any."
+        },
         "startedAt": {
           "type": "string",
           "format": "date-time"

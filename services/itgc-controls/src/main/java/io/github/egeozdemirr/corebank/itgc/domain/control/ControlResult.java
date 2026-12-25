@@ -14,11 +14,12 @@ public sealed interface ControlResult {
 
     /**
      * The control read its source. The outcome follows from the findings and, without any, from whether every test had
-     * its answer: what could not be tested is never clean. An accepted finding is a finding like any other here.
+     * its answer: what could not be tested is never clean. An accepted finding is a finding like any other here; one
+     * from before the audit period is none of them.
      */
     record Concluded(int populationSize, String populationSha256, Sample sample, List<Finding> findings,
                      List<AcceptedFinding> acceptedFindings, List<UnavailableTest> unavailableTests,
-                     List<EvidenceLine> evidence)
+                     List<EvidenceLine> evidence, BeforePeriod beforePeriod)
             implements ControlResult {
 
         public Concluded {
@@ -26,17 +27,15 @@ public sealed interface ControlResult {
             Objects.requireNonNull(sample, "sample");
             findings = List.copyOf(findings);
             acceptedFindings = List.copyOf(acceptedFindings);
+            AcceptedFinding.requireAmong(findings, acceptedFindings);
             unavailableTests = List.copyOf(unavailableTests);
             evidence = List.copyOf(evidence);
-            if (!findings.containsAll(acceptedFindings.stream().map(AcceptedFinding::finding).toList())) {
-                throw new IllegalArgumentException("only what the run found can be accepted");
-            }
+            Objects.requireNonNull(beforePeriod, "beforePeriod");
         }
 
         /** The acceptance that covers the finding; empty while it is open. */
         public Optional<String> acceptanceOf(Finding finding) {
-            return acceptedFindings.stream().filter(accepted -> accepted.finding().equals(finding))
-                    .map(AcceptedFinding::acceptanceId).findFirst();
+            return AcceptedFinding.idOfAcceptance(finding, acceptedFindings);
         }
 
         @Override

@@ -2,10 +2,11 @@ spring:
   application:
     name: itgc-controls
   config:
-    # What the controls judge by (ADR-0033): the segregation of duties matrix in force, the declared privileged accounts,
-    # the titles' roles, how a change may reach main, and the risks the owner accepts. Local runs read secrets from the
-    # repository's .env (never committed); containers get real env variables.
+    # What the controls judge by (ADR-0033): the audit period, the segregation of duties matrix in force, the declared
+    # privileged accounts, the titles' roles, how a change may reach main, and the risks the owner accepts. Local runs
+    # read secrets from the repository's .env (never committed); containers get real env variables.
     import:
+      - classpath:audit-period.yml
       - classpath:sod-matrix.yml
       - classpath:privileged-accounts.yml
       - classpath:title-roles.yml

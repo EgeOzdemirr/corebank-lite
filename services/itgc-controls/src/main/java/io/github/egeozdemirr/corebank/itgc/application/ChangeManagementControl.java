@@ -27,7 +27,7 @@ class ChangeManagementControl implements ItgcControl {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChangeManagementControl.class);
     private static final ControlId ID = new ControlId("ITGC-CM-01");
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
     private final ChangePolicy policy;
     private final ChangeCompensations compensations;
@@ -71,6 +71,6 @@ class ChangeManagementControl implements ItgcControl {
         List<AcceptedFinding> accepted = acceptances.covering(ID, examination.findings(),
                 compensations.holdingFor(changes), today);
         return examination.accepting(accepted)
-                .withEvidence(acceptances.asEvidence(ID, examination.findings(), accepted, today));
+                .withEvidence(acceptances.asEvidence(ID, today));
     }
 }

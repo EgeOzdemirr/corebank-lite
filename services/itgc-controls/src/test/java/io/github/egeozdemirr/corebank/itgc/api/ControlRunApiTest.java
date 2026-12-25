@@ -8,6 +8,7 @@ import io.github.egeozdemirr.corebank.itgc.application.ControlRunNotFoundExcepti
 import io.github.egeozdemirr.corebank.itgc.application.ControlRunQueryService;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRunSummary;
 import io.github.egeozdemirr.corebank.itgc.application.FindingState;
+import io.github.egeozdemirr.corebank.itgc.application.RunCounts;
 import io.github.egeozdemirr.corebank.itgc.application.TrackedFinding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
@@ -57,12 +58,14 @@ class ControlRunApiTest {
     @BeforeEach
     void answers() {
         given(queries.latest(null, DEFAULT_LIMIT)).willReturn(List.of(new ControlRunSummary(withoutSource.id(),
-                withoutSource.control(), ControlOutcome.SOURCE_UNAVAILABLE, UnavailableReason.NO_ANSWER, 0, 0, 0,
-                withoutSource.startedAt(), withoutSource.finishedAt())));
+                withoutSource.control(), TestRuns.PERIOD, ControlOutcome.SOURCE_UNAVAILABLE,
+                UnavailableReason.NO_ANSWER, RunCounts.NONE, new RunCounts(5, 4, 3), withoutSource.startedAt(),
+                withoutSource.finishedAt())));
         given(queries.get(failed.id())).willReturn(failed);
         given(queries.get(withoutSource.id())).willReturn(withoutSource);
         given(queries.trackedFindings()).willReturn(List.of(new TrackedFinding(TestRuns.SOD, TestRuns.conflict(1),
-                FindingState.RISK_ACCEPTED, TestRuns.ACCEPTANCE, TestRuns.FINISHED_AT, TestRuns.FINISHED_AT)));
+                FindingState.RISK_ACCEPTED, true, TestRuns.ACCEPTANCE, TestRuns.FINISHED_AT,
+                TestRuns.FINISHED_AT)));
     }
 
     @ParameterizedTest
@@ -70,6 +73,9 @@ class ControlRunApiTest {
     void theReviewerAndAuditors_readTheLatestRuns(String role) {
         assertThat(get(RUNS, role)).hasStatusOk().bodyJson().isStrictlyEqualTo("""
                 {"runs": [{"id": "%s", "controlId": "ITGC-SOD-01", "controlVersion": 1, "basis": "sod-matrix v2",
+                  "period": {"version": 99, "startsOn": "2026-12-20", "startsAt": "2026-12-19T21:00:00Z",
+                             "rationale": "a period for tests"},
+                  "beforePeriod": {"populationSize": 5, "findingCount": 4, "acceptedFindingCount": 3},
                   "outcome": "SOURCE_UNAVAILABLE", "unavailableReason": "NO_ANSWER", "populationSize": 0,
                   "findingCount": 0, "acceptedFindingCount": 0,
                   "startedAt": "2026-12-24T06:00:00Z", "finishedAt": "2026-12-24T06:00:03Z"}]}"""
@@ -114,16 +120,31 @@ class ControlRunApiTest {
         given(queries.get(run.id())).willReturn(run);
 
         assertThat(get(RUNS + "/" + run.id(), REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
-                {"outcome": "NOT_EFFECTIVE",
+                {"outcome": "NOT_EFFECTIVE", "findingCount": 2, "acceptedFindingCount": 1,
                  "findings": [{"subjectId": "id-2", "riskAcceptanceId": null},
                               {"subjectId": "id-1", "riskAcceptanceId": "RA-2026-001"}]}""");
+    }
+
+    /** What happened before the audit period has a heading of its own; the outcome and its counts do not know it. */
+    @Test
+    void whatHappenedBeforeThePeriod_isShownApart() {
+        ControlRun run = TestRuns.cleanSinceThePeriod(TestRuns.SOD, TestRuns.FINISHED_AT, TestRuns.conflict(1),
+                TestRuns.conflict(2));
+        given(queries.get(run.id())).willReturn(run);
+
+        assertThat(get(RUNS + "/" + run.id(), REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {"outcome": "EFFECTIVE", "period": {"version": 99, "startsOn": "2026-12-20"},
+                 "population": {"size": 1}, "findingCount": 0, "acceptedFindingCount": 0, "findings": [],
+                 "beforePeriod": {"populationSize": 2, "findingCount": 2, "acceptedFindingCount": 1,
+                   "findings": [{"subjectId": "id-2", "riskAcceptanceId": null},
+                                {"subjectId": "id-1", "riskAcceptanceId": "RA-2026-001"}]}}""");
     }
 
     @Test
     void findingsAreShownWithTheirState() {
         assertThat(get(FINDINGS, REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
                 {"findings": [{"controlId": "ITGC-SOD-01", "code": "CONFLICTING_ROLES", "subjectName": "login1",
-                  "state": "RISK_ACCEPTED", "riskAcceptanceId": "RA-2026-001",
+                  "state": "RISK_ACCEPTED", "beforePeriod": true, "riskAcceptanceId": "RA-2026-001",
                   "firstFoundAt": "2026-12-24T06:00:03Z"}]}""");
     }
 

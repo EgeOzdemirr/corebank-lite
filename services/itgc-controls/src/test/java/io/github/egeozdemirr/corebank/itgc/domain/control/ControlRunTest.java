@@ -40,14 +40,29 @@ class ControlRunTest {
         List<AcceptedFinding> acceptances = List.of(new AcceptedFinding(accepted, TestRuns.ACCEPTANCE));
         Sample sample = new Sample(TestRuns.SEED, List.of());
         ControlResult.Concluded run = new ControlResult.Concluded(1, "sha", sample, List.of(accepted), acceptances,
-                List.of(), List.of());
+                List.of(), List.of(), BeforePeriod.NOTHING);
 
         assertThat(run.outcome()).isEqualTo(ControlOutcome.NOT_EFFECTIVE);
         assertThat(run.acceptanceOf(accepted)).hasValue(TestRuns.ACCEPTANCE);
         assertThat(run.acceptanceOf(TestRuns.conflict(2))).isEmpty();
         List<Finding> nothingFound = List.of();
         assertThatThrownBy(() -> new ControlResult.Concluded(1, "sha", sample, nothingFound, acceptances, List.of(),
-                List.of())).isInstanceOf(IllegalArgumentException.class);
+                List.of(), BeforePeriod.NOTHING)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** What happened before the period is on record and no part of the verdict; a missing answer still is. */
+    @Test
+    void aFindingFromBeforeThePeriod_leavesTheOutcomeAlone() {
+        ControlRun run = TestRuns.cleanSinceThePeriod(TestRuns.SOD, TestRuns.FINISHED_AT, TestRuns.conflict(1),
+                TestRuns.conflict(2));
+
+        assertThat(run.outcome()).isEqualTo(ControlOutcome.EFFECTIVE);
+        assertThat(run.result()).isInstanceOfSatisfying(ControlResult.Concluded.class, concluded -> {
+            assertThat(concluded.findings()).isEmpty();
+            assertThat(concluded.beforePeriod().findings()).hasSize(2);
+            assertThat(concluded.beforePeriod().acceptanceOf(TestRuns.conflict(1))).hasValue(TestRuns.ACCEPTANCE);
+            assertThat(concluded.beforePeriod().acceptanceOf(TestRuns.conflict(2))).isEmpty();
+        });
     }
 
     @Test
@@ -55,7 +70,7 @@ class ControlRunTest {
         ControlRun run = TestRuns.withoutSource(TestRuns.SOD, TestRuns.FINISHED_AT);
         UUID id = UUID.randomUUID();
 
-        assertThatThrownBy(() -> new ControlRun(id, run.control(), run.finishedAt(), run.startedAt(), run.result()))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ControlRun(id, run.control(), run.period(), run.finishedAt(), run.startedAt(),
+                run.result())).isInstanceOf(IllegalArgumentException.class);
     }
 }

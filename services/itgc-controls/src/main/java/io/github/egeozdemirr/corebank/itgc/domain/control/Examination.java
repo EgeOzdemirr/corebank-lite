@@ -44,6 +44,30 @@ public record Examination(Population population, List<Finding> findings, List<Ac
         return new Examination(population, findings, accepted, unavailableTests, evidence);
     }
 
+    /** What the verdict on the period rests on. A finding about something outside the population is about today. */
+    public Examination within(AuditPeriod period) {
+        return new Examination(population.since(period.startsAt()), findingsBefore(period, false),
+                acceptedBefore(period, false), unavailableTests, evidence);
+    }
+
+    /** What happened before the period, for a heading of its own. */
+    public BeforePeriod before(AuditPeriod period) {
+        return new BeforePeriod(population.size() - population.since(period.startsAt()).size(),
+                findingsBefore(period, true), acceptedBefore(period, true));
+    }
+
+    private List<Finding> findingsBefore(AuditPeriod period, boolean before) {
+        return findings.stream().filter(finding -> isBefore(finding, period) == before).toList();
+    }
+
+    private List<AcceptedFinding> acceptedBefore(AuditPeriod period, boolean before) {
+        return acceptedFindings.stream().filter(accepted -> isBefore(accepted.finding(), period) == before).toList();
+    }
+
+    private boolean isBefore(Finding finding, AuditPeriod period) {
+        return population.isBefore(finding.subject(), period.startsAt());
+    }
+
     /** The same examination with further lines for its report. */
     public Examination withEvidence(List<EvidenceLine> furtherEvidence) {
         return new Examination(population, findings, acceptedFindings, unavailableTests,

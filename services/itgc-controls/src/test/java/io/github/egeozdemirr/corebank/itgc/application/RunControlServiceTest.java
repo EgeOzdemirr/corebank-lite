@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.itgc.domain.acceptance.RiskAcceptances;
+import io.github.egeozdemirr.corebank.itgc.domain.control.BeforePeriod;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlDefinition;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
@@ -19,6 +20,7 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -31,7 +33,8 @@ class RunControlServiceTest {
 
     private final RecordedRuns records = new RecordedRuns();
     private final RunControlService service = new RunControlService(new ControlRunRecorder(records, records),
-            () -> TestRuns.SEED, new SamplingPolicy(SAMPLE_SIZE), Clock.fixed(TestRuns.FINISHED_AT, ZoneOffset.UTC));
+            () -> TestRuns.SEED, new SamplingPolicy(SAMPLE_SIZE), TestRuns.PERIOD,
+            Clock.fixed(TestRuns.FINISHED_AT, ZoneOffset.UTC));
 
     @Test
     void aRunKeepsTheWholePopulationsSizeItsDigestAndASample() {
@@ -60,6 +63,25 @@ class RunControlServiceTest {
 
         assertThat(run.outcome()).isEqualTo(ControlOutcome.NOT_EFFECTIVE);
         assertThat(records.announced).containsExactly(run);
+    }
+
+    /** Every control's verdict, sample and counts are the period's; what came before stands apart. */
+    @Test
+    void whatHappenedBeforeThePeriod_isKeptApart() {
+        Population population = new Population(List.of(TestRuns.account(1), TestRuns.account(2)),
+                Map.of(TestRuns.account(1).subject(), TestRuns.PERIOD.startsAt().minusSeconds(1),
+                        TestRuns.account(2).subject(), TestRuns.PERIOD.startsAt()));
+
+        ControlRun run = service.run(control(() -> new Examination(population, List.of(TestRuns.conflict(1)))));
+
+        assertThat(run.period()).hasValue(TestRuns.PERIOD);
+        assertThat(run.outcome()).isEqualTo(ControlOutcome.EFFECTIVE);
+        assertThat(run.result()).isInstanceOfSatisfying(ControlResult.Concluded.class, concluded -> {
+            assertThat(concluded.populationSize()).isOne();
+            assertThat(concluded.sample().items()).containsExactly(TestRuns.account(2));
+            assertThat(concluded.beforePeriod()).isEqualTo(
+                    new BeforePeriod(1, List.of(TestRuns.conflict(1)), List.of()));
+        });
     }
 
     /** No answer is on record as no answer, and never as a control without findings. */

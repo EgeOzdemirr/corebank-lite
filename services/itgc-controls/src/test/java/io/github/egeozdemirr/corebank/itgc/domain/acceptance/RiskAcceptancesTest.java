@@ -66,9 +66,7 @@ class RiskAcceptancesTest {
 
         assertThat(covering(FINDING, VERIFIED, day)).hasSize(inForce ? 1 : 0);
         assertThat(acceptances.idsInForceOn(day)).hasSize(inForce ? 1 : 0);
-        assertThat(factsOn(day)).containsEntry("state", state.name())
-                .containsEntry("coveredFindings", inForce ? "1" : "0")
-                .containsEntry("openFindings", inForce ? "0" : "1");
+        assertThat(factsOn(day)).containsEntry("state", state.name());
     }
 
     @ParameterizedTest
@@ -124,8 +122,7 @@ class RiskAcceptancesTest {
     }
 
     private Map<String, String> factsOn(LocalDate day) {
-        return acceptances.asEvidence(CONTROL, List.of(FINDING), covering(FINDING, VERIFIED, day), day).getFirst()
-                .item().facts();
+        return acceptances.asEvidence(CONTROL, day).getFirst().item().facts();
     }
 
     private static RiskAcceptance acceptance(String id, String code) {

@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.github.egeozdemirr.corebank.itgc.application.AuditPeriodVersions;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRunEvents;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRunRecorder;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRunSummary;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRuns;
 import io.github.egeozdemirr.corebank.itgc.application.FindingState;
+import io.github.egeozdemirr.corebank.itgc.application.RunCounts;
 import io.github.egeozdemirr.corebank.itgc.application.TrackedFinding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
@@ -23,8 +25,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -60,6 +64,14 @@ class ControlRunsIT {
     @Autowired
     private JsonMapper jsonMapper;
 
+    @Autowired
+    private AuditPeriodVersions periods;
+
+    @BeforeEach
+    void registerThePeriod() {
+        periods.addIfAbsent(TestRuns.PERIOD, TestRuns.FINISHED_AT);
+    }
+
     @Test
     void aRunIsReadAsItWasStored() {
         ControlRun run = TestRuns.concluded(new ControlId("ITGC-TA-01"), TestRuns.FINISHED_AT, TestRuns.conflict(1),
@@ -83,10 +95,11 @@ class ControlRunsIT {
         recorder.record(newer);
 
         assertThat(runs.latest(control, 10)).containsExactly(
-                new ControlRunSummary(newer.id(), newer.control(), ControlOutcome.SOURCE_UNAVAILABLE,
-                        UnavailableReason.NO_ANSWER, 0, 0, 0, newer.startedAt(), newer.finishedAt()),
-                new ControlRunSummary(older.id(), older.control(), ControlOutcome.NOT_EFFECTIVE, null, 3, 1, 0,
-                        older.startedAt(), older.finishedAt()));
+                new ControlRunSummary(newer.id(), newer.control(), TestRuns.PERIOD, ControlOutcome.SOURCE_UNAVAILABLE,
+                        UnavailableReason.NO_ANSWER, RunCounts.NONE, RunCounts.NONE, newer.startedAt(),
+                        newer.finishedAt()),
+                new ControlRunSummary(older.id(), older.control(), TestRuns.PERIOD, ControlOutcome.NOT_EFFECTIVE, null,
+                        new RunCounts(3, 1, 0), RunCounts.NONE, older.startedAt(), older.finishedAt()));
         assertThat(runs.latest(control, 1)).extracting(ControlRunSummary::id).containsExactly(newer.id());
         assertThat(runs.latest(null, 100)).extracting(ControlRunSummary::id).contains(newer.id(), older.id());
     }
@@ -107,8 +120,8 @@ class ControlRunsIT {
         recorder.record(TestRuns.concluded(control, third, kept));
 
         assertThat(findingsOf(control)).containsExactly(
-                new TrackedFinding(control, kept, FindingState.OPEN, null, TestRuns.FINISHED_AT, third),
-                new TrackedFinding(control, fixed, FindingState.RESOLVED, null, TestRuns.FINISHED_AT,
+                new TrackedFinding(control, kept, FindingState.OPEN, false, null, TestRuns.FINISHED_AT, third),
+                new TrackedFinding(control, fixed, FindingState.RESOLVED, false, null, TestRuns.FINISHED_AT,
                         TestRuns.FINISHED_AT));
     }
 
@@ -129,8 +142,8 @@ class ControlRunsIT {
         assertThat(runs.find(run.id())).hasValue(run);
         assertThat(runs.latest(control, 2).getLast()).satisfies(summary -> {
             assertThat(summary.outcome()).isEqualTo(ControlOutcome.NOT_EFFECTIVE);
-            assertThat(summary.findingCount()).isEqualTo(2);
-            assertThat(summary.acceptedFindingCount()).isOne();
+            assertThat(summary.counts().findings()).isEqualTo(2);
+            assertThat(summary.counts().acceptedFindings()).isOne();
         });
         String event = storedEvent(run);
         assertThat(new ContractSchemaValidator().validate(EventCatalog.ITGC_CONTROL_RUN_COMPLETED_V1, event))
@@ -142,6 +155,52 @@ class ControlRunsIT {
                         tuple(accepted, FindingState.RISK_ACCEPTED, TestRuns.ACCEPTANCE));
         assertThat(findingsOf(control, Set.of())).extracting(TrackedFinding::state, TrackedFinding::riskAcceptanceId)
                 .containsOnly(tuple(FindingState.OPEN, null));
+    }
+
+    /** On record, listed last and marked, and in none of the counts the outcome rests on. */
+    @Test
+    void whatHappenedBeforeThePeriod_isStoredCountedAndAnnouncedApart() {
+        ControlId control = new ControlId("ITGC-TL-01");
+        Finding accepted = TestRuns.conflict(1);
+        Finding open = TestRuns.conflict(2);
+        ControlRun run = TestRuns.cleanSinceThePeriod(control, TestRuns.FINISHED_AT, accepted, open);
+
+        recorder.record(run);
+
+        assertThat(runs.find(run.id())).hasValue(run);
+        assertThat(runs.latest(control, 1)).singleElement().satisfies(summary -> {
+            assertThat(summary.outcome()).isEqualTo(ControlOutcome.EFFECTIVE);
+            assertThat(summary.counts()).isEqualTo(new RunCounts(1, 0, 0));
+            assertThat(summary.beforePeriod()).isEqualTo(new RunCounts(2, 2, 1));
+        });
+        assertThat(findingsOf(control, Set.of(TestRuns.ACCEPTANCE)))
+                .extracting(TrackedFinding::finding, TrackedFinding::state, TrackedFinding::beforePeriod)
+                .containsExactly(tuple(open, FindingState.OPEN, true),
+                        tuple(accepted, FindingState.RISK_ACCEPTED, true));
+        String event = storedEvent(run);
+        assertThat(new ContractSchemaValidator().validate(EventCatalog.ITGC_CONTROL_RUN_COMPLETED_V1, event))
+                .isEmpty();
+        JsonNode payload = jsonMapper.readTree(event).path("payload");
+        assertThat(payload.path("findingCount").asInt()).isZero();
+        assertThat(payload.path("findingCountBeforePeriod").asInt()).isEqualTo(2);
+        assertThat(payload.path("auditPeriodVersion").asInt()).isEqualTo(TestRuns.PERIOD.version());
+        assertThat(Instant.parse(payload.path("auditPeriodStart").asString()))
+                .isEqualTo(TestRuns.PERIOD.startsAt());
+    }
+
+    /** The runs from before there were periods judged everything they found; they are still read that way. */
+    @Test
+    void aRunWithoutAPeriod_isReadAsOne() {
+        ControlRun withPeriod = TestRuns.concluded(new ControlId("ITGC-TM-01"), TestRuns.FINISHED_AT);
+        ControlRun run = new ControlRun(withPeriod.id(), withPeriod.control(), Optional.empty(),
+                withPeriod.startedAt(), withPeriod.finishedAt(), withPeriod.result());
+
+        recorder.record(run);
+
+        assertThat(runs.find(run.id())).hasValue(run);
+        assertThat(runs.latest(run.control().id(), 1)).extracting(ControlRunSummary::period).containsOnlyNulls();
+        assertThat(new ContractSchemaValidator().validate(EventCatalog.ITGC_CONTROL_RUN_COMPLETED_V1,
+                storedEvent(run))).isEmpty();
     }
 
     /** Six hours later the realm has lost its logins: nobody knows whether the account is used, so it stays found. */
@@ -160,7 +219,7 @@ class ControlRunsIT {
         assertThat(runs.latest(control, 1)).singleElement().satisfies(run -> {
             assertThat(run.outcome()).isEqualTo(ControlOutcome.SOURCE_UNAVAILABLE);
             assertThat(run.unavailableReason()).isEqualTo(UnavailableReason.OBSERVED_TOO_SHORT);
-            assertThat(run.populationSize()).isOne();
+            assertThat(run.counts().population()).isOne();
         });
         assertThat(findingsOf(control)).extracting(TrackedFinding::finding, TrackedFinding::state)
                 .containsExactlyInAnyOrder(tuple(unused, FindingState.OPEN), tuple(conflict, FindingState.RESOLVED));

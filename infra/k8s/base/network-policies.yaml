@@ -34,7 +34,8 @@ spec:
           port: 53
 ---
 # itgc-controls also reads GitHub's API (ITGC-CM-01, ADR-0033), on the internet: HTTPS only, and no private address, so
-# it is no way to another namespace or the nodes.
+# it is no way to another namespace or the nodes. A NetworkPolicy knows no host names, so this cannot be limited to
+# api.github.com: a known limit (ADR-0033).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

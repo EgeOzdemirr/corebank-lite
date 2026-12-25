@@ -1,12 +1,13 @@
 package io.github.egeozdemirr.corebank.itgc.infrastructure.outbox;
 
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
-import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1.Outcome;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1.UnavailableReason;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedV1;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.UnavailableTestV1;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRunEvents;
+import io.github.egeozdemirr.corebank.itgc.domain.control.AuditPeriod;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.Concluded;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.SourceUnavailable;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
@@ -63,6 +64,8 @@ class OutboxControlRunEvents implements ControlRunEvents {
                 .withOutcome(Outcome.valueOf(run.outcome().name()))
                 .withUnavailableReason(run.result().unavailableReason()
                         .map(reason -> UnavailableReason.valueOf(reason.announcedAs().name())).orElse(null))
+                .withAuditPeriodVersion(run.period().map(AuditPeriod::version).orElse(null))
+                .withAuditPeriodStart(run.period().map(AuditPeriod::startsAt).orElse(null))
                 .withStartedAt(run.startedAt())
                 .withFinishedAt(run.finishedAt());
         return switch (run.result()) {
@@ -70,6 +73,7 @@ class OutboxControlRunEvents implements ControlRunEvents {
                     .withSampleSize(concluded.sample().items().size())
                     .withFindingCount(concluded.findings().size())
                     .withAcceptedFindingCount(concluded.acceptedFindings().size())
+                    .withFindingCountBeforePeriod(concluded.beforePeriod().findings().size())
                     .withUnavailableTests(concluded.unavailableTests().stream().map(test -> new UnavailableTestV1()
                             .withTest(test.test()).withReason(test.reason().name())).toList());
             case SourceUnavailable withoutSource -> payload.withPopulationSize(0).withSampleSize(0).withFindingCount(0);

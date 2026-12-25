@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.itgc.api;
 
+import io.github.egeozdemirr.corebank.itgc.domain.control.BeforePeriod;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.Concluded;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.SourceUnavailable;
@@ -18,13 +19,15 @@ import java.util.UUID;
 /**
  * A run with its findings, its sample and what its report shows in full. The population's digest and the sample's seed
  * let an auditor prove the population and draw the sample again; population and sample are {@code null} when the source
- * could not be read at all, which {@code unavailableReason} explains.
+ * could not be read at all, which {@code unavailableReason} explains. The outcome, the population, the sample and the
+ * findings are the audit period's; what happened before it stands apart.
  */
-record ControlRunResponse(UUID id, String controlId, int controlVersion, String basis, ControlOutcome outcome,
-                          UnavailableReason unavailableReason, TestedPopulation population, DrawnSample sample,
-                          List<FoundBreach> findings, List<TestWithoutAnswer> unavailableTests,
-                          List<Line> evidence, Instant startedAt,
-                          Instant finishedAt) {
+record ControlRunResponse(UUID id, String controlId, int controlVersion, String basis, JudgedPeriod period,
+                          ControlOutcome outcome, UnavailableReason unavailableReason,
+                          TestedPopulation population, DrawnSample sample,
+                          int findingCount, int acceptedFindingCount, List<FoundBreach> findings,
+                          EarlierItems beforePeriod, List<TestWithoutAnswer> unavailableTests, List<Line> evidence,
+                          Instant startedAt, Instant finishedAt) {
 
     static ControlRunResponse from(ControlRun run) {
         return switch (run.result()) {
@@ -38,20 +41,36 @@ record ControlRunResponse(UUID id, String controlId, int controlVersion, String 
     private static ControlRunResponse response(ControlRun run, TestedPopulation population, DrawnSample sample,
                                                Breaches breaches, List<Line> evidence) {
         return new ControlRunResponse(run.id(), run.control().id().value(), run.control().version(),
-                run.control().basis(), run.outcome(), run.result().unavailableReason().orElse(null), population,
-                sample, breaches.findings(), breaches.unavailableTests(), evidence, run.startedAt(),
+                run.control().basis(), JudgedPeriod.from(run.period().orElse(null)), run.outcome(),
+                run.result().unavailableReason().orElse(null), population,
+                sample, breaches.findings().size(), breaches.acceptedFindingCount(), breaches.findings(),
+                breaches.beforePeriod(), breaches.unavailableTests(), evidence, run.startedAt(),
                 run.finishedAt());
     }
 
-    /** What the tests said: the breaches, and the tests without an answer. */
-    private record Breaches(List<FoundBreach> findings, List<TestWithoutAnswer> unavailableTests) {
+    /** What the tests said: the breaches, of the period and from before it, and the tests without an answer. */
+    private record Breaches(List<FoundBreach> findings, int acceptedFindingCount, EarlierItems beforePeriod,
+                            List<TestWithoutAnswer> unavailableTests) {
 
-        private static final Breaches NONE = new Breaches(List.of(), List.of());
+        private static final Breaches NONE = new Breaches(List.of(), 0, EarlierItems.from(BeforePeriod.NOTHING),
+                List.of());
 
         static Breaches from(Concluded concluded) {
             return new Breaches(concluded.findings().stream()
                     .map(finding -> FoundBreach.from(finding, concluded.acceptanceOf(finding).orElse(null))).toList(),
+                    concluded.acceptedFindings().size(), EarlierItems.from(concluded.beforePeriod()),
                     concluded.unavailableTests().stream().map(TestWithoutAnswer::from).toList());
+        }
+    }
+
+    /** Before the period: tested and found all the same, and no part of the outcome. */
+    record EarlierItems(int populationSize, int findingCount, int acceptedFindingCount,
+                        List<FoundBreach> findings) {
+
+        static EarlierItems from(BeforePeriod earlier) {
+            return new EarlierItems(earlier.populationSize(), earlier.findings().size(),
+                    earlier.acceptedFindings().size(), earlier.findings().stream()
+                    .map(finding -> FoundBreach.from(finding, earlier.acceptanceOf(finding).orElse(null))).toList());
         }
     }
 
