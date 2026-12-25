@@ -85,7 +85,8 @@ Context for AI assistants (and humans) working in this repository.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
   which forwards `/api/` and `/audit/` to the gateway (ADR-0020, ADR-0022). npm, not Maven; Node >= 24.15.
   Its AML pages (`src/app/aml`, ADR-0032) keep opened parties and notes in the page only, never in storage or an address.
-  Its control reports (`src/app/itgc`, ADR-0033) only read. A new panel role goes into `staff-role.ts`, and in the realm
+  Its control reports (`src/app/itgc`, ADR-0033) only read; auditors open the notes of a sampled decision on a page of
+  their own (`decision-notes-page.ts`), never the parties. A new panel role goes into `staff-role.ts`, and in the realm
   into the panel's scope mapping and its login flow.
 - P4 (ADR-0028), added step by step: `services/aml-monitor/` (transaction monitoring: Kafka Streams detection, a
   plain consumer that stores alerts under ADR-0010, sanctions screening, risk score, cases; HTTP 8085, management

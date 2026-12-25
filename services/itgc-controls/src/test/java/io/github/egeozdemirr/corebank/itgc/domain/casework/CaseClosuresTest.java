@@ -31,7 +31,7 @@ class CaseClosuresTest {
         assertThat(examination.findings()).isEmpty();
         assertThat(examination.population().items()).singleElement().satisfies(item -> assertThat(item.facts())
                 .containsEntry("closedBy", "supervisor").containsEntry("proposedBy", "analyst")
-                .containsEntry("stepsBefore", "3"));
+                .containsEntry("stepsBefore", "3").containsEntry("caseId", CASE.toString()));
     }
 
     /** Cases that are still open are not what the control is about. */

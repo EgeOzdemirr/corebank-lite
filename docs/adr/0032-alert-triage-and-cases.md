@@ -212,10 +212,15 @@ triggered it.
 ### In the panel
 
 The panel has a page for the alert queue and each alert, for cases and each case, for the sampled dismissals, for the
-sanctions whitelist and for a customer's risk score (ADR-0022). A supervisor's list of cases opens with the closures
+sanctions whitelist and for a customer's risk score (ADR-0022), and one where an auditor opens the notes of a decision. A supervisor's list of cases opens with the closures
 that wait. A case shows the customer's undecided alerts above every decision, and its approval button stays disabled
 while there is one or while the list is not known; the service refuses in any case. Whether to offer an action is
 decided from the token's roles and the person's id, and the service decides again.
+
+An auditor sees neither alerts nor cases (2026-12-26). They come from the sample of ITGC-APP-02 or ITGC-DAT-01
+(ADR-0033), which names the decision, or type its id, and open the notes of the case or of the dismissal. Nothing opens
+with the page: the auditor asks for it, for `AUDIT_SAMPLING`, the only reason the service takes from them, and the
+opening is on record. The page has no way to the parties.
 
 Parties are masked until they are opened for a reason, transfer by transfer, and so are notes. What was opened lives in
 the page only and is gone with the next alert or case. Note fields turn the browser's spelling check off, because some

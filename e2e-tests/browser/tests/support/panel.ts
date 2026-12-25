@@ -15,6 +15,9 @@ export async function signIn(page: Page, username: string, password: string): Pr
   await page.locator('#kc-login').click();
 }
 
+/** What the panel's nginx forwards to the gateway (ADR-0020). */
+const GATEWAY_PATH = /^\/(api|audit)\//;
+
 /** What a page did while a test used it, checked at the end: no console error, and tokens only where they belong. */
 export class PageWatch {
   private readonly consoleErrors: string[] = [];
@@ -28,7 +31,7 @@ export class PageWatch {
       }
     });
     page.on('request', (request) => {
-      if (new URL(request.url()).pathname.startsWith('/api/')) {
+      if (GATEWAY_PATH.test(new URL(request.url()).pathname)) {
         const headers = request.headers();
         this.gatewayCalls.push({
           url: request.url(),

@@ -8,6 +8,7 @@ import {
   CASES_PAGE,
   CONTROL_FINDINGS_PAGE,
   CONTROLS_PAGE,
+  DECISION_NOTES_PAGE,
   DISMISSAL_REVIEWS_PAGE,
   PANEL_PAGES,
   pagesFor,
@@ -25,7 +26,12 @@ describe('pagesFor', () => {
       REVERSALS_PAGE,
     ]);
     expect(pagesFor(['TRANSFER_REVERSE'])).toEqual([TRANSFERS_PAGE, REVERSALS_PAGE]);
-    expect(pagesFor(['AUDIT_READ'])).toEqual([AUDIT_PAGE, CONTROLS_PAGE, CONTROL_FINDINGS_PAGE]);
+    expect(pagesFor(['AUDIT_READ'])).toEqual([
+      AUDIT_PAGE,
+      CONTROLS_PAGE,
+      CONTROL_FINDINGS_PAGE,
+      DECISION_NOTES_PAGE,
+    ]);
     expect(pagesFor(['ITGC_REVIEWER'])).toEqual([CONTROLS_PAGE, CONTROL_FINDINGS_PAGE]);
     expect(pagesFor(['AML_ANALYST'])).toEqual([ALERTS_PAGE, CASES_PAGE, WHITELIST_PAGE]);
     expect(pagesFor(['AML_SUPERVISOR'])).toEqual([

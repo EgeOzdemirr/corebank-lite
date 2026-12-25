@@ -28,7 +28,8 @@ record CaseClosure(CaseStep closing, List<CaseStep> before) {
     }
 
     ExaminedItem asItem() {
-        return new ExaminedItem(subject(), Map.of("closedBy", closing.roles().closedBy().orElse(NOBODY),
+        return new ExaminedItem(subject(), Map.of("caseId", closing.caseId().toString(),
+                "closedBy", closing.roles().closedBy().orElse(NOBODY),
                 "proposedBy", closing.roles().proposedBy().orElse(NOBODY),
                 "assignedTo", closing.roles().assignedTo().orElse(NOBODY),
                 "reasonCode", closing.reasonCode().orElse("none"),

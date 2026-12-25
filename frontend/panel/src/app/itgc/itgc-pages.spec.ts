@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { PageTest } from '../testing/page-test';
 import { ControlPage } from './control-page';
 import { ControlsPage } from './controls-page';
@@ -131,6 +132,38 @@ describe('RunPage', () => {
     expect(headings).toEqual(['Findings', 'Sample', 'PRIVILEGED_ACCOUNT', 'OTHER']);
     expect(page.text).toContain('why svc2');
     expect(page.text).not.toContain('Before the audit period');
+  });
+
+  it('leads an auditor, and nobody else, from a sampled decision to its notes', async () => {
+    const item = (subjectId: string, facts: Record<string, string> = {}) => ({
+      subjectId,
+      subjectName: 'a decision',
+      facts,
+    });
+    const sampled = run({
+      sample: {
+        seed: '5eed',
+        items: [
+          item('CASE_RECORD:c1'),
+          item('DISMISSAL_RECORD:a1'),
+          item('event-1', { caseId: 'c2' }),
+          item('id-1'),
+        ],
+      },
+    });
+    const auditor = new PageTest(RunPage, ['AUDIT_READ'], { runId: RUN_ID });
+    await auditor.answer(url, sampled);
+    const links = [...auditor.element.querySelectorAll('a[href^="/aml-notes"]')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/aml-notes?case=c1',
+      '/aml-notes?alert=a1',
+      '/aml-notes?case=c2',
+    ]);
+
+    TestBed.resetTestingModule();
+    const reviewer = new PageTest(RunPage, REVIEWER, { runId: RUN_ID });
+    await reviewer.answer(url, sampled);
+    expect(reviewer.element.querySelector('a[href^="/aml-notes"]')).toBeNull();
   });
 
   it('never calls a run clean that could not test everything', async () => {
