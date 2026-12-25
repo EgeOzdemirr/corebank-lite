@@ -431,6 +431,30 @@ no amount, IBAN, name or free text. Both tables are append-only.
   threshold: the amount is not kept. Two accounts of one person look like two people; ITGC-AR-01 looks for those. The
   evidence has no end of its retention yet: it holds user ids, and the audit period decides how much of it is needed.
 
+### ITGC-DAT-01: deleted when due, and not before
+
+ADR-0034 gives everything kept about a decision an end: the record of a case or of a dismissed alert and the key of the
+pack's notes after 8 years, the key of its parties after 90 days for a false positive and after 8 years for any other
+outcome. The control reads the decisions (`AmlCaseChanged`, `AmlAlertTriaged`) and the deletions
+(`AmlCaseRecordDeleted`, `AmlEvidenceKeyDestroyed`) and compares them.
+
+| Finding | What it says |
+| --- | --- |
+| `NOT_DELETED_IN_TIME` | The period ended more than 2 days ago and no deletion is on record |
+| `DELETED_LATE` | It was deleted, but more than 2 days after its period had ended; this stays a finding |
+| `DELETED_EARLY` | It was deleted before its period had ended |
+| `DELETED_WITHOUT_DECISION` | No decision about it is on record, although one from that time would be |
+| `DECISION_NOT_SEEN` | The deletion names a decision from before this service's first record of one, so nobody can tell |
+| `EVENT_NOT_TESTED` | As above; the event may be the decision or the deletion that is missing |
+
+- **The period starts with the decision's own event**, not with the `decidedAt` or `closedAt` in the deletion: a job that
+  deletes too early would claim an early decision as well.
+- **The periods are stated here a second time** (`corebank.itgc.retention`) and are part of every run's record. Read from
+  aml-monitor, a wrong period there would look right.
+- **Known limits.** The control has no access to the monitoring's database: a deletion that was announced but did not
+  happen is not seen, and one that happened unannounced shows only when it was due. A closure without an outcome counts
+  with the longer period. The parties' rows in the database (ADR-0030) end without an event and are not tested.
+
 ### An accepted risk is reported, not hidden
 
 `risk-acceptances.yml` lists what an owner accepts for a while: one kind of finding of one control, with scope, owner,
@@ -485,6 +509,7 @@ before the audit period, so they are reported there and do not count against it.
 | Every unbalanced comparison is a finding for good | Nothing to look up in the report | A difference that was found and put right would count against the control that found it |
 | Reading the decisions from audit-service instead of Kafka | One source, already checked by ITGC-OPS-02 | It needs `AUDIT_READ` or a new way into records with personal data, for a machine |
 | Leaving out what cannot be read, with a note | No finding about something nobody did | The population looks clean although nobody has seen all of it |
+| ITGC-DAT-01 trusts the times in the deletion's own event | One event is enough, also for decisions never seen | The job that is tested would supply the proof |
 | An audit period for ITGC-CM-01 only | Less to build | The next control over events would need its own, and two controls could judge different periods in one report |
 | Leaving out what happened before the period | A shorter report | Nobody would see what the start of the period takes out of the verdict |
 | Dating a change by its commit | One field, always there | Whoever pushes past the pull requests writes that date, and could move the push out of the period |

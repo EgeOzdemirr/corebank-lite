@@ -364,9 +364,9 @@ class ItgcControlsE2EIT {
         });
     }
 
-    /** ITGC-APP-01 and ITGC-APP-02 have read everything their topics hold; whatever they found, they saw it all. */
+    /** The controls over events have read everything their topics hold; whatever they found, they saw it all. */
     @ParameterizedTest
-    @ValueSource(strings = {"ITGC-APP-01", "ITGC-APP-02"})
+    @ValueSource(strings = {"ITGC-APP-01", "ITGC-APP-02", "ITGC-DAT-01"})
     void theControlsOverEvents_giveAVerdict(String controlId) {
         await().atMost(CONTROL_RAN).untilAsserted(() ->
                 assertThat(outcomes(controlId)).containsAnyOf("EFFECTIVE", "NOT_EFFECTIVE"));

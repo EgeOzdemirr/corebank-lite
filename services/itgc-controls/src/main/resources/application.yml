@@ -117,8 +117,14 @@ corebank:
       request-timeout: 60s
       page-size: 100
       reconciliation-within: 26h
-    # The events ITGC-APP-01 and ITGC-APP-02 test. Waits of 1, 2, 4, 8, 16 seconds, then every 30 seconds, without a limit.
-    # A control starts only once everything its topics hold has been read; otherwise it gives no verdict.
+    # What ITGC-DAT-01 judges by (ADR-0034): 8 years for records and keys, 90 days for the parties' key of a false
+    # positive. Stated here once more on purpose: read from the monitoring, a wrong period there would look right.
+    retention:
+      record: 2922d
+      false-positive-parties: 90d
+      grace: 2d # the monitoring's job runs once a day
+    # The events ITGC-APP-01, ITGC-APP-02 and ITGC-DAT-01 test. Waits of 1, 2, 4, 8, 16 seconds, then
+    # every 30 seconds, without a limit. A control starts only once everything its topics hold has been read; otherwise it gives no verdict.
     evidence:
       dead-letter-topic: banking.dlt.itgc-controls
       initial-backoff: 1s
@@ -154,6 +160,7 @@ corebank:
         itgc-ops-02: 13h        # every 6 hours
         itgc-app-01: 13h        # every 6 hours
         itgc-app-02: 13h        # every 6 hours
+        itgc-dat-01: 13h        # every 6 hours
   outbox:
     relay:
       enabled: true

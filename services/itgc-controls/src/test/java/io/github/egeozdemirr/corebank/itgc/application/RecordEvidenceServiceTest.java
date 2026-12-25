@@ -10,8 +10,15 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.domain.evidence.EventPosition;
 import io.github.egeozdemirr.corebank.itgc.domain.evidence.EventSource;
 import io.github.egeozdemirr.corebank.itgc.domain.evidence.UntestedEvents;
+import io.github.egeozdemirr.corebank.itgc.domain.retention.AlertTriage;
+import io.github.egeozdemirr.corebank.itgc.domain.retention.AlertTriage.Verdict;
+import io.github.egeozdemirr.corebank.itgc.domain.retention.Deletion;
+import io.github.egeozdemirr.corebank.itgc.domain.retention.RetentionPolicy;
 import io.github.egeozdemirr.corebank.itgc.domain.transfer.TransferDecision;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,7 +34,8 @@ class RecordEvidenceServiceTest {
     private final InMemoryLedger ledger = new InMemoryLedger();
     private final InMemoryDecisions decisions = new InMemoryDecisions();
     private final InMemorySteps steps = new InMemorySteps();
-    private final RecordEvidenceService service = new RecordEvidenceService(ledger, decisions, steps);
+    private final RecordEvidenceService service = new RecordEvidenceService(ledger, decisions, steps,
+            new InMemoryTriages(), new InMemoryDeletions());
 
     @Test
     void eventsInOrder_leaveNothingUntested() {
@@ -78,6 +86,28 @@ class RecordEvidenceServiceTest {
                 .containsExactly(UntestedEvents.NOT_TESTED);
         assertThat(cases.definition().id()).hasToString("ITGC-APP-02");
         assertThat(cases.examine().findings()).as("the other source's events").isEmpty();
+    }
+
+    /** An unreadable event of any of its sources may be the decision or the deletion that is missing. */
+    @Test
+    void theRetentionControl_readsThreeSources() {
+        EventPosition unreadable = new EventPosition(EventSource.DELETIONS, "topic", 0, 0, NOW);
+        service.recordUnreadable(unreadable);
+        List<EventSource> read = new ArrayList<>();
+        InMemoryTriages triages = new InMemoryTriages();
+        triages.add(new AlertTriage(UUID.randomUUID(), UUID.randomUUID(), Verdict.DISMISSED, false,
+                NOW.minus(Duration.ofDays(10)), Optional.empty()));
+        RetentionControl control = new RetentionControl(
+                new RetentionEvidence(read::add, ledger, steps, triages, new InMemoryDeletions()),
+                new RetentionPolicy(Duration.ofDays(5), Duration.ofDays(3), Duration.ofDays(1)),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThat(control.definition().id()).hasToString("ITGC-DAT-01");
+        assertThat(control.definition().basis())
+                .isEqualTo("records 5 days, parties of false positives 3 days, grace 1 days");
+        assertThat(control.examine().findings()).extracting(Finding::code)
+                .containsExactly("NOT_DELETED_IN_TIME", UntestedEvents.NOT_TESTED);
+        assertThat(read).containsExactly(EventSource.CASES, EventSource.ALERT_TRIAGE, EventSource.DELETIONS);
     }
 
     /** What is not read yet might be the breach. */
@@ -159,6 +189,36 @@ class RecordEvidenceServiceTest {
         @Override
         public List<CaseStep> all() {
             return List.copyOf(steps);
+        }
+    }
+
+    private static final class InMemoryTriages implements AlertTriages {
+
+        private final List<AlertTriage> triages = new ArrayList<>();
+
+        @Override
+        public void add(AlertTriage triage) {
+            triages.add(triage);
+        }
+
+        @Override
+        public List<AlertTriage> all() {
+            return List.copyOf(triages);
+        }
+    }
+
+    private static final class InMemoryDeletions implements Deletions {
+
+        private final List<Deletion> deletions = new ArrayList<>();
+
+        @Override
+        public void add(Deletion deletion) {
+            deletions.add(deletion);
+        }
+
+        @Override
+        public List<Deletion> all() {
+            return List.copyOf(deletions);
         }
     }
 }

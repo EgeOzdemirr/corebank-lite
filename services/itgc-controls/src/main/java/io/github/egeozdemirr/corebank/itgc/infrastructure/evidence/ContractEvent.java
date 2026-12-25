@@ -81,6 +81,19 @@ final class ContractEvent {
         return node.isNull() ? Optional.empty() : Optional.of(convert(field, node, conversion));
     }
 
+    /** For a field a later version of the same schema added. */
+    boolean has(String field) {
+        return envelope.path(PAYLOAD).has(field);
+    }
+
+    boolean flag(String field) {
+        JsonNode node = at(field);
+        if (!node.isBoolean()) {
+            throw new InvalidEventException(field);
+        }
+        return node.asBoolean();
+    }
+
     int positiveNumber(String field) {
         int number = at(field).asInt(0);
         if (number <= 0) {

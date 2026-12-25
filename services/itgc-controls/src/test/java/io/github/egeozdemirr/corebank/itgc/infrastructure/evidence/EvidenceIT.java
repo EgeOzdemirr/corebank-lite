@@ -20,6 +20,8 @@ import io.github.egeozdemirr.corebank.itgc.support.PostgresContainerConfiguratio
 import io.github.egeozdemirr.corebank.itgc.support.TestEvents;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -47,6 +49,7 @@ import org.springframework.test.annotation.DirtiesContext;
 class EvidenceIT {
 
     private static final Duration STORED = Duration.ofSeconds(30);
+    private static final Duration RECORDS_KEPT = Duration.ofDays(2922);
     private static final String KEY = "11111111-1111-4111-8111-111111111111";
 
     private final ContractSchemaValidator contracts = new ContractSchemaValidator();
@@ -114,6 +117,36 @@ class EvidenceIT {
                 .anySatisfy(step -> assertThat(step.conclusion().outcome()).contains(CaseOutcome.FALSE_POSITIVE));
     }
 
+    /** One of each: never deleted, deleted late, deleted early, deleted without a decision. */
+    @Test
+    void everySeededBreachOfRetention_isFound() {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant expired = now.minus(RECORDS_KEPT).minus(Duration.ofDays(10));
+        Instant due = expired.plus(RECORDS_KEPT);
+        UUID clean = UUID.randomUUID();
+        UUID forgotten = UUID.randomUUID();
+        UUID late = UUID.randomUUID();
+        UUID early = UUID.randomUUID();
+        UUID undecided = UUID.randomUUID();
+        for (UUID alertId : List.of(clean, forgotten, late)) {
+            publish(EventCatalog.AML_ALERT_TRIAGED_V1, TestEvents.alertDismissed(alertId, expired));
+        }
+        publish(EventCatalog.AML_CASE_CHANGED_V1, TestEvents.caseClosed(early, "analyst", "supervisor", now));
+        publish(EventCatalog.AML_CASE_RECORD_DELETED_V1, TestEvents.dismissalRecordDeleted(clean, expired, due));
+        publish(EventCatalog.AML_CASE_RECORD_DELETED_V1,
+                TestEvents.dismissalRecordDeleted(late, expired, due.plus(Duration.ofDays(3))));
+        publish(EventCatalog.AML_EVIDENCE_KEY_DESTROYED_V1,
+                TestEvents.keyDestroyed(early, "PARTIES", expired, now));
+        publish(EventCatalog.AML_CASE_RECORD_DELETED_V1, TestEvents.dismissalRecordDeleted(undecided, now, now));
+
+        assertThat(breaches(examine("ITGC-DAT-01")))
+                .contains("NOT_DELETED_IN_TIME record of dismissed alert " + forgotten,
+                        "DELETED_LATE record of dismissed alert " + late,
+                        "DELETED_EARLY parties key of case " + early,
+                        "DELETED_WITHOUT_DECISION record of dismissed alert " + undecided)
+                .noneMatch(breach -> breach.contains(clean.toString()));
+    }
+
     /** The relay sends an event at least once (ADR-0007). */
     @Test
     void anEventSentTwice_isTestedOnce() {
@@ -160,7 +193,8 @@ class EvidenceIT {
 
     @ParameterizedTest
     @ValueSource(strings = {"DELETE FROM tested_transfer_decision", "TRUNCATE tested_transfer_decision",
-        "TRUNCATE tested_case_step", "TRUNCATE untested_events"})
+        "TRUNCATE tested_case_step", "TRUNCATE untested_events",
+        "TRUNCATE tested_alert_triage", "TRUNCATE tested_deletion"})
     void theDatabaseRefusesToRemoveEvidence(String statement) {
         publish(EventCatalog.TRANSFER_POSTED_V1, TestEvents.posted(UUID.randomUUID(), "maker", "checker"));
         reading.requireReadToTheEnd(EventSource.TRANSFERS);

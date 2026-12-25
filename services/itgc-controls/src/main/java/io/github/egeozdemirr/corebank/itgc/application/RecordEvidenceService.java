@@ -2,6 +2,8 @@ package io.github.egeozdemirr.corebank.itgc.application;
 
 import io.github.egeozdemirr.corebank.itgc.domain.casework.CaseStep;
 import io.github.egeozdemirr.corebank.itgc.domain.evidence.EventPosition;
+import io.github.egeozdemirr.corebank.itgc.domain.retention.AlertTriage;
+import io.github.egeozdemirr.corebank.itgc.domain.retention.Deletion;
 import io.github.egeozdemirr.corebank.itgc.domain.transfer.TransferDecision;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,11 +18,16 @@ public class RecordEvidenceService {
     private final EventLedger ledger;
     private final TransferDecisions decisions;
     private final CaseSteps caseSteps;
+    private final AlertTriages triages;
+    private final Deletions deletions;
 
-    RecordEvidenceService(EventLedger ledger, TransferDecisions decisions, CaseSteps caseSteps) {
+    RecordEvidenceService(EventLedger ledger, TransferDecisions decisions, CaseSteps caseSteps,
+                          AlertTriages triages, Deletions deletions) {
         this.ledger = ledger;
         this.decisions = decisions;
         this.caseSteps = caseSteps;
+        this.triages = triages;
+        this.deletions = deletions;
     }
 
     @Transactional
@@ -33,6 +40,18 @@ public class RecordEvidenceService {
     public void record(EventPosition position, CaseStep step) {
         advance(position);
         caseSteps.add(step);
+    }
+
+    @Transactional
+    public void record(EventPosition position, AlertTriage triage) {
+        advance(position);
+        triages.add(triage);
+    }
+
+    @Transactional
+    public void record(EventPosition position, Deletion deletion) {
+        advance(position);
+        deletions.add(deletion);
     }
 
     /** The event is not what its contract says; no test can look at it. */
