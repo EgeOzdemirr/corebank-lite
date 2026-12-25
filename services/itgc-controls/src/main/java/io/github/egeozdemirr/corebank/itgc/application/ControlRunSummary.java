@@ -9,5 +9,5 @@ import java.util.UUID;
 /** A run without what it tested; the reason is {@code null} unless the source was unavailable. */
 public record ControlRunSummary(UUID id, ControlDefinition control, ControlOutcome outcome,
                                 UnavailableReason unavailableReason, int populationSize, int findingCount,
-                                Instant startedAt, Instant finishedAt) {
+                                int acceptedFindingCount, Instant startedAt, Instant finishedAt) {
 }

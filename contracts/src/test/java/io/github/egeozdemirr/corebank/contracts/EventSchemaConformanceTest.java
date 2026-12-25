@@ -407,7 +407,7 @@ class EventSchemaConformanceTest {
     void itgcControlRunCompleted_everyOutcome_conformsToSchema() {
         ItgcControlRunCompletedV1 withFindings = controlRun();
         withFindings.getPayload().withOutcome(ItgcControlRunCompletedPayloadV1.Outcome.NOT_EFFECTIVE)
-                .withFindingCount(2);
+                .withFindingCount(2).withAcceptedFindingCount(1);
         ItgcControlRunCompletedV1 withoutSource = controlRun();
         withoutSource.getPayload().withOutcome(ItgcControlRunCompletedPayloadV1.Outcome.SOURCE_UNAVAILABLE)
                 .withUnavailableReason(ItgcControlRunCompletedPayloadV1.UnavailableReason.NO_ANSWER)
@@ -415,6 +415,8 @@ class EventSchemaConformanceTest {
 
         assertThat(List.of(controlRun(), withFindings, withoutSource)).allSatisfy(event ->
                 assertThat(validateControlRun(event)).isEmpty());
+        // Events from before risks could be accepted do not have the field.
+        assertThat(controlRun().getPayload().getAcceptedFindingCount()).isZero();
     }
 
     /** Some tests ran and one had no answer: with findings that is a verdict, without any it is none. */

@@ -114,6 +114,12 @@
           "minimum": 0,
           "description": "How many findings the run made; more than 0 exactly with NOT_EFFECTIVE."
         },
+        "acceptedFindingCount": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "How many of the findings are covered by a risk acceptance in force; they count as findings all the same. Absent or 0 without any."
+        },
         "startedAt": {
           "type": "string",
           "format": "date-time"

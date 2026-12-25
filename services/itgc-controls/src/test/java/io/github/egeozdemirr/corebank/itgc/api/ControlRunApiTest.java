@@ -57,12 +57,12 @@ class ControlRunApiTest {
     @BeforeEach
     void answers() {
         given(queries.latest(null, DEFAULT_LIMIT)).willReturn(List.of(new ControlRunSummary(withoutSource.id(),
-                withoutSource.control(), ControlOutcome.SOURCE_UNAVAILABLE, UnavailableReason.NO_ANSWER, 0, 0,
+                withoutSource.control(), ControlOutcome.SOURCE_UNAVAILABLE, UnavailableReason.NO_ANSWER, 0, 0, 0,
                 withoutSource.startedAt(), withoutSource.finishedAt())));
         given(queries.get(failed.id())).willReturn(failed);
         given(queries.get(withoutSource.id())).willReturn(withoutSource);
         given(queries.trackedFindings()).willReturn(List.of(new TrackedFinding(TestRuns.SOD, TestRuns.conflict(1),
-                FindingState.OPEN, TestRuns.FINISHED_AT, TestRuns.FINISHED_AT)));
+                FindingState.RISK_ACCEPTED, TestRuns.ACCEPTANCE, TestRuns.FINISHED_AT, TestRuns.FINISHED_AT)));
     }
 
     @ParameterizedTest
@@ -71,7 +71,8 @@ class ControlRunApiTest {
         assertThat(get(RUNS, role)).hasStatusOk().bodyJson().isStrictlyEqualTo("""
                 {"runs": [{"id": "%s", "controlId": "ITGC-SOD-01", "controlVersion": 1, "basis": "sod-matrix v2",
                   "outcome": "SOURCE_UNAVAILABLE", "unavailableReason": "NO_ANSWER", "populationSize": 0,
-                  "findingCount": 0, "startedAt": "2026-12-24T06:00:00Z", "finishedAt": "2026-12-24T06:00:03Z"}]}"""
+                  "findingCount": 0, "acceptedFindingCount": 0,
+                  "startedAt": "2026-12-24T06:00:00Z", "finishedAt": "2026-12-24T06:00:03Z"}]}"""
                 .formatted(withoutSource.id()));
     }
 
@@ -105,11 +106,25 @@ class ControlRunApiTest {
                  "unavailableTests": [{"test": "UNUSED_ACCOUNT", "reason": "OBSERVED_TOO_SHORT"}]}""");
     }
 
+    /** An accepted finding stays among the findings, and the control stays not effective. */
+    @Test
+    void anAcceptedFinding_namesItsAcceptance() {
+        ControlRun run = TestRuns.partlyAccepted(TestRuns.SOD, TestRuns.FINISHED_AT, TestRuns.conflict(1),
+                TestRuns.conflict(2));
+        given(queries.get(run.id())).willReturn(run);
+
+        assertThat(get(RUNS + "/" + run.id(), REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {"outcome": "NOT_EFFECTIVE",
+                 "findings": [{"subjectId": "id-2", "riskAcceptanceId": null},
+                              {"subjectId": "id-1", "riskAcceptanceId": "RA-2026-001"}]}""");
+    }
+
     @Test
     void findingsAreShownWithTheirState() {
         assertThat(get(FINDINGS, REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
                 {"findings": [{"controlId": "ITGC-SOD-01", "code": "CONFLICTING_ROLES", "subjectName": "login1",
-                  "state": "OPEN", "firstFoundAt": "2026-12-24T06:00:03Z"}]}""");
+                  "state": "RISK_ACCEPTED", "riskAcceptanceId": "RA-2026-001",
+                  "firstFoundAt": "2026-12-24T06:00:03Z"}]}""");
     }
 
     @Test

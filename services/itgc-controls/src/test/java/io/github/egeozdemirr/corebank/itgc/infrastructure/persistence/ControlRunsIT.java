@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -83,8 +84,8 @@ class ControlRunsIT {
 
         assertThat(runs.latest(control, 10)).containsExactly(
                 new ControlRunSummary(newer.id(), newer.control(), ControlOutcome.SOURCE_UNAVAILABLE,
-                        UnavailableReason.NO_ANSWER, 0, 0, newer.startedAt(), newer.finishedAt()),
-                new ControlRunSummary(older.id(), older.control(), ControlOutcome.NOT_EFFECTIVE, null, 3, 1,
+                        UnavailableReason.NO_ANSWER, 0, 0, 0, newer.startedAt(), newer.finishedAt()),
+                new ControlRunSummary(older.id(), older.control(), ControlOutcome.NOT_EFFECTIVE, null, 3, 1, 0,
                         older.startedAt(), older.finishedAt()));
         assertThat(runs.latest(control, 1)).extracting(ControlRunSummary::id).containsExactly(newer.id());
         assertThat(runs.latest(null, 100)).extracting(ControlRunSummary::id).contains(newer.id(), older.id());
@@ -106,9 +107,41 @@ class ControlRunsIT {
         recorder.record(TestRuns.concluded(control, third, kept));
 
         assertThat(findingsOf(control)).containsExactly(
-                new TrackedFinding(control, kept, FindingState.OPEN, TestRuns.FINISHED_AT, third),
-                new TrackedFinding(control, fixed, FindingState.RESOLVED, TestRuns.FINISHED_AT,
+                new TrackedFinding(control, kept, FindingState.OPEN, null, TestRuns.FINISHED_AT, third),
+                new TrackedFinding(control, fixed, FindingState.RESOLVED, null, TestRuns.FINISHED_AT,
                         TestRuns.FINISHED_AT));
+    }
+
+    /**
+     * What the owner accepted is still found, counted apart and followed under its own state, until the acceptance
+     * ends: then it is open again at once, also if no later run could read the source.
+     */
+    @Test
+    void anAcceptedFinding_isOpenAgainOnceItsAcceptanceEnds() {
+        ControlId control = new ControlId("ITGC-TK-01");
+        Finding accepted = TestRuns.conflict(1);
+        Finding open = TestRuns.conflict(2);
+        ControlRun run = TestRuns.partlyAccepted(control, TestRuns.FINISHED_AT, accepted, open);
+
+        recorder.record(run);
+        recorder.record(TestRuns.withoutSource(control, TestRuns.FINISHED_AT.plus(SIX_HOURS)));
+
+        assertThat(runs.find(run.id())).hasValue(run);
+        assertThat(runs.latest(control, 2).getLast()).satisfies(summary -> {
+            assertThat(summary.outcome()).isEqualTo(ControlOutcome.NOT_EFFECTIVE);
+            assertThat(summary.findingCount()).isEqualTo(2);
+            assertThat(summary.acceptedFindingCount()).isOne();
+        });
+        String event = storedEvent(run);
+        assertThat(new ContractSchemaValidator().validate(EventCatalog.ITGC_CONTROL_RUN_COMPLETED_V1, event))
+                .isEmpty();
+        assertThat(jsonMapper.readTree(event).path("payload").path("acceptedFindingCount").asInt()).isOne();
+        assertThat(findingsOf(control, Set.of(TestRuns.ACCEPTANCE)))
+                .extracting(TrackedFinding::finding, TrackedFinding::state, TrackedFinding::riskAcceptanceId)
+                .containsExactly(tuple(open, FindingState.OPEN, null),
+                        tuple(accepted, FindingState.RISK_ACCEPTED, TestRuns.ACCEPTANCE));
+        assertThat(findingsOf(control, Set.of())).extracting(TrackedFinding::state, TrackedFinding::riskAcceptanceId)
+                .containsOnly(tuple(FindingState.OPEN, null));
     }
 
     /** Six hours later the realm has lost its logins: nobody knows whether the account is used, so it stays found. */
@@ -211,20 +244,28 @@ class ControlRunsIT {
     @ParameterizedTest
     @ValueSource(strings = {"UPDATE itgc_control_run SET outcome = 'EFFECTIVE'", "DELETE FROM itgc_finding",
         "UPDATE itgc_finding SET matter = 'changed'", "DELETE FROM itgc_sample", "UPDATE itgc_sample SET facts = '{}'",
-        "TRUNCATE itgc_control_run CASCADE", "TRUNCATE itgc_finding", "TRUNCATE itgc_sample",
+        "TRUNCATE itgc_control_run CASCADE", "TRUNCATE itgc_finding CASCADE", "TRUNCATE itgc_sample",
         "UPDATE itgc_evidence SET kind = 'changed'", "DELETE FROM itgc_evidence", "TRUNCATE itgc_evidence",
         "UPDATE itgc_unavailable_test SET reason = 'changed'", "DELETE FROM itgc_unavailable_test",
-        "TRUNCATE itgc_unavailable_test"})
+        "TRUNCATE itgc_unavailable_test", "UPDATE itgc_accepted_finding SET acceptance_id = 'changed'",
+        "DELETE FROM itgc_accepted_finding", "TRUNCATE itgc_accepted_finding"})
     void theDatabaseRefusesToChangeOrRemoveEvidence(String statement) {
         recorder.record(TestRuns.concluded(new ControlId("ITGC-TG-01"), TestRuns.FINISHED_AT, TestRuns.conflict(1)));
         recorder.record(TestRuns.withoutLogins(new ControlId("ITGC-TG-01"), TestRuns.FINISHED_AT));
+        recorder.record(TestRuns.partlyAccepted(new ControlId("ITGC-TG-01"), TestRuns.FINISHED_AT,
+                TestRuns.conflict(1), TestRuns.conflict(2)));
 
         assertThatThrownBy(() -> jdbc.sql(statement).update()).isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("append-only");
     }
 
     private List<TrackedFinding> findingsOf(ControlId control) {
-        return runs.trackedFindings().stream().filter(tracked -> tracked.control().equals(control)).toList();
+        return findingsOf(control, Set.of());
+    }
+
+    private List<TrackedFinding> findingsOf(ControlId control, Set<String> acceptancesInForce) {
+        return runs.trackedFindings(acceptancesInForce).stream()
+                .filter(tracked -> tracked.control().equals(control)).toList();
     }
 
     private String storedEvent(ControlRun run) {

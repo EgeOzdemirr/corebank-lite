@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.itgc.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.itgc.domain.acceptance.RiskAcceptances;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlDefinition;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
@@ -19,6 +20,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -90,7 +92,8 @@ class RunControlServiceTest {
 
     @Test
     void anUnknownRunIsNotFound() {
-        ControlRunQueryService queries = new ControlRunQueryService(records);
+        ControlRunQueryService queries = new ControlRunQueryService(records,
+                new RiskAcceptances(1, List.of()), Clock.systemUTC());
         UUID unknown = UUID.randomUUID();
 
         assertThatThrownBy(() -> queries.get(unknown)).isInstanceOf(ControlRunNotFoundException.class);
@@ -136,7 +139,7 @@ class RunControlServiceTest {
         }
 
         @Override
-        public List<TrackedFinding> trackedFindings() {
+        public List<TrackedFinding> trackedFindings(Set<String> acceptancesInForce) {
             return List.of();
         }
     }

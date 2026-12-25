@@ -3,13 +3,14 @@ spring:
     name: itgc-controls
   config:
     # What the controls judge by (ADR-0033): the segregation of duties matrix in force, the declared privileged accounts,
-    # the titles' roles and how a change may reach main. Local runs read secrets from the repository's .env (never committed); containers get real
-    # env variables.
+    # the titles' roles, how a change may reach main, and the risks the owner accepts. Local runs read secrets from the
+    # repository's .env (never committed); containers get real env variables.
     import:
       - classpath:sod-matrix.yml
       - classpath:privileged-accounts.yml
       - classpath:title-roles.yml
       - classpath:change-policy.yml
+      - classpath:risk-acceptances.yml
       - optional:file:.env[.properties]
       - optional:file:../../.env[.properties]
   # The service's own database, the only place it writes to (ADR-0033); its role may connect to no other (ADR-0029).

@@ -49,7 +49,8 @@ record ControlRunResponse(UUID id, String controlId, int controlVersion, String 
         private static final Breaches NONE = new Breaches(List.of(), List.of());
 
         static Breaches from(Concluded concluded) {
-            return new Breaches(concluded.findings().stream().map(FoundBreach::from).toList(),
+            return new Breaches(concluded.findings().stream()
+                    .map(finding -> FoundBreach.from(finding, concluded.acceptanceOf(finding).orElse(null))).toList(),
                     concluded.unavailableTests().stream().map(TestWithoutAnswer::from).toList());
         }
     }
@@ -94,11 +95,12 @@ record ControlRunResponse(UUID id, String controlId, int controlVersion, String 
         }
     }
 
-    record FoundBreach(String code, String subjectId, String subjectName, String matter) {
+    /** {@code riskAcceptanceId}: the acceptance that covered it when the control ran, or {@code null}. */
+    record FoundBreach(String code, String subjectId, String subjectName, String matter, String riskAcceptanceId) {
 
-        static FoundBreach from(Finding finding) {
+        static FoundBreach from(Finding finding, String riskAcceptanceId) {
             return new FoundBreach(finding.code(), finding.subject().id(), finding.subject().name(),
-                    finding.matter());
+                    finding.matter(), riskAcceptanceId);
         }
     }
 }

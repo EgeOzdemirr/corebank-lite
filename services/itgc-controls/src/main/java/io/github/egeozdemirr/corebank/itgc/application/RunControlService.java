@@ -47,6 +47,6 @@ public class RunControlService {
         }
         return new ControlResult.Concluded(examination.population().size(), examination.population().sha256(),
                 Sample.draw(examination.population(), seeds.next(), sampling.size()), examination.findings(),
-                examination.unavailableTests(), examination.evidence());
+                examination.acceptedFindings(), examination.unavailableTests(), examination.evidence());
     }
 }

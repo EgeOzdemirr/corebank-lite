@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Runs without what they tested. */
+/** Runs without what they tested; the accepted findings are among the findings. */
 record ControlRunListResponse(List<Run> runs) {
 
     static ControlRunListResponse from(List<ControlRunSummary> summaries) {
@@ -15,13 +15,13 @@ record ControlRunListResponse(List<Run> runs) {
     }
 
     record Run(UUID id, String controlId, int controlVersion, String basis, ControlOutcome outcome,
-               UnavailableReason unavailableReason, int populationSize, int findingCount, Instant startedAt,
-               Instant finishedAt) {
+               UnavailableReason unavailableReason, int populationSize, int findingCount,
+               int acceptedFindingCount, Instant startedAt, Instant finishedAt) {
 
         static Run from(ControlRunSummary run) {
             return new Run(run.id(), run.control().id().value(), run.control().version(), run.control().basis(),
                     run.outcome(), run.unavailableReason(), run.populationSize(), run.findingCount(),
-                    run.startedAt(), run.finishedAt());
+                    run.acceptedFindingCount(), run.startedAt(), run.finishedAt());
         }
     }
 }
