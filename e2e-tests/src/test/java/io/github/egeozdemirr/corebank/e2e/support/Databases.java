@@ -97,7 +97,7 @@ public final class Databases {
     /** What itgc-controls keeps of a transfer or a reversal: who asked for it and who checked it (ADR-0033). */
     public List<Map<String, Object>> testedDecision(String transferOrReversalId) {
         return query(CorebankEnvironment.ITGC_DATABASE, """
-                SELECT kind, requested_by, checked_by
+                SELECT kind, requested_by, checked_by, approval_required, approval_policy_version
                 FROM tested_transfer_decision WHERE decision_id = ?::uuid""", transferOrReversalId);
     }
 

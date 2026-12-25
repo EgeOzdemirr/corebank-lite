@@ -103,6 +103,9 @@ class ReversalE2EIT {
                         "TRANSFER_REVERSAL_DEBITED/EMAIL/" + posted.targetAccountId(),
                         "TRANSFER_REVERSAL_DEBITED/SMS/" + posted.targetAccountId()));
         assertKeptForTheControls(posted.transferId(), "TRANSFER", client.makerId(), null);
+        assertThat(databases.testedDecision(posted.transferId())).singleElement()
+                .satisfies(decision -> assertThat(decision).containsEntry("approval_required", false)
+                        .containsEntry("approval_policy_version", 1));
         assertKeptForTheControls(reversalId, "REVERSAL", client.reverserId(), client.reversalCheckerId());
     }
 

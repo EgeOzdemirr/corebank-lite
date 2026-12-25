@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.exception.ApprovalExpiredE
 import io.github.egeozdemirr.corebank.transfer.domain.exception.InvalidStateTransitionException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.MakerCannotApproveException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.MakerCannotRejectException;
+import io.github.egeozdemirr.corebank.transfer.domain.policy.ApprovalDecision;
 import io.github.egeozdemirr.corebank.transfer.domain.policy.BusinessCalendar;
 import io.github.egeozdemirr.corebank.transfer.domain.policy.TransferPolicy;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
@@ -22,7 +23,7 @@ public final class Transfer {
 
     private final TransferId id;
     private final TransferOrder order;
-    private final boolean approvalRequired;
+    private final ApprovalDecision approval;
     private final List<TransferEvent> pendingEvents = new ArrayList<>();
     private TransferStatus status;
     private UserId checker;
@@ -32,7 +33,7 @@ public final class Transfer {
     private Transfer(TransferSnapshot state) {
         this.id = state.id();
         this.order = state.order();
-        this.approvalRequired = state.approvalRequired();
+        this.approval = state.approval();
         this.status = state.status();
         this.checker = state.checker();
         this.timeline = state.timeline();
@@ -46,11 +47,11 @@ public final class Transfer {
      */
     public static Transfer request(TransferId id, TransferOrder order, TransferPolicy policy, Instant now) {
         policy.requireWithinSingleTransactionLimit(order.amount());
-        boolean approvalRequired = policy.requiresApproval(order.amount());
-        Transfer transfer = new Transfer(new TransferSnapshot(id, order, approvalRequired, TransferStatus.CREATED,
+        ApprovalDecision approval = policy.decideApproval(order.amount());
+        Transfer transfer = new Transfer(new TransferSnapshot(id, order, approval, TransferStatus.CREATED,
                 null, TransferTimeline.requestedAt(now), null));
-        transfer.pendingEvents.add(new TransferRequested(id, order, approvalRequired, now));
-        if (approvalRequired) {
+        transfer.pendingEvents.add(new TransferRequested(id, order, approval, now));
+        if (approval.required()) {
             transfer.moveTo(TransferStatus.PENDING_APPROVAL);
         } else {
             transfer.moveTo(TransferStatus.APPROVED);
@@ -70,7 +71,7 @@ public final class Transfer {
 
     /** The state persistence stores and readers display; {@link #restore} turns it back into an aggregate. */
     public TransferSnapshot snapshot() {
-        return new TransferSnapshot(id, order, approvalRequired, status, checker, timeline, failureReason);
+        return new TransferSnapshot(id, order, approval, status, checker, timeline, failureReason);
     }
 
     /**
@@ -123,7 +124,7 @@ public final class Transfer {
     public void markPosted(Instant postedAt) {
         moveTo(TransferStatus.POSTED);
         timeline = timeline.posted(postedAt);
-        pendingEvents.add(new TransferPosted(id, order, Optional.ofNullable(checker), postedAt));
+        pendingEvents.add(new TransferPosted(id, order, approval, Optional.ofNullable(checker), postedAt));
     }
 
     /**

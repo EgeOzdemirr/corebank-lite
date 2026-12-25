@@ -705,6 +705,20 @@ class EventSchemaConformanceTest {
         assertThat(validator.validate(EventCatalog.TRANSFER_POSTED_V1, json)).isNotEmpty();
     }
 
+    /** Optional since 2026-12-25 (ADR-0001): an event from before and one that says it are both v1. */
+    @Test
+    void transferPosted_mayLeaveTheApprovalDecisionOpen() {
+        ObjectNode older = (ObjectNode) jsonMapper.valueToTree(transferPosted());
+        ObjectNode payload = (ObjectNode) older.get("payload");
+        payload.remove(List.of("approvalRequired", "approvalPolicyVersion"));
+        assertThat(validator.validate(EventCatalog.TRANSFER_POSTED_V1, older.toString())).isEmpty();
+
+        payload.put("approvalRequired", true).put("approvalPolicyVersion", 1);
+        assertThat(validator.validate(EventCatalog.TRANSFER_POSTED_V1, older.toString())).isEmpty();
+        payload.put("approvalRequired", "yes");
+        assertThat(validator.validate(EventCatalog.TRANSFER_POSTED_V1, older.toString())).isNotEmpty();
+    }
+
     @Test
     void payload_withUnknownField_isRejected() {
         ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(transferPosted());

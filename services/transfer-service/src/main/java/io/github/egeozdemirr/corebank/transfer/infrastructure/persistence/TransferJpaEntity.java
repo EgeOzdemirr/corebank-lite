@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.transfer.infrastructure.persistence;
 
 import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 import io.github.egeozdemirr.corebank.transfer.application.IdempotencyKey;
+import io.github.egeozdemirr.corebank.transfer.domain.policy.ApprovalDecision;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
@@ -33,6 +34,10 @@ class TransferJpaEntity {
 
     @Column(name = "approval_required", nullable = false, updatable = false)
     private boolean approvalRequired;
+
+    /** Null for a transfer requested before the policy had versions (V14). */
+    @Column(name = "approval_policy_version", updatable = false)
+    private Integer approvalPolicyVersion;
 
     @Column(name = "business_day", nullable = false, updatable = false)
     private LocalDate businessDay;
@@ -71,7 +76,8 @@ class TransferJpaEntity {
         TransferJpaEntity entity = new TransferJpaEntity();
         entity.id = state.id().value();
         entity.order = TransferOrderColumns.from(state.order(), entity.id, cipher);
-        entity.approvalRequired = state.approvalRequired();
+        entity.approvalRequired = state.approval().required();
+        entity.approvalPolicyVersion = state.approval().policyVersion().orElse(null);
         entity.businessDay = businessDay;
         entity.idempotencyKey = idempotencyKey.value();
         entity.correlationId = correlationId;
@@ -89,8 +95,8 @@ class TransferJpaEntity {
     }
 
     Transfer toDomain(FieldCipher cipher) {
-        return Transfer.restore(new TransferSnapshot(new TransferId(id), order.toDomain(id, cipher), approvalRequired,
-                status,
+        return Transfer.restore(new TransferSnapshot(new TransferId(id), order.toDomain(id, cipher),
+                new ApprovalDecision(approvalRequired, Optional.ofNullable(approvalPolicyVersion)), status,
                 Optional.ofNullable(checkerUserId).map(UserId::new).orElse(null), timeline.toDomain(),
                 Optional.ofNullable(failureCode).map(FailureReason::new).orElse(null)));
     }

@@ -21,6 +21,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.retention.AlertTriage.Verdict;
 import io.github.egeozdemirr.corebank.itgc.domain.retention.Deletion;
 import io.github.egeozdemirr.corebank.itgc.domain.retention.RetainedItem;
 import io.github.egeozdemirr.corebank.itgc.domain.transfer.TransferDecision;
+import io.github.egeozdemirr.corebank.itgc.domain.transfer.TransferDecision.Approval;
 import io.github.egeozdemirr.corebank.itgc.support.TestEvents;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -34,6 +35,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -63,6 +65,17 @@ class EvidenceReadersTest {
         assertThat(decision.happenedAt()).isEqualTo(Instant.parse(TestEvents.OCCURRED_AT));
         assertThat(decision.requestedBy()).isEqualTo("maker");
         assertThat(decision.checkedBy()).isEmpty();
+        assertThat(decision.approval()).isEqualTo(new Approval(Optional.of(false), Optional.of(1)));
+    }
+
+    /** Missing or null, both are allowed by the contract and neither is a no. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", ", \"approvalRequired\": null, \"approvalPolicyVersion\": null"})
+    void anApprovalDecisionTheEventDoesNotSay_staysOpen(String approval) {
+        String older = TestEvents.postedWithoutApprovalDecision(SUBJECT, "maker", null);
+
+        assertThat(storedDecision(EventCatalog.TRANSFER_POSTED_V1, older.replace("}}", approval + "}}")).approval())
+                .isEqualTo(Approval.NOT_SAID);
     }
 
     /** The event also names the transfer's own maker and checker, who are not the ones who decided on the reversal. */
@@ -154,6 +167,8 @@ class EvidenceReadersTest {
             "makerUserId": "maker"             | "makerUserId": " "              | makerUserId
             "makerUserId": "maker"             | "makerUserId": 7                | makerUserId
             "checkerUserId": "checker"         | "checker": "checker"            | checkerUserId
+            "approvalRequired": true           | "approvalRequired": "yes"       | approvalRequired
+            "approvalPolicyVersion": 1         | "approvalPolicyVersion": 0      | approvalPolicyVersion
             "transferId": "33333333            | "transferId": "Zeynep Sentetik  | transferId
             "occurredAt": "2026                | "occurredAt": "yesterday        | occurredAt
             {"eventId"                         | {"eventId                       | message

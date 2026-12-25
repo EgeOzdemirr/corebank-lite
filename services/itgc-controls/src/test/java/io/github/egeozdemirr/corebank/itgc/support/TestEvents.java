@@ -23,9 +23,24 @@ public final class TestEvents {
     private TestEvents() {
     }
 
+    /** A transfer that needed a checker exactly if it has one. */
     public static String posted(UUID transferId, String maker, String checker) {
+        return posted(transferId, maker, checker, checker != null);
+    }
+
+    public static String posted(UUID transferId, String maker, String checker, boolean approvalRequired) {
+        return postedWith(transferId, maker, checker, """
+                , "approvalRequired": %s, "approvalPolicyVersion": 1""".formatted(approvalRequired));
+    }
+
+    /** As before 2026-12-25, when the event did not say whether a checker was needed. */
+    public static String postedWithoutApprovalDecision(UUID transferId, String maker, String checker) {
+        return postedWith(transferId, maker, checker, "");
+    }
+
+    private static String postedWith(UUID transferId, String maker, String checker, String approval) {
         return envelope("TransferPosted", maker, transfer(transferId, maker, checker) + """
-                , "postingId": "%s", "postedAt": "%s\"""".formatted(UUID.randomUUID(), OCCURRED_AT));
+                , "postingId": "%s", "postedAt": "%s\"""".formatted(UUID.randomUUID(), OCCURRED_AT) + approval);
     }
 
     /** A transfer that two people made, whose reversal the given people asked for and checked. */

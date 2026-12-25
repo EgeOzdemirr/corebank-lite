@@ -84,6 +84,26 @@ class TransferOutboxIT {
         }
         JsonNode posted = jsonMapper.readTree((String) rows.get(2).get("payload"));
         assertThat(posted.get("payload").get("postingId").asString()).isEqualTo(transfer.id().toString());
+        assertThat(posted.get("payload").get("approvalRequired").asBoolean()).isFalse();
+        assertThat(posted.get("payload").get("approvalPolicyVersion").asInt()).isEqualTo(1);
+    }
+
+    /** ITGC-APP-01 judges by this field: posted without a checker is right only if none was needed (ADR-0033). */
+    @Test
+    void postedAfterAnApproval_saysThatItNeededOne() {
+        Transfer transfer = Transfer.request(TransferId.newId(), order("75000.00"), POLICY, NOW);
+        transfer.approve(CHECKER, ISTANBUL, NOW.plusSeconds(30));
+        transfer.markPosted(NOW.plusSeconds(31));
+
+        publishAll(transfer.pullEvents(), CHECKER.value());
+
+        List<Map<String, Object>> rows = outboxRowsOf(transfer);
+        rows.forEach(this::assertConforms);
+        for (Map<String, Object> row : List.of(rows.getFirst(), rows.getLast())) {
+            JsonNode payload = jsonMapper.readTree((String) row.get("payload")).get("payload");
+            assertThat(payload.get("approvalRequired").asBoolean()).isTrue();
+            assertThat(payload.get("approvalPolicyVersion").asInt()).isEqualTo(1);
+        }
     }
 
     @Test

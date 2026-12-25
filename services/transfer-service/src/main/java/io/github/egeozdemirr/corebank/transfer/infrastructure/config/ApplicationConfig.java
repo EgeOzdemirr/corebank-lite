@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.transfer.infrastructure.config;
 
 import io.github.egeozdemirr.corebank.transfer.api.TransferController;
+import io.github.egeozdemirr.corebank.transfer.application.RegisterTransferPolicyService;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Currencies;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
 import io.github.egeozdemirr.corebank.transfer.domain.policy.BusinessCalendar;
@@ -42,12 +43,14 @@ class ApplicationConfig {
         return new BusinessCalendar(properties.businessZone());
     }
 
-    /** Inconsistent limits (threshold above single limit above daily limit) stop the service here, at startup. */
+    /**
+     * Inconsistent limits (threshold above single limit above daily limit) stop the service here, at startup, and so
+     * do other values under a version that is already registered.
+     */
     @Bean
-    TransferPolicy transferPolicy(TransferPolicyProperties properties) {
-        return new TransferPolicy(properties.currencies().entrySet().stream()
-                .map(ApplicationConfig::currencyPolicy)
-                .toList());
+    TransferPolicy transferPolicy(TransferPolicyProperties properties, RegisterTransferPolicyService registration) {
+        return registration.register(new TransferPolicy(properties.version(),
+                properties.currencies().entrySet().stream().map(ApplicationConfig::currencyPolicy).toList()));
     }
 
     /** A window that is zero or negative stops the service here, at startup. */

@@ -40,7 +40,7 @@ public record TransferResponse(
         TransferSnapshot state = transfer.snapshot();
         TransferOrder order = state.order();
         TransferTimeline timeline = state.timeline();
-        return new TransferResponse(state.id().value(), state.status().name(), state.approvalRequired(),
+        return new TransferResponse(state.id().value(), state.status().name(), state.approval().required(),
                 AccountResponse.from(order.source()), AccountResponse.from(order.target()),
                 order.beneficiaryName().value(), MoneyResponse.from(order.amount()), order.channel().name(),
                 order.maker().value(), Optional.ofNullable(state.checker()).map(UserId::value).orElse(null),

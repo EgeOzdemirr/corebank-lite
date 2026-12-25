@@ -88,8 +88,10 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
 (`BRANCH`, `INTERNET_BANKING`, `MOBILE`, `OPEN_BANKING`, `API`), `makerUserId`, `checkerUserId` (null when nobody
-decided) and, for open banking, `initiatingClientId`. Reversal events add the reversal id, the reason code and both
-people. No event carries a TCKN.
+decided) and, for open banking, `initiatingClientId`. `TransferPosted` also says whether a checker was needed
+(`approvalRequired`) and which version of the thresholds decided it (`approvalPolicyVersion`); null or absent, as in
+events from before 2026-12-25, leaves it open and never means no. Reversal events add the reversal id, the reason code
+and both people. No event carries a TCKN.
 
 **Retention.** Event topics keep 7 days (`KAFKA_TOPIC_RETENTION_MS`) on 3 partitions (`KAFKA_TOPIC_PARTITIONS`);
 dead-letter topics keep 14 days (ADR-0010, ADR-0025). `banking.aml.whitelist.v1` is compacted instead: it keeps the

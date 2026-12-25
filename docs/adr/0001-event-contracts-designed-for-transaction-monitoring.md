@@ -193,3 +193,8 @@ committed `realm-export.json`, and auditable endpoints `/audit/verify` and `/ops
   and an outcome `SOURCE_UNAVAILABLE` may now come with a population. The last two are more than an optional field, so
   the rule above asks for a v2. The owner's stack and every other one still ran a revision without this topic, which
   was a day old, so v1 was changed in place: no event and no consumer of the first form exists outside CI.
+- **2026-12-25: `approvalRequired` and `approvalPolicyVersion`, optional fields of `TransferPosted`.** Without them nobody
+  could tell a transfer that needed no checker from one that went without: `checkerUserId` is null for both, and a consumer
+  would have to know the amount and the thresholds of that day. `TransferRequested` always had `approvalRequired` and
+  gets the version too. Both are additive and optional, so v1 stays. Null or absent means the event does not say, never
+  false (ITGC-APP-01, ADR-0033).

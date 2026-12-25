@@ -12,6 +12,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.exception.DailyLimitExceed
 import io.github.egeozdemirr.corebank.transfer.domain.exception.SingleTransactionLimitExceededException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.UnsupportedCurrencyException;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** Policy of the tests: TRY approval above 50,000.00, single limit 100,000.00, daily limit 250,000.00. */
@@ -19,8 +20,25 @@ class TransferPolicyTest {
 
     @Test
     void approval_isRequiredStrictlyAboveTheThreshold() {
-        assertThat(POLICY.requiresApproval(money("50000.00"))).isFalse();
-        assertThat(POLICY.requiresApproval(money("50000.01"))).isTrue();
+        assertThat(POLICY.decideApproval(money("50000.00")).required()).isFalse();
+        assertThat(POLICY.decideApproval(money("50000.01")).required()).isTrue();
+    }
+
+    @Test
+    void theDecision_namesTheVersionItWasMadeWith() {
+        assertThat(POLICY.decideApproval(money("1.00")).policyVersion()).contains(POLICY.version());
+        assertThatThrownBy(() -> new TransferPolicy(0, List.of())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void theText_holdsEveryValueInAFixedOrder() {
+        CurrencyPolicy lira = new CurrencyPolicy(money("1.00"), money("2.00"), money("3.00"));
+        CurrencyPolicy dollars = new CurrencyPolicy(Money.of("4.00", USD), Money.of("5.00", USD),
+                Money.of("6.00", USD));
+
+        assertThat(new TransferPolicy(1, List.of(dollars, lira)).canonicalText())
+                .isEqualTo("TRY approval>1.00 single<=2.00 daily<=3.00\nUSD approval>4.00 single<=5.00 daily<=6.00")
+                .isEqualTo(new TransferPolicy(2, List.of(lira, dollars)).canonicalText());
     }
 
     @Test
@@ -45,7 +63,7 @@ class TransferPolicyTest {
     void currencyWithoutPolicy_isUnsupportedEverywhere() {
         Money dollars = Money.of("1.00", USD);
 
-        assertThatThrownBy(() -> POLICY.requiresApproval(dollars)).isInstanceOf(UnsupportedCurrencyException.class);
+        assertThatThrownBy(() -> POLICY.decideApproval(dollars)).isInstanceOf(UnsupportedCurrencyException.class);
         assertThatThrownBy(() -> POLICY.requireWithinSingleTransactionLimit(dollars))
                 .isInstanceOf(UnsupportedCurrencyException.class);
         assertThatThrownBy(() -> POLICY.dailyLimit(USD)).isInstanceOf(UnsupportedCurrencyException.class);

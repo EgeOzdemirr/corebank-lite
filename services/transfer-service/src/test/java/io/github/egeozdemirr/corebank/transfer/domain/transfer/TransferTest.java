@@ -18,14 +18,17 @@ import io.github.egeozdemirr.corebank.transfer.domain.exception.MakerCannotAppro
 import io.github.egeozdemirr.corebank.transfer.domain.exception.SingleTransactionLimitExceededException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.UnsupportedCurrencyException;
 import io.github.egeozdemirr.corebank.transfer.domain.money.Money;
+import io.github.egeozdemirr.corebank.transfer.domain.policy.ApprovalDecision;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
 import java.time.Instant;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class TransferTest {
 
+    private static final ApprovalDecision NEEDS_CHECKER = new ApprovalDecision(true, Optional.of(1));
     private static final Instant LATER = NOW.plusSeconds(60);
     private static final FailureReason INSUFFICIENT_FUNDS = new FailureReason("INSUFFICIENT_FUNDS");
 
@@ -35,12 +38,12 @@ class TransferTest {
 
         TransferSnapshot state = transfer.snapshot();
         assertThat(state.status()).isEqualTo(TransferStatus.APPROVED);
-        assertThat(state.approvalRequired()).isFalse();
+        assertThat(state.approval()).isEqualTo(new ApprovalDecision(false, Optional.of(1)));
         assertThat(state.checker()).isNull();
         assertThat(state.timeline().approvedAt()).contains(NOW);
         assertThat(transfer.pullEvents()).satisfiesExactly(
                 requested -> assertThat(requested).isInstanceOfSatisfying(TransferRequested.class, event -> {
-                    assertThat(event.approvalRequired()).isFalse();
+                    assertThat(event.approval().required()).isFalse();
                     assertThat(event.checker()).isEmpty();
                     assertThat(event.occurredAt()).isEqualTo(NOW);
                 }),
@@ -55,10 +58,10 @@ class TransferTest {
         Transfer transfer = Transfer.request(TransferId.newId(), order("50000.01"), POLICY, NOW);
 
         assertThat(transfer.status()).isEqualTo(TransferStatus.PENDING_APPROVAL);
-        assertThat(transfer.snapshot().approvalRequired()).isTrue();
+        assertThat(transfer.snapshot().approval()).isEqualTo(NEEDS_CHECKER);
         assertThat(transfer.snapshot().timeline().approvedAt()).isEmpty();
         assertThat(transfer.pullEvents()).singleElement().isInstanceOfSatisfying(TransferRequested.class,
-                event -> assertThat(event.approvalRequired()).isTrue());
+                event -> assertThat(event.approval()).isEqualTo(NEEDS_CHECKER));
     }
 
     @Test
@@ -198,9 +201,20 @@ class TransferTest {
         assertThat(transfer.status()).isEqualTo(status);
     }
 
+    /** The thresholds may have changed since: what counts is the decision at the request, and its version. */
+    @Test
+    void theApprovalDecision_isTheOneMadeAtTheRequest() {
+        Transfer transfer = pendingApproval();
+        transfer.approve(CHECKER, ISTANBUL, LATER);
+        transfer.markPosted(LATER);
+
+        assertThat(transfer.pullEvents()).last().isInstanceOfSatisfying(TransferPosted.class,
+                event -> assertThat(event.approval()).isEqualTo(NEEDS_CHECKER));
+    }
+
     @Test
     void createdTransfer_isNeverRestored() {
-        TransferSnapshot created = new TransferSnapshot(TransferId.newId(), order("1.00"), false,
+        TransferSnapshot created = new TransferSnapshot(TransferId.newId(), order("1.00"), NEEDS_CHECKER,
                 TransferStatus.CREATED, null, TransferTimeline.requestedAt(NOW), null);
 
         assertThatThrownBy(() -> Transfer.restore(created)).isInstanceOf(IllegalArgumentException.class);
@@ -244,8 +258,8 @@ class TransferTest {
     }
 
     private static TransferSnapshot pendingSnapshotOf(Transfer transfer) {
-        return new TransferSnapshot(transfer.id(), transfer.order(), true, TransferStatus.PENDING_APPROVAL, null,
-                TransferTimeline.requestedAt(NOW), null);
+        return new TransferSnapshot(transfer.id(), transfer.order(), NEEDS_CHECKER,
+                TransferStatus.PENDING_APPROVAL, null, TransferTimeline.requestedAt(NOW), null);
     }
 
     static Transfer stored(TransferStatus status) {
@@ -253,7 +267,7 @@ class TransferTest {
     }
 
     static Transfer stored(TransferStatus status, UserId checker) {
-        return Transfer.restore(new TransferSnapshot(TransferId.newId(), order("60000.00"), true, status, checker,
-                TransferTimeline.requestedAt(NOW), null));
+        return Transfer.restore(new TransferSnapshot(TransferId.newId(), order("60000.00"), NEEDS_CHECKER, status,
+                checker, TransferTimeline.requestedAt(NOW), null));
     }
 }

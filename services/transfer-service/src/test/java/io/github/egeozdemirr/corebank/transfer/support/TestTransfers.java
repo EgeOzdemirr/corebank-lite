@@ -37,7 +37,7 @@ public final class TestTransfers {
     public static final Instant NEXT_BUSINESS_DAY = Instant.parse("2026-10-07T21:00:00Z");
 
     /** TRY: approval above 50,000.00, at most 100,000.00 per transfer and 250,000.00 per day. */
-    public static final TransferPolicy POLICY = new TransferPolicy(List.of(
+    public static final TransferPolicy POLICY = new TransferPolicy(1, List.of(
             new CurrencyPolicy(money("50000.00"), money("100000.00"), money("250000.00"))));
 
     private TestTransfers() {

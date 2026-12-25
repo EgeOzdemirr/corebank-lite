@@ -47,6 +47,11 @@
         "approvalRequired": {
           "type": "boolean",
           "description": "True when the amount is above the approval threshold of its currency, so a checker other than the maker must approve it. Segregation-of-duties checks expect a TransferApproved with a checkerUserId for every such transfer."
+        },
+        "approvalPolicyVersion": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Optional, added 2026-12-25. The version of the approval thresholds the decision was made with, registered in transfer-service with its content. Null or absent for a transfer requested before the thresholds had versions."
         }
       },
       "required": ["requestedAt", "approvalRequired"],

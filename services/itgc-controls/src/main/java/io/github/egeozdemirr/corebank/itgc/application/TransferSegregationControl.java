@@ -7,12 +7,12 @@ import io.github.egeozdemirr.corebank.itgc.domain.evidence.EventSource;
 import io.github.egeozdemirr.corebank.itgc.domain.transfer.TransferSegregation;
 import org.springframework.stereotype.Service;
 
-/** ITGC-APP-01: nobody checked a transfer or a reversal they had asked for themselves (ADR-0033). */
+/** ITGC-APP-01: whatever needs a second person had one, who was not the one who asked for it (ADR-0033). */
 @Service
 class TransferSegregationControl implements ItgcControl {
 
     private static final ControlDefinition DEFINITION =
-            new ControlDefinition(new ControlId("ITGC-APP-01"), 1, "posted and reversed transfers");
+            new ControlDefinition(new ControlId("ITGC-APP-01"), 2, "posted and reversed transfers");
 
     private final EventReading reading;
     private final EventLedger ledger;

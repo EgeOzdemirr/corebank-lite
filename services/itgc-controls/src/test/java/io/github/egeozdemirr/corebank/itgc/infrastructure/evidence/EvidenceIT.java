@@ -14,6 +14,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.Examination;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Finding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableTest;
 import io.github.egeozdemirr.corebank.itgc.domain.evidence.EventSource;
 import io.github.egeozdemirr.corebank.itgc.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.itgc.support.PostgresContainerConfiguration;
@@ -90,15 +91,31 @@ class EvidenceIT {
         UUID clean = UUID.randomUUID();
         UUID ownTransfer = UUID.randomUUID();
         UUID ownReversal = UUID.randomUUID();
+        UUID unchecked = UUID.randomUUID();
         publish(EventCatalog.TRANSFER_POSTED_V1, TestEvents.posted(clean, "maker", "checker"));
         publish(EventCatalog.TRANSFER_POSTED_V1, TestEvents.posted(UUID.randomUUID(), "maker", null));
         publish(EventCatalog.TRANSFER_POSTED_V1, TestEvents.posted(ownTransfer, "maker", "maker"));
+        publish(EventCatalog.TRANSFER_POSTED_V1, TestEvents.posted(unchecked, "maker", null, true));
         publish(EventCatalog.TRANSFER_REVERSED_V1, TestEvents.reversed(UUID.randomUUID(), "requester", "checker"));
         publish(EventCatalog.TRANSFER_REVERSED_V1, TestEvents.reversed(ownReversal, "requester", "requester"));
 
         assertThat(breaches(examine("ITGC-APP-01"))).contains("MAKER_IS_CHECKER transfer " + ownTransfer,
+                        "TRANSFER_WITHOUT_REQUIRED_CHECKER transfer " + unchecked,
                         "REVERSAL_REQUESTER_IS_CHECKER reversal " + ownReversal)
                 .noneMatch(breach -> breach.contains(clean.toString()));
+    }
+
+    /** An event from before the field: what it leaves open is said, and never taken for clean. */
+    @Test
+    void aTransferFromBeforeTheApprovalField_leavesThatTestWithoutAnswer() {
+        UUID older = UUID.randomUUID();
+        publish(EventCatalog.TRANSFER_POSTED_V1, TestEvents.postedWithoutApprovalDecision(older, "maker", null));
+
+        Examination examination = examine("ITGC-APP-01");
+
+        assertThat(examination.unavailableTests()).extracting(UnavailableTest::test)
+                .containsExactly("TRANSFER_WITHOUT_REQUIRED_CHECKER");
+        assertThat(breaches(examination)).noneMatch(breach -> breach.contains(older.toString()));
     }
 
     @Test

@@ -25,6 +25,8 @@ public enum UnavailableReason {
     TOKEN_NOT_COUNTED,
     /** The source holds events this service has not read yet, so nobody can say what they show. */
     EVENTS_NOT_READ,
+    /** The events are from before their publisher said what the test needs. Only a later audit period cures it. */
+    NOT_PUBLISHED_YET,
     /** The source shows it only to those who may also change it, which a control may not. */
     NEEDS_WRITE_ACCESS;
 
@@ -34,6 +36,7 @@ public enum UnavailableReason {
             case TOKEN_EXPIRED, TOKEN_NOT_COUNTED -> ACCESS_REFUSED;
             case NEEDS_WRITE_ACCESS -> OWN_RIGHTS_NOT_VISIBLE;
             case EVENTS_NOT_READ -> NO_ANSWER;
+            case NOT_PUBLISHED_YET -> NOT_RECORDED;
             default -> this;
         };
     }
@@ -43,6 +46,6 @@ public enum UnavailableReason {
      * would ring for good; the runs say so anyway.
      */
     public boolean callsForAction() {
-        return this != OBSERVED_TOO_SHORT && this != NEEDS_WRITE_ACCESS;
+        return this != OBSERVED_TOO_SHORT && this != NEEDS_WRITE_ACCESS && this != NOT_PUBLISHED_YET;
     }
 }
