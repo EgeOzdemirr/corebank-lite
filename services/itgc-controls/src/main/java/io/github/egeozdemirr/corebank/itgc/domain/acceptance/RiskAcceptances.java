@@ -7,7 +7,6 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.ExaminedItem;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Finding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
 import java.time.LocalDate;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,18 +51,10 @@ public record RiskAcceptances(int version, List<RiskAcceptance> entries) {
                 .map(RiskAcceptance::id).collect(Collectors.toSet());
     }
 
-    /** The control's acceptances for its report: each in full, whether it still counts, and how much it covers. */
-    public List<EvidenceLine> asEvidence(ControlId control, List<Finding> findings,
-                                         Collection<AcceptedFinding> accepted, LocalDate day) {
-        return about(control).map(entry -> {
-            long inScope = findings.stream().filter(finding -> entry.isAbout(control, finding)).count();
-            long covered = accepted.stream().filter(finding -> finding.acceptanceId().equals(entry.id())).count();
-            SortedMap<String, String> facts = describe(entry, day);
-            facts.put("coveredFindings", String.valueOf(covered));
-            facts.put("openFindings", String.valueOf(inScope - covered));
-            return new EvidenceLine(RISK_ACCEPTANCE,
-                    new ExaminedItem(new Subject(entry.id(), entry.findingCode()), facts));
-        }).toList();
+    /** The control's acceptances for its report: each in full, and whether it still counts. */
+    public List<EvidenceLine> asEvidence(ControlId control, LocalDate day) {
+        return about(control).map(entry -> new EvidenceLine(RISK_ACCEPTANCE,
+                new ExaminedItem(new Subject(entry.id(), entry.findingCode()), describe(entry, day)))).toList();
     }
 
     private static SortedMap<String, String> describe(RiskAcceptance entry, LocalDate day) {

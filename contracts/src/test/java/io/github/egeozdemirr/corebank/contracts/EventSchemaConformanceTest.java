@@ -407,7 +407,8 @@ class EventSchemaConformanceTest {
     void itgcControlRunCompleted_everyOutcome_conformsToSchema() {
         ItgcControlRunCompletedV1 withFindings = controlRun();
         withFindings.getPayload().withOutcome(ItgcControlRunCompletedPayloadV1.Outcome.NOT_EFFECTIVE)
-                .withFindingCount(2).withAcceptedFindingCount(1);
+                .withFindingCount(2).withAcceptedFindingCount(1).withFindingCountBeforePeriod(3)
+                .withAuditPeriodVersion(1).withAuditPeriodStart(Instant.parse("2026-12-08T21:00:00Z"));
         ItgcControlRunCompletedV1 withoutSource = controlRun();
         withoutSource.getPayload().withOutcome(ItgcControlRunCompletedPayloadV1.Outcome.SOURCE_UNAVAILABLE)
                 .withUnavailableReason(ItgcControlRunCompletedPayloadV1.UnavailableReason.NO_ANSWER)
@@ -415,8 +416,10 @@ class EventSchemaConformanceTest {
 
         assertThat(List.of(controlRun(), withFindings, withoutSource)).allSatisfy(event ->
                 assertThat(validateControlRun(event)).isEmpty());
-        // Events from before risks could be accepted do not have the field.
+        // Events from before risks could be accepted, or there were audit periods, do not have the fields.
         assertThat(controlRun().getPayload().getAcceptedFindingCount()).isZero();
+        assertThat(controlRun().getPayload().getAuditPeriodVersion()).isNull();
+        assertThat(controlRun().getPayload().getFindingCountBeforePeriod()).isZero();
     }
 
     /** Some tests ran and one had no answer: with findings that is a verdict, without any it is none. */

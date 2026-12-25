@@ -174,9 +174,13 @@ Context for AI assistants (and humans) working in this repository.
   show that the token counted (`x-ratelimit-limit` above 60), since the repository is public and a 200 proves nothing,
   and names its expiry (warning and `CorebankItgcTokenExpiring` from 14 days). itgc-controls alone is also on the
   network `itgc-sources`, its way out; nothing else joins it. Broken changes are made up in `github/violations.json`,
-  never on `main`. A risk is accepted only by the owner, in `risk-acceptances.yml` (`RiskAcceptancesFileTest` pins the
-  entries): the finding stays, as `RISK_ACCEPTED` with the acceptance's id, and the control stays `NOT_EFFECTIVE`; it is
-  `OPEN` as soon as a compensating control a run verifies fails for it or the acceptance ends. A new `UnavailableReason` maps to one the event's contract knows (`announcedAs`).
+  never on `main`. Every run judges the audit period of `audit-period.yml` (its start is the owner's decision; a changed
+  one is a new version): a control over events gives its `Population` their times, from a clock whoever is tested does
+  not set, and the frame reports what is older under `beforePeriod`, outside outcome and counts. A risk is accepted
+  only by the owner, in `risk-acceptances.yml` (`RiskAcceptancesFileTest` pins the entries): the finding stays, as
+  `RISK_ACCEPTED` with the acceptance's id, and the control stays `NOT_EFFECTIVE`; it is `OPEN` as soon as a
+  compensating control a run verifies fails for it or the acceptance ends. A new `UnavailableReason` maps to one the
+  event's contract knows (`announcedAs`).
   Accounts that break a rule on purpose are added by `scripts/itgc-violations.sh` only, never by the realm file;
   `itgc-violations.json` lists every finding they must cause, and `ItgcControlsE2EIT` expects all of them.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by

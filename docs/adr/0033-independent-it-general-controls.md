@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (the service and its rights; the controls follow step by step during P4)
 - **Date:** 2026-12-24; a role of its own in place of `AUDIT_READ` the same day; an independent approval for the
-  reviewers, change management on GitHub and accepted risks on 2026-12-25
+  reviewers, change management on GitHub, accepted risks and audit periods on 2026-12-25
 - **Builds on:** ADR-0012 (realm), ADR-0015 (gateway), ADR-0025 (Kafka users), ADR-0028 (two P4 services), ADR-0029
   (database roles)
 
@@ -160,6 +160,31 @@ A control says what it is and tests its source; everything else is the same for 
 
 The reviewer and auditors read runs under `/api/v1/itgc/control-runs` and findings under `/api/v1/itgc/findings`. Nobody
 starts a run, changes one or dismisses a finding there.
+
+### Every verdict is on an audit period
+
+An audit answers for a period. Without one, what went wrong before a control existed would count against it for ever, and
+nobody could see whether it works now. So every run judges the period in `audit-period.yml`, in the frame, for every
+control:
+
+- **What happened in the period decides.** Outcome, population, digest, sample and counts are the period's.
+- **What happened before it is reported, not hidden.** It is tested the same way, and each run shows it under a heading
+  of its own (`beforePeriod`) with its own counts and every finding. The findings list marks it, and the audit trail's
+  event counts it apart (`findingCountBeforePeriod`).
+- **What exists now belongs to the period**, however old it is: an account with two roles that must not meet has them
+  today. ITGC-SOD-01, ITGC-AR-01 and ITGC-AR-02 test what exists, so all they find is the period's. ITGC-CM-01 tests
+  events.
+- **Whoever is tested does not choose the date.** A pull request counts by GitHub's time of its merge. The date of a
+  commit pushed without one is whatever its author wrote, so it is not used: such a commit is no later than the next
+  pull request merged on top of it, and belongs to the period unless that one was merged before the period.
+- **The start has a version.** The service keeps each version it has run with in the append-only
+  `audit_period_version`, and every run names its own. A start changed under a known version, or one that lies in the
+  future, stops the service.
+
+**The first period starts on 9 December 2026** (Istanbul time). The start follows from the day the control was put into
+operation, not from its result: it is the first full day on which the required checks and SonarCloud's quality gate ran
+together on `main` (evidence: the merge commit of #56, `82d4eae`, on the evening of 8 December). The findings from before
+it stay visible in every report. Moving the start takes a pull request, so the move itself is in ITGC-CM-01's scope.
 
 ### ITGC-SOD-01: roles that must not meet
 
@@ -335,15 +360,20 @@ is not accepted.
 
 **A way out.** GitHub is on the internet, and the services' network has no route there (ADR-0015). itgc-controls alone
 is also on a network of its own, `itgc-sources`, which publishes nothing and holds nobody else; on Kubernetes a policy
-allows it HTTPS to public addresses. Compose cannot limit that way to GitHub's addresses, which change. Whoever took over
-this service could therefore send out what it holds: logins, roles and findings, but no customer's data. A deployment
-would put a proxy with a list of allowed hosts in between.
+allows it HTTPS to public addresses.
+
+**Known limit: that way out is not limited to `api.github.com`.** A Kubernetes NetworkPolicy knows addresses and ports, not
+host names, and GitHub's addresses change, so the policy allows port 443 on every public address; compose cannot limit
+its network either. Whoever took over this service could therefore send out what it holds: logins, roles and findings,
+but no customer's data. A deployment would close this with an egress proxy or a network plugin that filters by host
+name, with `api.github.com` as the only entry.
 
 **The seeded violations** are answers of GitHub made up for a test (`github/violations.json`), since nobody pushes an
 unapproved change to `main` to try a control. `SeededViolationsTest` reads them over HTTP with the real adapter and
 policy and expects every listed finding and no other. Replayed with this repository's real answers on 2026-12-25 (134
 commits), the control found the first commit, which was pushed before the branch had rules, 133 pull requests without
-an independent approval, and no required check that was not green.
+an independent approval, and no required check that was not green. Of these, the first commit and #1 to #57 are from
+before the audit period.
 
 What it does not see: an approver who also pushed to the branch counts as independent of its author, and runs GitHub
 has deleted would appear as checks that were not green.
@@ -365,11 +395,12 @@ which each run names in its basis.
 - **It ends by itself.** After `valid-until` the findings are `OPEN` again. The state is derived when it is read, so that
   holds also while the control cannot read its source, and for an acceptance taken out of the file.
 - **Each report shows the acceptance in full** (`RISK_ACCEPTANCE`): its state (`IN_FORCE`, `EXPIRED`), whether its review is
-  overdue, how many findings it covers and how many in its scope stay open.
+  overdue. Which findings it covers stands at each finding.
 
 The first acceptance covers the pull requests since #56, the first one SonarCloud analysed. The 55 before it and #57,
 whose branch was older than the analysis, had no quality gate that anybody could verify, so these 56 stay `OPEN`, and so
-does the first commit, which had no pull request. The control found #57, not the author of this record.
+does the first commit, which had no pull request. The control found #57, not the author of this record. All 57 are from
+before the audit period, so they are reported there and do not count against it.
 
 ## Options considered
 
@@ -397,6 +428,9 @@ does the first commit, which had no pull request. The control found #57, not the
 | `EFFECTIVE` once every finding is accepted | A goal one can reach | Accepting a risk does not make the control work |
 | Accepting the pull requests from before SonarCloud as well | No old open findings | The acceptance names a compensating control they did not have |
 | Storing the acceptance's end with the finding | One table to ask | An acceptance taken back would go on until the next run that reads its source |
+| An audit period for ITGC-CM-01 only | Less to build | The next control over events would need its own, and two controls could judge different periods in one report |
+| Leaving out what happened before the period | A shorter report | Nobody would see what the start of the period takes out of the verdict |
+| Dating a change by its commit | One field, always there | Whoever pushes past the pull requests writes that date, and could move the push out of the period |
 | Reading GitHub without a token, as the repository is public | No secret at all | 60 requests an hour, about a fifth of one run; the day it became private the control would go blind |
 | Trusting a 200 from GitHub | Nothing to check | An expired or mistyped setting would go unnoticed as long as the repository is public |
 | A GitHub App instead of a personal token | Belongs to no person, short-lived tokens | A private key to keep and a second kind of login in the service, for one repository with one owner; right for an organisation |

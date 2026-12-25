@@ -1897,3 +1897,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   every pull request since SonarCloud's first analysis. **Caught by** replaying GitHub's real answers through the control
   before opening the pull request: #57 was cut from a branch without the analysis, so its compensating control does not
   hold and it stays `OPEN`. The test of each compensating control for each finding is what tells them apart.
+- **A date the audited could write (P4, 2026-12-25).** For the audit period the obvious time of a change was its commit's
+  date, which the adapter already read. Whoever pushes past the pull requests writes that date and could have moved the
+  push to before the period. **Found by** the AI asking who sets each field, before writing the split: a push is now dated
+  by the pull request merged on top of it. The same look showed that the adapter lost GitHub's order of the commits, which
+  this needs. A seeded violation, dated back on purpose, holds it.

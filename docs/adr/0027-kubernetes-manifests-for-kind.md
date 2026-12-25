@@ -74,7 +74,8 @@ VM, where kind shares memory with everything else.
 
 Everything else is denied in both directions; egress is allowed only to the namespace's own pods and to the cluster's
 DNS, like compose's internal backend network, which has no route out (since 2026-12-25 itgc-controls may also reach
-public addresses over HTTPS, for GitHub's API; ADR-0033). The kubelet's probes come from the node and are
+every public address over HTTPS, for GitHub's API; a NetworkPolicy cannot name `api.github.com`, a known limit,
+ADR-0033). The kubelet's probes come from the node and are
 not filtered. Checked on kind (v0.33, whose kindnet enforces network policies) from inside the pods: each
 allowed path connects (8), and 13 forbidden ones (a service's API from another service, a management port from the
 gateway, the gRPC APIs from other services, PostgreSQL, Redis and Kafka from the gateway or a service that is not

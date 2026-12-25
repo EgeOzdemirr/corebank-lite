@@ -1,0 +1,14 @@
+# The audit period every control gives its verdict on (ADR-0033). What happened before its start is still tested and
+# reported, under a heading of its own, and changes neither the verdict nor its numbers. What exists now, such as an
+# account with its roles, belongs to the period however old it is. Changes go through a pull request, which ITGC-CM-01
+# tests like any other, and get the next version; a changed start under a known version stops the service.
+corebank:
+  itgc:
+    audit-period:
+      version: 1
+      starts-on: 2026-12-09
+      time-zone: Europe/Istanbul
+      rationale: >-
+        The start follows from the day the control was put into operation, not from its result. 9 December 2026 is the
+        first full day on which the required checks and SonarCloud's quality gate ran together on main (evidence: the
+        merge commit of pull request 56, 82d4eae).

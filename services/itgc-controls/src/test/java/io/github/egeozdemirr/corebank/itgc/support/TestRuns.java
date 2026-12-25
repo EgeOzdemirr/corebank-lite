@@ -1,6 +1,8 @@
 package io.github.egeozdemirr.corebank.itgc.support;
 
 import io.github.egeozdemirr.corebank.itgc.domain.control.AcceptedFinding;
+import io.github.egeozdemirr.corebank.itgc.domain.control.AuditPeriod;
+import io.github.egeozdemirr.corebank.itgc.domain.control.BeforePeriod;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlDefinition;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult;
@@ -14,8 +16,11 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableTest;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Control runs for tests: a population of numbered accounts, tested by a control named here. */
@@ -26,6 +31,9 @@ public final class TestRuns {
     public static final String SEED = "5eed";
     public static final String UNUSED = "UNUSED_ACCOUNT";
     public static final String ACCEPTANCE = "RA-2026-001";
+    /** Not the version in force, which the service registers when it starts. */
+    public static final AuditPeriod PERIOD = new AuditPeriod(99, LocalDate.parse("2026-12-20"),
+            ZoneId.of("Europe/Istanbul"), "a period for tests");
     private static final long RUN_SECONDS = 3;
     private static final int SAMPLE_SIZE = 2;
 
@@ -46,7 +54,7 @@ public final class TestRuns {
         Population population = new Population(List.of(account(1), account(2), account(3)));
         return run(control, finishedAt, new ControlResult.Concluded(population.size(), population.sha256(),
                 Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings), List.of(), List.of(),
-                List.of(new EvidenceLine("NOTE", account(1)))));
+                List.of(new EvidenceLine("NOTE", account(1))), BeforePeriod.NOTHING));
     }
 
     /** A run that found a conflict its owner accepted and one nobody did. */
@@ -54,7 +62,16 @@ public final class TestRuns {
         Population population = new Population(List.of(account(1), account(2)));
         return run(control, finishedAt, new ControlResult.Concluded(population.size(), population.sha256(),
                 Sample.draw(population, SEED, SAMPLE_SIZE), List.of(open, accepted),
-                List.of(new AcceptedFinding(accepted, ACCEPTANCE)), List.of(), List.of()));
+                List.of(new AcceptedFinding(accepted, ACCEPTANCE)), List.of(), List.of(), BeforePeriod.NOTHING));
+    }
+
+    /** A run that found nothing in its period, and from before it a finding its owner accepted and an open one. */
+    public static ControlRun cleanSinceThePeriod(ControlId control, Instant finishedAt, Finding accepted,
+                                                 Finding open) {
+        Population population = new Population(List.of(account(3)));
+        return run(control, finishedAt, new ControlResult.Concluded(population.size(), population.sha256(),
+                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(), List.of(), List.of(), List.of(),
+                new BeforePeriod(2, List.of(open, accepted), List.of(new AcceptedFinding(accepted, ACCEPTANCE)))));
     }
 
     /** A run over one account that could not run the test making UNUSED_ACCOUNT, and found what is given. */
@@ -62,7 +79,8 @@ public final class TestRuns {
         Population population = new Population(List.of(account(1)));
         return run(control, finishedAt, new ControlResult.Concluded(population.size(), population.sha256(),
                 Sample.draw(population, SEED, SAMPLE_SIZE), List.of(findings), List.of(),
-                List.of(new UnavailableTest(UNUSED, UnavailableReason.OBSERVED_TOO_SHORT)), List.of()));
+                List.of(new UnavailableTest(UNUSED, UnavailableReason.OBSERVED_TOO_SHORT)), List.of(),
+                BeforePeriod.NOTHING));
     }
 
     public static Finding unused(int account) {
@@ -79,6 +97,6 @@ public final class TestRuns {
 
     private static ControlRun run(ControlId control, Instant finishedAt, ControlResult result) {
         return new ControlRun(UUID.randomUUID(), new ControlDefinition(control, 1, "sod-matrix v2"),
-                finishedAt.minusSeconds(RUN_SECONDS), finishedAt, result);
+                Optional.of(PERIOD), finishedAt.minusSeconds(RUN_SECONDS), finishedAt, result);
     }
 }

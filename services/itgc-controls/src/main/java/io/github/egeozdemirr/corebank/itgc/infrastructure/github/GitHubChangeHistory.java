@@ -11,6 +11,7 @@ import io.github.egeozdemirr.corebank.itgc.infrastructure.github.GitHubAnswers.P
 import io.github.egeozdemirr.corebank.itgc.infrastructure.github.GitHubAnswers.PullRequestReview;
 import io.github.egeozdemirr.corebank.itgc.infrastructure.github.GitHubCheckResults.PullRequestRuns;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -50,12 +51,15 @@ class GitHubChangeHistory implements ChangeHistory {
         return branchRules.of(branch);
     }
 
-    /** Commits first: whatever is merged while the rest is read belongs to the next run. */
+    /**
+     * Commits first: whatever is merged while the rest is read belongs to the next run. They keep GitHub's order,
+     * newest first, which dates a push without a pull request.
+     */
     @Override
     public List<Change> changes() {
         Collection<Commit> commits = github.pages(COMMITS, "/commits?sha={branch}", branch).stream()
-                .flatMap(List::stream).collect(Collectors.toMap(Commit::sha, commit -> commit, (one, same) -> one))
-                .values();
+                .flatMap(List::stream).collect(Collectors.toMap(Commit::sha, commit -> commit, (one, same) -> one,
+                        LinkedHashMap::new)).values();
         Map<String, PullRequest> pullRequests = mergedPullRequests();
         PullRequestRuns runs = checkResults.pullRequestRuns();
         return commits.stream().map(commit -> new Change(commit.sha(), GitHubAnswers.loginOf(commit.author()),

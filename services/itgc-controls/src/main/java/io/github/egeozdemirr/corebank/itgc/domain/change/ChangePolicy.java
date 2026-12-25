@@ -50,10 +50,11 @@ public record ChangePolicy(int version, String branch, Set<String> branchRules, 
         }
     }
 
+    /** @param changes the branch's history, newest first */
     public Examination examine(List<Change> changes, BranchProtection protection) {
         List<Finding> findings = Stream.concat(changes.stream().flatMap(this::breachesOf), differencesIn(protection))
                 .toList();
-        return new Examination(new Population(changes.stream().map(this::describe).toList()), findings,
+        return new Examination(population(changes), findings,
                 List.of(new UnavailableTest(BYPASS_ALLOWED, UnavailableReason.NEEDS_WRITE_ACCESS)),
                 protection.rules().stream().map(this::asEvidence).toList());
     }
@@ -108,6 +109,10 @@ public record ChangePolicy(int version, String branch, Set<String> branchRules, 
 
     private static Set<String> namesOf(List<RequiredCheck> checks) {
         return new HashSet<>(checks.stream().map(RequiredCheck::name).toList());
+    }
+
+    private Population population(List<Change> changes) {
+        return new Population(changes.stream().map(this::describe).toList(), new MergeTimes(changes).bySubject());
     }
 
     private ExaminedItem describe(Change change) {
