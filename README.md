@@ -145,6 +145,22 @@ The unused account shows `no answer ... OBSERVED_TOO_SHORT` until this Keycloak 
 that nobody can know who is unused, and the control says so instead of calling itself clean. `itgc-violations remove`
 deletes the four accounts; the next run marks their findings as resolved.
 
+The controls have an evidence pack too, for the whole audit period: every run and finding, how regularly each control
+ran, and the access reviews. Whom they are about is encrypted in it, and only auditors are given the key. As `auditor1`,
+this has a pack made, saves it, checks it against the audit trail and prints the encrypted part:
+
+```bash
+bash <<'EOF'
+export COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-)
+source scripts/demo-client.sh
+pack=$(post "$(token auditor1)" /api/v1/itgc/evidence-packs evidence-pack "" | jq --raw-output .id)
+curl --fail --silent --header "Authorization: Bearer $(token auditor1)" --output ~/Downloads/itgc-$pack.zip \
+  "$GATEWAY_URL/api/v1/itgc/evidence-packs/$pack"
+sleep 5
+scripts/verify-evidence-pack.sh --open people ~/Downloads/itgc-$pack.zip
+EOF
+```
+
 ## Architecture
 
 ```mermaid
@@ -205,7 +221,7 @@ flowchart LR
 | `services/open-banking-service` | done | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, account information (accounts, balances, transactions) checked again against the consent and account-service on every read, and payment initiation: payments the customer authorises become transfers through transfer-service's payment initiation API, followed live, with the payee encrypted and erased once final (ADR-0026) |
 | `frontend/panel` | done | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
 | `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, dead-letters invalid events, and raises and stores the alerts of rules R01-R06 (structuring, pass-through, dormant and new accounts, sanctions screening, round trips) with their rule versions, and keeps each customer's risk score with its breakdown, which AML staff (`AML_ANALYST`, `AML_SUPERVISOR`) read through the gateway. A false sanctions match can be whitelisted: an analyst proposes, a supervisor approves, and later matches are recorded as suppressed; when a list changes, every account holder is screened again (ADR-0031). An alert is dismissed by one analyst with a reason (a sample is reviewed; never a sanctions alert) or worked as a case, whose closure a supervisor who has not worked on it approves (ADR-0032); parties are shown masked and opened in full only for a recorded reason. A case may end in the draft of a suspicious transaction report, which is simulated and sent nowhere. A closure leaves an evidence pack (PDF and CSV) whose digest is in the audit trail (ADR-0034). AML staff do all of this in the panel |
-| `services/itgc-controls` | in progress (P4) | IT general controls of P1 and of the monitoring, independent of what they test: the service reads them and writes only to its own database (ADR-0033). So far it holds the versioned segregation of duties matrix and tests every account against it every six hours (ITGC-SOD-01) and against a synthetic human resources list: leavers, unowned and unused accounts, roles beyond the title (ITGC-AR-01). In an access review, reviewers decide for each account whether its access stays, never for their own; information security decides on the reviewers. ITGC-AR-01 follows up what should have been removed and reports two people who approved each other. It checks that every privileged account of Keycloak and PostgreSQL has a declared owner and reason (ITGC-AR-02), and that every change on `main` came through a pull request that somebody else approved and whose required checks were green (ITGC-CM-01, read from GitHub with an optional read-only token). Through the gateway it checks that the nightly reconciliation ran in the last 26 hours and balanced (ITGC-OPS-01) and that the audit chain holds (ITGC-OPS-02). From the events it checks that nobody approved their own transfer or reversal (ITGC-APP-01) and that every closed case was approved, for a reason, by somebody who had not worked on it (ITGC-APP-02); an event it cannot read is a finding, never left out. ITGC-DAT-01 checks that the records and keys of decided alerts were deleted when their retention period ended, and not before. Every verdict is on a versioned audit period; what happened before it is listed apart. A risk the owner accepted, such as the missing second developer, stays in every report as accepted, with its reason, its compensating controls and its end. Each run keeps its findings and a repeatable sample, and its result enters the audit chain; the other controls and their evidence packs follow |
+| `services/itgc-controls` | in progress (P4) | IT general controls of P1 and of the monitoring, independent of what they test: the service reads them and writes only to its own database (ADR-0033). So far it holds the versioned segregation of duties matrix and tests every account against it every six hours (ITGC-SOD-01) and against a synthetic human resources list: leavers, unowned and unused accounts, roles beyond the title (ITGC-AR-01). In an access review, reviewers decide for each account whether its access stays, never for their own; information security decides on the reviewers. ITGC-AR-01 follows up what should have been removed and reports two people who approved each other. It checks that every privileged account of Keycloak and PostgreSQL has a declared owner and reason (ITGC-AR-02), and that every change on `main` came through a pull request that somebody else approved and whose required checks were green (ITGC-CM-01, read from GitHub with an optional read-only token). Through the gateway it checks that the nightly reconciliation ran in the last 26 hours and balanced (ITGC-OPS-01) and that the audit chain holds (ITGC-OPS-02). From the events it checks that nobody approved their own transfer or reversal (ITGC-APP-01) and that every closed case was approved, for a reason, by somebody who had not worked on it (ITGC-APP-02); an event it cannot read is a finding, never left out. ITGC-DAT-01 checks that the records and keys of decided alerts were deleted when their retention period ended, and not before. Every verdict is on a versioned audit period; what happened before it is listed apart. A risk the owner accepted, such as the missing second developer, stays in every report as accepted, with its reason, its compensating controls and its end. Each run keeps its findings and a repeatable sample, and its result enters the audit chain; and an evidence pack of the whole period is made on request, whose digest is in the audit trail (ADR-0034) |
 | `tools/synthetic-generator` | in progress (P4) | Synthetic events with labelled suspicious patterns, so P4 runs and is measured without P1 (ADR-0028). It writes accounts and posted transfers, checked against the schemas and the same for a seed, with structuring, pass-through, dormant and new account patterns and their near misses, to files or to Kafka |
 | `infra/k8s` | done | Kustomize manifests of the services, run locally on kind (ADR-0027) |
 | `e2e-tests` | done | End-to-end tests of the whole system as containers, and the panel in a browser (`-Pe2e`) |
@@ -239,6 +255,7 @@ grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HM
 grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^OPEN_BANKING_PII_KEYS=." .env || echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^AML_PII_KEYS=." .env || echo "AML_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^ITGC_PII_KEYS=." .env || echo "ITGC_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^AML_IBAN_INDEX_KEY=." .env || echo "AML_IBAN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
@@ -304,7 +321,8 @@ scripts/update-stack.sh --with-env
 With `--with-env` the script first runs `scripts/update-env.sh`, which can also run on its own. That one moves a
 `.env` from before ADR-0029, when every service used PostgreSQL's one user, to a role per service: the administrator
 keys get that user's name and password, and every `*_DB_USERNAME` and `*_DB_PASSWORD` gets the service's role and a
-new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030) random keys, and
+new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030) and
+`ITGC_PII_KEYS` (ADR-0034) random keys, and
 `COREBANK_AML_USER_PASSWORD` (ADR-0028), `COREBANK_ITGC_USER_PASSWORD`, `COREBANK_INFOSEC_USER_PASSWORD`,
 `ITGC_CONTROLS_CLIENT_SECRET` and `KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033) random passwords, if they have no value, and never replaces a key that has
 one. It changes `.env` in place (keep a copy outside the repository), prints no password or key, and does nothing when
@@ -635,7 +653,7 @@ criteria:
 | Precision and recall of every rule, measured on labelled synthetic data, in a table here | in progress: R01-R06 measured in every build ([docs/aml-evaluation.md](docs/aml-evaluation.md)); the table comes here when P4 closes |
 | An alert's detail shows the transactions that triggered it and the version of its rule | met: the panel's alert page and `GET /api/v1/aml/alerts/{id}` show both |
 | Every segregation of duties conflict and unapproved change added on purpose is found by the controls | open |
-| An evidence pack's digest matches when it is computed again | met for cases: [`scripts/verify-evidence-pack.sh`](scripts/verify-evidence-pack.sh) compares a pack with the digest in the audit trail, on a closed case in every CI run (ADR-0034); the packs of the IT general controls are open |
+| An evidence pack's digest matches when it is computed again | met: [`scripts/verify-evidence-pack.sh`](scripts/verify-evidence-pack.sh) compares a pack with the digest in the audit trail, on a closed case in every CI run (ADR-0034), and on a pack of the IT general controls' audit period |
 
 P4 also runs without P1, on synthetic traffic, in a compose project of its own (`corebank-p4`, beside or instead of
 the stack above). With the same `.env`:

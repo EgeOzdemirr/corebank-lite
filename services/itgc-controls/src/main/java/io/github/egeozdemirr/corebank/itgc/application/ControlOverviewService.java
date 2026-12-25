@@ -34,7 +34,10 @@ public class ControlOverviewService {
     }
 
     public ControlOverview overview() {
-        Instant now = clock.instant();
+        return overviewAt(clock.instant());
+    }
+
+    ControlOverview overviewAt(Instant now) {
         return new ControlOverview(period, schedule.interval(),
                 controls.stream().map(control -> line(control, now)).toList());
     }

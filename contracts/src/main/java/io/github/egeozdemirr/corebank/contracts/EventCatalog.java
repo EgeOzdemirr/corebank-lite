@@ -60,7 +60,14 @@ public enum EventCatalog {
             "itgc/itgc-control-run-completed.v1.json"),
     /** Keyed by the review, so that its opening comes before its decisions (ADR-0033). */
     ACCESS_REVIEW_CHANGED_V1("AccessReviewChanged", 1, "banking.itgc.access-review.v1",
-            "itgc/access-review-changed.v1.json");
+            "itgc/access-review-changed.v1.json"),
+    /** What happens to the evidence packs of the IT general controls, keyed by the pack (ADR-0034). */
+    ITGC_EVIDENCE_PACK_GENERATED_V1("ItgcEvidencePackGenerated", 1, "banking.itgc.evidence-pack-generated.v1",
+            "itgc/itgc-evidence-pack-generated.v1.json"),
+    ITGC_EVIDENCE_KEY_REVEALED_V1("ItgcEvidenceKeyRevealed", 1, "banking.itgc.evidence-key-revealed.v1",
+            "itgc/itgc-evidence-key-revealed.v1.json"),
+    ITGC_EVIDENCE_KEY_DESTROYED_V1("ItgcEvidenceKeyDestroyed", 1, "banking.itgc.evidence-key-destroyed.v1",
+            "itgc/itgc-evidence-key-destroyed.v1.json");
 
     /** Base of every schema {@code $id}; schemas are packaged on the classpath under {@link #SCHEMA_CLASSPATH_ROOT}. */
     public static final String SCHEMA_ID_BASE = "https://egeozdemirr.github.io/corebank-lite/schemas/";

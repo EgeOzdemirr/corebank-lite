@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/itgc/itgc-evidence-pack-generated.v1.json",
+  "title": "ItgcEvidencePackGenerated v1",
+  "description": "Published to banking.itgc.evidence-pack-generated.v1 when somebody has an evidence pack of the IT general controls made, in the transaction that stores it (ADR-0034). The envelope's actorUserId is who asked for it. scripts/verify-evidence-pack.sh compares a copy of the pack with payload.manifestSha256. Partition key: payload.packId. Ids, times and the digest only.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidencePackGeneratedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "ItgcEvidencePackGenerated"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidencePackGeneratedPayloadV1",
+      "type": "object",
+      "properties": {
+        "packId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The evidence pack."
+        },
+        "auditPeriodVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The version of the audit period the pack covers."
+        },
+        "coversFrom": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The start of that period."
+        },
+        "manifestSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the pack's manifest.json, which names every other file with its own digest."
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it was made, up to when it covers the period."
+        }
+      },
+      "required": [
+        "packId",
+        "auditPeriodVersion",
+        "coversFrom",
+        "manifestSha256",
+        "generatedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

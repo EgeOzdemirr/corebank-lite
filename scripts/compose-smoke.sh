@@ -371,7 +371,7 @@ evidence_directory=$(mktemp -d)
 aml "$auditor_token" GET "/cases/$case_id/evidence-pack" > "$evidence_directory/pack.zip"
 [[ "$(unzip -p "$evidence_directory/pack.zip" manifest.json | jq --raw-output .applicationRevision)" \
   == "$COREBANK_REVISION" ]] || fail "the evidence pack does not name the commit $COREBANK_REVISION"
-verify_pack() { # verify_pack [--open notes|parties]
+verify_pack() { # verify_pack [--open notes|parties|people]
   COREBANK_DEMO_USER_PASSWORD=$(env_value COREBANK_DEMO_USER_PASSWORD '') \
     COREBANK_AML_USER_PASSWORD=$(env_value COREBANK_AML_USER_PASSWORD '') GATEWAY_URL=$gateway_url \
     KEYCLOAK_URL=$keycloak_url scripts/verify-evidence-pack.sh "$@" "$evidence_directory/pack.zip" 2>&1
@@ -390,6 +390,22 @@ opened=$(verify_pack --open parties) || fail "the parties in the evidence pack d
 [[ "$opened" == *'"beneficiaryName": "'* && "$opened" != *"$closure_note"* ]] \
   || fail "the parties in the evidence pack are not the parties alone"
 passed "the auditor opens the notes in the evidence pack, a supervisor the parties"
+
+# The same script and rules for the evidence pack of the IT general controls' audit period.
+readonly ITGC_PACKS="$gateway_url/api/v1/itgc/evidence-packs"
+pack_id=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" --request POST \
+  --header "Authorization: Bearer $auditor_token" "$ITGC_PACKS" | jq --raw-output .id) \
+  || fail "itgc-controls made no evidence pack for the auditor"
+curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" --header "Authorization: Bearer $auditor_token" \
+  --output "$evidence_directory/pack.zip" "$ITGC_PACKS/$pack_id" || fail "evidence pack $pack_id cannot be read"
+deadline=$((SECONDS + NEW_ADDRESS_WAIT_SECONDS))
+until opened=$(verify_pack --open people); do
+  ((SECONDS < deadline)) || fail "the evidence pack of the audit period does not match the audit trail: $opened"
+  sleep 2
+done
+[[ "$opened" == *"$pack_id"* && "$opened" == *'"accessReviews"'* ]] \
+  || fail "the encrypted file of the audit period's evidence pack is not the one about people"
+passed "the audit period's evidence pack matches the audit trail and opens for the auditor"
 
 # No transaction may hang (ADR-0028): detection would wait for it for ever after its next start, and raise nothing. The
 # tool only lists one whose last record is older than a minute, so this waits until Kafka's stop above is.

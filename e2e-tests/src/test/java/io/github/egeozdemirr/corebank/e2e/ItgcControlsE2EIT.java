@@ -436,6 +436,29 @@ class ItgcControlsE2EIT {
         });
     }
 
+    /**
+     * A period's evidence pack (ADR-0034): the audit trail holds its digest and every key given out, and the key is an
+     * auditor's only. Neither the reviewer, whose own decisions are in it, nor the service itself is given one.
+     */
+    @Test
+    void anEvidencePackIsAnchoredInTheAuditTrail_andItsKeyIsForAuditors() {
+        assertThat(CLIENT.makeEvidencePackAs(SECURITY_OFFICER).status()).isEqualTo(FORBIDDEN);
+        assertThat(CLIENT.postAsItgcControls(ItgcClient.EVIDENCE_PACKS, Map.of()).status())
+                .as("its token is not for its own API").isEqualTo(UNAUTHORIZED);
+        Response made = CLIENT.makeEvidencePackAs(REVIEWER);
+        assertThat(made.status()).as(made.body().toString()).isEqualTo(CREATED);
+        String pack = made.body().path("id").asString();
+
+        assertThat(CLIENT.evidenceKeyAs(REVIEWER, pack).status()).isEqualTo(FORBIDDEN);
+        String key = CLIENT.evidenceKeyAs("auditor1", pack).body().path("key").asString();
+        assertThat(key).hasSize(64);
+
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(new CorebankClient(ENVIRONMENT)
+                .auditRecordsOf(pack).body().toString()).contains("ItgcEvidencePackGenerated",
+                made.body().path("manifestSha256").asString(), "ItgcEvidenceKeyRevealed", "AUDIT_SAMPLING")
+                .doesNotContain(key));
+    }
+
     /** No staff reads the user directory; only the service's client does (K12). */
     @ParameterizedTest
     @ValueSource(strings = {REVIEWER, SECURITY_OFFICER, "amlanalyst1", "amlsupervisor1", "auditor1"})

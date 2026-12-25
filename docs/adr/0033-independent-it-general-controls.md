@@ -528,6 +528,7 @@ transfer. No field holds a name, an IBAN or a TCKN; a reviewer's reason is free 
 | An access review with its accounts and decisions | 8 years after its last decision, or after its opening if nobody decided |
 | What the controls keep of events: decisions on transfers, reversals and cases, and events nobody could test | 8 years after it happened |
 | The decisions and deletions ITGC-DAT-01 compares | 8 years after the deletion: without its decision, a deletion in time would look like one nobody decided on |
+| The key of an evidence pack's encrypted file | 8 years after the pack was made; the pack itself stays, readable without its people (ADR-0034) |
 | Versions of the matrix and of the audit period | For good: they name no person, and older runs are read by them |
 
 - **Why 8 years.** It is the period of the case records (ADR-0034), so that a decision and the evidence that somebody
@@ -536,12 +537,14 @@ transfer. No field holds a name, an IBAN or a TCKN; a reviewer's reason is free 
   for staff data under KVKK (Law No. 6698, art. 4 and 7), on what ground of art. 5 it rests, and what staff are told
   about it, is for the bank's legal and data protection functions to confirm before real staff data enters the system.
   The customers' user ids belong in the same question. Everything in this repository is synthetic.
-- **Nothing deletes them yet.** The tables refuse every deletion, and the first record is due in December 2034. The job is
+- **Only the keys are destroyed so far** (`itgc-pack-retention`). Nothing deletes the other records yet: their tables
+  refuse every deletion, and the first record is due in December 2034. That job is
   a step of its own in the plan: one guarded way out of the append-only tables, as aml-monitor has (ADR-0034), an event
   for every deletion, and ITGC-DAT-01 tests this service's own deletions like the monitoring's. That last part is a
   self-review, which the report has to say.
 - **The audit trail keeps its events about the runs** (`ItgcControlRunCompleted`, `AccessReviewChanged`) under ADR-0011:
-  ids, verdicts and counts, never a login, a role or a reason.
+  ids, verdicts and counts, never a login, a role or a reason. A reason leaves the service's database in one way only:
+  encrypted, in an evidence pack (ADR-0034).
 
 ## Options considered
 

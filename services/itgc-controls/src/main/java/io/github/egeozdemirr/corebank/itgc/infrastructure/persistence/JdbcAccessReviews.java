@@ -108,6 +108,19 @@ class JdbcAccessReviews implements AccessReviews {
                 .optional();
     }
 
+    @Override
+    public List<AccessReview> activeSince(Instant start) {
+        return jdbc.sql("""
+                        SELECT r.id FROM itgc_access_review r
+                        WHERE r.opened_at >= :start
+                           OR EXISTS (SELECT 1 FROM itgc_access_decision d
+                                      WHERE d.review_id = r.id AND d.decided_at >= :start)
+                        ORDER BY r.opened_at, r.id""")
+                .param("start", Timestamp.from(start))
+                .query(UUID.class).list().stream()
+                .map(this::find).flatMap(Optional::stream).toList();
+    }
+
     /** The lock comes first, in a statement of its own, so that what is read then holds every earlier decision. */
     @Override
     public Optional<AccessReview> findForDecision(UUID id) {

@@ -17,6 +17,7 @@ cp .env.example .env
   echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)"
   echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)"
   echo "AML_PII_KEYS=1:$(openssl rand -base64 32)"
+  echo "ITGC_PII_KEYS=1:$(openssl rand -base64 32)"
   echo "AML_IBAN_INDEX_KEY=$(openssl rand -base64 32)"
   for name in POSTGRES_ADMIN_PASSWORD ACCOUNT_DB_PASSWORD TRANSFER_DB_PASSWORD AUDIT_DB_PASSWORD \
       NOTIFICATION_DB_PASSWORD OPEN_BANKING_DB_PASSWORD AML_DB_PASSWORD ITGC_DB_PASSWORD REDIS_TRANSFER_SERVICE_PASSWORD \

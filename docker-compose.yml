@@ -253,6 +253,9 @@ services:
         banking.aml.party-name-refused.v1
         banking.itgc.control-run.v1
         banking.itgc.access-review.v1
+        banking.itgc.evidence-pack-generated.v1
+        banking.itgc.evidence-key-revealed.v1
+        banking.itgc.evidence-key-destroyed.v1
       # Keeps the latest state of every key for good (ADR-0031); each change stays at least RETENTION_MS.
       COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: >-
@@ -578,6 +581,9 @@ services:
       ITGC_DB_URL: jdbc:postgresql://postgres:5432/${ITGC_DB_NAME}
       ITGC_DB_USERNAME: ${ITGC_DB_USERNAME}
       ITGC_DB_PASSWORD: ${ITGC_DB_PASSWORD}
+      # Encrypt the keys of its evidence packs (ADR-0034).
+      ITGC_PII_KEYS: ${ITGC_PII_KEYS:?set ITGC_PII_KEYS in .env}
+      COREBANK_REVISION: ${COREBANK_REVISION:-unknown}
       # Its Kafka user publishes the controls' results; its Keycloak client reads who holds which role (ADR-0033).
       KAFKA_ITGC_CONTROLS_PASSWORD: ${KAFKA_ITGC_CONTROLS_PASSWORD:?set KAFKA_ITGC_CONTROLS_PASSWORD in .env}
       ITGC_CONTROLS_CLIENT_SECRET: ${ITGC_CONTROLS_CLIENT_SECRET:?set ITGC_CONTROLS_CLIENT_SECRET in .env}

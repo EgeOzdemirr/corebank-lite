@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.review.AccessDecision;
 import io.github.egeozdemirr.corebank.itgc.domain.review.AccessReview;
 import io.github.egeozdemirr.corebank.itgc.domain.review.RecommendedRemoval;
 import io.github.egeozdemirr.corebank.itgc.domain.review.StandingApproval;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +23,9 @@ public interface AccessReviews {
 
     /** The latest reviews, newest first. */
     List<AccessReviewSummary> latest(int limit);
+
+    /** The reviews opened, or decided in, then or later, the earliest first. */
+    List<AccessReview> activeSince(Instant start);
 
     /** The accounts whose latest decision, in whichever review, was to remove their access. */
     List<RecommendedRemoval> recommendedRemovals();

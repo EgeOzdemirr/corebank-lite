@@ -174,6 +174,37 @@ know its commit, because `.git` is not in the image's build context.
 Since 2026-12-26 the archive, the manifest, the encryption and the keys are in `libs/evidence` (ADR-0001), which the
 period packs of itgc-controls use too. What a case's pack holds, its tables and its periods stay in aml-monitor.
 
+### The pack of the IT general controls' audit period
+
+An auditor asks of the controls themselves: did each of them run throughout the period, what did it find, and what became
+of that? itgc-controls answers with a pack of its own type (`packType` `ITGC_PERIOD`; a case's is `AML_CASE`), under the
+same rules: the ZIP is stored append-only as it was made, its manifest's digest goes into the audit trail
+(`ItgcEvidencePackGenerated`), whatever says whom it is about is encrypted under a key of the pack's own, and
+`scripts/verify-evidence-pack.sh` checks it.
+
+- **Made on request, by `ITGC_REVIEWER` or `AUDIT_READ`.** A period has no closure that could make its pack. Nobody chooses
+  what goes in: a pack always covers the whole period, from its start to the moment it is made, and every one made stays
+  listed and announced, so nobody can make packs until one looks right and show only that one. All of it is read in one
+  database snapshot.
+- **What anybody who may read the pack sees.** `controls.csv` (each control in operation, how often it is due, its runs, the
+  missed ones, the longest pause and the longest time without a verdict), `runs.csv` (every run of the period),
+  `populations.csv` (the digest of each control's latest tested population and the seed of its sample), `findings.csv`
+  (every finding that was open in the period, when it was found and resolved, and how long that took),
+  `access-decisions.csv` and `report.pdf`.
+- **What is encrypted** (`people.json.enc`): whom or what each finding is about, the samples and evidence of each control's
+  latest concluded run, and the access reviews with logins, employee ids, titles, roles and the reviewers' reasons. A
+  subject's id and a finding's matter can hold a login too, and which ones do depends on the control. So no readable
+  table names a subject at all, only the finding's number. That is more than logins and reasons, and no new control can
+  leak a login by it. The readable tables do hold the user ids of whoever decided or made the pack, as the audit trail
+  does. The reasons are the evidence: without them the pack could not be understood on its own.
+- **Its key is given to `AUDIT_READ` for `AUDIT_SAMPLING` only**, never to a reviewer, whose own decisions are in the file.
+  Each time is announced (`ItgcEvidenceKeyRevealed`). The key is stored encrypted under `ITGC_PII_KEYS`, bound to its pack.
+- **The key is destroyed 8 years after the pack was made** by the job `itgc-pack-retention`, and that is announced
+  (`ItgcEvidenceKeyDestroyed`). The database refuses it earlier (V13). A pack holds records older than itself, so the key
+  can outlive the record of an early run or review by as long as the period had lasted when the pack was made.
+- **What it leaves out, and says so in the report.** Populations are not kept, only their digests. The samples and
+  evidence of earlier runs stay in the service's record.
+
 ### Apache PDFBox
 
 PDFBox 3.0.8 (Apache-2.0) writes the reports, with two of the fonts every PDF reader brings along. They cover ids, codes

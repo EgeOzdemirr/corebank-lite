@@ -149,6 +149,23 @@ Kullanılmayan hesap, bu Keycloak 60 gündür giriş kaydetmiş olana kadar `no 
 görünür: ondan önce kimin kullanılmadığını kimse bilemez ve kontrol kendini temiz saymak yerine bunu söyler.
 `itgc-violations remove` dört hesabı siler; sonraki koşu bulgularını çözülmüş olarak işaretler.
 
+Kontrollerin de bütün denetim dönemini kapsayan bir kanıt paketi vardır: her koşu ve bulgu, her kontrolün ne kadar
+düzenli çalıştığı ve erişim gözden geçirmeleri. Bunların kimlerle ilgili olduğu pakette şifreli durur; anahtarı yalnız
+denetçiler alır. Şu komut `auditor1` olarak bir paket ürettirir, indirir, denetim iziyle karşılaştırır ve şifreli kısmı
+yazdırır:
+
+```bash
+bash <<'EOF'
+export COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-)
+source scripts/demo-client.sh
+pack=$(post "$(token auditor1)" /api/v1/itgc/evidence-packs evidence-pack "" | jq --raw-output .id)
+curl --fail --silent --header "Authorization: Bearer $(token auditor1)" --output ~/Downloads/itgc-$pack.zip \
+  "$GATEWAY_URL/api/v1/itgc/evidence-packs/$pack"
+sleep 5
+scripts/verify-evidence-pack.sh --open people ~/Downloads/itgc-$pack.zip
+EOF
+```
+
 ## Mimari
 
 ```mermaid
@@ -209,7 +226,7 @@ flowchart LR
 | `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için müşteri rızaları: üçüncü taraflar ve müşteriler için rıza API'si, onayda account-service ile sahiplik denetimi, süre dolum işi, verilen ve kapanan rızaların yayınlanması, her okumada rızaya ve account-service'e yeniden bakılan hesap bilgisi (hesaplar, bakiyeler, hareketler) ve ödeme başlatma: müşterinin onayladığı ödemeler transfer-service'in ödeme başlatma API'si üzerinden havaleye dönüşür, canlı izlenir; alıcı bilgisi şifrelenir ve ödeme kesinleşince silinir (ADR-0026) |
 | `frontend/panel` | bitti | Personel için yönetim paneli: ayrıcalıksız (root olmayan) kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
 | `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur, geçersiz olayları dead-letter topic'ine gönderir ve R01-R06 kurallarının (parçalı işlem, hızlı geçiş, uyuyan ve yeni hesap, yaptırım taraması, gidiş-dönüş) alarmlarını kural sürümleriyle üretip saklar, her müşterinin risk skorunu dökümüyle tutar; AML personeli (`AML_ANALYST`, `AML_SUPERVISOR`) bunları gateway üzerinden okur. Yanlış bir yaptırım eşleşmesi beyaz listeye alınabilir: analist önerir, süpervizör onaylar, sonraki eşleşmeler bastırılmış olarak kaydedilir; bir liste değişince bütün hesap sahipleri yeniden taranır (ADR-0031). Bir alarmı ya tek analist gerekçeyle reddeder (retlerin bir örneklemi incelenir; yaptırım alarmı böyle reddedilemez) ya da alarm vakaya dönüşür; vakanın kapanışını, vakada çalışmamış bir süpervizör onaylar (ADR-0032); taraflar maskeli gösterilir, açık değerler yalnız kayda geçen bir gerekçeyle açılır. Bir vaka şüpheli işlem bildirimi taslağıyla da kapanabilir; taslak simülasyondur, hiçbir yere gönderilmez. Her kapanış, özeti denetim izinde duran bir kanıt paketi (PDF ve CSV) bırakır (ADR-0034). AML personeli bunların hepsini panelden yapar |
-| `services/itgc-controls` | yapılıyor (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsızdır: servis onları okur ve yalnız kendi veritabanına yazar (ADR-0033). Şimdilik sürümlü görevler ayrılığı matrisini tutar ve altı saatte bir bütün hesapları bu matrise göre test eder (ITGC-SOD-01); sentetik bir İK listesiyle karşılaştırarak ayrılanların hesaplarını, sahipsiz ve kullanılmayan hesapları ve unvanın gerektirmediği rolleri bulur (ITGC-AR-01). Erişim gözden geçirmesinde, gözden geçirenler her hesabın erişiminin kalıp kalmayacağına karar verir, kendi hesapları hariç; gözden geçirenlerin erişimine bilgi güvenliği karar verir. ITGC-AR-01 kaldırılması gerekenleri izler ve birbirini onaylayan iki kişiyi raporlar. Ayrıca Keycloak ve PostgreSQL'deki her ayrıcalıklı hesabın beyan edilmiş bir sahibi ve gerekçesi olduğunu (ITGC-AR-02) ve `main`'deki her değişikliğin başka birinin onayladığı, zorunlu kontrolleri yeşil bir pull request'ten geldiğini (ITGC-CM-01; GitHub'dan isteğe bağlı, salt okunur bir token'la okunur) da denetler. Gece mutabakatının son 26 saatte koşup dengeli çıktığını (ITGC-OPS-01) ve denetim zincirinin bozulmadığını (ITGC-OPS-02) da gateway üzerinden denetler. Olaylardan, kimsenin kendi transferini ya da ters kaydını onaylamadığını (ITGC-APP-01) ve kapanan her vakayı, üzerinde çalışmamış birinin gerekçeyle onayladığını (ITGC-APP-02) denetler; okuyamadığı bir olay atlanmaz, bulgu olur. ITGC-DAT-01, karara bağlanan alarmların kayıtlarının ve anahtarlarının saklama süresi dolunca silindiğini, daha önce silinmediğini denetler. Her sonuç sürümlü bir denetim dönemi içindir; dönem öncesinde olanlar ayrıca listelenir. İkinci bir geliştiricinin olmaması gibi sahibinin kabul ettiği bir risk her raporda gerekçesi, telafi edici kontrolleri ve bitiş tarihiyle "kabul edilmiş" olarak kalır. Her çalışma bulgularını ve tekrarlanabilir bir örneklemi saklar, sonucu denetim zincirine girer; öteki kontroller ve kanıt paketleri sırayla gelir |
+| `services/itgc-controls` | yapılıyor (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsızdır: servis onları okur ve yalnız kendi veritabanına yazar (ADR-0033). Şimdilik sürümlü görevler ayrılığı matrisini tutar ve altı saatte bir bütün hesapları bu matrise göre test eder (ITGC-SOD-01); sentetik bir İK listesiyle karşılaştırarak ayrılanların hesaplarını, sahipsiz ve kullanılmayan hesapları ve unvanın gerektirmediği rolleri bulur (ITGC-AR-01). Erişim gözden geçirmesinde, gözden geçirenler her hesabın erişiminin kalıp kalmayacağına karar verir, kendi hesapları hariç; gözden geçirenlerin erişimine bilgi güvenliği karar verir. ITGC-AR-01 kaldırılması gerekenleri izler ve birbirini onaylayan iki kişiyi raporlar. Ayrıca Keycloak ve PostgreSQL'deki her ayrıcalıklı hesabın beyan edilmiş bir sahibi ve gerekçesi olduğunu (ITGC-AR-02) ve `main`'deki her değişikliğin başka birinin onayladığı, zorunlu kontrolleri yeşil bir pull request'ten geldiğini (ITGC-CM-01; GitHub'dan isteğe bağlı, salt okunur bir token'la okunur) da denetler. Gece mutabakatının son 26 saatte koşup dengeli çıktığını (ITGC-OPS-01) ve denetim zincirinin bozulmadığını (ITGC-OPS-02) da gateway üzerinden denetler. Olaylardan, kimsenin kendi transferini ya da ters kaydını onaylamadığını (ITGC-APP-01) ve kapanan her vakayı, üzerinde çalışmamış birinin gerekçeyle onayladığını (ITGC-APP-02) denetler; okuyamadığı bir olay atlanmaz, bulgu olur. ITGC-DAT-01, karara bağlanan alarmların kayıtlarının ve anahtarlarının saklama süresi dolunca silindiğini, daha önce silinmediğini denetler. Her sonuç sürümlü bir denetim dönemi içindir; dönem öncesinde olanlar ayrıca listelenir. İkinci bir geliştiricinin olmaması gibi sahibinin kabul ettiği bir risk her raporda gerekçesi, telafi edici kontrolleri ve bitiş tarihiyle "kabul edilmiş" olarak kalır. Her çalışma bulgularını ve tekrarlanabilir bir örneklemi saklar, sonucu denetim zincirine girer; istek üzerine bütün dönemin, özeti denetim izinde duran bir kanıt paketi üretilir (ADR-0034) |
 | `tools/synthetic-generator` | yapılıyor (P4) | Etiketli şüpheli örüntüler içeren sentetik olaylar; P4 P1 olmadan çalışır ve ölçülür (ADR-0028). Şemalara göre denetlenen ve aynı seed için hep aynı olan hesap açılışları ve gerçekleşen transferler üretir; parçalı işlem, hızlı geçiş, uyuyan hesap ve yeni hesap örüntülerini ve bunların "neredeyse" örneklerini dosyaya ya da Kafka'ya yazar |
 | `infra/k8s` | bitti | Servislerin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
 | `e2e-tests` | bitti | Bütün sistemin konteyner olarak uçtan uca testleri ve tarayıcıda panel (`-Pe2e`) |
@@ -243,6 +260,7 @@ grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HM
 grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^OPEN_BANKING_PII_KEYS=." .env || echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^AML_PII_KEYS=." .env || echo "AML_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^ITGC_PII_KEYS=." .env || echo "ITGC_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^AML_IBAN_INDEX_KEY=." .env || echo "AML_IBAN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
@@ -308,7 +326,8 @@ scripts/update-stack.sh --with-env
 `--with-env` ile betik önce, tek başına da çalıştırılabilen `scripts/update-env.sh`'ı çalıştırır. O, bütün servislerin
 PostgreSQL'in tek kullanıcısını kullandığı ADR-0029 öncesi bir `.env`'i servis başına role taşır: yönetici anahtarları
 o kullanıcının adını ve parolasını, her `*_DB_USERNAME` ve `*_DB_PASSWORD` de servisin rolünü ve yeni bir rastgele
-parolayı alır. Değeri olmayan `AML_PII_KEYS` ve `AML_IBAN_INDEX_KEY` anahtarlarına (ADR-0030) rastgele anahtar,
+parolayı alır. Değeri olmayan `AML_PII_KEYS`, `AML_IBAN_INDEX_KEY` (ADR-0030) ve `ITGC_PII_KEYS`
+(ADR-0034) anahtarlarına rastgele anahtar,
 `COREBANK_AML_USER_PASSWORD` (ADR-0028), `COREBANK_ITGC_USER_PASSWORD`, `COREBANK_INFOSEC_USER_PASSWORD`, `ITGC_CONTROLS_CLIENT_SECRET` ve
 `KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033) anahtarlarına rastgele parola verir, değeri olan bir anahtarı asla değiştirmez. `.env`'i
 yerinde değiştirir (deponun dışında bir kopyasını saklayın), hiçbir parolayı ya da anahtarı yazmaz ve `.env`
@@ -645,7 +664,7 @@ Kabul ölçütleri:
 | Her kuralın etiketli sentetik veriyle ölçülen isabet (precision) ve yakalama (recall) oranı burada bir tabloda | sürüyor: R01-R06 her derlemede ölçülüyor ([docs/aml-evaluation.md](docs/aml-evaluation.md), İngilizce); tablo P4 kapanırken buraya gelir |
 | Bir alarmın detayı onu tetikleyen işlemleri ve kuralının sürümünü gösterir | karşılandı: panelin alarm sayfası ve `GET /api/v1/aml/alerts/{id}` ikisini de gösterir |
 | Bilerek eklenen her görevler ayrılığı çakışmasını ve onaysız değişikliği kontroller bulur | açık |
-| Bir kanıt paketinin özeti yeniden hesaplandığında eşleşir | vakalar için karşılandı: [`scripts/verify-evidence-pack.sh`](scripts/verify-evidence-pack.sh) paketi denetim izindeki özetle karşılaştırır; her CI koşusunda kapanan bir vakada çalışır (ADR-0034). BT genel kontrollerinin paketleri açık |
+| Bir kanıt paketinin özeti yeniden hesaplandığında eşleşir | karşılandı: [`scripts/verify-evidence-pack.sh`](scripts/verify-evidence-pack.sh) paketi denetim izindeki özetle karşılaştırır; her CI koşusunda kapanan bir vakada ve BT genel kontrollerinin denetim dönemi paketinde çalışır (ADR-0034) |
 
 P4, P1 olmadan da sentetik trafikle kendi compose projesinde çalışır (`corebank-p4`; yukarıdaki yığının yanında ya da
 onun yerine). Aynı `.env` ile:
