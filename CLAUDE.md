@@ -183,14 +183,15 @@ Context for AI assistants (and humans) working in this repository.
   append-only record of them: an `EvidenceReader` per event type (group `corebank.itgc-controls.evidence`) keeps ids and
   codes only, `EventReading` refuses a verdict while the topic is not read to its end, and what cannot be read is an
   `EVENT_NOT_TESTED` finding (`EventExamination`), never left out. ITGC-DAT-01 calculates each period from the decision's
-  event with `corebank.itgc.retention`, never from the deletion's own word: a changed period in aml-monitor changes it here
-  too. Every run judges the audit period of `audit-period.yml` (its start is the owner's decision; a changed
-  one is a new version): a control over events gives its `Population` their times, from a clock whoever is tested does
-  not set, and the frame reports what is older under `beforePeriod`, outside outcome and counts. A risk is accepted
-  only by the owner, in `risk-acceptances.yml` (`RiskAcceptancesFileTest` pins the entries): the finding stays, as
-  `RISK_ACCEPTED` with the acceptance's id, and the control stays `NOT_EFFECTIVE`; it is `OPEN` as soon as a
-  compensating control a run verifies fails for it or the acceptance ends. A new `UnavailableReason` maps to one the
-  event's contract knows (`announcedAs`).
+  event with `corebank.itgc.retention`, never from the deletion's own word: a changed period in aml-monitor changes it
+  here too. Every run judges the audit period of `audit-period.yml` (its start is the owner's decision; a changed one
+  is a new version). Runs, findings, reviews and event evidence are kept for 8 years (ADR-0033, legal confirmation
+  pending); nothing deletes them yet, the job is a plan step of its own. A control over events gives its `Population`
+  their times, from a clock whoever is tested does not set, and the frame reports what is older under `beforePeriod`,
+  outside outcome and counts. A risk is accepted only by the owner, in `risk-acceptances.yml`
+  (`RiskAcceptancesFileTest` pins the entries): the finding stays, as `RISK_ACCEPTED` with the acceptance's id, and
+  the control stays `NOT_EFFECTIVE`; it is `OPEN` as soon as a compensating control a run verifies fails for it or the
+  acceptance ends. A new `UnavailableReason` maps to one the event's contract knows (`announcedAs`).
   Accounts that break a rule on purpose are added by `scripts/itgc-violations.sh` only, never by the realm file;
   `itgc-violations.json` lists every finding they must cause, and `ItgcControlsE2EIT` expects all of them.
 - Local runs: `docker-compose.yml` runs the infrastructure (PostgreSQL with one database per service, each owned by
