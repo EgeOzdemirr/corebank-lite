@@ -25,8 +25,8 @@ class JdbcRunHistory implements RunHistory {
                         WHERE control_id = :controlId ORDER BY started_at, finished_at""")
                 .param("noVerdict", ControlOutcome.SOURCE_UNAVAILABLE.name())
                 .param("controlId", control.value())
-                .query((row, rowNumber) -> new RunSpan(row.getTimestamp("started_at").toInstant(),
-                        row.getTimestamp("finished_at").toInstant(), row.getBoolean("verdict")))
+                .query((row, rowNumber) -> new RunSpan(Columns.instant(row, "started_at"),
+                        Columns.instant(row, "finished_at"), row.getBoolean("verdict")))
                 .list();
     }
 }
