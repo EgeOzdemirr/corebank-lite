@@ -18,7 +18,8 @@ export const STAFF_ROLE_DUTIES: Readonly<Record<StaffRole, string>> = {
   TRANSFER_APPROVE: 'Approve or reject transfers and reversals that wait for a second person',
   TRANSFER_REVERSE: 'Request the reversal of a posted transfer',
   ACCOUNT_ADMIN: 'See every account and its balance',
-  AUDIT_READ: 'Read the audit records, with IBANs and names masked, and the control reports',
+  AUDIT_READ:
+    'Read the audit records, with IBANs and names masked, the control reports and the notes of sampled decisions',
   AML_ANALYST: 'Dismiss alerts, work cases and propose how they close',
   AML_SUPERVISOR: 'Approve what an analyst proposes, and review a sample of dismissed alerts',
   ITGC_REVIEWER: 'Read the control reports: runs, findings and how regularly each control ran',

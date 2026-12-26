@@ -428,6 +428,8 @@ pages the person's roles open:
   regularly it ran in the audit period: the interval it should run at, the runs, those without a verdict, the missed ones
   and the longest pause. A control leads to its runs, and a run to its findings, its tests without an answer, its sample
   and what happened before the period.
+- **Decision notes** (`AUDIT_READ`): the notes of a case or of a dismissed alert, from a control's sample or by id, opened
+  for `AUDIT_SAMPLING`; the opening is recorded, and the parties are never shown.
 - **Control findings** (`ITGC_REVIEWER`, `AUDIT_READ`): every finding with the time it was opened and resolved.
 
 Every decision asks once more. Those on transfers and reversals send an `Idempotency-Key`, which is reused when the

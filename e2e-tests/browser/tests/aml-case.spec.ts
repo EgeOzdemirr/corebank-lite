@@ -23,9 +23,9 @@ async function followInList(page: Page, title: string): Promise<void> {
 /**
  * The panel's AML flow (ADR-0032) on the sanctions alert AmlCaseBrowserE2EIT left in the queue: an analyst opens a
  * case, opens the parties for a reason and proposes the closure; a supervisor, in a browser of their own, approves
- * it. Between the two, the opened parties are on the analyst's page only, and gone once it is left.
+ * it, and an auditor opens its notes. Between the first two, the opened parties are on the analyst's page only, and gone once it is left.
  */
-test('an analyst works an alert as a case and a supervisor closes it', async ({ page, browser }) => {
+test('an analyst works a case, a supervisor closes it and an auditor reads the reasons', async ({ page, browser }) => {
   const alertId = required('ALERT_ID');
   const targetIban = required('TARGET_IBAN');
   const password = required('STAFF_PASSWORD');
@@ -89,4 +89,21 @@ test('an analyst works an alert as a case and a supervisor closes it', async ({ 
   expect((await download).suggestedFilename()).toBe(`case-${caseId}.zip`);
   await supervisorWatch.expectCleanSession();
   await supervisorContext.close();
+
+  // An auditor sees no case, but opens the reasons of one from their sample; they stay on that page only.
+  const auditorContext = await browser.newContext();
+  const auditorPage = await auditorContext.newPage();
+  const auditorWatch = new PageWatch(auditorPage);
+  await auditorPage.goto(`/aml-notes?case=${caseId}`);
+  await signIn(auditorPage, required('AUDITOR_USERNAME'), required('AUDITOR_PASSWORD'));
+  await auditorPage.getByRole('button', { name: 'Open for AUDIT_SAMPLING' }).click();
+  await expect(auditorPage.getByText(CLOSURE_NOTE)).toBeVisible();
+  await expect(auditorPage.getByText(targetIban)).toHaveCount(0);
+  await auditorPage.getByRole('link', { name: 'Audit trail', exact: true }).click();
+  await expect(auditorPage.locator('tbody tr').first()).toBeVisible();
+  await auditorPage.goBack();
+  await expect(auditorPage.getByRole('button', { name: 'Open for AUDIT_SAMPLING' })).toBeVisible();
+  await expect(auditorPage.getByText(CLOSURE_NOTE)).toHaveCount(0);
+  await auditorWatch.expectCleanSession();
+  await auditorContext.close();
 });

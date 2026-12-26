@@ -61,6 +61,13 @@ export const WHITELIST_PAGE: PanelPage = {
   roles: ['AML_ANALYST', 'AML_SUPERVISOR'],
 };
 
+/** For auditors, who see no alert or case but may read the reasons of a sampled decision. */
+export const DECISION_NOTES_PAGE: PanelPage = {
+  path: 'aml-notes',
+  label: 'Decision notes',
+  roles: ['AUDIT_READ'],
+};
+
 /** Reached from an alert or a case, not from the menu: it needs a customer. */
 export const CUSTOMER_RISK_PAGE: PanelPage = {
   path: 'aml-customers',
@@ -99,6 +106,7 @@ export const PANEL_PAGES: readonly PanelPage[] = [
   WHITELIST_PAGE,
   CONTROLS_PAGE,
   CONTROL_FINDINGS_PAGE,
+  DECISION_NOTES_PAGE,
 ];
 
 export function pagesFor(grantedRoles: readonly string[]): PanelPage[] {

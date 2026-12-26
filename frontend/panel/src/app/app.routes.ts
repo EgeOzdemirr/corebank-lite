@@ -11,6 +11,7 @@ import {
   CONTROL_RUN_PAGE,
   CONTROLS_PAGE,
   CUSTOMER_RISK_PAGE,
+  DECISION_NOTES_PAGE,
   DISMISSAL_REVIEWS_PAGE,
   PanelPage,
   REVERSALS_PAGE,
@@ -77,6 +78,9 @@ export const routes: Routes = [
   ),
   guarded(CONTROL_FINDINGS_PAGE, () =>
     import('./itgc/findings-page').then((page) => page.FindingsPage),
+  ),
+  guarded(DECISION_NOTES_PAGE, () =>
+    import('./aml/decision-notes-page').then((page) => page.DecisionNotesPage),
   ),
   { path: NO_ACCESS_PATH, component: NoAccessPage, title: `No access - ${TITLE}` },
   { path: '**', redirectTo: '' },

@@ -17,8 +17,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The panel's AML pages in a real browser (ADR-0032): an analyst makes a case of a sanctions alert and proposes its
- * closure, and a supervisor approves it (e2e-tests/browser/tests/aml-case.spec.ts). Afterwards the services hold the
- * case as closed, each step under the person who took it.
+ * closure, a supervisor approves it and an auditor opens its notes (e2e-tests/browser/tests/aml-case.spec.ts).
+ * Afterwards the services hold the case as closed, each step under the person who took it.
  */
 @Tag("aml")
 class AmlCaseBrowserE2EIT {
@@ -26,6 +26,7 @@ class AmlCaseBrowserE2EIT {
     private static final Duration EVENTUAL = Duration.ofSeconds(90);
     private static final String ANALYST = "amlanalyst2";
     private static final String SUPERVISOR = "amlsupervisor1";
+    private static final String AUDITOR = "auditor1";
     /** On the synthetic OFAC list in aml-monitor's image; no real person. */
     private static final String LISTED_NAME = "Kerem Ali Yaptirimoglu";
 
@@ -47,7 +48,9 @@ class AmlCaseBrowserE2EIT {
         BrowserTestRun run = environment.runBrowserTests("aml-case", Map.of(
                 "ANALYST_USERNAME", ANALYST,
                 "SUPERVISOR_USERNAME", SUPERVISOR,
+                "AUDITOR_USERNAME", AUDITOR,
                 "STAFF_PASSWORD", environment.passwordOf(ANALYST),
+                "AUDITOR_PASSWORD", environment.passwordOf(AUDITOR),
                 "ALERT_ID", alertId,
                 "TARGET_IBAN", payee.iban()));
 
