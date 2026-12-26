@@ -32,6 +32,21 @@ class JdbcControlRuns implements ControlRuns {
 
     private static final String RUN_ID = "runId";
     private static final String CONTROL_ID = "control_id";
+    private static final String START = "start";
+    /** The runs with their period and how much each found. */
+    private static final String SUMMARIES = """
+            SELECT r.*, p.*, n.*
+            FROM itgc_control_run r
+            LEFT JOIN audit_period_version p ON p.version = r.period_version
+            CROSS JOIN LATERAL (
+                SELECT count(*) FILTER (WHERE NOT f.before_period) AS findings,
+                       count(c.run_id) FILTER (WHERE NOT f.before_period) AS accepted_findings,
+                       count(*) FILTER (WHERE f.before_period) AS findings_before,
+                       count(c.run_id) FILTER (WHERE f.before_period) AS accepted_findings_before
+                FROM itgc_finding f
+                LEFT JOIN itgc_accepted_finding c ON c.run_id = f.run_id AND c.line_number = f.line_number
+                WHERE f.run_id = r.id) n
+            """;
 
     private final JdbcClient jdbc;
     private final JdbcFindings findings;
@@ -127,19 +142,7 @@ class JdbcControlRuns implements ControlRuns {
 
     @Override
     public List<ControlRunSummary> latest(ControlId control, int limit) {
-        return jdbc.sql("""
-                        SELECT r.*, p.*, n.*
-                        FROM itgc_control_run r
-                        LEFT JOIN audit_period_version p ON p.version = r.period_version
-                        CROSS JOIN LATERAL (
-                            SELECT count(*) FILTER (WHERE NOT f.before_period) AS findings,
-                                   count(c.run_id) FILTER (WHERE NOT f.before_period) AS accepted_findings,
-                                   count(*) FILTER (WHERE f.before_period) AS findings_before,
-                                   count(c.run_id) FILTER (WHERE f.before_period) AS accepted_findings_before
-                            FROM itgc_finding f
-                            LEFT JOIN itgc_accepted_finding c
-                                   ON c.run_id = f.run_id AND c.line_number = f.line_number
-                            WHERE f.run_id = r.id) n
+        return jdbc.sql(SUMMARIES + """
                         WHERE CAST(:controlId AS VARCHAR) IS NULL OR r.control_id = :controlId
                         ORDER BY r.finished_at DESC, r.id
                         LIMIT :limit""")
@@ -147,6 +150,25 @@ class JdbcControlRuns implements ControlRuns {
                 .param("limit", limit)
                 .query((row, rowNumber) -> summary(row))
                 .list();
+    }
+
+    @Override
+    public List<ControlRunSummary> finishedSince(Instant start) {
+        return jdbc.sql(SUMMARIES + "WHERE r.finished_at >= :start ORDER BY r.finished_at, r.id")
+                .param(START, Timestamp.from(start))
+                .query((row, rowNumber) -> summary(row))
+                .list();
+    }
+
+    @Override
+    public Optional<ControlRun> latestConcluded(ControlId control, Instant start) {
+        return jdbc.sql("""
+                        SELECT id FROM itgc_control_run
+                        WHERE control_id = :controlId AND population_sha256 IS NOT NULL AND finished_at >= :start
+                        ORDER BY finished_at DESC, id LIMIT 1""")
+                .param("controlId", control.value())
+                .param(START, Timestamp.from(start))
+                .query(UUID.class).optional().flatMap(this::find);
     }
 
     @Override

@@ -17,6 +17,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableExcep
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.support.TestRuns;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -163,6 +164,16 @@ class RunControlServiceTest {
         @Override
         public List<ControlRunSummary> latest(ControlId control, int limit) {
             return List.of();
+        }
+
+        @Override
+        public List<ControlRunSummary> finishedSince(Instant start) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<ControlRun> latestConcluded(ControlId control, Instant start) {
+            return Optional.empty();
         }
 
         @Override

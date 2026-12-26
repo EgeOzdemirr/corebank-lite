@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/itgc/itgc-evidence-key-revealed.v1.json",
+  "title": "ItgcEvidenceKeyRevealed v1",
+  "description": "Published to banking.itgc.evidence-key-revealed.v1 each time an auditor is given the key of an ITGC evidence pack's encrypted file, which names people (ADR-0034), in the transaction that reads it. The envelope's actorUserId is who was given it. Partition key: payload.packId. Ids and codes only, never the key.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidenceKeyRevealedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "ItgcEvidenceKeyRevealed"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidenceKeyRevealedPayloadV1",
+      "type": "object",
+      "properties": {
+        "packId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The evidence pack the key opens."
+        },
+        "reasonCode": {
+          "type": "string",
+          "enum": [
+            "AUDIT_SAMPLING"
+          ],
+          "description": "Why it was asked for."
+        },
+        "revealedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it was given."
+        }
+      },
+      "required": [
+        "packId",
+        "reasonCode",
+        "revealedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

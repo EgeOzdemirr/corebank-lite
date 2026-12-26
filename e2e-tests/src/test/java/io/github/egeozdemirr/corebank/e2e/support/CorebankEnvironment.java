@@ -251,6 +251,7 @@ public final class CorebankEnvironment {
     private final String openBankingPiiKeys = "1:" + newKey();
     /** aml-monitor's field encryption and IBAN index keys (ADR-0030), new every run. */
     private final String amlPiiKeys = "1:" + newKey();
+    private final String itgcPiiKeys = "1:" + newKey();
     private final String amlIbanIndexKey = newKey();
     private final String transferIdempotencyHmacKey = newKey();
     private final String redisPassword = newKey();
@@ -407,6 +408,7 @@ public final class CorebankEnvironment {
                 "ITGC_DB_USERNAME", login(ITGC_DATABASE).role(),
                 "ITGC_DB_PASSWORD", login(ITGC_DATABASE).password(),
                 "ITGC_CONTROLS_CLIENT_SECRET", itgcControlsClientSecret,
+                "ITGC_PII_KEYS", itgcPiiKeys,
                 "KEYCLOAK_ADMIN_URI", KEYCLOAK_IN_NETWORK + "/admin/realms/corebank",
                 "GATEWAY_URI", "http://" + GATEWAY + ":" + GATEWAY_HTTP_PORT,
                 "SPRING_APPLICATION_JSON", FAST_CONTROLS));

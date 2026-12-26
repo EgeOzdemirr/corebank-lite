@@ -22,6 +22,7 @@ public final class ItgcClient {
 
     private static final String SOD_MATRIX = "/api/v1/itgc/sod-matrix";
     private static final String CONTROL_RUNS = "/api/v1/itgc/control-runs";
+    public static final String EVIDENCE_PACKS = "/api/v1/itgc/evidence-packs";
     private static final String ACCESS_REVIEWS = "/api/v1/itgc/access-reviews";
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
@@ -72,6 +73,17 @@ public final class ItgcClient {
         return client.post(CorebankEnvironment.GATEWAY,
                 ACCESS_REVIEWS + "/" + reviewId + "/accounts/" + accountId + "/decision",
                 Map.of("verdict", verdict, "reason", ACCESS_REASON), client.bearer(username));
+    }
+
+    /** Makes the evidence pack of the audit period, through the gateway. */
+    public Response makeEvidencePackAs(String username) {
+        return client.post(CorebankEnvironment.GATEWAY, EVIDENCE_PACKS, Map.of(), client.bearer(username));
+    }
+
+    /** Asks for the key of a pack's encrypted file, for the auditors' reason. */
+    public Response evidenceKeyAs(String username, String packId) {
+        return client.post(CorebankEnvironment.GATEWAY, EVIDENCE_PACKS + "/" + packId + "/key-reveals",
+                Map.of("reasonCode", "AUDIT_SAMPLING"), client.bearer(username));
     }
 
     /** A path behind the gateway, read with itgc-controls' own token. */

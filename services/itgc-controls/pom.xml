@@ -105,6 +105,16 @@
             <groupId>net.javacrumbs.shedlock</groupId>
             <artifactId>shedlock-provider-jdbc-template</artifactId>
         </dependency>
+        <!-- The evidence pack of the audit period (ADR-0034), and the encryption of its key (ADR-0014). -->
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>evidence</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>crypto</artifactId>
+        </dependency>
         <!-- The service's own database, the only place it writes to (ADR-0033); JDBC only, no JPA. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/itgc/itgc-evidence-key-destroyed.v1.json",
+  "title": "ItgcEvidenceKeyDestroyed v1",
+  "description": "Published to banking.itgc.evidence-key-destroyed.v1 when the key of an ITGC evidence pack's encrypted file is destroyed, 8 years after the pack was made (ADR-0034), in the same transaction: from then on nobody can read that file in any copy of the pack, whose digest stays valid. The envelope's actorUserId is system:itgc-pack-retention. Partition key: payload.packId. Ids and times only.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidenceKeyDestroyedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "ItgcEvidenceKeyDestroyed"
+        },
+        "schemaVersion": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidenceKeyDestroyedPayloadV1",
+      "type": "object",
+      "properties": {
+        "packId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The evidence pack the key belonged to."
+        },
+        "packGeneratedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the pack was made: the retention period starts here."
+        },
+        "destroyedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the key was destroyed."
+        }
+      },
+      "required": [
+        "packId",
+        "packGeneratedAt",
+        "destroyedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "payload"
+  ],
+  "unevaluatedProperties": false
+}

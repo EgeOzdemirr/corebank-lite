@@ -41,6 +41,12 @@ import io.github.egeozdemirr.corebank.contracts.events.itgc.AccessReviewChangedP
 import io.github.egeozdemirr.corebank.contracts.events.itgc.AccessReviewChangedV1;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcControlRunCompletedV1;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidenceKeyDestroyedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidenceKeyDestroyedV1;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidenceKeyRevealedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidenceKeyRevealedV1;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidencePackGeneratedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.itgc.ItgcEvidencePackGeneratedV1;
 import io.github.egeozdemirr.corebank.contracts.events.itgc.UnavailableTestV1;
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.payments.PaymentClosedV1;
@@ -493,6 +499,44 @@ class EventSchemaConformanceTest {
                 .withPayload(new AccessReviewChangedPayloadV1().withReviewId(reviewId)
                         .withStep(AccessReviewChangedPayloadV1.Step.OPENED)
                         .withStatus(AccessReviewChangedPayloadV1.Status.OPEN).withAccountCount(11).withDecidedCount(0));
+    }
+
+    /** A pack without a usable digest cannot be checked later, so its event is refused. */
+    @Test
+    void itgcEvidenceEvents_conformToTheirSchemas_andAPackNeedsItsDigest() {
+        UUID packId = UUID.randomUUID();
+        Instant madeAt = Instant.parse("2026-12-26T06:00:00Z");
+        ItgcEvidencePackGeneratedV1 generated = packGenerated(packId, madeAt);
+        ItgcEvidenceKeyRevealedV1 revealed = new ItgcEvidenceKeyRevealedV1().withEventId(UUID.randomUUID())
+                .withEventType("ItgcEvidenceKeyRevealed").withSchemaVersion(1).withOccurredAt(madeAt)
+                .withCorrelationId(packId.toString()).withActorUserId("a1000000-0000-4000-8000-000000000007")
+                .withPayload(new ItgcEvidenceKeyRevealedPayloadV1().withPackId(packId).withRevealedAt(madeAt)
+                        .withReasonCode(ItgcEvidenceKeyRevealedPayloadV1.ReasonCode.AUDIT_SAMPLING));
+        ItgcEvidenceKeyDestroyedV1 destroyed = new ItgcEvidenceKeyDestroyedV1().withEventId(UUID.randomUUID())
+                .withEventType("ItgcEvidenceKeyDestroyed").withSchemaVersion(1).withOccurredAt(madeAt)
+                .withCorrelationId(packId.toString()).withActorUserId("system:itgc-pack-retention")
+                .withPayload(new ItgcEvidenceKeyDestroyedPayloadV1().withPackId(packId)
+                        .withPackGeneratedAt(madeAt).withDestroyedAt(madeAt));
+
+        assertThat(validator.validate(EventCatalog.ITGC_EVIDENCE_PACK_GENERATED_V1,
+                jsonMapper.writeValueAsString(generated))).isEmpty();
+        assertThat(validator.validate(EventCatalog.ITGC_EVIDENCE_KEY_REVEALED_V1,
+                jsonMapper.writeValueAsString(revealed))).isEmpty();
+        assertThat(validator.validate(EventCatalog.ITGC_EVIDENCE_KEY_DESTROYED_V1,
+                jsonMapper.writeValueAsString(destroyed))).isEmpty();
+
+        generated.getPayload().setManifestSha256("not a digest");
+        assertThat(validator.validate(EventCatalog.ITGC_EVIDENCE_PACK_GENERATED_V1,
+                jsonMapper.writeValueAsString(generated))).isNotEmpty();
+    }
+
+    private static ItgcEvidencePackGeneratedV1 packGenerated(UUID packId, Instant madeAt) {
+        return new ItgcEvidencePackGeneratedV1().withEventId(UUID.randomUUID())
+                .withEventType("ItgcEvidencePackGenerated").withSchemaVersion(1).withOccurredAt(madeAt)
+                .withCorrelationId(packId.toString()).withActorUserId("a1000000-0000-4000-8000-000000000012")
+                .withPayload(new ItgcEvidencePackGeneratedPayloadV1().withPackId(packId).withAuditPeriodVersion(1)
+                        .withCoversFrom(Instant.parse("2026-12-08T21:00:00Z")).withManifestSha256("0a".repeat(32))
+                        .withGeneratedAt(madeAt));
     }
 
     @Test

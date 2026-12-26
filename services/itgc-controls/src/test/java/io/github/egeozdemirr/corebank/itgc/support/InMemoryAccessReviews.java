@@ -7,6 +7,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.review.AccessDecision;
 import io.github.egeozdemirr.corebank.itgc.domain.review.AccessReview;
 import io.github.egeozdemirr.corebank.itgc.domain.review.RecommendedRemoval;
 import io.github.egeozdemirr.corebank.itgc.domain.review.StandingApproval;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +51,11 @@ public final class InMemoryAccessReviews implements AccessReviews, AccessReviewE
         return reviews.values().stream().limit(limit).map(review -> new AccessReviewSummary(review.id(),
                 review.openedBy(), review.openedAt(), review.status(), review.accounts().size(),
                 review.decisions().size(), 0)).toList();
+    }
+
+    @Override
+    public List<AccessReview> activeSince(Instant start) {
+        return reviews.values().stream().filter(review -> !review.openedAt().isBefore(start)).toList();
     }
 
     @Override

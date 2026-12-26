@@ -27,6 +27,9 @@ configMapGenerator:
         banking.aml.party-name-refused.v1
         banking.itgc.control-run.v1
         banking.itgc.access-review.v1
+        banking.itgc.evidence-pack-generated.v1
+        banking.itgc.evidence-key-revealed.v1
+        banking.itgc.evidence-key-destroyed.v1
       - COMPACTED_TOPICS=banking.aml.whitelist.v1
       - DEAD_LETTER_TOPICS=banking.dlt.audit-service banking.dlt.notification-service banking.dlt.aml-monitor
         banking.dlt.itgc-controls
