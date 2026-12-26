@@ -64,12 +64,13 @@ Context for AI assistants (and humans) working in this repository.
   runs under ShedLock. Publishes `ConsentGranted` and `ConsentClosed` keyed by the customer through `libs/outbox`.
   Account information (accounts, balances, transactions) for `OB_TPP` checks the consent and asks account-service
   again on every read (`AccountInformationService` over gRPC, `ACCOUNT_LOOKUP` only); IBAN only in the account list,
-  never a name or TCKN; reads are logged and counted with ids only, not audited. Payments (`Idempotency-Key`) need a
-  consent with `PAYMENT_INITIATION` and the customer's authorisation, then become transfers through transfer-service's
-  `PaymentInitiationService` (same token, `PAYMENT_INITIATION`); an unknown outcome stays AUTHORISING until the job
-  asks again. `PaymentInitiated` and `PaymentClosed` (ids only) are keyed by the debtor account. Its only personal
-  data, a payment's payee, is encrypted under `OPEN_BANKING_PII_KEYS` (`libs/crypto`) and erased once the payment is
-  final. JDBC only.
+  never a name or TCKN; every read, answered or refused, is stored as `AccountInformationRead` (ids only, keyed by the
+  consent) before it is answered: no record, no answer. Payments (`Idempotency-Key`) need a consent with
+  `PAYMENT_INITIATION` and the customer's authorisation, then become transfers through transfer-service's
+  `PaymentInitiationService` (same token, `PAYMENT_INITIATION`); an unknown outcome stays AUTHORISING until the job asks
+  again. `PaymentInitiated` and `PaymentClosed` (ids only) are keyed by the debtor account. Its only personal data, a
+  payment's payee, is encrypted under `OPEN_BANKING_PII_KEYS` (`libs/crypto`) and erased once the payment is final. JDBC
+  only.
 - `services/gateway/`: the single entry point (ADR-0015). `services/customer-service/`: a skeleton, not deployed and
   left out of P1 (decision K17); `docs/p4-handover.md` says what that leaves open.
 - `infra/k8s/`: Kustomize manifests (ADR-0027): `base/` holds the services (Deployment, Service, ConfigMap, network

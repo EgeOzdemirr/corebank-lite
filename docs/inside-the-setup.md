@@ -362,8 +362,8 @@ curl -s -X POST localhost:8083/api/v1/open-banking/consents -H "Authorization: B
 - Account information under an authorised consent: the third party reads the accounts (id, IBAN, currency; no name
   or TCKN), a balance and the transactions. Each read checks the consent and asks account-service again that the
   account is still the customer's and open: a closed one answers 409 and leaves the list, the others stay readable.
-  Every read is logged with ids only (`Account information read: ...`) and counted in
-  `corebank_openbanking_reads_total`.
+  Every read, answered or refused, reaches the audit trail as `AccountInformationRead` with ids only, and is counted in
+  `corebank_openbanking_reads_total`; without its record a read is not answered.
 
 ```bash
 curl -s localhost:8083/api/v1/open-banking/consents/<consentId>/accounts -H "Authorization: Bearer $TPP_TOKEN"

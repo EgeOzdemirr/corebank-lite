@@ -689,7 +689,7 @@ article asks for, the sources with their gazette numbers and the requirements kn
 | ITGC-APP-02, closed AML cases | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Covers closures of cases, not dismissed alerts |
 | ITGC-DAT-01, deleted when due and not before | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Covers the monitoring's decision records only. Personal data law (KVKK) is not mapped: its text was not read for this table |
 | Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | A transfer up to the approval threshold needs no second person |
-| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. **13(3) is not met for reads and access rights:** third parties' open banking reads and staff's reads of the trail are log lines without a retention rule, and Keycloak keeps logins, refused logins and changes of rights for 90 days (only the changes of roles ITGC-AR-02 copies into its evidence stay longer). **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
+| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. **13(3) is not met for reads and access rights:** staff's reads of the trail are log lines without a retention rule, and Keycloak keeps logins, refused logins and changes of rights for 90 days (only the changes of roles ITGC-AR-02 copies into its evidence stay longer). **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
 | Field encryption | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Keys have no set lifetime and sit in `.env`, not in a KMS or HSM; Kafka stores its events unencrypted, and HTTP, PostgreSQL and Redis connections between the containers have no TLS |
 | AML rules R01-R04 and R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | Nothing is reported to MASAK: a report draft is simulated, and nothing watches the ten business days of 28(2). No country risk, 15(3)(b) |
 | Sanctions screening (R05) and its whitelist | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | The lists are synthetic and nothing is frozen. No article on a whitelist of false matches was found |
@@ -711,8 +711,7 @@ MASAK's regulations on the compliance programme and on measures, 5549, 6415 and 
 
 - account-service, transfer-service, audit-service, notification-service, open-banking-service and the gateway are
   implemented; customer-service is a skeleton and is not deployed (left out of P1, see the
-  [P4 handover](docs/p4-handover.md)). Account information reads are in the log and a metric, not in the
-  audit trail (ADR-0026).
+  [P4 handover](docs/p4-handover.md)).
 - The limit per client address sees one address for every user behind a NAT, and locally Docker's bridge address
   for every browser, so it is set high: it stops floods, not one heavy user (ADR-0015). In compose only the gateway
   reaches the services; with `compose.debug.yml`, or a service run on the host, they can be called directly without

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/consents/account-information-read.v1.json",
+  "title": "AccountInformationRead v1",
+  "description": "Published to banking.consents.account-information-read.v1 for every read of account information by a third party, answered or refused (ADR-0026): who read which accounts under which consent, for the audit trail. A read is answered only after its event is stored. The envelope's actorUserId is the third party's client id. Partition key: payload.consentId, the one id every read has. Identifiers only: never an IBAN, a name, an amount or anything else the answer held (data minimisation, KVKK).",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.consents.AccountInformationReadV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": { "const": "AccountInformationRead" },
+        "schemaVersion": { "const": 1 }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.consents.AccountInformationReadPayloadV1",
+      "type": "object",
+      "properties": {
+        "consentId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The consent the third party named, the reason it may read. With the outcome CONSENT_NOT_FOUND it is unknown or another third party's."
+        },
+        "tppClientId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "The third party's client id in Keycloak."
+        },
+        "customerId": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "description": "The customer who gave the consent; null only if the third party has no such consent."
+        },
+        "resource": {
+          "type": "string",
+          "enum": ["ACCOUNTS", "BALANCE", "TRANSACTIONS"]
+        },
+        "accountIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "ACCOUNTS: the accounts the answer listed, none if it was refused. BALANCE and TRANSACTIONS: the account asked for, also if it was refused."
+        },
+        "outcome": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+          "description": "SERVED, or the error code the read was refused with, such as CONSENT_NOT_VALID."
+        },
+        "readAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["consentId", "tppClientId", "customerId", "resource", "accountIds", "outcome", "readAt"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "outcome": { "const": "CONSENT_NOT_FOUND" } } },
+          "then": { "properties": { "customerId": { "type": "null" } } },
+          "else": { "properties": { "customerId": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "resource": { "const": "ACCOUNTS" } } },
+          "else": { "properties": { "accountIds": { "minItems": 1, "maxItems": 1 } } }
+        }
+      ]
+    }
+  },
+  "required": ["payload"],
+  "unevaluatedProperties": false
+}

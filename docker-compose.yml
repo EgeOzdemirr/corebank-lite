@@ -238,6 +238,7 @@ services:
         banking.transfers.reversed.v1
         banking.consents.granted.v1
         banking.consents.closed.v1
+        banking.consents.account-information-read.v1
         banking.payments.initiated.v1
         banking.payments.closed.v1
         banking.aml.alerts.v1
