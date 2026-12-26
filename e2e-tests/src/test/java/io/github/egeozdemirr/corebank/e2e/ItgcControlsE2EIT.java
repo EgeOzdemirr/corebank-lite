@@ -240,8 +240,8 @@ class ItgcControlsE2EIT {
 
     /**
      * The accounts seeded to break the rules, by the demo's own script: every finding its list expects is there. Then
-     * the realm loses its logins, as a Keycloak made anew does. The test for unused accounts has no answer any more and
-     * says so, and what it found before is not resolved by that.
+     * the realm loses its logins, as a Keycloak made anew does. The audit trail records the loss. The test for unused
+     * accounts has no answer any more and says so, and what it found before is not resolved by that.
      */
     @Test
     void everySeededViolationIsFound_andLostLoginsResolveNothing() {
@@ -252,6 +252,10 @@ class ItgcControlsE2EIT {
             assertThat(violations.check()).contains("found").doesNotContain("MISSING", "no answer");
 
             violations.forgetLogins();
+            await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(new CorebankClient(ENVIRONMENT)
+                    .auditRecordsOfType("IdentityEventsMissing").body().path("records").valueStream()
+                    .map(record -> record.path("message").path("payload").path("reason").asString()))
+                    .as("the audit trail says that Keycloak lost its events (ADR-0035)").contains("EVENTS_GONE"));
             await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(CLIENT.controlRunAs(REVIEWER,
                     CLIENT.controlRunsAs(REVIEWER, ACCESS).body().path("runs").path(0).path("id").asString())
                     .body().path("unavailableTests").path(0).path("test").asString()).isEqualTo("UNUSED_ACCOUNT"));

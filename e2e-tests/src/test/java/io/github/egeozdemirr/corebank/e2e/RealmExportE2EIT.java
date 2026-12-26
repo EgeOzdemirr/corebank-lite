@@ -16,6 +16,7 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,6 +47,7 @@ class RealmExportE2EIT {
     private static final String INFOSEC_OFFICER = "INFOSEC_OFFICER";
     private static final String ITGC_COLLECTOR = "ITGC_COLLECTOR";
     private static final String ITGC_CONTROLS = "itgc-controls";
+    private static final String AUDIT_SERVICE = "audit-service";
     private static final String REALM_MANAGEMENT = "realm-management";
     private static final String ADMIN_API_SCOPE = "kc-admin-api";
     /**
@@ -56,6 +58,7 @@ class RealmExportE2EIT {
             "transfer-service", Set.of(LEDGER_POSTING),
             "open-banking-service", Set.of(ACCOUNT_LOOKUP, PAYMENT_INITIATION),
             "demo-tpp", Set.of(OB_TPP),
+            AUDIT_SERVICE, Set.of(),
             ITGC_CONTROLS, Set.of(ITGC_COLLECTOR));
 
     /** Every role of the realm except Keycloak's own defaults (default-roles-corebank, offline_access, ...). */
@@ -139,15 +142,19 @@ class RealmExportE2EIT {
         assertThat(rolesByClient).isEqualTo(CLIENT_ROLES);
     }
 
-    /** Whoever tests a system cannot change it (ADR-0033): two rights to read, which only itgc-controls holds. */
+    /**
+     * Whoever tests a system cannot change it (ADR-0033): two rights to read. audit-service holds the one it brings the
+     * realm's events into the audit trail with (ADR-0035), and nobody else holds any.
+     */
     @Test
-    void onlyItgcControlsReadsTheRealm_andItMayChangeNothing() {
+    void onlyItgcControlsAndAuditServiceReadTheRealm_andTheyMayChangeNothing() {
         Map<String, Set<String>> realmRights = list(realm.path("users")).stream()
                 .filter(user -> user.path("clientRoles").has(REALM_MANAGEMENT))
                 .collect(Collectors.toMap(user -> user.path("username").asString(),
                         user -> names(user.path("clientRoles").path(REALM_MANAGEMENT))));
         assertThat(realmRights)
-                .isEqualTo(Map.of("service-account-" + ITGC_CONTROLS, Set.of("view-users", "view-events")));
+                .isEqualTo(Map.of("service-account-" + ITGC_CONTROLS, Set.of("view-users", "view-events"),
+                        "service-account-" + AUDIT_SERVICE, Set.of("view-events")));
 
         JsonNode account = element(realm.path("users"), "serviceAccountClientId", ITGC_CONTROLS);
         assertThat(names(account.path("realmRoles"))).containsExactly(ITGC_COLLECTOR);
@@ -156,18 +163,21 @@ class RealmExportE2EIT {
 
     /** Keycloak's admin API accepts only tokens with this scope; no other client of the file may ask for it. */
     @Test
-    void onlyItgcControlsMayAskForTheAdminApiScope() {
+    void onlyItgcControlsAndAuditServiceMayAskForTheAdminApiScope() {
         assertThat(list(realm.path("clients"))).filteredOn(client ->
                         names(client.path("defaultClientScopes")).contains(ADMIN_API_SCOPE)
                                 || names(client.path("optionalClientScopes")).contains(ADMIN_API_SCOPE))
-                .map(client -> client.path("clientId").asString()).containsExactly(ITGC_CONTROLS);
-        assertThat(names(element(realm.path("clients"), "clientId", ITGC_CONTROLS).path("defaultClientScopes")))
-                .as("only when it asks for it").doesNotContain(ADMIN_API_SCOPE);
+                .map(client -> client.path("clientId").asString())
+                .containsExactlyInAnyOrder(ITGC_CONTROLS, AUDIT_SERVICE);
+        assertThat(list(realm.path("clients"))).allSatisfy(client ->
+                assertThat(names(client.path("defaultClientScopes")))
+                        .as("only when it asks for it").doesNotContain(ADMIN_API_SCOPE));
     }
 
-    @Test
-    void itgcControlsClientOnlyHasAServiceAccount() {
-        JsonNode client = element(realm.path("clients"), "clientId", ITGC_CONTROLS);
+    @ParameterizedTest
+    @ValueSource(strings = {ITGC_CONTROLS, AUDIT_SERVICE})
+    void theClientsThatReadTheRealm_onlyHaveAServiceAccount(String clientId) {
+        JsonNode client = element(realm.path("clients"), "clientId", clientId);
 
         assertThat(client.path("publicClient").asBoolean()).isFalse();
         assertThat(client.path("serviceAccountsEnabled").asBoolean()).isTrue();
@@ -324,6 +334,7 @@ class RealmExportE2EIT {
                 .containsExactlyInAnyOrder("account-service", "transfer-service");
         assertThat(audiencesOf(ITGC_CONTROLS))
                 .containsExactlyInAnyOrder("gateway", "account-service", "audit-service");
+        assertThat(audiencesOf(AUDIT_SERVICE)).as("no service accepts its token").isEmpty();
         assertThat(audiencesOf("demo-tpp")).containsExactlyInAnyOrder("gateway", "open-banking-service");
     }
 

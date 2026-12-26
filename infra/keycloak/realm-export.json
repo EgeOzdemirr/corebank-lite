@@ -485,6 +485,29 @@
       ]
     },
     {
+      "clientId": "audit-service",
+      "name": "audit-service (service account)",
+      "description": "Reads the realm's login and administration events into the audit trail (ADR-0035). It may read nothing else and change nothing, and no service accepts its token.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${AUDIT_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ],
+      "optionalClientScopes": [
+        "kc-admin-api"
+      ]
+    },
+    {
       "clientId": "itgc-controls",
       "name": "itgc-controls (service account)",
       "description": "Reads what the IT general controls test: users, their roles and the admin events in Keycloak, and through the gateway the audit trail's check and the reconciliation runs (ADR-0033). It may change nothing.",
@@ -1223,6 +1246,18 @@
       "clientRoles": {
         "realm-management": [
           "view-users",
+          "view-events"
+        ]
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000105",
+      "username": "service-account-audit-service",
+      "enabled": true,
+      "serviceAccountClientId": "audit-service",
+      "realmRoles": [],
+      "clientRoles": {
+        "realm-management": [
           "view-events"
         ]
       }

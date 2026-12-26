@@ -111,6 +111,25 @@
             <artifactId>security</artifactId>
         </dependency>
 
+        <!-- The job that reads Keycloak's events, with a token of this service's own (ADR-0035), once per cluster
+             (ADR-0008) and monitored (ADR-0018). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>jobs</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-jdbc-template</artifactId>
+        </dependency>
+
         <!-- Validates Keycloak access tokens (ADR-0012). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

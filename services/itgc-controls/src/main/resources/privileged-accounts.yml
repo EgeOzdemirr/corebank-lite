@@ -41,6 +41,11 @@ corebank:
             - realm-management/view-events
             - realm-management/query-users
             - realm-management/query-groups
+        - system: KEYCLOAK
+          account: service-account-audit-service
+          owner: Core banking team
+          justification: brings the realm's login and administration events into the audit trail (ADR-0035)
+          privileges: [realm-management/view-events]
         - system: POSTGRESQL
           account: ${POSTGRES_ADMIN_USERNAME:corebank}
           owner: Head of IT operations

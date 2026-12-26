@@ -522,6 +522,12 @@ public final class CorebankClient {
                 bearer(AUDITOR));
     }
 
+    /** The latest hundred audit records of one event type, newest first. */
+    public Response auditRecordsOfType(String eventType) {
+        return get(CorebankEnvironment.AUDIT_SERVICE, AUDIT_RECORDS + "&size=100&eventType=" + eventType,
+                bearer(AUDITOR));
+    }
+
     /** The latest reads of the audit trail, which are records of it themselves (ADR-0021). */
     public Response readsOfTheAuditTrail() {
         return get(CorebankEnvironment.AUDIT_SERVICE, AUDIT_RECORDS + "&eventType=AuditRecordsRead", bearer(AUDITOR));

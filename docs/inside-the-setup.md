@@ -154,7 +154,9 @@ information security officers who approve the reviewers' access, whose password 
 | `infosecofficer1`, `infosecofficer2` | `INFOSEC_OFFICER` | P4 (ADR-0033); decide on the control reviewers' access; log in with `COREBANK_INFOSEC_USER_PASSWORD`; never also `ITGC_REVIEWER`, `USER_ADMIN` or an AML role |
 
 The synthetic third party provider `demo-tpp` is a confidential client with the role `OB_TPP` and the secret
-`DEMO_TPP_CLIENT_SECRET` (ADR-0026). The client `itgc-controls` (secret
+`DEMO_TPP_CLIENT_SECRET` (ADR-0026). The client `audit-service` (secret
+`AUDIT_SERVICE_CLIENT_SECRET`) reads the realm's login and administration events into the audit trail and nothing else
+(ADR-0035). The client `itgc-controls` (secret
 `ITGC_CONTROLS_CLIENT_SECRET`) holds `ITGC_COLLECTOR`: it reads users, events, the audit chain's check and the reconciliation
 runs, and changes nothing (ADR-0033). account-service, transfer-service, audit-service, open-banking-service, aml-monitor and
 itgc-controls accept only this realm's tokens; the acting user is always the token's
@@ -337,6 +339,10 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
   (`eventType=AuditRecordsRead`: who, why, which filter and page, how many; never content). Send the first answer's
   `upTo` with the next pages, or those reads shift them:
   `curl -s -H "Authorization: Bearer $(token auditor1)" "localhost:8083/audit/records?reason=AUDIT_SAMPLING&correlationId=<id>"`.
+- See who logged in, who was refused and who changed a right (ADR-0035): audit-service brings Keycloak's events into the
+  same list within a minute, as `eventType=IdentityUserEvent` and `eventType=IdentityAdministrationEvent`, with ids and
+  codes only. When Keycloak's container is recreated it loses its events, and the trail says so
+  (`eventType=IdentityEventsMissing`); locally that is normal.
 - Read the nightly reconciliation runs (ADR-0023): `GET /ops/reconciliation-runs` lists them newest first for
   `AUDIT_READ`, in pages, each with `balanced` and its number of imbalances per check, and
   `GET /ops/reconciliation-runs/{runId}` shows every difference found. Locally the job runs at 02:00; set

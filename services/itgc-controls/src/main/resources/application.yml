@@ -99,7 +99,7 @@ corebank:
       page-size: 100
       own-client: itgc-controls
       # Every client with a service account. Keycloak leaves these accounts out of its list of users.
-      service-clients: [transfer-service, open-banking-service, itgc-controls, demo-tpp]
+      service-clients: [transfer-service, open-banking-service, audit-service, itgc-controls, demo-tpp]
       # Realm roles that make an account a privileged one, besides every role of Keycloak's realm-management client.
       privileged-realm-roles: [USER_ADMIN]
       # What Keycloak gives every account.
