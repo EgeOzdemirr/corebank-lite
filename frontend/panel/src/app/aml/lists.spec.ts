@@ -2,7 +2,7 @@ import { AlertsPage } from './alerts-page';
 import { CasesPage } from './cases-page';
 import { CustomerRiskPage } from './customer-risk-page';
 import { DismissalReviewsPage } from './dismissal-reviews-page';
-import { AmlPageTest } from './testing/aml-page-test';
+import { PageTest } from '../testing/page-test';
 import {
   ALERT_ID,
   alertSummary,
@@ -23,7 +23,7 @@ const WHITELIST = '/api/v1/aml/sanctions-whitelist';
 
 describe('AlertsPage', () => {
   it('opens with the undecided alerts and leads to each alert, customer and case', async () => {
-    const page = new AmlPageTest(AlertsPage, ['AML_ANALYST'], {});
+    const page = new PageTest(AlertsPage, ['AML_ANALYST'], {});
     const request = await page.answer(
       ALERTS,
       pageOf(
@@ -40,7 +40,7 @@ describe('AlertsPage', () => {
   });
 
   it('asks for the chosen status, and for undecided alerts when the address names none', async () => {
-    const page = new AmlPageTest(AlertsPage, ['AML_ANALYST'], { status: 'DISMISSED', page: '2' });
+    const page = new PageTest(AlertsPage, ['AML_ANALYST'], { status: 'DISMISSED', page: '2' });
     const request = await page.answer(ALERTS, pageOf());
     expect(request.request.params.get('status')).toBe('DISMISSED');
     expect(request.request.params.get('page')).toBe('2');
@@ -52,7 +52,7 @@ describe('AlertsPage', () => {
   });
 
   it('says why the list cannot be shown', async () => {
-    const page = new AmlPageTest(AlertsPage, ['AML_ANALYST'], {});
+    const page = new PageTest(AlertsPage, ['AML_ANALYST'], {});
     await page.fail(ALERTS, 403);
 
     expect(page.text).toContain('Your roles do not allow this list.');
@@ -64,7 +64,7 @@ describe('CasesPage', () => {
     ['AML_SUPERVISOR', 'PENDING_CLOSURE'],
     ['AML_ANALYST', 'OPEN'],
   ])('opens for %s with the cases that wait for them', async (role, status) => {
-    const page = new AmlPageTest(CasesPage, [role], {});
+    const page = new PageTest(CasesPage, [role], {});
     const request = await page.answer(CASES, pageOf(pendingCase(), amlCase({ customerId: null })));
 
     expect(request.request.params.get('status')).toBe(status);
@@ -74,7 +74,7 @@ describe('CasesPage', () => {
   });
 
   it('shows the chosen status', async () => {
-    const page = new AmlPageTest(CasesPage, ['AML_SUPERVISOR'], { status: 'CLOSED' });
+    const page = new PageTest(CasesPage, ['AML_SUPERVISOR'], { status: 'CLOSED' });
     const request = await page.answer(CASES, pageOf());
     expect(request.request.params.get('status')).toBe('CLOSED');
 
@@ -89,7 +89,7 @@ describe('DismissalReviewsPage', () => {
     ['Uphold', 'UPHELD', 'Dismissal upheld.'],
     ['Overturn', 'OVERTURNED', 'the alert is new again'],
   ])('%s sends the verdict and reads the sample again', async (button, verdict, message) => {
-    const page = new AmlPageTest(DismissalReviewsPage, ['AML_SUPERVISOR'], {});
+    const page = new PageTest(DismissalReviewsPage, ['AML_SUPERVISOR'], {});
     await page.answer(REVIEWS, pageOf({ alert: alertSummary(), dismissal: null }));
 
     await page.click(button);
@@ -134,7 +134,7 @@ describe('WhitelistPage', () => {
     ['PROPOSED', 'Reject', 'rejection'],
     ['APPROVED', 'Revoke', 'revocation'],
   ])('lets a supervisor decide on a %s entry: %s', async (status, button, path) => {
-    const page = new AmlPageTest(WhitelistPage, ['AML_SUPERVISOR'], { status });
+    const page = new PageTest(WhitelistPage, ['AML_SUPERVISOR'], { status });
     await page.answer(WHITELIST, list(entry(status)));
 
     await page.click(button);
@@ -147,7 +147,7 @@ describe('WhitelistPage', () => {
   });
 
   it('shows an analyst the entries that wait, without a decision, and opens a note for a reason', async () => {
-    const page = new AmlPageTest(WhitelistPage, ['AML_ANALYST'], {});
+    const page = new PageTest(WhitelistPage, ['AML_ANALYST'], {});
     const request = await page.answer(WHITELIST, list(entry('PROPOSED')));
     expect(request.request.params.get('status')).toBe('PROPOSED');
     expect(page.buttons()).toEqual(['Open…']);
@@ -165,7 +165,7 @@ describe('CustomerRiskPage', () => {
   const url = `/api/v1/aml/customers/${CUSTOMER_ID}/risk-score`;
 
   it('shows the score with what each alert adds, digit for digit', async () => {
-    const page = new AmlPageTest(CustomerRiskPage, ['AML_ANALYST'], { customerId: CUSTOMER_ID });
+    const page = new PageTest(CustomerRiskPage, ['AML_ANALYST'], { customerId: CUSTOMER_ID });
     await page.answer(url, {
       customerId: CUSTOMER_ID,
       modelVersion: 3,
@@ -192,7 +192,7 @@ describe('CustomerRiskPage', () => {
     [404, 'No score is kept for this customer'],
     [403, 'Your roles do not allow this list.'],
   ])('explains a %i', async (status, message) => {
-    const page = new AmlPageTest(CustomerRiskPage, ['AML_ANALYST'], { customerId: CUSTOMER_ID });
+    const page = new PageTest(CustomerRiskPage, ['AML_ANALYST'], { customerId: CUSTOMER_ID });
     await page.fail(url, status);
 
     expect(page.text).toContain(message);

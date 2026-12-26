@@ -27,6 +27,11 @@ class SodControl implements ItgcControl {
     }
 
     @Override
+    public String title() {
+        return "Roles that must not meet are held apart";
+    }
+
+    @Override
     public Examination examine() {
         return new SodEvaluation(inForce.matrix()).examine(directory.accounts());
     }

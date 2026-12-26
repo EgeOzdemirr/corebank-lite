@@ -1,11 +1,12 @@
 import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { choiceFrom } from '../shared/choice';
 import { describeLoadError, pageNumberFrom, restartListWith } from '../shared/list-page';
 import { Pager } from '../shared/pager';
 import { ALERT_STATUSES, ALERTS_URL, AlertSummary } from './alert';
 import { AlertTable } from './alert-table';
-import { amlListRequest, AmlPage, choiceFrom } from './aml-page';
+import { amlListRequest, AmlPage } from './aml-page';
 
 /** The alert queue (ADR-0032): alerts nobody has decided on first, the one detected first at the top. */
 @Component({

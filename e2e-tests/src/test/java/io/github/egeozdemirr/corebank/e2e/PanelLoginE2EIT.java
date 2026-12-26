@@ -36,7 +36,8 @@ class PanelLoginE2EIT {
         "accountadmin1, ACCOUNT_ADMIN",
         "auditor1, AUDIT_READ",
         "amlanalyst1, AML_ANALYST",
-        "amlsupervisor1, AML_SUPERVISOR"
+        "amlsupervisor1, AML_SUPERVISOR",
+        "itgcreviewer1, ITGC_REVIEWER"
     })
     void staff_getATokenForTheGatewayAndServicesWithTheirOwnStaffRoleOnly(String username, String role) {
         SignIn signIn = panel.signIn(username);
@@ -49,7 +50,7 @@ class PanelLoginE2EIT {
         assertThat(claims.path("azp").asString()).isEqualTo(PanelLogin.CLIENT_ID);
         assertThat(texts(claims.path("aud")))
                 .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service",
-                        "aml-monitor");
+                        "aml-monitor", "itgc-controls");
         assertThat(texts(claims.path("realm_access").path("roles"))).containsExactly(role);
         assertThat(claims.has("name") || claims.has("email") || claims.has("customer_id")).isFalse();
     }
@@ -71,6 +72,15 @@ class PanelLoginE2EIT {
         TokenAnswer token = panel.redeem(panel.signIn(username));
 
         assertThat(new CorebankClient(environment).newAlertsWith(token.accessToken()).status()).isEqualTo(status);
+    }
+
+    /** The panel's control reports: the token names itgc-controls (ADR-0033). */
+    @ParameterizedTest
+    @CsvSource({"itgcreviewer1, 200", "auditor1, 200", "amlanalyst1, 403"})
+    void panelToken_readsTheControlsForTheReviewerAndAuditorsOnly(String username, int status) {
+        TokenAnswer token = panel.redeem(panel.signIn(username));
+
+        assertThat(new CorebankClient(environment).controlsWith(token.accessToken()).status()).isEqualTo(status);
     }
 
     @Test

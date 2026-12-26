@@ -24,6 +24,11 @@ class AuditTrailControl implements ItgcControl {
     }
 
     @Override
+    public String title() {
+        return "The audit trail holds";
+    }
+
+    @Override
     public Examination examine() {
         return chain.verify().examine();
     }

@@ -91,7 +91,7 @@ class RealmExportE2EIT {
     /** The roles that have work in the management panel (ADR-0020); USER_ADMIN works in Keycloak's console. */
     private static final Set<String> PANEL_ROLES =
             Set.of(TRANSFER_APPROVE, TRANSFER_REVERSE, ACCOUNT_ADMIN, AUDIT_READ,
-                    AML_ANALYST, AML_SUPERVISOR);
+                    AML_ANALYST, AML_SUPERVISOR, ITGC_REVIEWER);
     private static final String PANEL_CLIENT = "corebank-panel";
     private static final String PANEL_PLACEHOLDER = "${COREBANK_PANEL_URL}";
 
@@ -318,7 +318,7 @@ class RealmExportE2EIT {
                 "transfer-service", "audit-service", "open-banking-service", "aml-monitor", ITGC_CONTROLS);
         assertThat(audiencesOf(PANEL_CLIENT))
                 .containsExactlyInAnyOrder("gateway", "account-service", "transfer-service", "audit-service",
-                        "aml-monitor");
+                        "aml-monitor", ITGC_CONTROLS);
         assertThat(audiencesOf("transfer-service")).containsExactly("account-service");
         assertThat(audiencesOf("open-banking-service"))
                 .containsExactlyInAnyOrder("account-service", "transfer-service");

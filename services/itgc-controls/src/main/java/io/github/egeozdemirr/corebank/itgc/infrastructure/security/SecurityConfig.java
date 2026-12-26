@@ -22,6 +22,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     static final String SOD_MATRIX = "/api/v1/itgc/sod-matrix";
+    static final String CONTROLS = "/api/v1/itgc/controls";
     static final String CONTROL_RUNS = "/api/v1/itgc/control-runs";
     static final String CONTROL_RUN = "/api/v1/itgc/control-runs/{id}";
     static final String FINDINGS = "/api/v1/itgc/findings";
@@ -36,7 +37,8 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(HttpMethod.GET, SOD_MATRIX, CONTROL_RUNS, CONTROL_RUN, FINDINGS)
+                        .requestMatchers(HttpMethod.GET, SOD_MATRIX, CONTROLS, CONTROL_RUNS, CONTROL_RUN,
+                                FINDINGS)
                         .hasAnyAuthority(Roles.ITGC_REVIEWER, Roles.AUDIT_READ)
                         .requestMatchers(HttpMethod.GET, ACCESS_REVIEWS, ACCESS_REVIEW)
                         .hasAnyAuthority(Roles.ITGC_REVIEWER, Roles.INFOSEC_OFFICER, Roles.AUDIT_READ)

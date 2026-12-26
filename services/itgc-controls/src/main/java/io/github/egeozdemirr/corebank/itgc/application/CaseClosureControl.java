@@ -30,6 +30,11 @@ class CaseClosureControl implements ItgcControl {
     }
 
     @Override
+    public String title() {
+        return "A second person decided on every case closure";
+    }
+
+    @Override
     public Examination examine() {
         reading.requireReadToTheEnd(EventSource.CASES);
         return CaseClosures.examine(steps.all(), ledger.untested(EventSource.CASES));

@@ -186,6 +186,8 @@ class ItgcControlsE2EIT {
 
         await().atMost(CONTROL_RAN).untilAsserted(
                 () -> assertThat(stateOfFindingAbout(CONFLICTS, login)).isEqualTo("RESOLVED"));
+        assertThat(findings().filter(finding -> login.equals(finding.path("subjectName").asString())))
+                .allSatisfy(finding -> assertThat(finding.path("resolvedAt").isNull()).isFalse());
     }
 
     /** The audit trail holds the verdict, the counts and the job that ran the control, and nobody's id or login. */
@@ -415,6 +417,23 @@ class ItgcControlsE2EIT {
         return findings().filter(finding -> "OPEN".equals(finding.path("state").asString()))
                 .map(finding -> new ExpectedFinding(finding.path("controlId").asString(),
                         finding.path("code").asString(), finding.path("subjectName").asString())).toList();
+    }
+
+    /** Every control is in the report with its continuity; the auditor's first question (ADR-0033). */
+    @Test
+    void theReportSaysHowRegularlyEachControlRan() {
+        await().atMost(CONTROL_RAN).untilAsserted(() -> {
+            List<JsonNode> controls = CLIENT.controlsAs("auditor1").body().path("controls").valueStream().toList();
+            assertThat(controls).extracting(control -> control.path("controlId").asString())
+                    .containsExactly("ITGC-APP-01", "ITGC-APP-02", "ITGC-AR-01", "ITGC-AR-02", "ITGC-CM-01",
+                            "ITGC-DAT-01", "ITGC-OPS-01", "ITGC-OPS-02", "ITGC-SOD-01");
+            assertThat(controls).allSatisfy(control -> {
+                assertThat(control.path("title").asString()).isNotBlank();
+                assertThat(control.path("expectedIntervalSeconds").asLong()).isPositive();
+                assertThat(control.at("/continuity/runs").asInt()).isPositive();
+                assertThat(control.at("/continuity/longestPause/seconds").isNumber()).isTrue();
+            });
+        });
     }
 
     /** No staff reads the user directory; only the service's client does (K12). */

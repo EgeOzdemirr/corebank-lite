@@ -11,6 +11,9 @@ public interface ItgcControl {
 
     ControlDefinition definition();
 
+    /** What holds when the control is effective, in a few words for its report. */
+    String title();
+
     /**
      * Reads the source and tests its whole population.
      *

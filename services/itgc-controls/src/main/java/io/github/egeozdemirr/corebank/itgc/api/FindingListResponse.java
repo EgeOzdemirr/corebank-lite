@@ -14,12 +14,13 @@ record FindingListResponse(List<Tracked> findings) {
 
     record Tracked(String controlId, String code, String subjectId, String subjectName, String matter,
                    FindingState state, boolean beforePeriod, String riskAcceptanceId, Instant firstFoundAt,
-                   Instant lastFoundAt) {
+                   Instant lastFoundAt, Instant resolvedAt) {
 
         static Tracked from(TrackedFinding tracked) {
             return new Tracked(tracked.control().value(), tracked.finding().code(), tracked.finding().subject().id(),
                     tracked.finding().subject().name(), tracked.finding().matter(), tracked.state(),
-                    tracked.beforePeriod(), tracked.riskAcceptanceId(), tracked.firstFoundAt(), tracked.lastFoundAt());
+                    tracked.beforePeriod(), tracked.riskAcceptanceId(), tracked.firstFoundAt(), tracked.lastFoundAt(),
+                    tracked.resolvedAt());
         }
     }
 }

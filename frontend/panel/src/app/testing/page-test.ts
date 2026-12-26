@@ -7,10 +7,10 @@ import {
 import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { FakeKeycloak } from '../../auth/testing/fake-keycloak';
+import { FakeKeycloak } from '../auth/testing/fake-keycloak';
 
-/** An AML page with fake services: opened with its inputs, read by its text, used through its buttons. */
-export class AmlPageTest<T> {
+/** A page with fake services: opened with its inputs, read by its text, used through its buttons. */
+export class PageTest<T> {
   readonly http: HttpTestingController;
   readonly fixture: ComponentFixture<T>;
   readonly router: Router;

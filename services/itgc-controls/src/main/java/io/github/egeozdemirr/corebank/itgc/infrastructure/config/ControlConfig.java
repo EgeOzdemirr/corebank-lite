@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.itgc.infrastructure.config;
 
+import io.github.egeozdemirr.corebank.itgc.application.RunSchedule;
 import io.github.egeozdemirr.corebank.itgc.application.SampleSeeds;
 import io.github.egeozdemirr.corebank.itgc.application.SamplingPolicy;
 import java.security.SecureRandom;
@@ -19,6 +20,11 @@ class ControlConfig {
     @Bean
     SamplingPolicy samplingPolicy(ControlProperties properties) {
         return new SamplingPolicy(properties.sampleSize());
+    }
+
+    @Bean
+    RunSchedule runSchedule(ControlProperties properties) {
+        return new RunSchedule(properties.interval());
     }
 
     @Bean

@@ -68,6 +68,25 @@ export const CUSTOMER_RISK_PAGE: PanelPage = {
   roles: ['AML_ANALYST', 'AML_SUPERVISOR'],
 };
 
+/** The control reports (ADR-0033), read only; the reviewer and auditors see the same. */
+export const CONTROLS_PAGE: PanelPage = {
+  path: 'itgc-controls',
+  label: 'Controls',
+  roles: ['ITGC_REVIEWER', 'AUDIT_READ'],
+};
+export const CONTROL_FINDINGS_PAGE: PanelPage = {
+  path: 'itgc-findings',
+  label: 'Control findings',
+  roles: ['ITGC_REVIEWER', 'AUDIT_READ'],
+};
+
+/** Reached from a control, not from the menu: it needs a run. */
+export const CONTROL_RUN_PAGE: PanelPage = {
+  path: 'itgc-runs',
+  label: 'Control run',
+  roles: ['ITGC_REVIEWER', 'AUDIT_READ'],
+};
+
 export const PANEL_PAGES: readonly PanelPage[] = [
   ACCOUNTS_PAGE,
   TRANSFERS_PAGE,
@@ -78,6 +97,8 @@ export const PANEL_PAGES: readonly PanelPage[] = [
   CASES_PAGE,
   DISMISSAL_REVIEWS_PAGE,
   WHITELIST_PAGE,
+  CONTROLS_PAGE,
+  CONTROL_FINDINGS_PAGE,
 ];
 
 export function pagesFor(grantedRoles: readonly string[]): PanelPage[] {

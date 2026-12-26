@@ -58,6 +58,11 @@ class AccessControl implements ItgcControl {
     }
 
     @Override
+    public String title() {
+        return "Every account belongs to somebody who needs it";
+    }
+
+    @Override
     public Examination examine() {
         List<PersonAccount> people = directory.people();
         return new AccessEvaluation(roster, titleRoles).examine(people, useOf(people)).and(notRemoved(people))

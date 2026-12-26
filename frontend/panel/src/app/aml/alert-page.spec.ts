@@ -1,6 +1,6 @@
 import { Alert } from './alert';
 import { AlertPage } from './alert-page';
-import { AmlPageTest } from './testing/aml-page-test';
+import { PageTest } from '../testing/page-test';
 import {
   alert,
   ALERT_ID,
@@ -15,8 +15,8 @@ import {
 const URL = `/api/v1/aml/alerts/${ALERT_ID}`;
 const IN_CASE = alert({ summary: alertSummary({ status: 'IN_CASE', caseId: CASE_ID }) });
 
-async function open(roles: string[], shown: Alert): Promise<AmlPageTest<AlertPage>> {
-  const page = new AmlPageTest(AlertPage, roles, { alertId: ALERT_ID });
+async function open(roles: string[], shown: Alert): Promise<PageTest<AlertPage>> {
+  const page = new PageTest(AlertPage, roles, { alertId: ALERT_ID });
   await page.answer(URL, shown);
   return page;
 }
@@ -170,7 +170,7 @@ describe('AlertPage', () => {
   });
 
   it('says when there is no such alert', async () => {
-    const page = new AmlPageTest(AlertPage, ['AML_ANALYST'], { alertId: ALERT_ID });
+    const page = new PageTest(AlertPage, ['AML_ANALYST'], { alertId: ALERT_ID });
     await page.fail(URL, 404);
 
     expect(page.text).toContain('Nothing was found at this address.');

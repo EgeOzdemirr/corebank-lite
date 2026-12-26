@@ -40,7 +40,7 @@ class ControlRunController {
         return ControlRunResponse.from(queries.get(id));
     }
 
-    /** Every finding followed from run to run, the open ones first. */
+    /** Every finding followed from run to run until it was resolved, the open ones first. */
     @GetMapping("/findings")
     FindingListResponse findings() {
         return FindingListResponse.from(queries.trackedFindings());

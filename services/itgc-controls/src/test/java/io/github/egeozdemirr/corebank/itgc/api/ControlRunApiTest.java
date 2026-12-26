@@ -65,7 +65,7 @@ class ControlRunApiTest {
         given(queries.get(withoutSource.id())).willReturn(withoutSource);
         given(queries.trackedFindings()).willReturn(List.of(new TrackedFinding(TestRuns.SOD, TestRuns.conflict(1),
                 FindingState.RISK_ACCEPTED, true, TestRuns.ACCEPTANCE, TestRuns.FINISHED_AT,
-                TestRuns.FINISHED_AT)));
+                TestRuns.FINISHED_AT, null)));
     }
 
     @ParameterizedTest
@@ -145,7 +145,7 @@ class ControlRunApiTest {
         assertThat(get(FINDINGS, REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
                 {"findings": [{"controlId": "ITGC-SOD-01", "code": "CONFLICTING_ROLES", "subjectName": "login1",
                   "state": "RISK_ACCEPTED", "beforePeriod": true, "riskAcceptanceId": "RA-2026-001",
-                  "firstFoundAt": "2026-12-24T06:00:03Z"}]}""");
+                  "firstFoundAt": "2026-12-24T06:00:03Z", "resolvedAt": null}]}""");
     }
 
     @Test

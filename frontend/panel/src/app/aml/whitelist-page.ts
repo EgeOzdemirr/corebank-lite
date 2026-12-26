@@ -2,14 +2,16 @@ import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { choiceFrom } from '../shared/choice';
 import { ActionResult } from '../shared/action-error';
 import { ActionNotice } from '../shared/action-notice';
 import { ConfirmButton } from '../shared/confirm-button';
 import { describeLoadError, pageNumberFrom, restartListWith } from '../shared/list-page';
 import { Pager } from '../shared/pager';
+import { shortId } from '../shared/short-id';
 import { REVEAL_REASONS } from './alert';
 import { AmlActions } from './aml-actions';
-import { amlListRequest, choiceFrom, shortId } from './aml-page';
+import { amlListRequest } from './aml-page';
 import { AmlStaff } from './aml-staff';
 import { ReasonForm, ReasonFormValues } from './reason-form';
 import {

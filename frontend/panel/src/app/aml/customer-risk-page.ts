@@ -3,7 +3,7 @@ import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { describeLoadError } from '../shared/list-page';
-import { shortId } from './aml-page';
+import { shortId } from '../shared/short-id';
 import { RiskScore, riskScoreUrl } from './risk-score';
 
 const NOT_FOUND = 404;

@@ -85,13 +85,15 @@ Context for AI assistants (and humans) working in this repository.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
   which forwards `/api/` and `/audit/` to the gateway (ADR-0020, ADR-0022). npm, not Maven; Node >= 24.15.
   Its AML pages (`src/app/aml`, ADR-0032) keep opened parties and notes in the page only, never in storage or an address.
+  Its control reports (`src/app/itgc`, ADR-0033) only read. A new panel role goes into `staff-role.ts`, and in the realm
+  into the panel's scope mapping and its login flow.
 - P4 (ADR-0028), added step by step: `services/aml-monitor/` (transaction monitoring: Kafka Streams detection, a
   plain consumer that stores alerts under ADR-0010, sanctions screening, risk score, cases; HTTP 8085, management
   8096, database `corebank_aml`, JDBC only), `services/itgc-controls/` (IT general controls, below; HTTP 8086, management 8097,
   database `corebank_itgc`, JDBC only; a control is an `ItgcControl` that names what it judges by and tests its whole
   population, and `RunControlService` does the rest: sample by recorded seed, append-only run and findings, the event
   `ItgcControlRunCompleted`; whatever cannot be read, or might be hidden, is `SOURCE_UNAVAILABLE`, never clean, also
-  for a single test (`UnavailableTest`); a finding's state is derived, never stored; a new client with a service account goes into
+  for a single test (`UnavailableTest`); a finding's state, its resolution and a control's continuity (missed runs, longest pause) are derived, never stored; a new client with a service account goes into
   `corebank.itgc.keycloak.service-clients`) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
   without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
   same for the same seed, and nothing in it reads the clock (ArchUnit)). aml-monitor
@@ -312,7 +314,7 @@ infrastructure (implements application ports)
   `-DskipE2ETests` skips the end-to-end tests) and in two CI jobs with a 20-minute limit
   each: "End-to-end tests (transaction monitoring)" runs the classes tagged `@Tag("aml")`, "End-to-end tests" all
   others; tag every new AML class. The panel's browser tests are Playwright in `e2e-tests/browser`, run by
-  `PanelBrowserE2EIT` and `AmlCaseBrowserE2EIT` in the Playwright image; keep that image's version equal to
+  `PanelBrowserE2EIT`, `AmlCaseBrowserE2EIT` and `ItgcReportBrowserE2EIT` in the Playwright image; keep that image's version equal to
   `@playwright/test`. A test that closes a case uses a customer of its own (`ScreenedPayee`): a closure waits for every
   alert of the customer.
   A test that approves a transfer it requested, or counts on a daily limit, calls

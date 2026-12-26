@@ -225,11 +225,12 @@ may open notes, for the reason `AUDIT_SAMPLING` only; every other role gets 403,
 service with a token.
 
 The ITGC API of `itgc-controls` is routed under `/api/v1/itgc/**` and checks tokens that name `itgc-controls` in their
-audience (the command-line client's do). So far it serves, for `ITGC_REVIEWER` and `AUDIT_READ`:
-`GET /api/v1/itgc/sod-matrix`, `GET /api/v1/itgc/control-runs` (the latest runs, `?control=` for one control),
+audience (the command-line client's and the panel's do). So far it serves, for `ITGC_REVIEWER` and `AUDIT_READ`:
+`GET /api/v1/itgc/sod-matrix`, `GET /api/v1/itgc/controls` (every control with its latest run and how regularly it ran in
+the audit period: expected interval, runs, runs without a verdict, missed runs, longest pause), `GET /api/v1/itgc/control-runs` (the latest runs, `?control=` for one control),
 `GET /api/v1/itgc/control-runs/{id}` (one run with its audit period, its findings, those from before it under `beforePeriod`, the auditor's sample and, for ITGC-AR-02, every privileged account and
 recent role change) and `GET /api/v1/itgc/findings`
-(every finding, `OPEN`, `RISK_ACCEPTED` or `RESOLVED`; an accepted one names its risk acceptance, one from before the audit period says `beforePeriod`). Access reviews are under `/api/v1/itgc/access-reviews`: the latest ones and
+(every finding, `OPEN`, `RISK_ACCEPTED` or `RESOLVED`; an accepted one names its risk acceptance, one from before the audit period says `beforePeriod`; `firstFoundAt` and `resolvedAt` say how long it took, and one that comes back is a line of its own). Access reviews are under `/api/v1/itgc/access-reviews`: the latest ones and
 `/{id}`, one with its accounts and decisions, for both roles; `POST` on the first opens a review and
 `POST /{id}/accounts/{accountId}/decision` decides on one account, never on one's own access (403 `OWN_ACCESS`).
 `ITGC_REVIEWER` opens reviews and decides on everybody but the reviewers; `INFOSEC_OFFICER` reads the reviews and

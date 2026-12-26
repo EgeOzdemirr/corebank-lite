@@ -55,6 +55,11 @@ class ChangeManagementControl implements ItgcControl {
     }
 
     @Override
+    public String title() {
+        return "Every change on main was approved and tested";
+    }
+
+    @Override
     public Examination examine() {
         List<Change> changes = history.changes();
         Examination examination = withAcceptances(policy.examine(changes, history.protection()), changes);
