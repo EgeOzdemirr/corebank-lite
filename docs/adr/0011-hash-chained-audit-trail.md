@@ -131,7 +131,7 @@ Since reads of the trail are recorded (ADR-0021), not every record comes from Ka
 **`/audit/verify` gets slower as the chain grows.** It reads and hashes every record from the first one, so its time is
 proportional to the length of the chain, and the chain has no end: every business event, every read of customer data by
 third parties (ADR-0026) and every read of the trail adds to it. Today's chain is short enough for the control that calls
-it (ITGC-APP-02) and for the button in the panel. Later it will not be.
+it (ITGC-OPS-02) and for the button in the panel. Later it will not be.
 
 **Option for then: incremental verification from checkpoints.** A full run that found the chain valid stores a checkpoint
 (sequence number, hash, time), and the next run starts from the latest one. Two conditions make it safe:
