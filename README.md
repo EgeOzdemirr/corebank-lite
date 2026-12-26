@@ -19,7 +19,7 @@ designed from the first week for a transaction monitoring component that will li
 
 ![The management panel: a checker approves a large transfer, a reversal is requested and approved by a different checker, and the audit trail is verified](docs/demo/demo.gif)
 
-The GIF (30 seconds) is recorded by `scripts/demo-gif.sh` in a compose project of its own, `corebank-demo`, which
+The GIF (33 seconds) is recorded by `scripts/demo-gif.sh` in a compose project of its own, `corebank-demo`, which
 the script deletes when it ends. Stop your own stack first (`docker compose stop`): Docker's memory does not hold
 both, and the script refuses to start while yours runs.
 

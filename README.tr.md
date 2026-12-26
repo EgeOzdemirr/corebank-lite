@@ -22,7 +22,7 @@ Bu belge İngilizce [README.md](README.md)'nin çevirisidir. ADR'ler ve `docs/` 
 
 ![Yönetim paneli: bir checker büyük bir havaleyi onaylar, bir ters kayıt istenir ve başka bir checker onaylar, denetim izi doğrulanır](docs/demo/demo.gif)
 
-GIF (30 saniye), `scripts/demo-gif.sh` tarafından kendine ait bir compose projesinde, `corebank-demo`'da kaydedilir;
+GIF (33 saniye), `scripts/demo-gif.sh` tarafından kendine ait bir compose projesinde, `corebank-demo`'da kaydedilir;
 script bitince bu projeyi siler. Önce kendi yığınınızı durdurun (`docker compose stop`): Docker'ın belleği ikisini
 birden taşımaz ve sizinki çalışırken script başlamayı reddeder.
 
