@@ -27,14 +27,20 @@ const UNREADABLE: AuditRecord = {
   message: null,
 };
 
-const PAGE: AuditRecordPage = { records: [POSTED, UNREADABLE], page: 0, size: 20, totalRecords: 2 };
+const PAGE: AuditRecordPage = {
+  records: [POSTED, UNREADABLE],
+  page: 0,
+  size: 20,
+  totalRecords: 42,
+  upTo: 42,
+};
 
 describe('AuditPage', () => {
   let fixture: ComponentFixture<AuditPage>;
   let http: HttpTestingController;
   let view: HTMLElement;
 
-  async function open(inputs: Record<string, string> = {}) {
+  async function visit(inputs: Record<string, string> = {}) {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     });
@@ -43,12 +49,31 @@ describe('AuditPage', () => {
     for (const [name, value] of Object.entries(inputs)) {
       fixture.componentRef.setInput(name, value);
     }
-    TestBed.tick();
-    const request = http.expectOne((sent) => sent.url === '/audit/records');
-    request.flush(PAGE);
     await fixture.whenStable();
     view = fixture.nativeElement as HTMLElement;
-    return request.request.params;
+  }
+
+  /** Answers the one read under way and says what it asked for. */
+  async function answerRead(page: AuditRecordPage = PAGE) {
+    TestBed.tick();
+    const read = http.expectOne((sent) => sent.url === '/audit/records');
+    read.flush(page);
+    await fixture.whenStable();
+    return read.request.params;
+  }
+
+  async function open(inputs: Record<string, string> = {}, reason = 'AUDIT_SAMPLING') {
+    await visit(inputs);
+    button('List the records…').click();
+    await fixture.whenStable();
+    const select = view.querySelector('panel-reason-form select') as HTMLSelectElement;
+    select.value = reason;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    view
+      .querySelector('panel-reason-form form')
+      ?.dispatchEvent(new Event('submit', { cancelable: true }));
+    return answerRead();
   }
 
   function button(label: string): HTMLButtonElement {
@@ -73,6 +98,38 @@ describe('AuditPage', () => {
       correlationId: undefined,
       eventType: undefined,
     });
+  });
+
+  it('lists nothing before a reason is chosen, and sends the reason with every page', async () => {
+    await visit();
+    TestBed.tick();
+    http.expectNone((sent) => sent.url === '/audit/records');
+    expect(view.querySelector('table')).toBeNull();
+
+    TestBed.resetTestingModule();
+    const params = await open({}, 'INVESTIGATION');
+
+    expect(params.get('reason')).toBe('INVESTIGATION');
+    expect(view.textContent).toContain('Read for INVESTIGATION');
+  });
+
+  it('cuts the next pages from the list the first page began, and a new filter begins another', async () => {
+    const first = await open();
+    fixture.componentRef.setInput('page', '1');
+    const second = await answerRead({ ...PAGE, page: 1 });
+    fixture.componentRef.setInput('eventType', 'AuditRecordsRead');
+    const filtered = await answerRead({ ...PAGE, page: 1 });
+    fixture.componentRef.setInput('page', undefined);
+    const newest = await answerRead({ ...PAGE, upTo: 45 });
+    fixture.componentRef.setInput('page', '1');
+    const afterNewest = await answerRead({ ...PAGE, page: 1, upTo: 45 });
+
+    expect(first.has('upTo')).toBe(false);
+    expect(second.get('upTo')).toBe('42');
+    expect(filtered.has('upTo')).toBe(false);
+    expect(newest.has('upTo')).toBe(false);
+    expect(afterNewest.get('upTo')).toBe('45');
+    expect(afterNewest.get('reason')).toBe('AUDIT_SAMPLING');
   });
 
   it('shows the masked message as text on request, and says when one cannot be read', async () => {

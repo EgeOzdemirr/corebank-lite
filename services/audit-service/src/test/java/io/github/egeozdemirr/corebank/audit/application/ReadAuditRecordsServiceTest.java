@@ -1,10 +1,15 @@
 package io.github.egeozdemirr.corebank.audit.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReadMessages;
 import io.github.egeozdemirr.corebank.audit.application.port.MaskedMessageReader;
+import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecord;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
+import io.github.egeozdemirr.corebank.audit.domain.trail.EncryptedPayload;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
+import io.github.egeozdemirr.corebank.audit.domain.viewing.ReadReason;
 import io.github.egeozdemirr.corebank.audit.support.FakePayloadEncryptor;
 import io.github.egeozdemirr.corebank.audit.support.InMemoryAuditTrail;
 import io.github.egeozdemirr.corebank.audit.support.TestEvents;
@@ -13,35 +18,34 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 
-@ExtendWith(OutputCaptureExtension.class)
 class ReadAuditRecordsServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-08T10:00:00Z");
-    private static final String READER = "a1000000-0000-4000-8000-000000000008";
+    private static final AuditReader READER = new AuditReader("a1000000-0000-4000-8000-000000000008",
+            ReadReason.AUDIT_SAMPLING, "corr-of-the-read");
     private static final PageQuery FIRST_PAGE = new PageQuery(0, 10);
     /** Stands in for the masking reader: marks what it read, and cannot read a record listed as unreadable. */
     private static final String MASKED = "{\"masked\":true}";
 
     private final InMemoryAuditTrail trail = new InMemoryAuditTrail();
-    private final RecordAuditEventService recorder = new RecordAuditEventService(trail, trail, trail,
-            new FakePayloadEncryptor(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final AuditChainRecorder chain = new AuditChainRecorder(trail, trail, new FakePayloadEncryptor(), clock);
+    private final RecordAuditEventService recorder = new RecordAuditEventService(trail, chain, clock);
     private long unreadableSequenceNumber = -1;
     private final MaskedMessageReader messageReader = record ->
             record.sequenceNumber() == unreadableSequenceNumber ? Optional.empty() : Optional.of(MASKED);
-    private final ReadAuditRecordsService service = new ReadAuditRecordsService(trail, messageReader);
+    private final ReadAuditRecordsService service = serviceWriting((envelope, read) -> read.toString());
 
     @Test
     void records_areListedNewestFirstWithTheirMaskedMessage() {
         UUID first = record(EventCatalog.TRANSFER_REQUESTED_V1, "corr-1");
         UUID second = record(EventCatalog.TRANSFER_POSTED_V1, "corr-1");
 
-        PageResult<AuditRecordView> page = service.read(AuditRecordFilter.EVERY_RECORD, FIRST_PAGE, READER);
+        PageResult<AuditRecordView> page = read(AuditRecordFilter.EVERY_RECORD, FIRST_PAGE).page();
 
         assertThat(page.items()).extracting(view -> view.record().envelope().eventId())
                 .containsExactly(second, first);
@@ -55,12 +59,11 @@ class ReadAuditRecordsServiceTest {
         record(EventCatalog.TRANSFER_POSTED_V1, "corr-a");
         record(EventCatalog.TRANSFER_REQUESTED_V1, "corr-b");
 
-        PageResult<AuditRecordView> page = service.read(
-                new AuditRecordFilter("corr-a", EventCatalog.TRANSFER_REQUESTED_V1.eventType()), FIRST_PAGE, READER);
+        PageResult<AuditRecordView> page = read(
+                new AuditRecordFilter("corr-a", EventCatalog.TRANSFER_REQUESTED_V1.eventType()), FIRST_PAGE).page();
 
         assertThat(page.items()).extracting(view -> view.record().envelope().eventId()).containsExactly(requested);
-        assertThat(service.read(new AuditRecordFilter("corr-a", null), FIRST_PAGE, READER).totalItems())
-                .isEqualTo(2);
+        assertThat(read(new AuditRecordFilter("corr-a", null), FIRST_PAGE).page().totalItems()).isEqualTo(2);
     }
 
     @Test
@@ -68,34 +71,81 @@ class ReadAuditRecordsServiceTest {
         record(EventCatalog.TRANSFER_REQUESTED_V1, "corr-1");
         unreadableSequenceNumber = 1;
 
-        AuditRecordView view = service.read(AuditRecordFilter.EVERY_RECORD, FIRST_PAGE, READER).items().getFirst();
+        AuditRecordView view = read(AuditRecordFilter.EVERY_RECORD, FIRST_PAGE).page().items().getFirst();
 
         assertThat(view.maskedMessageIfReadable()).isEmpty();
         assertThat(view.record().sequenceNumber()).isEqualTo(1);
     }
 
+    /** The first page's read is a record itself, and so is whatever happens meanwhile: neither shifts the next page. */
     @Test
-    void paging_reportsTheTotal() {
+    void laterPages_areCutFromTheListTheFirstPageBegan() {
         for (int index = 0; index < 3; index++) {
             record(EventCatalog.TRANSFER_POSTED_V1, "corr-" + index);
         }
 
-        PageResult<AuditRecordView> second = service.read(AuditRecordFilter.EVERY_RECORD, new PageQuery(1, 2), READER);
+        AuditRecordList first = read(AuditRecordFilter.EVERY_RECORD, new PageQuery(0, 2));
+        record(EventCatalog.TRANSFER_POSTED_V1, "corr-meanwhile");
+        AuditRecordList second = service.read(new AuditRecordQuery(AuditRecordFilter.EVERY_RECORD,
+                new PageQuery(1, 2), OptionalLong.of(first.upTo())), READER);
 
-        assertThat(second.items()).extracting(view -> view.record().sequenceNumber()).containsExactly(1L);
-        assertThat(second.totalItems()).isEqualTo(3);
+        assertThat(first.upTo()).isEqualTo(3);
+        assertThat(first.page().items()).extracting(view -> view.record().sequenceNumber()).containsExactly(3L, 2L);
+        assertThat(second.page().items()).extracting(view -> view.record().sequenceNumber()).containsExactly(1L);
+        assertThat(second.page().totalItems()).isEqualTo(3);
+        assertThat(second.upTo()).isEqualTo(3);
     }
 
-    /** One line per read: who, which page and filter, how many; never an IBAN, a name or a message. */
     @Test
-    void everyRead_leavesAnAccessLogLineWithoutContent(CapturedOutput output) {
-        record(EventCatalog.TRANSFER_REQUESTED_V1, "corr-logged");
+    void aListBeyondTheNewestRecord_endsWithIt() {
+        record(EventCatalog.TRANSFER_POSTED_V1, "corr-1");
 
-        service.read(new AuditRecordFilter("corr-logged", null), new PageQuery(0, 5), READER);
+        AuditRecordList list = service.read(new AuditRecordQuery(AuditRecordFilter.EVERY_RECORD, FIRST_PAGE,
+                OptionalLong.of(Long.MAX_VALUE)), READER);
 
-        assertThat(output.getAll()).contains("Audit records read: reader=" + READER
-                + ", page=0, size=5, correlationId=corr-logged, eventType=any, returned=1");
-        assertThat(output.getAll()).doesNotContain(TestEvents.PERSONAL_DATA_MARKER, MASKED);
+        assertThat(list.upTo()).isEqualTo(1);
+    }
+
+    /** Who, why, which filter and page, how many; the message goes into the chain encrypted, like any other. */
+    @Test
+    void everyRead_isARecordOfTheChain() {
+        record(EventCatalog.TRANSFER_REQUESTED_V1, "corr-read");
+
+        read(new AuditRecordFilter("corr-read", null), new PageQuery(0, 5));
+
+        AuditRecord recorded = trail.records().getLast();
+        EventEnvelope envelope = recorded.envelope();
+        assertThat(recorded.sequenceNumber()).isEqualTo(2);
+        assertThat(recorded.hashMatchesContent()).isTrue();
+        assertThat(envelope.eventType()).isEqualTo("AuditRecordsRead");
+        assertThat(envelope.topic()).as("no topic carries it").isEqualTo("local:audit-service");
+        assertThat(envelope.actorUserId()).isEqualTo(READER.userId());
+        assertThat(envelope.correlationId()).isEqualTo("corr-of-the-read");
+        assertThat(envelope.occurredAt()).isEqualTo(NOW);
+        assertThat(FakePayloadEncryptor.decrypt(envelope.eventId(), (EncryptedPayload) recorded.payload()))
+                .isEqualTo(new AuditTrailRead(ReadReason.AUDIT_SAMPLING, new AuditRecordFilter("corr-read", null),
+                        new PageQuery(0, 5), 1, 1, 1).toString());
+    }
+
+    /** No record, no answer: a read the trail would never show must not happen. */
+    @Test
+    void readThatCannotBeRecorded_isNotAnswered() {
+        record(EventCatalog.TRANSFER_REQUESTED_V1, "corr-1");
+        ReadAuditRecordsService failing = serviceWriting((envelope, read) -> {
+            throw new IllegalStateException("not recorded");
+        });
+        AuditRecordQuery query = new AuditRecordQuery(AuditRecordFilter.EVERY_RECORD, FIRST_PAGE,
+                OptionalLong.empty());
+
+        assertThatThrownBy(() -> failing.read(query, READER)).isInstanceOf(IllegalStateException.class);
+    }
+
+    private ReadAuditRecordsService serviceWriting(AuditTrailReadMessages messages) {
+        return new ReadAuditRecordsService(trail, trail, messageReader, messages, chain, clock);
+    }
+
+    private AuditRecordList read(AuditRecordFilter filter, PageQuery page) {
+        return service.read(new AuditRecordQuery(filter, page, OptionalLong.empty()), READER);
     }
 
     private UUID record(EventCatalog definition, String correlationId) {

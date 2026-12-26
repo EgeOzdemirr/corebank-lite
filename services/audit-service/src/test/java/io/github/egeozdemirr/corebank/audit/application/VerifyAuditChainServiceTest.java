@@ -22,8 +22,9 @@ class VerifyAuditChainServiceTest {
     private static final int PAGE_SIZE = 3;
 
     private final InMemoryAuditTrail trail = new InMemoryAuditTrail();
-    private final RecordAuditEventService recorder = new RecordAuditEventService(trail, trail, trail,
-            new FakePayloadEncryptor(), Clock.fixed(Instant.parse("2026-12-04T10:00:00Z"), ZoneOffset.UTC));
+    private final Clock clock = Clock.fixed(Instant.parse("2026-12-04T10:00:00Z"), ZoneOffset.UTC);
+    private final RecordAuditEventService recorder = new RecordAuditEventService(trail,
+            new AuditChainRecorder(trail, trail, new FakePayloadEncryptor(), clock), clock);
     private final VerifyAuditChainService service = new VerifyAuditChainService(trail, PAGE_SIZE);
 
     @Test

@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.audit.application.RecordAuditEventService;
+import io.github.egeozdemirr.corebank.audit.application.VerifyAuditChainService;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
 import io.github.egeozdemirr.corebank.audit.support.KafkaContainerConfiguration;
@@ -15,12 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -32,14 +29,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The audit record list against PostgreSQL (ADR-0021): the optional filters of the query, newest first, the stored
- * ciphertext decrypted and masked, and one access log line per read. Records are found by a correlation id of their
- * own, because the trail is shared with the other tests.
+ * ciphertext decrypted and masked, and the read itself recorded in the chain. Records are found by a correlation id of
+ * their own, because the trail is shared with the other tests.
  */
-// Spring Boot configures trace propagation only while export is on (ADR-0019); only the exporter is off.
-@SpringBootTest(properties = "management.tracing.export.otlp.enabled=false")
-@AutoConfigureTracing
+@SpringBootTest
 @AutoConfigureMockMvc
-@ExtendWith(OutputCaptureExtension.class)
 @Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class, TestTokenConfiguration.class})
 class AuditRecordsIT {
 
@@ -52,15 +46,18 @@ class AuditRecordsIT {
     private RecordAuditEventService recordAuditEventService;
 
     @Autowired
+    private VerifyAuditChainService verifyAuditChainService;
+
+    @Autowired
     private JsonMapper jsonMapper;
 
     @Test
-    void recordsOfACorrelation_areListedNewestFirstWithMaskedMessages(CapturedOutput output) {
+    void recordsOfACorrelation_areListedNewestFirstWithMaskedMessages() {
         String correlationId = "corr-" + UUID.randomUUID();
         UUID requested = record(EventCatalog.TRANSFER_REQUESTED_V1, correlationId);
         UUID posted = record(EventCatalog.TRANSFER_POSTED_V1, correlationId);
 
-        MvcTestResult result = list("?correlationId=" + correlationId);
+        MvcTestResult result = list("?reason=AUDIT_SAMPLING&correlationId=" + correlationId);
 
         assertThat(result).hasStatusOk();
         JsonNode page = jsonMapper.readTree(result.getResponse().getContentAsByteArray());
@@ -72,12 +69,6 @@ class AuditRecordsIT {
         assertThat(newest.get("message").get("payload").get("sourceIban").asString()).isEqualTo("****");
         assertThat(newest.get("message").get("eventId").asString()).isEqualTo(posted.toString());
         assertThat(result).bodyText().doesNotContain(TestEvents.PERSONAL_DATA_MARKER);
-        assertThat(output.getAll()).contains("Audit records read: reader=" + TestTokens.AUDITOR_USER
-                + ", page=0, size=20, correlationId=" + correlationId + ", eventType=any, returned=2")
-                .doesNotContain(TestEvents.PERSONAL_DATA_MARKER)
-                // The reader is named on purpose (ADR-0021); no line carries the events' actors as a field (ADR-0019).
-                .contains("\"ecs\"")
-                .doesNotContain("\"actorUserId\"");
     }
 
     @Test
@@ -87,8 +78,9 @@ class AuditRecordsIT {
         record(EventCatalog.TRANSFER_REQUESTED_V1, correlationId);
         UUID newer = record(EventCatalog.TRANSFER_POSTED_V1, correlationId);
 
-        JsonNode firstPage = read(list("?correlationId=" + correlationId + "&eventType=TransferPosted&size=1"));
-        JsonNode secondPage = read(list("?correlationId=" + correlationId + "&eventType=TransferPosted&size=1&page=1"));
+        String query = "?reason=AUDIT_SAMPLING&correlationId=" + correlationId + "&eventType=TransferPosted&size=1";
+        JsonNode firstPage = read(list(query));
+        JsonNode secondPage = read(list(query + "&page=1"));
 
         assertThat(eventIdsOf(firstPage)).containsExactly(newer);
         assertThat(eventIdsOf(secondPage)).containsExactly(older);
@@ -99,9 +91,33 @@ class AuditRecordsIT {
     void unfilteredList_startsWithTheNewestRecord() {
         UUID newest = record(EventCatalog.ACCOUNT_OPENED_V1, "corr-" + UUID.randomUUID());
 
-        JsonNode page = read(list("?size=1"));
+        JsonNode page = read(list("?reason=AUDIT_SAMPLING&size=1"));
 
         assertThat(eventIdsOf(page)).containsExactly(newest);
+    }
+
+    /** The next page belongs to the list the first one began, though that read is a record of the chain by now. */
+    @Test
+    void readsAreRecorded_andDoNotShiftTheNextPage() {
+        UUID older = record(EventCatalog.ACCOUNT_OPENED_V1, "corr-" + UUID.randomUUID());
+        UUID newer = record(EventCatalog.ACCOUNT_OPENED_V1, "corr-" + UUID.randomUUID());
+
+        JsonNode firstPage = read(list("?reason=INVESTIGATION&size=1"));
+        JsonNode secondPage = read(list("?reason=INVESTIGATION&size=1&page=1&upTo=" + firstPage.get("upTo").asLong()));
+        JsonNode reads = read(list("?reason=INVESTIGATION&eventType=AuditRecordsRead&size=2"));
+
+        assertThat(eventIdsOf(firstPage)).containsExactly(newer);
+        assertThat(eventIdsOf(secondPage)).containsExactly(older);
+        assertThat(secondPage.get("totalRecords")).isEqualTo(firstPage.get("totalRecords"));
+        JsonNode firstRead = reads.get("records").get(1);
+        assertThat(firstRead.get("actorUserId").asString()).isEqualTo(TestTokens.AUDITOR_USER);
+        JsonNode payload = firstRead.get("message").get("payload");
+        assertThat(payload.get("reason").asString()).isEqualTo("INVESTIGATION");
+        assertThat(payload.get("filterEventType").isNull()).isTrue();
+        assertThat(payload.get("upTo")).isEqualTo(firstPage.get("upTo"));
+        assertThat(payload.get("page").asInt()).isZero();
+        assertThat(payload.get("returned").asInt()).isEqualTo(1);
+        assertThat(verifyAuditChainService.verify().isValid()).as("the reads are links like any other").isTrue();
     }
 
     @Test

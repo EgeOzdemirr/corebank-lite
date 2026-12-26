@@ -1,37 +1,61 @@
 package io.github.egeozdemirr.corebank.audit.application;
 
 import io.github.egeozdemirr.corebank.audit.application.port.AuditRecordListing;
+import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReadMessages;
+import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReader;
 import io.github.egeozdemirr.corebank.audit.application.port.MaskedMessageReader;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
+import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
+import java.time.Clock;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Lists audit records for a viewer with their messages masked (ADR-0021). Every read leaves one access log line: who
- * read, which page and filter, and how many records were returned; never a record's content.
+ * Lists audit records for a viewer with their messages masked (ADR-0021). Every read is itself a record of the chain:
+ * who read, why, and which records, never what they said. The list and its record are one transaction, so a read that
+ * cannot be recorded is not answered.
  */
 @Service
 public class ReadAuditRecordsService {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ReadAuditRecordsService.class);
+    static final String EVENT_TYPE = "AuditRecordsRead";
+    /** In place of a topic: this service records its own event, which no topic carries. */
+    static final String SOURCE = "local:audit-service";
+    private static final int SCHEMA_VERSION = 1;
 
+    private final AuditTrailReader trail;
     private final AuditRecordListing listing;
     private final MaskedMessageReader messageReader;
+    private final AuditTrailReadMessages readMessages;
+    private final AuditChainRecorder chain;
+    private final Clock clock;
 
-    public ReadAuditRecordsService(AuditRecordListing listing, MaskedMessageReader messageReader) {
+    public ReadAuditRecordsService(AuditTrailReader trail, AuditRecordListing listing,
+                                   MaskedMessageReader messageReader, AuditTrailReadMessages readMessages,
+                                   AuditChainRecorder chain, Clock clock) {
+        this.trail = trail;
         this.listing = listing;
         this.messageReader = messageReader;
+        this.readMessages = readMessages;
+        this.chain = chain;
+        this.clock = clock;
     }
 
-    /** {@code readerUserId} is the token's subject, recorded in the access log line. */
-    @Transactional(readOnly = true)
-    public PageResult<AuditRecordView> read(AuditRecordFilter filter, PageQuery pageQuery, String readerUserId) {
-        PageResult<AuditRecordView> page = listing.listNewestFirst(filter, pageQuery)
+    @Transactional
+    public AuditRecordList read(AuditRecordQuery query, AuditReader reader) {
+        long newest = trail.readHead().sequenceNumber();
+        long upTo = Math.min(query.upTo().orElse(newest), newest);
+        PageResult<AuditRecordView> page = listing.listNewestFirst(query.filter(), query.page(), upTo)
                 .map(record -> new AuditRecordView(record, messageReader.maskedMessageOf(record).orElse(null)));
-        LOG.info("Audit records read: reader={}, page={}, size={}, correlationId={}, eventType={}, returned={}",
-                readerUserId, pageQuery.page(), pageQuery.size(), filter.correlationIdIfRestricted().orElse("any"),
-                filter.eventTypeIfRestricted().orElse("any"), page.items().size());
-        return page;
+        record(new AuditTrailRead(reader.reason(), query.filter(), query.page(), upTo, page.items().size(),
+                page.totalItems()), reader);
+        return new AuditRecordList(page, upTo);
+    }
+
+    private void record(AuditTrailRead read, AuditReader reader) {
+        EventEnvelope envelope = new EventEnvelope(UUID.randomUUID(), EVENT_TYPE, SCHEMA_VERSION, SOURCE,
+                clock.instant(), reader.correlationId(), reader.userId());
+        chain.append(new AuditedEvent(envelope, readMessages.messageOf(envelope, read)));
     }
 }

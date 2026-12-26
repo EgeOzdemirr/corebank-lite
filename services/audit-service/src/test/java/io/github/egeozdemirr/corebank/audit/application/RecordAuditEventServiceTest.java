@@ -23,8 +23,9 @@ class RecordAuditEventServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-04T10:00:00.000001Z");
 
     private final InMemoryAuditTrail trail = new InMemoryAuditTrail();
-    private final RecordAuditEventService service = new RecordAuditEventService(trail, trail, trail,
-            new FakePayloadEncryptor(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final RecordAuditEventService service = new RecordAuditEventService(trail,
+            new AuditChainRecorder(trail, trail, new FakePayloadEncryptor(), clock), clock);
 
     @Test
     void record_appendsTheEventLinkedToTheChainHead() {

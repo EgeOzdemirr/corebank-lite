@@ -54,7 +54,8 @@ Context for AI assistants (and humans) working in this repository.
   `corebank.transfer.policy.version` names the thresholds and limits in every transfer: changed values need the next
   version, or the service does not start (`transfer_policy_version`).
 - `services/audit-service/`: consumes every catalog topic into an append-only SHA-256 hash chain (ADR-0010, ADR-0011);
-  JDBC only, no JPA.
+  JDBC only, no JPA. `GET /audit/records` needs a `reason` (`ReadReason`, codes only), and every read is a record of the
+  chain in the same transaction (`AuditRecordsRead`, topic `local:audit-service`, ADR-0021); later pages send `upTo`.
 - `services/notification-service/`: consumes the posted, failed and reversed transfer topics and notifies the holders
   through simulated e-mail and SMS senders; masked IBANs only, never a reversal's reason or staff, no address or text
   stored; JDBC only, no HTTP API.

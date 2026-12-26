@@ -19,6 +19,7 @@ import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import tools.jackson.databind.JsonNode;
 
 /**
  * A transfer through the whole system: two accounts opened in account-service, the transfer made in transfer-service
@@ -125,7 +126,7 @@ class TransferAuditNotificationE2EIT {
 
     /**
      * The audit viewer's list through the gateway (ADR-0021): the transfer's records newest first, every message
-     * readable and masked, so no name, TCKN or full IBAN of this run reaches the viewer; one access line per read.
+     * readable and masked, so no name, TCKN or full IBAN of this run reaches the viewer; the read is a record itself.
      */
     @Test
     @Order(4)
@@ -155,8 +156,13 @@ class TransferAuditNotificationE2EIT {
         PERSONAL_DATA.values().forEach(personalData ->
                 assertThat(records.body().toString()).doesNotContain(personalData));
         assertThat(refused.status()).isEqualTo(403);
-        assertThat(environment.logs(CorebankEnvironment.AUDIT_SERVICE))
-                .contains("Audit records read: reader=" + client.auditorId());
+        assertThat(client.readsOfTheAuditTrail().body().get("records").valueStream()).anySatisfy(read -> {
+            assertThat(read.get("actorUserId").asString()).isEqualTo(client.auditorId());
+            JsonNode what = read.get("message").get("payload");
+            assertThat(what.get("filterCorrelationId").asString()).isEqualTo(transfer.correlationId());
+            assertThat(what.get("reason").asString()).isEqualTo("AUDIT_SAMPLING");
+            assertThat(what.get("returned").asInt()).isEqualTo(3);
+        });
     }
 
     /** Only open-banking-service's relayed payments carry the OPEN_BANKING channel (ADR-0026). */

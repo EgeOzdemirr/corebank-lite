@@ -1,12 +1,24 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, httpResource } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { choiceFrom } from '../shared/choice';
 import { describeLoadError, pageNumberFrom, restartListWith } from '../shared/list-page';
 import { Pager } from '../shared/pager';
+import { ReasonForm, ReasonFormValues } from '../shared/reason-form';
 import {
   AUDIT_VERIFY_URL,
+  AuditFilter,
   auditFilterFrom,
   AuditRecordPage,
   auditRecordPageRequest,
@@ -14,6 +26,8 @@ import {
   EVENT_TYPES,
   formatMessage,
   isCorrelationId,
+  READ_REASONS,
+  ReadReason,
 } from './audit-record';
 
 /** Characters of the record hash shown in the list; the full hash is in the title. */
@@ -21,11 +35,12 @@ const SHORT_HASH_LENGTH = 12;
 
 /**
  * The audit trail for auditors (ADR-0011, ADR-0021): newest first, filtered by correlation id or event type, each
- * message as audit-service masks it. Every read leaves an access log line in audit-service; the panel keeps nothing.
+ * message as audit-service masks it. Nothing is listed before a reason is chosen, once per visit to the page: every page
+ * of the list is a record of the trail itself, with the reader and the reason. The panel keeps nothing.
  */
 @Component({
   selector: 'panel-audit-page',
-  imports: [DatePipe, Pager, RouterLink],
+  imports: [DatePipe, Pager, ReasonForm, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Audit trail</h1>
@@ -77,7 +92,17 @@ const SHORT_HASH_LENGTH = 12;
       }
     </form>
 
-    @if (records.error(); as error) {
+    @if (reason(); as chosen) {
+      <p class="reason">Read for {{ chosen }}; every page is recorded with your id.</p>
+    }
+    @if (reason() === undefined) {
+      <panel-reason-form
+        label="List the records"
+        hint="Every page you open is recorded in the audit trail with your id and the reason."
+        [reasons]="readReasons"
+        [action]="startReading"
+      />
+    } @else if (records.error(); as error) {
       <p role="alert">{{ loadError(error) }}</p>
     } @else if (records.value(); as list) {
       @if (list.records.length === 0) {
@@ -164,14 +189,40 @@ export class AuditPage {
     auditFilterFrom(this.correlationId(), this.eventType()),
   );
   private readonly pageNumber = computed(() => pageNumberFrom(this.page()));
-  protected readonly records = httpResource<AuditRecordPage>(() =>
-    auditRecordPageRequest(this.pageNumber(), this.filter()),
-  );
+  protected readonly readReasons = READ_REASONS;
+  protected readonly reason = signal<ReadReason | undefined>(undefined);
+  /** The list the later pages are cut from: what the last first page answered, for the filter it was asked with. */
+  private readonly list = signal<{ filter: AuditFilter; upTo: number } | undefined>(undefined);
+  protected readonly records = httpResource<AuditRecordPage>(() => {
+    const reason = this.reason();
+    return reason === undefined
+      ? undefined
+      : auditRecordPageRequest(this.pageNumber(), this.filter(), reason, this.upToOfList());
+  });
   protected readonly opened = signal<number | undefined>(undefined);
   protected readonly filterError = signal(false);
   protected readonly verifying = signal(false);
   protected readonly verification = signal<ChainVerification | undefined>(undefined);
   protected readonly verificationError = signal<string | undefined>(undefined);
+
+  protected readonly startReading = ({ reason }: ReasonFormValues): Promise<boolean> => {
+    this.reason.set(choiceFrom(READ_REASONS, reason));
+    return Promise.resolve(this.reason() !== undefined);
+  };
+
+  constructor() {
+    effect(() => {
+      if (this.records.hasValue()) {
+        this.list.set({ filter: untracked(this.filter), upTo: this.records.value().upTo });
+      }
+    });
+  }
+
+  /** Nothing on the first page, which starts a new list. Untracked: an answer must not ask for its page again. */
+  private upToOfList(): number | undefined {
+    const list = untracked(this.list);
+    return this.pageNumber() > 0 && list?.filter === this.filter() ? list.upTo : undefined;
+  }
 
   protected toggle(sequenceNumber: number): void {
     this.opened.update((current) => (current === sequenceNumber ? undefined : sequenceNumber));

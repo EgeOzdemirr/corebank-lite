@@ -54,7 +54,8 @@ class JdbcAuditTrail implements AuditTrailWriter, AuditTrailReader, AuditRecordL
     /** A null filter value does not restrict; the casts give PostgreSQL the type of a null parameter. */
     private static final String MATCHING = """
             FROM audit_record
-            WHERE (CAST(:correlationId AS TEXT) IS NULL OR correlation_id = :correlationId)
+            WHERE sequence_number <= :upTo
+              AND (CAST(:correlationId AS TEXT) IS NULL OR correlation_id = :correlationId)
               AND (CAST(:eventType AS TEXT) IS NULL OR event_type = :eventType)
             """;
 
@@ -113,18 +114,20 @@ class JdbcAuditTrail implements AuditTrailWriter, AuditTrailReader, AuditRecordL
     }
 
     @Override
-    public PageResult<AuditRecord> listNewestFirst(AuditRecordFilter filter, PageQuery pageQuery) {
-        List<AuditRecord> records = filtered(jdbcClient.sql(LIST_NEWEST_FIRST), filter)
+    public PageResult<AuditRecord> listNewestFirst(AuditRecordFilter filter, PageQuery pageQuery, long upTo) {
+        List<AuditRecord> records = filtered(jdbcClient.sql(LIST_NEWEST_FIRST), filter, upTo)
                 .param("limit", pageQuery.size())
                 .param("offset", pageQuery.offset())
                 .query((row, rowNumber) -> toRecord(row))
                 .list();
-        long total = filtered(jdbcClient.sql(COUNT), filter).query(Long.class).single();
+        long total = filtered(jdbcClient.sql(COUNT), filter, upTo).query(Long.class).single();
         return new PageResult<>(records, pageQuery.page(), pageQuery.size(), total);
     }
 
-    private static JdbcClient.StatementSpec filtered(JdbcClient.StatementSpec statement, AuditRecordFilter filter) {
-        return statement.param("correlationId", filter.correlationId(), Types.VARCHAR)
+    private static JdbcClient.StatementSpec filtered(JdbcClient.StatementSpec statement, AuditRecordFilter filter,
+                                                     long upTo) {
+        return statement.param("upTo", upTo)
+                .param("correlationId", filter.correlationId(), Types.VARCHAR)
                 .param("eventType", filter.eventType(), Types.VARCHAR);
     }
 

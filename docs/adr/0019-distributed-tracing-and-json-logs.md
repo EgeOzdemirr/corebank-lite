@@ -68,9 +68,9 @@ the text format before.
 **User ids in the other services' logs.** The gateway, audit-service and notification-service put nothing in the
 logging context: none of them writes events, so none needs the actor there, and an exclusion would configure a field
 that never exists. Their lines carry no user id: the gateway's names no user even when it lets a request through
-without a rate limit check, and notification-service's name event and transfer ids only. The one deliberate exception
-is audit-service's access line for reads of the audit trail, which names the reader (`reader=`): who looked at the
-trail is the audit evidence itself (ADR-0021). An ArchUnit rule refuses the logging context (`org.slf4j.MDC`) in those
+without a rate limit check, and notification-service's name event and transfer ids only. Until 2026-12-26
+audit-service's access line for reads of the audit trail was the one exception; who looked at the trail is a record of
+the trail itself now (ADR-0021). An ArchUnit rule refuses the logging context (`org.slf4j.MDC`) in those
 three services, so a future need for it starts with the same exclusion as in account-service and transfer-service. Spring Boot's JSON writer escapes quotes, backslashes and control characters but leaves other
 characters as they are, so the tests that look for a holder's name or TCKN in the output (and the end-to-end check of
 every container's log) still find them if they ever appear.

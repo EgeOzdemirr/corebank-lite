@@ -26,6 +26,7 @@ readonly DIGEST_FORMAT='^[0-9a-f]{64}$'
 readonly AML_CASE=AML_CASE
 readonly ITGC_PERIOD=ITGC_PERIOD
 readonly AUDIT_PAGE_SIZE=100
+readonly AUDIT_REASON=EVIDENCE_VERIFICATION
 
 readonly NOT_OPENED=3
 readonly NOTES=notes
@@ -73,17 +74,19 @@ get() {
 
 # audited_digest: the digest the audit trail holds for the pack. The trail is read newest first.
 audited_digest() {
-  local auditor_token page=0 answer digests
+  local auditor_token page=0 up_to='' answer digests
   # A failure inside $(...) does not end the script by itself.
   auditor_token=$(token auditor1) || exit 1
   [[ "$(get "$auditor_token" /audit/verify | jq --raw-output .status)" == VALID ]] \
     || mismatch "the audit chain is broken, so its digest proves nothing"
   while :; do
-    answer=$(get "$auditor_token" "/audit/records?eventType=$event_type&size=$AUDIT_PAGE_SIZE&page=$page") || exit 1
+    answer=$(get "$auditor_token" "/audit/records?reason=$AUDIT_REASON&eventType=$event_type&size=$AUDIT_PAGE_SIZE&page=$page$up_to") || exit 1
     digests=$(jq --raw-output --arg field "$id_field" --arg id "$pack_id" \
       '.records[].message | select(.payload[$field] == $id) | .payload.manifestSha256' <<<"$answer")
     [[ -z "$digests" ]] || break
     page=$((page + 1))
+    # Every read adds a record, so the next pages name the list the first one began.
+    up_to="&upTo=$(jq .upTo <<<"$answer")"
     ((page * AUDIT_PAGE_SIZE < $(jq .totalRecords <<<"$answer"))) || mismatch "the audit trail has no evidence pack of $subject"
   done
   echo "$digests"

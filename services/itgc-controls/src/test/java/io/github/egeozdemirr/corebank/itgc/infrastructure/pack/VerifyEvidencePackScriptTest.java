@@ -37,6 +37,8 @@ class VerifyEvidencePackScriptTest {
     private static final String PEOPLE = "people";
     private static final int OK = 200;
     private static final int CONFLICT = 409;
+    private static final int LIST_END = 250;
+    private static final String FIRST_PAGE = "{\"records\":[],\"totalRecords\":101,\"upTo\":" + LIST_END + "}";
     private static final String NOT_KEPT = "{\"errorCode\":\"EVIDENCE_KEY_NOT_KEPT\"}";
 
     private final EvidencePack pack = new ZipEvidencePackFormat(JsonMapper.builder().build(), "unknown")
@@ -92,7 +94,8 @@ class VerifyEvidencePackScriptTest {
         assertThat(opened.output()).contains("is the one recorded: " + digest, TestPeriods.LOGIN_IN_ID);
         assertThat(requests).anySatisfy(request -> assertThat(request).contains(
                         "/api/v1/itgc/evidence-packs/" + pack.summary().id() + "/key-reveals", "AUDIT_SAMPLING"))
-                .anySatisfy(request -> assertThat(request).contains("eventType=ItgcEvidencePackGenerated"))
+                .anySatisfy(request -> assertThat(request).contains("eventType=ItgcEvidencePackGenerated",
+                        "reason=EVIDENCE_VERIFICATION"))
                 .noneSatisfy(request -> assertThat(request).contains("amlsupervisor1"));
     }
 
@@ -113,7 +116,10 @@ class VerifyEvidencePackScriptTest {
         assertThat(notes.output()).contains("The pack has no encrypted notes.");
     }
 
-    /** Keycloak, the audit trail and itgc-controls in one: a token, the recorded digest and an answer for the key. */
+    /**
+     * Keycloak, the audit trail and itgc-controls in one: a token, the recorded digest and an answer for the key. The
+     * digest is on the second page, of the list the first page began.
+     */
     private Map<String, String> gateway(int keyStatus, String keyAnswer) throws IOException {
         String trail = "{\"records\":[{\"message\":{\"payload\":{\"packId\":\"%s\",\"manifestSha256\":\"%s\"}}}]}"
                 .formatted(pack.summary().id(), digest);
@@ -122,8 +128,10 @@ class VerifyEvidencePackScriptTest {
             String path = exchange.getRequestURI().toString();
             requests.add(path + " " + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             boolean key = path.endsWith("/key-reveals");
-            String answer = path.startsWith("/audit/records") ? trail
-                    : "{\"access_token\":\"a-token\",\"status\":\"VALID\"}";
+            String answer = "{\"access_token\":\"a-token\",\"status\":\"VALID\"}";
+            if (path.startsWith("/audit/records")) {
+                answer = path.contains("&page=1&upTo=" + LIST_END) ? trail : FIRST_PAGE;
+            }
             byte[] body = (key ? keyAnswer : answer).getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(key ? keyStatus : OK, body.length);
             exchange.getResponseBody().write(body);

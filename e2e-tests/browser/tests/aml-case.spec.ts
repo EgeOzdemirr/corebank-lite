@@ -100,6 +100,11 @@ test('an analyst works a case, a supervisor closes it and an auditor reads the r
   await expect(auditorPage.getByText(CLOSURE_NOTE)).toBeVisible();
   await expect(auditorPage.getByText(targetIban)).toHaveCount(0);
   await auditorPage.getByRole('link', { name: 'Audit trail', exact: true }).click();
+  // The trail lists nothing before a reason is chosen, which is recorded with every page read (ADR-0021).
+  await expect(auditorPage.locator('tbody tr')).toHaveCount(0);
+  await auditorPage.getByRole('button', { name: 'List the records…' }).click();
+  await auditorPage.getByLabel('Reason').selectOption('AUDIT_SAMPLING');
+  await auditorPage.getByRole('button', { name: 'List the records', exact: true }).click();
   await expect(auditorPage.locator('tbody tr').first()).toBeVisible();
   await auditorPage.goBack();
   await expect(auditorPage.getByRole('button', { name: 'Open for AUDIT_SAMPLING' })).toBeVisible();
