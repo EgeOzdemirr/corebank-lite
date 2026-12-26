@@ -54,7 +54,8 @@ class AccountInformationServiceTest {
             new RequestConsentService(recorder, new ConsentRules(Duration.ofMinutes(15), Duration.ofDays(90)), clock);
     private final ConsentAnswerService answers = new ConsentAnswerService(queries, recorder, accounts, clock);
     private final AccountInformationService information =
-            new AccountInformationService(queries, accounts, ledger, reads, clock);
+            new AccountInformationService(queries, accounts, ledger,
+                    new InformationReadRecorder(reads, (resource, outcome) -> { }, clock), clock);
 
     private final AccountId firstAccount = new AccountId(UUID.randomUUID());
     private final AccountId secondAccount = new AccountId(UUID.randomUUID());
@@ -77,7 +78,8 @@ class AccountInformationServiceTest {
         assertThat(listed.getFirst().iban()).isEqualTo(accounts.ibanOf(firstAccount));
         assertThat(listed.getFirst().currency().getCurrencyCode()).isEqualTo("TRY");
         assertThat(reads.recorded()).containsExactly(new Recorded(
-                new InformationRead(TPP, consent, Optional.empty(), InformationResource.ACCOUNTS),
+                new InformationRead(TPP, consent, Optional.of(CUSTOMER), InformationResource.ACCOUNTS,
+                        List.of(firstAccount, secondAccount)),
                 InformationRead.SERVED));
     }
 
@@ -99,6 +101,8 @@ class AccountInformationServiceTest {
                 .containsExactly(InformationRead.SERVED, InformationRead.SERVED);
         assertThat(reads.recorded()).extracting(recorded -> recorded.read().resource())
                 .containsExactly(InformationResource.BALANCE, InformationResource.TRANSACTIONS);
+        assertThat(reads.recorded()).extracting(recorded -> recorded.read().accounts())
+                .containsOnly(List.of(firstAccount));
     }
 
     /**
@@ -117,6 +121,8 @@ class AccountInformationServiceTest {
                 .isInstanceOf(ConsentAccountNotAvailableException.class);
         assertThat(information.accounts(consent, TPP)).extracting(OwnedAccount::id).containsExactly(secondAccount);
         assertThat(information.balance(consent, TPP, secondAccount).balance().value()).isEqualByComparingTo("5.50");
+        assertThat(reads.recorded()).extracting(recorded -> recorded.read().accounts()).containsExactly(
+                List.of(firstAccount), List.of(firstAccount), List.of(secondAccount), List.of(secondAccount));
     }
 
     @Test
@@ -136,7 +142,23 @@ class AccountInformationServiceTest {
 
         assertThatThrownBy(() -> information.accounts(consent, OTHER_TPP))
                 .isInstanceOf(ConsentNotFoundException.class);
-        assertThat(reads.recorded()).extracting(Recorded::outcome).containsExactly("CONSENT_NOT_FOUND");
+        assertThat(reads.recorded()).singleElement().satisfies(recorded -> {
+            assertThat(recorded.outcome()).isEqualTo("CONSENT_NOT_FOUND");
+            assertThat(recorded.read().tpp()).isEqualTo(OTHER_TPP);
+            assertThat(recorded.read().customer()).as("not the third party's to know").isEmpty();
+        });
+    }
+
+    /** No record, no answer: a read the audit trail would never show must not happen (ADR-0026). */
+    @Test
+    void readThatCannotBeRecorded_isNotAnswered() {
+        ConsentId consent = authorised(Set.of(ConsentScope.ACCOUNT_INFORMATION));
+
+        reads.storeNothing();
+
+        assertThatThrownBy(() -> information.accounts(consent, TPP)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> information.balance(consent, TPP, firstAccount))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

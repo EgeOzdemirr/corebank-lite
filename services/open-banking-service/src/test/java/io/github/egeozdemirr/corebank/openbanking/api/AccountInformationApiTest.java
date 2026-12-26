@@ -102,6 +102,19 @@ class AccountInformationApiTest {
         assertThat(transactions.getResponse().getContentAsString()).doesNotContain("iban");
     }
 
+    /** A read the audit trail could not show is answered with an error and none of the data (ADR-0026). */
+    @Test
+    void readThatCannotBeRecorded_answersWithoutTheData() throws UnsupportedEncodingException {
+        String consent = authorisedConsent();
+        reads.storeNothing();
+
+        MvcTestResult balance = tpp(TPP_CONSENTS + "/" + consent + "/accounts/" + firstAccount + "/balance",
+                TestTokens.TPP);
+
+        assertThat(balance).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(balance.getResponse().getContentAsString()).doesNotContain("120.00");
+    }
+
     @Test
     void closedAccount_isRefusedAndUnlisted_whileTheOtherIsStillRead() {
         String consent = authorisedConsent();

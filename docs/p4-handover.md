@@ -69,6 +69,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.transfers.reversed.v1` | `TransferReversed` | source account id | The money moved back by a compensating posting (ADR-0009) |
 | `banking.consents.granted.v1` | `ConsentGranted` | customer id | A customer authorised a third party's consent |
 | `banking.consents.closed.v1` | `ConsentClosed` | customer id | Rejected, revoked or expired |
+| `banking.consents.account-information-read.v1` | `AccountInformationRead` | consent id | A third party read account information, or was refused |
 | `banking.payments.initiated.v1` | `PaymentInitiated` | debtor account id | A payment the customer authorised became a transfer |
 | `banking.payments.closed.v1` | `PaymentClosed` | debtor account id | Rejected, expired or failed before or without a transfer |
 | `banking.aml.alerts.v1` | `AmlAlertRaised` | account id | P4's own: a rule matched (rule version, triggering event ids, facts, score; ids only). An R05 alert also has `sanctionsMatch`: list, list version, entry id, similarity (a name that matches several entries raises one alert for each), and the `groupingKey` shared by all alerts on one account and entry |
@@ -106,7 +107,9 @@ events; P4 has to be back within it or keep its own copy.
 - **Consents** (ADR-0026). `ConsentGranted` names the customer, the third party's client (`tppClientId`), the scopes
   (`ACCOUNT_INFORMATION`, `PAYMENT_INITIATION`), the accounts and `validUntil`. `ConsentClosed` gives the reason
   (`REJECTED`, `REVOKED`, `EXPIRED`) and whether the third party had access until then (`previousStatus`).
-  Account information reads are not events: they are logged and counted with ids only (ADR-0026).
+- **Account information reads** (ADR-0026). `AccountInformationRead` records every read of a third party, answered or
+  refused: consent, customer (null if the third party has no such consent), resource, accounts and `outcome` (`SERVED`
+  or the error code). It is stored before the read is answered.
 - **Payments.** `PaymentInitiated` links the payment to its transfer: `paymentId`, `consentId`, `tppClientId`,
   `customerId`, `debtorAccountId` and **`transferId`**. Everything that follows is a transfer event of that
   `transferId` (approved, posted, failed, reversed). `paymentId` is also the transfer's idempotency key in
@@ -316,5 +319,4 @@ P1's compose stack can feed `aml-monitor` too: `docker compose --profile demo ru
 - **Names and IBANs in Kafka are not encrypted at rest** (ADR-0014).
 - **Transfers flagged for review** (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`, `POSTING_ALREADY_REVERSED`) have a
   table row, a log line and an alarm, but no API and no event.
-- **Account information reads** by third parties are logged and counted, not published or audited (ADR-0026).
 - The rest are in the README's [Known limitations](../README.md#known-limitations).

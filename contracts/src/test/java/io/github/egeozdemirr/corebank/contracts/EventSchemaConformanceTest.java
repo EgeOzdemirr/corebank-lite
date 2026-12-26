@@ -32,6 +32,8 @@ import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
+import io.github.egeozdemirr.corebank.contracts.events.consents.AccountInformationReadPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.consents.AccountInformationReadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentGrantedPayloadV1;
@@ -69,6 +71,7 @@ import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversa
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedV1;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -328,6 +331,37 @@ class EventSchemaConformanceTest {
         ((ObjectNode) tree.get("payload")).put("reason", "DELETED");
 
         assertThat(validator.validate(EventCatalog.CONSENT_CLOSED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
+    void accountInformationRead_generatedDto_conformsToSchema() {
+        assertThat(validate(accountInformationRead(UUID.randomUUID(), "SERVED"))).isEmpty();
+        assertThat(validate(accountInformationRead(null, "CONSENT_NOT_FOUND"))).isEmpty();
+    }
+
+    /** Only a third party without such a consent reads about nobody; every other read names whose data it was. */
+    @Test
+    void accountInformationRead_namesTheCustomerUnlessTheConsentIsUnknown() {
+        assertThat(validate(accountInformationRead(null, "SERVED"))).isNotEmpty();
+        assertThat(validate(accountInformationRead(UUID.randomUUID(), "CONSENT_NOT_FOUND"))).isNotEmpty();
+    }
+
+    @Test
+    void accountInformationRead_ofABalance_namesItsAccount() {
+        AccountInformationReadV1 event = accountInformationRead(UUID.randomUUID(), "CONSENT_NOT_VALID");
+        event.getPayload().setAccountIds(List.of());
+
+        assertThat(validate(event)).isNotEmpty();
+        event.getPayload().setResource(AccountInformationReadPayloadV1.Resource.ACCOUNTS);
+        assertThat(validate(event)).isEmpty();
+    }
+
+    @Test
+    void accountInformationRead_withPersonalData_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(accountInformationRead(UUID.randomUUID(), "SERVED"));
+        ((ObjectNode) tree.get("payload")).put("iban", TARGET_IBAN);
+
+        assertThat(validator.validate(EventCatalog.ACCOUNT_INFORMATION_READ_V1, tree.toString())).isNotEmpty();
     }
 
     @Test
@@ -812,6 +846,28 @@ class EventSchemaConformanceTest {
                         .withAccountIds(List.of(UUID.randomUUID()))
                         .withValidUntil(NOW.plusSeconds(3600))
                         .withGrantedAt(NOW));
+    }
+
+    private Collection<?> validate(AccountInformationReadV1 event) {
+        return validator.validate(EventCatalog.ACCOUNT_INFORMATION_READ_V1, jsonMapper.writeValueAsString(event));
+    }
+
+    private static AccountInformationReadV1 accountInformationRead(UUID customerId, String outcome) {
+        return new AccountInformationReadV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.ACCOUNT_INFORMATION_READ_V1.eventType())
+                .withSchemaVersion(EventCatalog.ACCOUNT_INFORMATION_READ_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("synthetic-tpp")
+                .withPayload(new AccountInformationReadPayloadV1()
+                        .withConsentId(UUID.randomUUID())
+                        .withTppClientId("synthetic-tpp")
+                        .withCustomerId(customerId)
+                        .withResource(AccountInformationReadPayloadV1.Resource.BALANCE)
+                        .withAccountIds(List.of(UUID.randomUUID()))
+                        .withOutcome(outcome)
+                        .withReadAt(NOW));
     }
 
     private static ConsentClosedV1 consentClosed() {

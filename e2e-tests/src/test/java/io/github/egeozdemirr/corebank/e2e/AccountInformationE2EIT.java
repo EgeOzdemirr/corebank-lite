@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
@@ -8,9 +9,11 @@ import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.Databases;
 import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -23,6 +26,7 @@ import tools.jackson.databind.JsonNode;
 class AccountInformationE2EIT {
 
     private static final String HOLDER = "Ada Sentetik Okuma";
+    private static final Duration EVENTUAL = Duration.ofSeconds(60);
 
     private final CorebankEnvironment environment = CorebankEnvironment.get();
     private final CorebankClient client = new CorebankClient(environment);
@@ -66,6 +70,12 @@ class AccountInformationE2EIT {
         Response stillRead = client.consentedBalance(consentId, staying.text("accountId"));
         assertThat(stillRead.status()).isEqualTo(200);
         assertThat(stillRead.body().path("balance").path("amount").asString()).isEqualTo("40.00");
+        // Every read above, the two refused ones included, and nothing of what the answers held.
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(readsInTheAuditTrail(consentId)).hasSize(7));
+        assertThat(readsInTheAuditTrail(consentId))
+                .allSatisfy(read -> assertThat(read.get("actor_user_id")).isEqualTo("demo-tpp"))
+                .extracting(read -> read.get("correlation_id"))
+                .contains(listed.correlationId(), stillRead.correlationId());
     }
 
     @Test
@@ -87,6 +97,11 @@ class AccountInformationE2EIT {
         Response revoked = client.consentedBalance(consentId, account.text("accountId"));
         assertThat(revoked.status()).isEqualTo(403);
         assertThat(revoked.text("errorCode")).isEqualTo("CONSENT_NOT_VALID");
+    }
+
+    private List<Map<String, Object>> readsInTheAuditTrail(String consentId) {
+        return databases.auditRecordsOfConsent(consentId).stream()
+                .filter(row -> "AccountInformationRead".equals(row.get("event_type"))).toList();
     }
 
     private Response openAccount(String openingDeposit) {

@@ -199,19 +199,9 @@ one). Its methods need `ACCOUNT_LOOKUP`, which only open-banking-service has; tr
 not reach them (ADR-0013). A service of its own keeps the posting API apart from the reading one; neither returns the
 holder's name or TCKN.
 
-**The access record: a log line and a counter, not the audit chain.** KVKK asks who read what under which consent.
-Every read, answered or refused, writes one INFO line: third party, consent id, account id (none for the list),
-resource (`ACCOUNTS`, `BALANCE`, `TRANSACTIONS`) and outcome (`SERVED` or the error code), with the request's
-correlation id from the log context; never an IBAN or an amount. The counter `corebank.openbanking.reads` is tagged by
-resource and outcome only. Reads are not written to the audit chain: a third party may poll several accounts many times
-a day, so reads would soon outnumber every other event, while each changes nothing; the chain's single writer and its
-verification (ADR-0010, ADR-0011) would carry that volume for facts no business decision depends on. Grants and
-closings, which do change what a third party may do, are in the chain already.
-
-**The next step for the access record.** If the log's retention is not enough for a regulator's question, reads
-become an event: `banking.openbanking.accessed.v1` with the same ids and no data read, possibly summarised per consent
-and hour, kept by a consumer of its own (or by audit-service on a separate chain) so the hash chain of the business
-events keeps its size.
+**The access record.** KVKK asks who read what under which consent. Until 2026-12-26 every read left one log line and a
+count; since then it is an event in the audit trail (the amendment of that day, below). The counter
+`corebank.openbanking.reads` is tagged by resource and outcome only.
 
 **Known limits.** The checks are made at each request, not held across a page and the next: a page read just before a
 closing is still served. Paging is by offset, so lines posted between two page reads shift the pages.
@@ -349,3 +339,26 @@ standing orders, bulk or future-dated payments, no cancellation after authorisat
 staff process). No third-party registry or eIDAS certificates: a third party is a Keycloak client with `OB_TPP`. The
 transfer of a recovered payment carries the job's correlation id, not the customer's request's.
 
+### 2026-12-26: every read is an event in the audit trail
+
+**Why.** The mapping to BDDK's rules (docs/control-mapping.md) brought up that access to customers' data has to stay on
+record for at least five years (BSY 13(3)), and a log line had no such rule. This replaces the decision of 2026-12-10 to
+keep reads out of the audit chain, because they are many and change nothing.
+
+**The event.** `AccountInformationRead` on `banking.consents.account-information-read.v1`, for every read, answered or
+refused: the third party (also the envelope's actor), the consent, which is the reason it may read, the customer who
+gave it, the resource (`ACCOUNTS`, `BALANCE`, `TRANSACTIONS`), the accounts, and the outcome (`SERVED` or the error
+code). Never an IBAN, a name or an amount. The account list names the accounts it showed. A read under a consent the
+third party does not have names no customer. The key is the consent, the one id every read has.
+
+**No record, no answer.** The event is stored in the outbox after the data was read and before the answer is given. If
+it cannot be stored, the third party gets a 500 and none of the data. The other way round, an answer can be on record
+and lost on its way: the record then says more than happened, never less. The log line is gone; the event replaces it.
+
+**One event per read, not a summary per hour** (the owner's decision). A summary would need a store of its own until the
+hour ends, and could not say which read happened when. The price is a chain that grows with the third parties' polling.
+Their requests are limited at the gateway (ADR-0015), and one chain appended about 2 300 records per second in the
+measurement of ADR-0011.
+
+**Not covered.** Requests refused before the use case are not in the trail: no valid token or role (401, 403), or a
+malformed id or page (400). None of them reads anything.

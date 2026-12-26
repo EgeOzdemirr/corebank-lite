@@ -700,7 +700,7 @@ sayılarıyla kaynaklar ve karşılanmadığı bilinen şartlar [docs/control-ma
 | ITGC-APP-02, kapanan AML vakaları | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Vaka kapanışlarını kapsar, reddedilen alarmları değil |
 | ITGC-DAT-01, zamanı gelince silinir, önce silinmez | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Yalnız işlem izlemenin karar kayıtlarını kapsar. Kişisel veri mevzuatı (KVKK) eşlenmedi: metni bu tablo için okunmadı |
 | Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Onay eşiğine kadar olan havaleler ikinci kişi gerektirmez |
-| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Kayıtlarının sonu yok, yani 13(3)'ün beş yılı onlar için sağlanıyor. **13(3) okumalar ve erişim yetkileri için karşılanmıyor:** üçüncü tarafların açık bankacılık okumaları ve personelin denetim izini okuması, saklama kuralı olmayan log satırları; Keycloak girişleri, reddedilen girişleri ve yetki değişikliklerini 90 gün tutuyor (yalnız ITGC-AR-02'nin kanıtına kopyaladığı rol değişiklikleri daha uzun kalır). **13(4) bugün uygulanmıyor:** madde bankanın dış kurumlara yaptığı sorguları düzenliyor ve corebank-lite dışarıya sorgu yapmıyor; bize gelen açık bankacılık okumaları 13(3) kapsamında |
+| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Kayıtlarının sonu yok, yani 13(3)'ün beş yılı onlar için sağlanıyor. **13(3) okumalar ve erişim yetkileri için karşılanmıyor:** personelin denetim izini okuması, saklama kuralı olmayan bir log satırı; Keycloak girişleri, reddedilen girişleri ve yetki değişikliklerini 90 gün tutuyor (yalnız ITGC-AR-02'nin kanıtına kopyaladığı rol değişiklikleri daha uzun kalır). **13(4) bugün uygulanmıyor:** madde bankanın dış kurumlara yaptığı sorguları düzenliyor ve corebank-lite dışarıya sorgu yapmıyor; bize gelen açık bankacılık okumaları 13(3) kapsamında |
 | Alan şifreleme | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Anahtarların belirlenmiş bir geçerlilik süresi yok ve KMS ya da HSM'de değil `.env`'de duruyorlar; Kafka olayları şifresiz saklıyor ve kaplar arasındaki HTTP, PostgreSQL ve Redis bağlantılarında TLS yok |
 | AML kuralları R01-R04 ve R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | MASAK'a hiçbir şey bildirilmiyor: bildirim taslağı simülasyon ve 28(2)'nin on iş gününü izleyen bir şey yok. Ülke riski, 15(3)(b), yok |
 | Yaptırım taraması (R05) ve beyaz listesi | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | Listeler sentetik ve hiçbir varlık dondurulmuyor. Yanlış eşleşmelerin beyaz listesi hakkında bir madde bulunamadı |
@@ -722,8 +722,7 @@ programı ve tedbirler yönetmelikleri; 5549, 6415 ve 7262 bunların dayandığ�
 
 - account-service, transfer-service, audit-service, notification-service, open-banking-service ve gateway
   uygulandı; customer-service bir iskelettir ve kurulmaz (P1 dışında bırakıldı, bkz.
-  [P4 devir notu](docs/p4-handover.md), İngilizce). Hesap bilgisi okumaları logda ve bir metrikte yer alır, denetim
-  izinde değil (ADR-0026).
+  [P4 devir notu](docs/p4-handover.md), İngilizce).
 - İstemci adresi başına limit, bir NAT arkasındaki her kullanıcı için tek bir adres, yerelde de her tarayıcı için
   Docker'ın köprü adresini görür; bu yüzden yüksek ayarlıdır: tek bir yoğun kullanıcıyı değil, selleri durdurur
   (ADR-0015). Compose'da servislere yalnız gateway ulaşır; `compose.debug.yml` ile ya da host'ta çalıştırılan bir

@@ -5,8 +5,8 @@ package io.github.egeozdemirr.corebank.contracts;
  *
  * <p>Topic names carry the schema version so that a breaking change opens a new topic while consumers of the old
  * one keep running. Producers use the account id as the partition key so that one account's events stay ordered;
- * consent events, which cover several accounts, use the customer id (ADR-0026), and the results of the IT general
- * controls, which are about no account, the control's id (ADR-0033).
+ * consent events, which cover several accounts, use the customer id, reads under a consent the consent's id (ADR-0026),
+ * and the results of the IT general controls, which are about no account, the control's id (ADR-0033).
  */
 public enum EventCatalog {
 
@@ -26,6 +26,9 @@ public enum EventCatalog {
     /** Keyed by the customer, not an account: one consent covers several accounts (ADR-0026). */
     CONSENT_GRANTED_V1("ConsentGranted", 1, "banking.consents.granted.v1", "consents/consent-granted.v1.json"),
     CONSENT_CLOSED_V1("ConsentClosed", 1, "banking.consents.closed.v1", "consents/consent-closed.v1.json"),
+    /** Keyed by the consent, the one id every read has: a refused read may know no customer (ADR-0026). */
+    ACCOUNT_INFORMATION_READ_V1("AccountInformationRead", 1, "banking.consents.account-information-read.v1",
+            "consents/account-information-read.v1.json"),
     /** Keyed by the debtor account, like every event about money leaving an account (ADR-0026). */
     PAYMENT_INITIATED_V1("PaymentInitiated", 1, "banking.payments.initiated.v1", "payments/payment-initiated.v1.json"),
     PAYMENT_CLOSED_V1("PaymentClosed", 1, "banking.payments.closed.v1", "payments/payment-closed.v1.json"),

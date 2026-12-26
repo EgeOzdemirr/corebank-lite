@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.openbanking.application.AccountInformation
 import io.github.egeozdemirr.corebank.openbanking.application.ConsentAnswerService;
 import io.github.egeozdemirr.corebank.openbanking.application.ConsentQueryService;
 import io.github.egeozdemirr.corebank.openbanking.application.ConsentRecorder;
+import io.github.egeozdemirr.corebank.openbanking.application.InformationReadRecorder;
 import io.github.egeozdemirr.corebank.openbanking.application.PaymentAnswerService;
 import io.github.egeozdemirr.corebank.openbanking.application.PaymentQueryService;
 import io.github.egeozdemirr.corebank.openbanking.application.PaymentRecorder;
@@ -12,6 +13,7 @@ import io.github.egeozdemirr.corebank.openbanking.application.PaymentStatusServi
 import io.github.egeozdemirr.corebank.openbanking.application.PaymentTransferStep;
 import io.github.egeozdemirr.corebank.openbanking.application.RequestConsentService;
 import io.github.egeozdemirr.corebank.openbanking.application.RequestPaymentService;
+import io.github.egeozdemirr.corebank.openbanking.application.port.InformationReadMetrics;
 import io.github.egeozdemirr.corebank.openbanking.domain.consent.ConsentRules;
 import io.github.egeozdemirr.corebank.openbanking.infrastructure.security.SecurityConfig;
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
@@ -33,8 +35,9 @@ import org.springframework.context.annotation.Import;
 @EnableConfigurationProperties(TokenProperties.class)
 @Import({SecurityConfig.class, ProblemDetailSecurityHandler.class, TestTokenConfiguration.class,
         ConsentRecorder.class, ConsentQueryService.class, RequestConsentService.class, ConsentAnswerService.class,
-        AccountInformationService.class, PaymentRecorder.class, PaymentQueryService.class, PaymentTransferStep.class,
-        RequestPaymentService.class, PaymentAnswerService.class, PaymentStatusService.class})
+        AccountInformationService.class, InformationReadRecorder.class, PaymentRecorder.class,
+        PaymentQueryService.class, PaymentTransferStep.class, RequestPaymentService.class, PaymentAnswerService.class,
+        PaymentStatusService.class})
 @ComponentScan(basePackageClasses = SecurityConfig.class, useDefaultFilters = false,
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*CallerTokenConverter"))
 public class ConsentApiTestConfiguration {
@@ -64,6 +67,11 @@ public class ConsentApiTestConfiguration {
     @Bean
     RecordingInformationReads recordingInformationReads() {
         return new RecordingInformationReads();
+    }
+
+    @Bean
+    InformationReadMetrics uncountedReads() {
+        return (resource, outcome) -> { };
     }
 
     @Bean
