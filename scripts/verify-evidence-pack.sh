@@ -74,7 +74,7 @@ get() {
 
 # audited_digest: the digest the audit trail holds for the pack. The trail is read newest first.
 audited_digest() {
-  local auditor_token page=0 up_to= answer digests
+  local auditor_token page=0 up_to='' answer digests
   # A failure inside $(...) does not end the script by itself.
   auditor_token=$(token auditor1) || exit 1
   [[ "$(get "$auditor_token" /audit/verify | jq --raw-output .status)" == VALID ]] \
