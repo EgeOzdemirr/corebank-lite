@@ -15,6 +15,22 @@ spring:
         logServerErrorDetail: false
   flyway:
     locations: classpath:db/migration
+  security:
+    oauth2:
+      client:
+        # The service account of the realm's audit-service client, for Keycloak's admin API: view-events only
+        # (ADR-0035). That API accepts only tokens asked for with the scope kc-admin-api. The secret comes from .env or
+        # the environment, never from here.
+        registration:
+          keycloak-admin:
+            provider: corebank
+            client-id: audit-service
+            client-secret: ${AUDIT_SERVICE_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+            scope: kc-admin-api
+        provider:
+          corebank:
+            token-uri: ${KEYCLOAK_TOKEN_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/token}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9093}
     # Kafka accepts only SASL_SSL with SCRAM-SHA-512 users (ADR-0025). This service's user and password; no default for
@@ -55,6 +71,11 @@ springdoc:
     path: /swagger-ui.html
 
 corebank:
+  # How long each scheduled job may go without a successful run before the CorebankJobStale alarm fires (ADR-0018).
+  jobs:
+    monitoring:
+      stale-after:
+        identity-events: 10m    # every minute
   # Personal data at rest (ADR-0014): the keys that encrypt every audit record's message. Empty default so the service
   # reports the missing setting by name.
   crypto:
@@ -66,6 +87,10 @@ corebank:
       issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/corebank}
       jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:${corebank.security.token.issuer-uri}/protocol/openid-connect/certs}
       audience: audit-service
+    service-token:
+      registration-id: keycloak-admin
+      request-timeout: 2s
+      refresh-before-expiry: 30s
     # Swagger UI without a token; only for a developer machine.
     public-api-documentation: ${AUDIT_PUBLIC_API_DOCUMENTATION:false}
   audit:
@@ -77,6 +102,16 @@ corebank:
       max-backoff: 30s
     verification:
       page-size: 500
+    # Keycloak's login and administration events (ADR-0035).
+    identity-events:
+      admin-uri: ${KEYCLOAK_ADMIN_URI:http://localhost:8180/admin/realms/corebank}
+      request-timeout: 5s
+      page-size: 100
+      overlap: 5m
+      kept-for: 89d # the realm keeps events for 90 days
+      interval: 1m
+      initial-delay: 1m
+      lock-at-most-for: 10m
 
 # Health and Prometheus metrics on a port of their own (ADR-0018). The gateway routes no path to it, and local runs bind
 # it to the loopback interface only; the container image binds every interface and leaves access to the network.

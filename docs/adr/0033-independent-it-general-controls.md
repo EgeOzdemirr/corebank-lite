@@ -55,8 +55,9 @@ read goes to its own dead-letter topic (ADR-0010).
   `GET /ops/reconciliation-runs`, not `/audit/records`; a control that needs another read adds it in its own change.
 - **Audiences:** `gateway`, `audit-service` and `account-service`; every other service refuses the token.
 - **The admin API's token is asked for separately.** Since 26.8 Keycloak's admin API accepts only tokens with the
-  scope `kc-admin-api`. It is an optional scope of this client and of no other in the realm file, so the token sent to
-  the services does not open the user directory if one of them leaks it.
+  scope `kc-admin-api`. It is an optional scope of this client, so the token sent to the services does not open the user
+  directory if one of them leaks it. One other client of the realm file may ask for it, audit-service's, to read events
+  only: whoever tests the audit trail does not write it (ADR-0035).
 
 ### A machine does not hold the auditors' role
 

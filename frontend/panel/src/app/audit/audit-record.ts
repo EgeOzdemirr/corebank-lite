@@ -4,7 +4,10 @@ import { PAGE_SIZE } from '../shared/list-page';
 export const AUDIT_RECORDS_URL = '/audit/records';
 export const AUDIT_VERIFY_URL = '/audit/verify';
 
-/** What the list can be filtered by: account and transfer events, and the reads of the trail itself (ADR-0021). */
+/**
+ * What the list can be filtered by: account and transfer events, the reads of the trail itself (ADR-0021), and logins,
+ * changes of rights and gaps in them (ADR-0035).
+ */
 export const EVENT_TYPES = [
   'AccountOpened',
   'TransferRequested',
@@ -16,6 +19,9 @@ export const EVENT_TYPES = [
   'TransferReversalRejected',
   'TransferReversed',
   'AuditRecordsRead',
+  'IdentityUserEvent',
+  'IdentityAdministrationEvent',
+  'IdentityEventsMissing',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

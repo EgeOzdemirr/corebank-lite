@@ -54,6 +54,8 @@ configMapGenerator:
   - name: audit-service
     literals:
       - AUDIT_DB_URL=jdbc:postgresql://postgres:5432/corebank_audit
+      - KEYCLOAK_TOKEN_URI=http://keycloak:8080/realms/corebank/protocol/openid-connect/token
+      - KEYCLOAK_ADMIN_URI=http://keycloak:8080/admin/realms/corebank
   - name: notification-service
     literals:
       - NOTIFICATION_DB_URL=jdbc:postgresql://postgres:5432/corebank_notification

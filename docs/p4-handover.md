@@ -218,7 +218,9 @@ The automated IT general controls read them with the confidential client `itgc-c
 (`ITGC_CONTROLS_CLIENT_SECRET`), whose service account holds `ITGC_COLLECTOR` and, in Keycloak, `view-users` and
 `view-events` and may look at the client `realm-management`, which shows who administers the realm (ADR-0033).
 `ITGC_COLLECTOR` opens the first and the last of them, not the records. Its token names only the gateway, audit-service and account-service; for Keycloak's admin API
-it asks for a token with the scope `kc-admin-api`.
+it asks for a token with the scope `kc-admin-api`. The only other client that may is `audit-service`
+(`AUDIT_SERVICE_CLIENT_SECRET`), which holds `view-events` and brings Keycloak's events into the audit trail: the service
+that tests the trail does not write it (ADR-0035).
 
 P4's own API, the AML API of `aml-monitor` (ADR-0028), is routed by the gateway under `/api/v1/aml/**` and checks
 tokens that name `aml-monitor` in their audience (the command-line client's and the panel's do).

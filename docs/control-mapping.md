@@ -50,7 +50,7 @@ Only BSY and İSEDES are BDDK's. Money laundering is MASAK's field, so the monit
 | Control | What the articles ask for | What it does | What stays open |
 | --- | --- | --- | --- |
 | Maker-checker (ADR-0005, ADR-0016) | BSY 11(5), 23(1); İSEDES 15(2)(c), as for ITGC-APP-01 | A transfer above the threshold and every reversal need a second person | Transfers up to the threshold |
-| Audit trail (ADR-0010, ADR-0011) | BSY 13(1): which system, when, what changed, who. 13(2): good enough to investigate an incident. 13(3): at least five years for changes to banking records, every access to sensitive or secret data, changes of access rights and refused access. 13(4): queries to other institutions' data and their purpose for five years, reviewed at least monthly. 13(6), as for ITGC-OPS-02 | Keeps every business event in an append-only hash chain | See the next section |
+| Audit trail (ADR-0010, ADR-0011, ADR-0035) | BSY 13(1): which system, when, what changed, who. 13(2): good enough to investigate an incident. 13(3): at least five years for changes to banking records, every access to sensitive or secret data, changes of access rights and refused access. 13(4): queries to other institutions' data and their purpose for five years, reviewed at least monthly. 13(6), as for ITGC-OPS-02 | Keeps every business event, every login, refused login and change of rights in an append-only hash chain | See the next section |
 | Field encryption (ADR-0014) | BSY 9(2): current algorithms, keys long enough for a set lifetime, blocked once it ends, safe throughout. 9(3): sensitive data is stored encrypted and sent over connections secured end to end | Encrypts names, identity numbers and messages of the audit trail with keys per service; internal gRPC and Kafka use TLS | No set lifetime for keys, no KMS or HSM, Kafka stores its events unencrypted, and HTTP, PostgreSQL and Redis connections between the containers have no TLS |
 | AML rules R01-R04, R06 (ADR-0028) | 5549 4(1), Tedbirler 27(1): suspicious transactions are reported. Tedbirler 28(2): within ten business days. Tedbirler 18(1), Uyum 15(3)(c): complex and unusual transactions get attention. Uyum 15(3)(d): linked transactions are watched together. Tedbirler 19(1), Uyum 15(3)(ç): transactions fit the customer. Uyum 15(3)(a): high-risk customers are watched | Detects structuring and other patterns, scores customers, and has analysts decide with a reason | Nothing is sent to MASAK, and nothing watches the ten days. No country risk, Uyum 15(3)(b) |
 | Sanctions screening and whitelist (ADR-0031) | 6415 5(1), 12(4); 7262 3(1), 3(4): freezing decisions are carried out without delay. Uyum 7(1): customers and transactions are watched against them, with criteria for possible matches | Screens account holders and beneficiaries, now and when a list changes; a second person approves a false match | The lists are synthetic and nothing is frozen. No article on a whitelist was found; it stands on Uyum 7(1)'s criteria for possible matches only |
@@ -64,8 +64,15 @@ setting or API that deletes a record, and its database refuses `UPDATE`, `DELETE
 in the trail ends before five years. A retention rule, if one ever comes, must not be shorter than that. But not every
 access is in the trail:
 
-- Logins, refused logins and changes of users' rights are Keycloak's events, kept for 90 days (ADR-0012). ITGC-AR-02
-  copies the changes of roles into its evidence, which stays; the rest is gone after 90 days.
+- **What staff look at.** When staff open a customer's account, balance or transfer in account-service or
+  transfer-service, no record is made. The same reads by third parties (ADR-0026) and every read of the trail itself
+  (ADR-0021) are records.
+- **Refused requests.** A refused login is a record, of a person or of a service (ADR-0035). A request a service refuses
+  because the token is missing (401) or its role is not enough (403) is not.
+
+Logins, refused logins and changes of rights come from Keycloak, which keeps them for 90 days; audit-service brings them
+into the trail every minute (ADR-0035). The trail has them from its first run on and up to 90 days before, and it says so
+where Keycloak lost some.
 
 **BSY 13(4), API queries kept for five years and reviewed monthly: does not apply today.** The article is about queries
 the **bank** sends to data held by **other institutions**, and why it sent them. corebank-lite sends none. Whoever adds

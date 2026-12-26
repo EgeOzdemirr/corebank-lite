@@ -171,6 +171,7 @@ services:
       TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET:?set TRANSFER_SERVICE_CLIENT_SECRET in .env}
       OPEN_BANKING_SERVICE_CLIENT_SECRET: ${OPEN_BANKING_SERVICE_CLIENT_SECRET:?set OPEN_BANKING_SERVICE_CLIENT_SECRET in .env}
       DEMO_TPP_CLIENT_SECRET: ${DEMO_TPP_CLIENT_SECRET:?set DEMO_TPP_CLIENT_SECRET in .env}
+      AUDIT_SERVICE_CLIENT_SECRET: ${AUDIT_SERVICE_CLIENT_SECRET:?set AUDIT_SERVICE_CLIENT_SECRET in .env}
       ITGC_CONTROLS_CLIENT_SECRET: ${ITGC_CONTROLS_CLIENT_SECRET:?set ITGC_CONTROLS_CLIENT_SECRET in .env}
       # The management panel's address: the only place its login may redirect to (ADR-0020).
       COREBANK_PANEL_URL: ${COREBANK_PANEL_URL:-http://localhost:4200}
@@ -474,6 +475,10 @@ services:
       AUDIT_DB_USERNAME: ${AUDIT_DB_USERNAME}
       AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD}
       AUDIT_PII_KEYS: ${AUDIT_PII_KEYS:?set AUDIT_PII_KEYS in .env}
+      AUDIT_SERVICE_CLIENT_SECRET: ${AUDIT_SERVICE_CLIENT_SECRET:?set AUDIT_SERVICE_CLIENT_SECRET in .env}
+      # Keycloak's login and administration events, read with this service's own client (ADR-0035).
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token
+      KEYCLOAK_ADMIN_URI: http://keycloak:8080/admin/realms/corebank
       KAFKA_AUDIT_SERVICE_PASSWORD: ${KAFKA_AUDIT_SERVICE_PASSWORD:?set KAFKA_AUDIT_SERVICE_PASSWORD in .env}
     volumes:
       - service-ca:/etc/corebank/tls:ro

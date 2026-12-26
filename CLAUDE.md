@@ -56,6 +56,10 @@ Context for AI assistants (and humans) working in this repository.
 - `services/audit-service/`: consumes every catalog topic into an append-only SHA-256 hash chain (ADR-0010, ADR-0011);
   JDBC only, no JPA. `GET /audit/records` needs a `reason` (`ReadReason`, codes only), and every read is a record of the
   chain in the same transaction (`AuditRecordsRead`, topic `local:audit-service`, ADR-0021); later pages send `upTo`.
+  Its job `identity-events` brings Keycloak's login and administration events into the chain every minute (ADR-0035):
+  codes and ids only (`SafeText`; never an IP address, a typed user name or an admin event's representation), every
+  refusal, no successful token request; a gap is a record (`IdentityEventsMissing`). Its client `audit-service` holds
+  `view-events` only.
 - `services/notification-service/`: consumes the posted, failed and reversed transfer topics and notifies the holders
   through simulated e-mail and SMS senders; masked IBANs only, never a reversal's reason or staff, no address or text
   stored; JDBC only, no HTTP API.
@@ -173,7 +177,7 @@ Context for AI assistants (and humans) working in this repository.
   `ITGC_COLLECTOR` (only `/audit/verify` and `/ops/reconciliation-runs`; never `AUDIT_READ`, which is for people and
   opens notes), `view-users`, `view-events` and a look at the client `realm-management` (without it Keycloak hides who
   administers the realm behind an empty answer); the admin API needs a token asked for with the scope `kc-admin-api`,
-  which no other client may have. A credential goes into its container only with the control that uses it, a new right
+  which only audit-service's client may ask for too (ADR-0035: whoever tests the trail does not write it). A credential goes into its container only with the control that uses it, a new right
   with the test that pins it. API: gateway `/api/v1/itgc/**`, roles `ITGC_REVIEWER` (`itgcreviewer1` and `itgcreviewer2`,
   `COREBANK_ITGC_USER_PASSWORD`) and `AUDIT_READ`; only people (`StaffTokenConverter`). In an access review nobody
   decides on their own access, nor on another account of theirs (domain, API and the trigger of V6), and a reviewer's

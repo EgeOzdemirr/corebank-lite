@@ -162,6 +162,9 @@ public final class CorebankEnvironment {
      */
     private static final String FAST_CONSENT_EXPIRY = """
             {"corebank":{"consents":{"authorisation-window":"15s","expiry":{"interval":"1s","initial-delay":"1s"}}}}""";
+    /** Keycloak's events every two seconds instead of every minute, so a test sees them recorded (ADR-0035). */
+    private static final String FAST_IDENTITY_EVENTS = """
+            {"corebank":{"audit":{"identity-events":{"interval":"2s","initial-delay":"1s"}}}}""";
     /** Health and Prometheus metrics of each service, on a port of its own (ADR-0018). */
     private static final Map<String, Integer> MANAGEMENT_PORTS = Map.of(
             ACCOUNT_SERVICE, 8090,
@@ -242,6 +245,7 @@ public final class CorebankEnvironment {
     private final String openBankingServiceClientSecret = UUID.randomUUID().toString();
     private final String demoTppClientSecret = UUID.randomUUID().toString();
     private final String itgcControlsClientSecret = UUID.randomUUID().toString();
+    private final String auditServiceClientSecret = UUID.randomUUID().toString();
     /** account-service's field encryption and TCKN index keys (ADR-0014), new every run. */
     private final String accountPiiKeys = "1:" + newKey();
     private final String accountTcknIndexKey = newKey();
@@ -322,6 +326,7 @@ public final class CorebankEnvironment {
                 .withEnv("COREBANK_ITGC_USER_PASSWORD", itgcUserPassword)
                 .withEnv("COREBANK_INFOSEC_USER_PASSWORD", infosecUserPassword)
                 .withEnv("ITGC_CONTROLS_CLIENT_SECRET", itgcControlsClientSecret)
+                .withEnv("AUDIT_SERVICE_CLIENT_SECRET", auditServiceClientSecret)
                 .withCopyFileToContainer(MountableFile.forHostPath(
                         repository.resolve("infra/keycloak/realm-export.json")),
                         "/opt/keycloak/data/import/realm-export.json")
@@ -378,7 +383,10 @@ public final class CorebankEnvironment {
                 "AUDIT_DB_USERNAME", login(AUDIT_DATABASE).role(),
                 "AUDIT_DB_PASSWORD", login(AUDIT_DATABASE).password(),
                 "KEYCLOAK_ISSUER_URI", KEYCLOAK_ISSUER,
-                "AUDIT_PII_KEYS", auditPiiKeys));
+                "KEYCLOAK_ADMIN_URI", KEYCLOAK_IN_NETWORK + "/admin/realms/corebank",
+                "AUDIT_SERVICE_CLIENT_SECRET", auditServiceClientSecret,
+                "AUDIT_PII_KEYS", auditPiiKeys,
+                "SPRING_APPLICATION_JSON", FAST_IDENTITY_EVENTS));
         notificationService = service(NOTIFICATION_SERVICE, 0, Map.of(
                 "NOTIFICATION_DB_URL", jdbcUrlInNetwork(NOTIFICATION_DATABASE),
                 "NOTIFICATION_DB_USERNAME", login(NOTIFICATION_DATABASE).role(),
@@ -561,6 +569,11 @@ public final class CorebankEnvironment {
     /** The secret of itgc-controls' read-only client in this run (ADR-0033). */
     public String itgcControlsClientSecret() {
         return itgcControlsClientSecret;
+    }
+
+    /** The secret of audit-service's client, which reads the realm's events, in this run (ADR-0035). */
+    String auditServiceClientSecret() {
+        return auditServiceClientSecret;
     }
 
     /** A path of Keycloak's admin API for the realm, such as {@code /users}, as the tests reach it. */

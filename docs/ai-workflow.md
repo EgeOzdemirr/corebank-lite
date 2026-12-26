@@ -1919,3 +1919,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   on `main`: the broker's log showed 14 reads in a row that left their group within 0.1 s of joining it. Read as the
   count before, the same zero could have let a lost suppression pass. A topic that holds messages and reads as empty is
   read again now, and it fails the check by its own name if it stays unreadable.
+- **A field that holds what somebody typed (P4, 2026-12-27).** The plan for Keycloak's events said "ids and codes only" and
+  counted the client's id among the ids. **Found by** the AI trying every refused login against a throwaway Keycloak
+  before writing the reader: with an unknown client, Keycloak puts the typed text into that field, and a person's name
+  would have gone into a trail nobody can delete from. The field is withheld then, and the end-to-end test types a name
+  there and looks for it in the records and in every service's log.

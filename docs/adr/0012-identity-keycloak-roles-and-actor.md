@@ -129,4 +129,6 @@ expire instead of living only in Keycloak's database.
   be the only writer of `customer_id`.
 - **The realm administrator can do anything,** including granting conflicting roles. In production that account is a
   break-glass account with a second factor, and its admin events are reviewed by P4 like everyone else's.
-- In development, events and runtime changes are lost when the Keycloak container is recreated.
+- In development, events and runtime changes are lost when the Keycloak container is recreated. Since ADR-0035
+  audit-service reads the events into the audit trail every minute, so what is lost is at most the last minute, and the
+  trail says so.
