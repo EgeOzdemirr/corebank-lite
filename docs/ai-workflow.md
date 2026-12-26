@@ -1913,3 +1913,9 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   proved it was gone, because a later test had replaced the container, so the cause was measured instead (0.14 s on a
   fast machine, 0.8 s on a slowed one, then 1 to 5 ms). The service connects while it starts now, and the end-to-end
   tests keep the log of every container they kill.
+- **A check that read nothing and called it zero (P4, 2026-12-26).** The AI's Kafka continuity check counted suppressed
+  matches with a console consumer that had four seconds, three of which go to joining its group. On a slow CI machine it
+  ended before it read anything, and the script took the empty answer for "no suppression". **Caught by** the upgrade test
+  on `main`: the broker's log showed 14 reads in a row that left their group within 0.1 s of joining it. Read as the
+  count before, the same zero could have let a lost suppression pass. A topic that holds messages and reads as empty is
+  read again now, and it fails the check by its own name if it stays unreadable.

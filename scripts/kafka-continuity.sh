@@ -33,7 +33,9 @@ readonly VALIDITY_DAYS=30
 readonly NOTE="Another year of birth than the listed person has."
 readonly WAIT_SECONDS=120
 readonly POLL_SECONDS=3
-readonly READ_TIMEOUT_MS=4000
+# A new consumer waits about three seconds for its group before it reads anything, longer on a slow machine.
+readonly READ_TIMEOUT_MS=8000
+readonly READ_ATTEMPTS=5
 readonly BROKEN_EVENT_TOPIC=banking.transfers.posted.v1
 readonly DEAD_LETTER_TOPICS=(banking.dlt.audit-service banking.dlt.notification-service banking.dlt.aml-monitor)
 readonly SUPPRESSIONS_TOPIC=banking.aml.suppressions.v1
@@ -96,9 +98,20 @@ has_alert() { # has_alert <rule> <account id>
   [[ -n "$(alerts_on "$@")" ]]
 }
 
+# The tool says nothing when its time is up before it has read. A topic that holds something and reads as empty was not
+# read, so it is read again: counted as "none", it would look like a match that is no longer suppressed.
 suppressions_on() { # suppressions_on <account id>: how many matches on the account were suppressed
-  { kafka_tool kafka-console-consumer.sh --topic "$SUPPRESSIONS_TOPIC" --from-beginning \
-    --isolation-level read_committed --timeout-ms "$READ_TIMEOUT_MS" 2> /dev/null || true; } | grep -c -F "$1" || true
+  local attempt suppressions
+  (($(messages_in "$SUPPRESSIONS_TOPIC") > 0)) || { echo 0; return; }
+  for ((attempt = 1; attempt <= READ_ATTEMPTS; attempt++)); do
+    suppressions=$(kafka_tool kafka-console-consumer.sh --topic "$SUPPRESSIONS_TOPIC" --from-beginning \
+      --isolation-level read_committed --timeout-ms "$READ_TIMEOUT_MS" 2> /dev/null || true)
+    if [[ -n "$suppressions" ]]; then
+      grep -c -F "$1" <<<"$suppressions" || true
+      return
+    fi
+  done
+  fail "$SUPPRESSIONS_TOPIC holds messages, but none could be read in $READ_ATTEMPTS attempts"
 }
 
 payments=0
