@@ -1,6 +1,7 @@
 import developmentProxy from '../../proxy.conf.json';
 import { GATEWAY_PATHS } from './app.config';
 import {
+  ACCESS_REVIEWS_PAGE,
   ACCOUNTS_PAGE,
   ALERTS_PAGE,
   APPROVALS_PAGE,
@@ -30,9 +31,15 @@ describe('pagesFor', () => {
       AUDIT_PAGE,
       CONTROLS_PAGE,
       CONTROL_FINDINGS_PAGE,
+      ACCESS_REVIEWS_PAGE,
       DECISION_NOTES_PAGE,
     ]);
-    expect(pagesFor(['ITGC_REVIEWER'])).toEqual([CONTROLS_PAGE, CONTROL_FINDINGS_PAGE]);
+    expect(pagesFor(['ITGC_REVIEWER'])).toEqual([
+      CONTROLS_PAGE,
+      CONTROL_FINDINGS_PAGE,
+      ACCESS_REVIEWS_PAGE,
+    ]);
+    expect(pagesFor(['INFOSEC_OFFICER'])).toEqual([ACCESS_REVIEWS_PAGE]);
     expect(pagesFor(['AML_ANALYST'])).toEqual([ALERTS_PAGE, CASES_PAGE, WHITELIST_PAGE]);
     expect(pagesFor(['AML_SUPERVISOR'])).toEqual([
       ALERTS_PAGE,

@@ -282,7 +282,7 @@ call it. [Demo](#demo) walks through the system from here.
 
 | Open | Address | Sign in with |
 | --- | --- | --- |
-| Management panel (staff) | <http://localhost:4200> | `checker1`, `reverser1`, `accountadmin1`, `auditor1` and `COREBANK_DEMO_USER_PASSWORD`; AML staff `amlanalyst1`, `amlsupervisor1` and `COREBANK_AML_USER_PASSWORD`; control reviewers `itgcreviewer1`, `itgcreviewer2` and `COREBANK_ITGC_USER_PASSWORD` |
+| Management panel (staff) | <http://localhost:4200> | `checker1`, `reverser1`, `accountadmin1`, `auditor1` and `COREBANK_DEMO_USER_PASSWORD`; AML staff `amlanalyst1`, `amlsupervisor1` and `COREBANK_AML_USER_PASSWORD`; control reviewers `itgcreviewer1`, `itgcreviewer2` and `COREBANK_ITGC_USER_PASSWORD`; information security `infosecofficer1`, `infosecofficer2` and `COREBANK_INFOSEC_USER_PASSWORD` |
 | Gateway (the API for clients) | <http://localhost:8083> | a token of a demo user (Identity in [docs/inside-the-setup.md](docs/inside-the-setup.md)) |
 | AML API (`/api/v1/aml`, through the gateway) | <http://localhost:8083> | a token of `amlanalyst1`, `amlanalyst2` or `amlsupervisor1` with `COREBANK_AML_USER_PASSWORD` |
 | ITGC API (`/api/v1/itgc`, through the gateway) | <http://localhost:8083> | a token of `itgcreviewer1` or `itgcreviewer2` with `COREBANK_ITGC_USER_PASSWORD`, or of `auditor1`; for access reviews also of `infosecofficer1` or `infosecofficer2` with `COREBANK_INFOSEC_USER_PASSWORD` |

@@ -17,7 +17,7 @@ import { describeLoadError } from '../shared/list-page';
 import { shortId } from '../shared/short-id';
 import { AlertSummary, REVEAL_REASONS } from './alert';
 import { AlertTable } from './alert-table';
-import { AmlActions } from './aml-actions';
+import { StaffActions } from '../shared/staff-actions';
 import {
   AmlCase,
   CaseFile,
@@ -29,7 +29,7 @@ import {
 } from './aml-case';
 import { amlListRequest, AmlPage } from './aml-page';
 import { AmlStaff } from './aml-staff';
-import { ReasonForm, ReasonFormValues } from './reason-form';
+import { ReasonForm, ReasonFormValues } from '../shared/reason-form';
 import { ReportDraftView } from './report-draft';
 
 /**
@@ -230,7 +230,7 @@ export class CasePage {
   /** The route's parameter, bound by the router. */
   readonly caseId = input.required<string>();
 
-  private readonly actions = inject(AmlActions);
+  private readonly actions = inject(StaffActions);
   protected readonly staff = inject(AmlStaff);
 
   protected readonly closureReasons = Object.keys(CLOSURE_REASONS);

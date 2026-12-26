@@ -45,6 +45,19 @@ const REASONS: Readonly<Record<string, string>> = {
   WHITELIST_NOTE_ERASED: 'The note was erased when its retention period ended.',
   WHITELIST_SELF_DECISION: 'The analyst who proposed the entry cannot decide on it.',
   WHITELIST_VALIDITY_TOO_LONG: 'The entry would apply for longer than is allowed.',
+  ACCESS_REVIEW_NOT_FOUND: 'The access review does not exist.',
+  ACCESS_REVIEW_SUPERSEDED: 'A newer access review has replaced this one.',
+  ACCOUNT_NOT_IN_REVIEW: 'The account is not in this access review.',
+  ALREADY_DECIDED: 'The account is already decided; only a new review decides on it again.',
+  CONTROL_REVIEWER_REQUIRED:
+    'Only a control reviewer, at the opening of the review and now, decides on this account.',
+  INDEPENDENT_APPROVAL_REQUIRED:
+    "Only information security, at the opening of the review and now, decides on a control reviewer's access.",
+  INVALID_REASON:
+    'The reason is too short or too long, or contains a long number. Change it and try again.',
+  OWN_ACCESS: 'Nobody decides on their own access, whichever of their accounts it is.',
+  REVIEWER_NOT_IN_REVIEW:
+    'You are no employee in this review, so nobody can tell whose access is your own.',
   CONCURRENT_MODIFICATION: 'Someone else changed it at the same time. Reload and try again.',
   IDEMPOTENCY_KEY_REUSED:
     'An earlier attempt with other details is on record. Reload the list to see its outcome.',

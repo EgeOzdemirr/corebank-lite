@@ -1,9 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 
 /** As aml-monitor's JustificationNote. */
-const NOTE_MIN_LENGTH = 20;
-const NOTE_MAX_LENGTH = 1000;
+const DEFAULT_LIMITS: NoteLimits = { minLength: 20, maxLength: 1000 };
 const WHOLE_NUMBER = /^[1-9]\d{0,3}$/;
+
+/** How long a note is, as the service that takes it checks. */
+export interface NoteLimits {
+  readonly minLength: number;
+  readonly maxLength: number;
+}
 
 export interface ReasonFormValues {
   readonly reason: string;
@@ -50,13 +55,14 @@ export interface ReasonFormValues {
         }
         @if (withNote()) {
           <label>
-            Note ({{ minLength }} to {{ maxLength }} characters; no IBAN, no TCKN)
+            Note ({{ noteLimits().minLength }} to {{ noteLimits().maxLength }} characters; no IBAN,
+            no TCKN)
             <textarea
               #noteInput
               rows="4"
               spellcheck="false"
               autocomplete="off"
-              [maxLength]="maxLength"
+              [maxLength]="noteLimits().maxLength"
               [value]="note()"
               (input)="note.set(noteInput.value)"
             ></textarea>
@@ -79,13 +85,12 @@ export class ReasonForm {
   /** What a reason leads to, by reason; shown in front of it. */
   readonly outcomes = input<Readonly<Record<string, string>>>({});
   readonly withNote = input(false);
+  readonly noteLimits = input<NoteLimits>(DEFAULT_LIMITS);
   readonly withDays = input(false);
   readonly disabled = input(false);
   /** Sends the values and says whether they were accepted. */
   readonly action = input.required<(values: ReasonFormValues) => Promise<boolean>>();
 
-  protected readonly minLength = NOTE_MIN_LENGTH;
-  protected readonly maxLength = NOTE_MAX_LENGTH;
   protected readonly asking = signal(false);
   protected readonly sending = signal(false);
   protected readonly reason = signal('');
@@ -94,7 +99,7 @@ export class ReasonForm {
   protected readonly complete = computed(
     () =>
       (this.reasons().length === 0 || this.reason() !== '') &&
-      (!this.withNote() || this.note().trim().length >= NOTE_MIN_LENGTH) &&
+      (!this.withNote() || this.note().trim().length >= this.noteLimits().minLength) &&
       (!this.withDays() || WHOLE_NUMBER.test(this.days())),
   );
 

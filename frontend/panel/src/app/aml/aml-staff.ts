@@ -10,14 +10,10 @@ export class AmlStaff {
   readonly isSupervisor = computed(() => this.session.roles().includes('AML_SUPERVISOR'));
 
   isMe(staffId: string | null): boolean {
-    return staffId !== null && staffId === this.session.userId();
+    return this.session.isMe(staffId);
   }
 
-  /** Staff are shown by id, as the service records them; names are not looked up. */
   label(staffId: string | null): string {
-    if (staffId === null) {
-      return '-';
-    }
-    return this.isMe(staffId) ? 'you' : staffId;
+    return this.session.label(staffId);
   }
 }

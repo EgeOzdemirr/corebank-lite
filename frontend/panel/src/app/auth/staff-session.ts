@@ -27,6 +27,18 @@ export class StaffSession {
     return this.keycloak.subject;
   });
 
+  isMe(staffId: string | null): boolean {
+    return staffId !== null && staffId === this.userId();
+  }
+
+  /** Staff are shown by id, as the services record them; names are not looked up. */
+  label(staffId: string | null): string {
+    if (staffId === null) {
+      return '-';
+    }
+    return this.isMe(staffId) ? 'you' : staffId;
+  }
+
   signIn(): Promise<void> {
     return this.keycloak.login();
   }

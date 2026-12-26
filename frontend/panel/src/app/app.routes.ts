@@ -2,6 +2,7 @@ import { Route, Routes } from '@angular/router';
 import { NO_ACCESS_PATH, requireAnyRole } from './auth/staff-guard';
 import { STAFF_ROLES } from './auth/staff-role';
 import {
+  ACCESS_REVIEWS_PAGE,
   ACCOUNTS_PAGE,
   ALERTS_PAGE,
   APPROVALS_PAGE,
@@ -78,6 +79,14 @@ export const routes: Routes = [
   ),
   guarded(CONTROL_FINDINGS_PAGE, () =>
     import('./itgc/findings-page').then((page) => page.FindingsPage),
+  ),
+  guarded(ACCESS_REVIEWS_PAGE, () =>
+    import('./itgc/access-reviews-page').then((page) => page.AccessReviewsPage),
+  ),
+  guarded(
+    ACCESS_REVIEWS_PAGE,
+    () => import('./itgc/access-review-page').then((page) => page.AccessReviewPage),
+    '/:reviewId',
   ),
   guarded(DECISION_NOTES_PAGE, () =>
     import('./aml/decision-notes-page').then((page) => page.DecisionNotesPage),

@@ -24,10 +24,10 @@ import {
 } from './alert';
 import { AlertFacts } from './alert-facts';
 import { AmlCase, CASES_URL } from './aml-case';
-import { AmlActions, AmlActionResult } from './aml-actions';
+import { StaffActions, AnsweredAction } from '../shared/staff-actions';
 import { AmlStaff } from './aml-staff';
 import { PartyTable } from './party-table';
-import { ReasonForm, ReasonFormValues } from './reason-form';
+import { ReasonForm, ReasonFormValues } from '../shared/reason-form';
 import { WHITELIST_REASONS, WHITELIST_URL, WhitelistEntry } from './whitelist-entry';
 
 /**
@@ -125,7 +125,7 @@ export class AlertPage {
   readonly alertId = input.required<string>();
 
   private readonly router = inject(Router);
-  private readonly actions = inject(AmlActions);
+  private readonly actions = inject(StaffActions);
   protected readonly staff = inject(AmlStaff);
 
   protected readonly dismissalReasons = DISMISSAL_REASONS;
@@ -225,7 +225,7 @@ export class AlertPage {
     return result.done;
   };
 
-  private settle(result: AmlActionResult<unknown>): boolean {
+  private settle(result: AnsweredAction<unknown>): boolean {
     this.lastResult.set(result);
     this.alert.reload();
     return result.done;

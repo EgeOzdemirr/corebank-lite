@@ -87,6 +87,13 @@ export const CONTROL_FINDINGS_PAGE: PanelPage = {
   roles: ['ITGC_REVIEWER', 'AUDIT_READ'],
 };
 
+/** Reviewers open reviews and decide, information security decides on the reviewers, auditors read. */
+export const ACCESS_REVIEWS_PAGE: PanelPage = {
+  path: 'itgc-access-reviews',
+  label: 'Access reviews',
+  roles: ['ITGC_REVIEWER', 'INFOSEC_OFFICER', 'AUDIT_READ'],
+};
+
 /** Reached from a control, not from the menu: it needs a run. */
 export const CONTROL_RUN_PAGE: PanelPage = {
   path: 'itgc-runs',
@@ -106,6 +113,7 @@ export const PANEL_PAGES: readonly PanelPage[] = [
   WHITELIST_PAGE,
   CONTROLS_PAGE,
   CONTROL_FINDINGS_PAGE,
+  ACCESS_REVIEWS_PAGE,
   DECISION_NOTES_PAGE,
 ];
 

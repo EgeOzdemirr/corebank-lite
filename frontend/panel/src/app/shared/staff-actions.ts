@@ -1,22 +1,22 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ActionResult, describeActionError } from '../shared/action-error';
+import { ActionResult, describeActionError } from './action-error';
 
 /** What became of an action, with the service's answer when it was done. */
-export interface AmlActionResult<T> extends ActionResult {
+export interface AnsweredAction<T> extends ActionResult {
   readonly answer?: T;
 }
 
-/** These calls have no Idempotency-Key: a second try could add a second note. */
+/** These calls have no Idempotency-Key: a second try could do it twice. */
 const LOOK_BEFORE_TRYING_AGAIN = 'Reload the page to see whether it was done.';
 
-/** Sends the decisions of AML staff to aml-monitor (ADR-0032). */
+/** Sends the decisions of staff on alerts, cases and access (ADR-0032, ADR-0033). */
 @Injectable({ providedIn: 'root' })
-export class AmlActions {
+export class StaffActions {
   private readonly http = inject(HttpClient);
 
-  async send<T>(url: string, body: object | null, done: string): Promise<AmlActionResult<T>> {
+  async send<T>(url: string, body: object | null, done: string): Promise<AnsweredAction<T>> {
     try {
       const answer = await firstValueFrom(this.http.post<T>(url, body));
       return { done: true, message: done, answer };

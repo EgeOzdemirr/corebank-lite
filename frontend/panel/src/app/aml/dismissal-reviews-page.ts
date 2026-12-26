@@ -9,7 +9,7 @@ import { describeLoadError, pageNumberFrom } from '../shared/list-page';
 import { Pager } from '../shared/pager';
 import { shortId } from '../shared/short-id';
 import { ALERTS_URL, Dismissal, DISMISSAL_REVIEWS_URL, DismissalToReview } from './alert';
-import { AmlActions } from './aml-actions';
+import { StaffActions } from '../shared/staff-actions';
 import { amlListRequest, AmlPage } from './aml-page';
 import { AmlStaff } from './aml-staff';
 
@@ -86,7 +86,7 @@ export class DismissalReviewsPage {
   /** The query parameter, bound by the router. */
   readonly page = input<string>();
 
-  private readonly actions = inject(AmlActions);
+  private readonly actions = inject(StaffActions);
   protected readonly staff = inject(AmlStaff);
   protected readonly shortId = shortId;
   protected readonly loadError = describeLoadError;

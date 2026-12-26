@@ -10,10 +10,10 @@ import { describeLoadError, pageNumberFrom, restartListWith } from '../shared/li
 import { Pager } from '../shared/pager';
 import { shortId } from '../shared/short-id';
 import { REVEAL_REASONS } from './alert';
-import { AmlActions } from './aml-actions';
+import { StaffActions } from '../shared/staff-actions';
 import { amlListRequest } from './aml-page';
 import { AmlStaff } from './aml-staff';
-import { ReasonForm, ReasonFormValues } from './reason-form';
+import { ReasonForm, ReasonFormValues } from '../shared/reason-form';
 import {
   WHITELIST_STATUSES,
   WHITELIST_URL,
@@ -145,7 +145,7 @@ export class WhitelistPage {
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly actions = inject(AmlActions);
+  private readonly actions = inject(StaffActions);
   protected readonly staff = inject(AmlStaff);
 
   protected readonly statuses = WHITELIST_STATUSES;

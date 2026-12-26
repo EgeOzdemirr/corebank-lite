@@ -37,7 +37,7 @@ which belongs to customers.
 - *What a token may carry.* The client does not get the person's full scope (`fullScopeAllowed: false`); its scope
   mappings are the roles that have work in the panel: `TRANSFER_APPROVE`, `TRANSFER_REVERSE`, `ACCOUNT_ADMIN`,
   `AUDIT_READ`, and since the AML screens (ADR-0032) `AML_ANALYST` and `AML_SUPERVISOR`, and since the
-  control reports (ADR-0033) `ITGC_REVIEWER`. A panel token never carries
+  control reports and access reviews (ADR-0033) `ITGC_REVIEWER` and `INFOSEC_OFFICER`. A panel token never carries
   `TRANSFER_CREATE`, `USER_ADMIN` or `LEDGER_POSTING`, whatever the person holds. `USER_ADMIN` is left out on purpose:
   user administration happens in Keycloak's own console.
 - *Who may log in.* The client overrides the browser flow with "panel browser": the person is identified (an

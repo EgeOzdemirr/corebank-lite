@@ -12,7 +12,7 @@ import { ActionResult } from '../shared/action-error';
 import { ActionNotice } from '../shared/action-notice';
 import { choiceFrom } from '../shared/choice';
 import { ALERTS_URL } from './alert';
-import { AmlActions } from './aml-actions';
+import { StaffActions } from '../shared/staff-actions';
 import { CaseNotes, CASES_URL } from './aml-case';
 
 const DECISIONS = ['case', 'alert'] as const;
@@ -88,7 +88,7 @@ export class DecisionNotesPage {
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly actions = inject(AmlActions);
+  private readonly actions = inject(StaffActions);
 
   protected readonly reason = REASON;
   protected readonly decision = computed<Decision>(() =>
