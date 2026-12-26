@@ -22,6 +22,7 @@
         <module>contracts</module>
         <module>contracts-grpc</module>
         <module>libs/crypto</module>
+        <module>libs/evidence</module>
         <module>libs/outbox</module>
         <module>libs/jobs</module>
         <module>libs/consumers</module>

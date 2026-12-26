@@ -19,6 +19,10 @@ Context for AI assistants (and humans) working in this repository.
   depend on gRPC. See ADR-0004.
 - `libs/crypto/`: field encryption, keyed hashes and key loading (ADR-0014). Depends on the JDK and Tink only
   (ArchUnit); each service keeps its own settings, key port and list of encrypted columns.
+- `libs/evidence/`: evidence packs (ADR-0034): the ZIP with its manifest, CSV tables and PDF reports, the encryption of
+  confidential files, their random keys (`PackKey`) and how those are stored (`KeySafe`). Knows no service, domain or
+  Spring (ArchUnit); only a service's infrastructure uses it. Each service keeps its pack's content, its key table and
+  when a key may be destroyed.
 - `libs/outbox/`: the outbox writer and the relay to Kafka, with cleanup and backlog metric (ADR-0007), as Spring Boot
   auto-configuration. Knows no service, domain or contract (ArchUnit); each service provides `OutboxPayloadCodec`,
   `OutboxJobs`, its `outbox_event` table and its `corebank.outbox.relay` settings.
@@ -37,8 +41,8 @@ Context for AI assistants (and humans) working in this repository.
 - `libs/jobs/`: metrics of scheduled jobs (`ScheduledJobMetrics`, ADR-0018) as Spring Boot auto-configuration. Knows
   no service or domain (ArchUnit); each service lists its jobs in `corebank.jobs.monitoring.stale-after`.
 - Shared code is the two contract modules and small technical libraries whose mistakes are security problems or lose
-  or reorder events or hide a stuck job or consumer (today `libs/crypto`, `libs/outbox`, `libs/jobs`,
-  `libs/security` and `libs/consumers`);
+  or reorder events, spoil evidence or hide a stuck job or consumer (today `libs/crypto`, `libs/evidence`,
+  `libs/outbox`, `libs/jobs`, `libs/security` and `libs/consumers`);
   domain code is never shared between services (ADR-0001). A copied technical class moves into a library before a
   change of behaviour; a mechanical change applied identically to every copy (dead code, renaming) stays in the copies.
 - `services/account-service/`: accounts, double-entry ledger, balances, transactional outbox. PostgreSQL + Flyway.

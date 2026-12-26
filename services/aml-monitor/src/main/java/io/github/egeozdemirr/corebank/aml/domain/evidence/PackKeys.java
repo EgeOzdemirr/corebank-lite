@@ -13,10 +13,6 @@ public record PackKeys(EvidenceKey notes, EvidenceKey parties) {
         }
     }
 
-    public static PackKeys random() {
-        return new PackKeys(EvidenceKey.random(), EvidenceKey.random());
-    }
-
     public EvidenceKey of(EvidencePart part) {
         return switch (part) {
             case NOTES -> notes;

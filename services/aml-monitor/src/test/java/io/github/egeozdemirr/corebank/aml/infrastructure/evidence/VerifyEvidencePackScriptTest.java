@@ -14,12 +14,13 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
-import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import io.github.egeozdemirr.corebank.aml.support.PackFiles;
 import io.github.egeozdemirr.corebank.aml.support.TestCasework;
 import io.github.egeozdemirr.corebank.aml.support.TestEvidence;
-import io.github.egeozdemirr.corebank.aml.support.VerificationScript;
+import io.github.egeozdemirr.corebank.aml.support.TestPackKeys;
 import io.github.egeozdemirr.corebank.aml.support.VerificationScript.Result;
+import io.github.egeozdemirr.corebank.aml.support.VerificationScript;
+import io.github.egeozdemirr.corebank.evidence.Sha256;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -58,7 +59,7 @@ class VerifyEvidencePackScriptTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int USAGE = 2;
 
-    private final PackKeys keys = PackKeys.random();
+    private final PackKeys keys = TestPackKeys.random();
     private final EvidencePack pack = new ZipEvidencePackFormat(JSON, "unknown").pack(
             TestEvidence.of(ClosureOutcome.STR_DRAFTED, ClosureReason.LISTED_PARTY), keys);
     private final String digest = pack.manifestDigest().hex();
@@ -86,7 +87,7 @@ class VerifyEvidencePackScriptTest {
     @Test
     void thePack_isAccepted_withTheRecordedDigestOnly() {
         assertThat(script.run(Map.of(), file, digest).exitCode()).isEqualTo(VERIFIED);
-        assertThat(script.run(Map.of(), file, Sha256Digest.of(new byte[0]).hex()).exitCode()).isEqualTo(MISMATCH);
+        assertThat(script.run(Map.of(), file, Sha256.hexOf(new byte[0])).exitCode()).isEqualTo(MISMATCH);
         assertThat(script.run(Map.of(), file, "not-a-digest").exitCode()).isEqualTo(MISMATCH);
     }
 
@@ -121,7 +122,7 @@ class VerifyEvidencePackScriptTest {
     @Test
     void aChangedEncryptedPart_isCaughtByTheManifest_andWithANewManifestByTheAuditTrail() throws IOException {
         Map<String, byte[]> forged = PackFiles.of(pack);
-        String original = Sha256Digest.of(forged.get(EncryptedFiles.NOTES)).hex();
+        String original = Sha256.hexOf(forged.get(EncryptedFiles.NOTES));
         forged.get(EncryptedFiles.NOTES)[forged.get(EncryptedFiles.NOTES).length - 1] ^= 1;
         Map<String, String> environment = gateway(Map.of(NOTES_KEY, given(keys.notes())));
 
@@ -129,9 +130,9 @@ class VerifyEvidencePackScriptTest {
         assertThat(oldManifest.exitCode()).isEqualTo(MISMATCH);
         assertThat(oldManifest.output()).contains(EncryptedFiles.NOTES).doesNotContain(TestCasework.TEXT);
 
-        String changed = Sha256Digest.of(forged.get(EncryptedFiles.NOTES)).hex();
+        String changed = Sha256.hexOf(forged.get(EncryptedFiles.NOTES));
         replace(forged, MANIFEST, original, changed);
-        String forgedDigest = Sha256Digest.of(forged.get(MANIFEST)).hex();
+        String forgedDigest = Sha256.hexOf(forged.get(MANIFEST));
         replace(forged, SUMS, original, changed);
         replace(forged, SUMS, digest, forgedDigest);
         String forgery = script.save(PackFiles.zip(forged)).toString();
@@ -229,7 +230,7 @@ class VerifyEvidencePackScriptTest {
         older.set("encryption", older.get("encryption").get(1).deepCopy().asObject().without("part"));
         files.put(MANIFEST, JSON.writeValueAsBytes(older));
         String olderPack = script.save(PackFiles.zip(files)).toString();
-        String olderDigest = Sha256Digest.of(files.get(MANIFEST)).hex();
+        String olderDigest = Sha256.hexOf(files.get(MANIFEST));
         Map<String, String> key = Map.of(KEY, keys.parties().hex());
 
         assertThat(script.run(key, OPEN, PARTIES, olderPack, olderDigest)).satisfies(opened -> {

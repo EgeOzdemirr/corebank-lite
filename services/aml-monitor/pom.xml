@@ -139,10 +139,11 @@
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-text</artifactId>
         </dependency>
-        <!-- The reports in a closed case's evidence pack (ADR-0034). -->
+        <!-- The evidence pack of a closed case (ADR-0034). -->
         <dependency>
-            <groupId>org.apache.pdfbox</groupId>
-            <artifactId>pdfbox</artifactId>
+            <groupId>io.github.egeozdemirr</groupId>
+            <artifactId>evidence</artifactId>
+            <version>${project.version}</version>
         </dependency>
 
         <dependency>

@@ -32,7 +32,6 @@ import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
-import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.staff.PartyNameCheck;
 import io.github.egeozdemirr.corebank.aml.infrastructure.security.SecurityConfig;
@@ -41,6 +40,7 @@ import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryEvidence;
 import io.github.egeozdemirr.corebank.aml.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.TestTokens;
+import io.github.egeozdemirr.corebank.evidence.Sha256;
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
 import io.github.egeozdemirr.corebank.security.TokenProperties;
 import java.time.Clock;
@@ -266,7 +266,7 @@ class CaseworkApiTest {
             assertThat(pack).headers().hasValue(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"case-"
                     + location.substring(location.lastIndexOf('/') + 1) + ".zip\"");
             assertThat(pack).headers().hasValue(EvidencePackController.MANIFEST_DIGEST,
-                    Sha256Digest.of(pack.getResponse().getContentAsByteArray()).hex());
+                    Sha256.hexOf(pack.getResponse().getContentAsByteArray()));
         }
         assertThat(get(location + "/evidence-pack", TestTokens.staff("staff-1", "TRANSFER_APPROVE")))
                 .hasStatus(HttpStatus.FORBIDDEN);

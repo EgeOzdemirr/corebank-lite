@@ -169,6 +169,11 @@ The manifest's `applicationRevision` is `COREBANK_REVISION`, which the deploymen
 compose smoke test do, a plain `docker compose up` says `unknown` unless the shell exports it. The build itself does not
 know its commit, because `.git` is not in the image's build context.
 
+### One library for every pack
+
+Since 2026-12-26 the archive, the manifest, the encryption and the keys are in `libs/evidence` (ADR-0001), which the
+period packs of itgc-controls use too. What a case's pack holds, its tables and its periods stay in aml-monitor.
+
 ### Apache PDFBox
 
 PDFBox 3.0.8 (Apache-2.0) writes the reports, with two of the fonts every PDF reader brings along. They cover ids, codes

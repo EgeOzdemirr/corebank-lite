@@ -11,7 +11,6 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.ClosureReason;
 import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RegisteredRuleVersion;
 import io.github.egeozdemirr.corebank.aml.support.TestEvidence;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -42,15 +41,15 @@ class CaseEvidenceTest {
 
     @Test
     void aDigest_isWhatSha256sumPrints() {
-        assertThat(Sha256Digest.of("abc".getBytes(StandardCharsets.UTF_8)))
-                .hasToString("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        String printed = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assertThat(new Sha256Digest(printed)).hasToString(printed);
         assertThatIllegalArgumentException().isThrownBy(() -> new Sha256Digest("BA78"));
     }
 
     @Test
     void aPack_isNotEmpty_andItsBytesAreItsOwn() {
         byte[] content = {1, 2};
-        Sha256Digest digest = Sha256Digest.of(content);
+        Sha256Digest digest = new Sha256Digest("0".repeat(64));
         EvidencePack pack = new EvidencePack(evidence.closedCase().id(), 1, account(), evidence.approval(), digest,
                 content);
         content[0] = 9;

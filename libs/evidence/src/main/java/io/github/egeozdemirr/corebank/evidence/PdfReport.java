@@ -1,4 +1,4 @@
-package io.github.egeozdemirr.corebank.aml.infrastructure.evidence;
+package io.github.egeozdemirr.corebank.evidence;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -18,7 +18,7 @@ import org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName;
  * Lines of text on A4 pages. The fonts are two every PDF reader brings along, whose Latin letters are enough for ids,
  * codes, amounts and times; a pack holds nothing else (ADR-0034).
  */
-final class PdfReport {
+public final class PdfReport {
 
     private static final PDFont BODY = new PDType1Font(FontName.COURIER);
     private static final PDFont HEADING = new PDType1Font(FontName.HELVETICA_BOLD);
@@ -33,7 +33,7 @@ final class PdfReport {
 
     private final List<Line> lines = new ArrayList<>();
 
-    PdfReport heading(String text) {
+    public PdfReport heading(String text) {
         if (!lines.isEmpty()) {
             lines.add(new Line("", BODY, BODY_SIZE));
         }
@@ -42,7 +42,7 @@ final class PdfReport {
     }
 
     /** Text longer than a line goes on in the next one. */
-    PdfReport line(String text) {
+    public PdfReport line(String text) {
         String rest = text;
         while (rest.length() > LINE_LENGTH) {
             int space = rest.lastIndexOf(' ', LINE_LENGTH);
@@ -55,14 +55,14 @@ final class PdfReport {
         return this;
     }
 
-    PdfReport fact(String name, Object value) {
+    public PdfReport fact(String name, Object value) {
         return line("%-22s %s".formatted(name, value));
     }
 
     /**
      * @param madeAt goes into the document's id in place of the clock, so the same evidence gives the same bytes
      */
-    PackFile as(String path, Instant madeAt) {
+    public PackFile as(String path, Instant madeAt) {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             for (int first = 0; first < lines.size(); first += LINES_PER_PAGE) {
                 addPage(document, lines.subList(first, Math.min(first + LINES_PER_PAGE, lines.size())));

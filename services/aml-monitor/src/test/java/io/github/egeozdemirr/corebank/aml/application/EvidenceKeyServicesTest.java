@@ -31,6 +31,7 @@ import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryEvidence;
+import io.github.egeozdemirr.corebank.aml.support.TestPackKeys;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneOffset;
@@ -143,10 +144,10 @@ class EvidenceKeyServicesTest {
     }
 
     @Test
-    void aKey_isRandom_hidesItself_andIsNothingButAKey() {
-        EvidenceKey key = EvidenceKey.random();
+    void aKey_hidesItself_andIsNothingButAKey() {
+        EvidenceKey key = TestPackKeys.randomKey();
 
-        assertThat(key).isNotEqualTo(EvidenceKey.random()).isEqualTo(new EvidenceKey(key.hex()))
+        assertThat(key).isNotEqualTo(TestPackKeys.randomKey()).isEqualTo(new EvidenceKey(key.hex()))
                 .hasSameHashCodeAs(new EvidenceKey(key.hex()));
         assertThat(key.toString()).doesNotContain(key.hex());
         assertThatIllegalArgumentException().isThrownBy(() -> new EvidenceKey("0F"));

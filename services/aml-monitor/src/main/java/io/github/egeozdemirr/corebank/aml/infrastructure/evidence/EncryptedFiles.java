@@ -4,12 +4,13 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.CaseAction;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStep;
 import io.github.egeozdemirr.corebank.aml.domain.casework.StepNote;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.CaseEvidence;
-import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidenceKey;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertPartyState;
 import io.github.egeozdemirr.corebank.aml.domain.party.AlertedParties;
 import io.github.egeozdemirr.corebank.aml.domain.party.PartyDetails;
+import io.github.egeozdemirr.corebank.evidence.EncryptedFile;
+import io.github.egeozdemirr.corebank.evidence.PackKey;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,8 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The notes and the parties of a case as JSON, each in a file encrypted with its own key (ADR-0034). Nothing else in a
- * pack is confidential. The manifest has the digests of the encrypted files only; one of the text would let anybody
- * test a guess of it for ever.
+ * pack is confidential.
  */
 final class EncryptedFiles {
 
@@ -40,14 +40,14 @@ final class EncryptedFiles {
         };
     }
 
-    List<PackFile> of(CaseEvidence evidence, PackKeys keys) {
+    List<EncryptedFile> of(CaseEvidence evidence, PackKeys keys) {
         return Stream.of(EvidencePart.values())
-                .map(part -> encrypted(nameOf(part), contentOf(part, evidence), keys.of(part))).toList();
+                .map(part -> EncryptedFile.of(part.name(), nameOf(part), json(contentOf(part, evidence)),
+                        new PackKey(keys.of(part).hex()))).toList();
     }
 
-    private PackFile encrypted(String name, Object content, EvidenceKey key) {
-        return new PackFile(name, OpenSslEncryption.encrypt(
-                jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(content), key));
+    private byte[] json(Object content) {
+        return jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(content);
     }
 
     private static Object contentOf(EvidencePart part, CaseEvidence evidence) {

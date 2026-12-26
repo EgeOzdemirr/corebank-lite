@@ -19,6 +19,7 @@ import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.Sha256Digest;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RegisteredRuleVersion;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleReference;
+import io.github.egeozdemirr.corebank.evidence.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -89,7 +90,7 @@ public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks
         }
         byte[] content = evidence.toString().getBytes(StandardCharsets.UTF_8);
         return new EvidencePack(evidence.closedCase().id(), evidence.closedCase().version(),
-                evidence.closedCase().account(), evidence.approval(), Sha256Digest.of(content), content);
+                evidence.closedCase().account(), evidence.approval(), new Sha256Digest(Sha256.hexOf(content)), content);
     }
 
     @Override
@@ -100,6 +101,11 @@ public final class InMemoryEvidence implements EvidencePackFormat, EvidencePacks
     @Override
     public Optional<EvidencePack> find(CaseId id) {
         return Optional.ofNullable(packs.get(id));
+    }
+
+    @Override
+    public PackKeys generate() {
+        return TestPackKeys.random();
     }
 
     @Override

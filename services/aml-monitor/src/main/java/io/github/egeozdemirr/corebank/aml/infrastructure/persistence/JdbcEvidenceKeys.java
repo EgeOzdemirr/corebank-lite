@@ -12,6 +12,8 @@ import io.github.egeozdemirr.corebank.aml.domain.evidence.KeyDestruction;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
 import io.github.egeozdemirr.corebank.aml.infrastructure.crypto.ProtectedColumn;
 import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.evidence.KeySafe;
+import io.github.egeozdemirr.corebank.evidence.PackKey;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -69,11 +71,16 @@ class JdbcEvidenceKeys implements EvidenceKeys {
     private static final String LIMIT = "limit";
 
     private final JdbcClient jdbc;
-    private final FieldCipher cipher;
+    private final KeySafe safe;
 
     JdbcEvidenceKeys(JdbcClient jdbc, FieldCipher cipher) {
         this.jdbc = jdbc;
-        this.cipher = cipher;
+        this.safe = new KeySafe(cipher);
+    }
+
+    @Override
+    public PackKeys generate() {
+        return new PackKeys(new EvidenceKey(PackKey.random().hex()), new EvidenceKey(PackKey.random().hex()));
     }
 
     @Override
@@ -89,7 +96,7 @@ class JdbcEvidenceKeys implements EvidenceKeys {
             case PARTIES -> FIND_PARTIES_KEY;
         };
         return jdbc.sql(query).param(CASE_ID, id.value()).query(byte[].class).optional()
-                .map(encrypted -> new EvidenceKey(cipher.decrypt(encrypted, columnOf(part), id.value())));
+                .map(encrypted -> new EvidenceKey(safe.opened(encrypted, columnOf(part), id.value()).hex()));
     }
 
     @Override
@@ -113,7 +120,7 @@ class JdbcEvidenceKeys implements EvidenceKeys {
     private void add(String statement, CaseId id, EvidenceKey key, EvidencePart part) {
         jdbc.sql(statement)
                 .param(CASE_ID, id.value())
-                .param("encryptedKey", cipher.encrypt(key.hex(), columnOf(part), id.value()), Types.BINARY)
+                .param("encryptedKey", safe.sealed(new PackKey(key.hex()), columnOf(part), id.value()), Types.BINARY)
                 .update();
     }
 
