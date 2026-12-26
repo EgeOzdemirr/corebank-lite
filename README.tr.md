@@ -677,6 +677,47 @@ Betik Kafka'yı ve aml-monitor'ü başlatır, sentetik üretecin bir çalışmas
 kullanıcı P1'in yığınında hiç yoktur) ve aml-monitor her olayı okuyana kadar bekler.
 `docker compose -f docker-compose.p4.yml down -v` projeyi kaldırır.
 
+### Kontrollerin COBIT 2019 ve BDDK eşlemesi (taslak)
+
+> **Taslak, sahip gözden geçirmesi bekliyor.** Bir kontrolün hangi maddenin konusuna girdiğini söyler, corebank-lite'ın
+> o maddeye uyduğunu değil: bu bir portföy projesi, banka değil.
+
+Her madde 2026-12-26'da resmi metninden okundu; okunamayan bir madde "doğrulanmadı" diye yazılır. COBIT sütununda yalnız
+hedef kodları var ve bizim yorumumuz, **ISACA'nın metniyle karşılaştırılmadı**. Her maddenin ne istediği, Resmî Gazete
+sayılarıyla kaynaklar ve karşılanmadığı bilinen şartlar [docs/control-mapping.md](docs/control-mapping.md) içinde
+(İngilizce).
+
+| Kontrol | COBIT 2019 | Madde | Yürürlük | Karşılamadığı kısım |
+| --- | --- | --- | --- | --- |
+| ITGC-SOD-01, bir arada olmaması gereken roller | DSS05, DSS06 | [BSY] 11(1), 11(5); [İSEDES] 10(1) | BSY 2021-01-01; İSEDES 2014-07-11 | Yalnız Keycloak'taki rolleri yargılar; veritabanındaki ya da GitHub'daki yetkileri değil |
+| ITGC-AR-01, her hesap ona ihtiyacı olan birine ait | APO07, DSS05 | [BSY] 11(6), 11(9), 11(10), 11(12), 11(14) | 2021-01-01 | 11(12): kilitli ya da devre dışı hesaplar ile süresi dolmuş ya da hiç dolmayan parolalar için rapor yok. 11(14): 60 gündür kullanılmayan hesapları bulur ama kapatmaz; kullanım profili (olağan dışı saat ya da bilgisayar) tutmaz. İK listesi sentetik |
+| Erişim gözden geçirme kampanyası | DSS05 | [BSY] 11(6) | 2021-01-01 | Madde, varlık sahibinin yılda en az bir kez gözden geçirmesini istiyor; burada `ITGC_REVIEWER` yapıyor ve kampanyasız geçen bir yılı hiçbir şey bildirmiyor |
+| ITGC-AR-02, ayrıcalıklı hesaplar | DSS05 | [BSY] 11(7) | 2021-01-01 | Her hesabın sahibine, gerekçesine ve yetkilerine bakar; maddenin ayrıca istediği ek giriş kontrollerine, uyarılara ve parola değişimine bakmaz |
+| ITGC-CM-01, `main`'deki değişiklikler | BAI06, BAI07 | [BSY] 22(1), 22(9), 24(1), 24(2), 24(3) | 2021-01-01 | İkinci bir kişinin onayı yok (kabul edilmiş risk RA-2026-001). 22(9): canlı ortam yok, dolayısıyla öncesinde sahip onayı da yok. 24(2): Git her değişikliği sırası ve tarihiyle tutar, ama henüz yayımlanmış bir sürüm yok |
+| ITGC-OPS-01, gece mutabakatı | DSS06 | [BSY] 12(1), 12(2), 23(1); [İSEDES] 15(2)(ç) | BSY 2021-01-01; İSEDES 2014-07-11 | Yalnız bakiyeleri defterle karşılaştırır; banka dışındaki bir kayıtla değil |
+| ITGC-OPS-02, denetim izi bozulmamış | DSS05, DSS06 | [BSY] 13(6) | 2020-07-01 | Zincir veritabanının dışında bir yere sabitlenmiyor: tamamını yeniden yazan bir süper kullanıcı fark edilmez |
+| ITGC-APP-01, havaleler ve ters kayıtlar | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Bir havalenin ikinci kişi gerektirip gerektirmediği transfer-service'in kendi beyanı |
+| ITGC-APP-02, kapanan AML vakaları | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Vaka kapanışlarını kapsar, reddedilen alarmları değil |
+| ITGC-DAT-01, zamanı gelince silinir, önce silinmez | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Yalnız işlem izlemenin karar kayıtlarını kapsar. Kişisel veri mevzuatı (KVKK) eşlenmedi: metni bu tablo için okunmadı |
+| Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Onay eşiğine kadar olan havaleler ikinci kişi gerektirmez |
+| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Kayıtlarının sonu yok, yani 13(3)'ün beş yılı onlar için sağlanıyor. **13(3) okumalar ve erişim yetkileri için karşılanmıyor:** üçüncü tarafların açık bankacılık okumaları ve personelin denetim izini okuması, saklama kuralı olmayan log satırları; Keycloak girişleri, reddedilen girişleri ve yetki değişikliklerini 90 gün tutuyor (yalnız ITGC-AR-02'nin kanıtına kopyaladığı rol değişiklikleri daha uzun kalır). **13(4) bugün uygulanmıyor:** madde bankanın dış kurumlara yaptığı sorguları düzenliyor ve corebank-lite dışarıya sorgu yapmıyor; bize gelen açık bankacılık okumaları 13(3) kapsamında |
+| Alan şifreleme | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Anahtarların belirlenmiş bir geçerlilik süresi yok ve KMS ya da HSM'de değil `.env`'de duruyorlar; Kafka olayları şifresiz saklıyor ve kaplar arasındaki HTTP, PostgreSQL ve Redis bağlantılarında TLS yok |
+| AML kuralları R01-R04 ve R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | MASAK'a hiçbir şey bildirilmiyor: bildirim taslağı simülasyon ve 28(2)'nin on iş gününü izleyen bir şey yok. Ülke riski, 15(3)(b), yok |
+| Yaptırım taraması (R05) ve beyaz listesi | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | Listeler sentetik ve hiçbir varlık dondurulmuyor. Yanlış eşleşmelerin beyaz listesi hakkında bir madde bulunamadı |
+| Kabul edilen riskler | APO12, MEA02 | [BSY] 32(2), 32(3) | 2021-01-01 | **Yazıldığı gibi karşılanmıyor:** 32(2) gecikmiş ya da uzatılmış bulguların denetim komitesine raporlanmasını istiyor, 32(3) bulgunun kapatılmasını iç kontrol ya da iç denetimin kararına bırakıyor. Burada riski repo sahibi bir PR ile kabul ediyor ve böyle bir komite yok |
+| Kanıt paketleri | MEA02, MEA04 | [BSY] 30(3), 31(5) | 2021-01-01 | İstenen üç yıldan uzun saklanır (adlar ve gerekçeler 8 yıl). İmzalı değil: paketi, özetinin denetim izindeki kaydı kanıtlar |
+
+BSY, BDDK'nın bankaların bilgi sistemleri yönetmeliği; İSEDES, iç sistemler yönetmeliği. Uyum ve Tedbirler, MASAK'ın uyum
+programı ve tedbirler yönetmelikleri; 5549, 6415 ve 7262 bunların dayandığı kanunlar.
+
+[BSY]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=34360&MevzuatTertip=5&MevzuatTur=7
+[İSEDES]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=19864&MevzuatTertip=5&MevzuatTur=7
+[Uyum]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=12426&MevzuatTertip=5&MevzuatTur=7
+[Tedbirler]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=200713012&MevzuatTertip=5&MevzuatTur=21
+[5549]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.5549.pdf
+[6415]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.6415.pdf
+[7262]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.7262.pdf
+
 ## Bilinen sınırlar
 
 - account-service, transfer-service, audit-service, notification-service, open-banking-service ve gateway

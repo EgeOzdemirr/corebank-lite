@@ -666,6 +666,47 @@ It starts Kafka and aml-monitor, publishes one run of the synthetic generator as
 stack never has, and waits until aml-monitor has read every event. `docker compose -f docker-compose.p4.yml down -v`
 removes it.
 
+### Controls mapped to COBIT 2019 and BDDK (draft)
+
+> **Draft, waiting for the owner's review.** It says which article a control is about, not that corebank-lite complies
+> with it: this is a portfolio project, not a bank.
+
+Every article was read in the official text on 2026-12-26; one that could not be read would say "not verified". The
+COBIT column holds the codes of the objectives only and is our own reading, **not compared with ISACA's text**. What each
+article asks for, the sources with their gazette numbers and the requirements known not to be met are in
+[docs/control-mapping.md](docs/control-mapping.md).
+
+| Control | COBIT 2019 | Article | In force since | What it does not cover |
+| --- | --- | --- | --- | --- |
+| ITGC-SOD-01, roles that must not meet | DSS05, DSS06 | [BSY] 11(1), 11(5); [İSEDES] 10(1) | BSY 2021-01-01; İSEDES 2014-07-11 | Judges the roles in Keycloak only, not rights inside a database or on GitHub |
+| ITGC-AR-01, every account belongs to somebody who needs it | APO07, DSS05 | [BSY] 11(6), 11(9), 11(10), 11(12), 11(14) | 2021-01-01 | 11(12): no report on locked or disabled accounts, nor on passwords that expired or never do. 11(14): finds accounts unused for 60 days, but does not block them, and keeps no usage profiles (unusual hours or computers). The HR list is synthetic |
+| Access review campaign | DSS05 | [BSY] 11(6) | 2021-01-01 | The article asks for a review by the owner of the asset at least once a year; here `ITGC_REVIEWER` reviews, and nothing reports a year without a campaign |
+| ITGC-AR-02, privileged accounts | DSS05 | [BSY] 11(7) | 2021-01-01 | Checks each account's owner, reason and privileges; not the extra login controls, the alerts and the password changes the article also asks for |
+| ITGC-CM-01, changes on `main` | BAI06, BAI07 | [BSY] 22(1), 22(9), 24(1), 24(2), 24(3) | 2021-01-01 | No second person approves (accepted risk RA-2026-001). 22(9): there is no production release, so no owner's approval before one. 24(2): Git keeps every change in order and with its date, but no version has been released yet |
+| ITGC-OPS-01, nightly reconciliation | DSS06 | [BSY] 12(1), 12(2), 23(1); [İSEDES] 15(2)(ç) | BSY 2021-01-01; İSEDES 2014-07-11 | Compares balances with the ledger only, not with anything outside the bank |
+| ITGC-OPS-02, the audit trail holds | DSS05, DSS06 | [BSY] 13(6) | 2020-07-01 | The chain is anchored nowhere outside its database: a superuser who rewrites all of it is not detected |
+| ITGC-APP-01, transfers and reversals | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Whether a transfer needed a second person is transfer-service's own word |
+| ITGC-APP-02, closed AML cases | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Covers closures of cases, not dismissed alerts |
+| ITGC-DAT-01, deleted when due and not before | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Covers the monitoring's decision records only. Personal data law (KVKK) is not mapped: its text was not read for this table |
+| Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | A transfer up to the approval threshold needs no second person |
+| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. **13(3) is not met for reads and access rights:** third parties' open banking reads and staff's reads of the trail are log lines without a retention rule, and Keycloak keeps logins, refused logins and changes of rights for 90 days (only the changes of roles ITGC-AR-02 copies into its evidence stay longer). **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
+| Field encryption | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Keys have no set lifetime and sit in `.env`, not in a KMS or HSM; Kafka stores its events unencrypted, and HTTP, PostgreSQL and Redis connections between the containers have no TLS |
+| AML rules R01-R04 and R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | Nothing is reported to MASAK: a report draft is simulated, and nothing watches the ten business days of 28(2). No country risk, 15(3)(b) |
+| Sanctions screening (R05) and its whitelist | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | The lists are synthetic and nothing is frozen. No article on a whitelist of false matches was found |
+| Accepted risks | APO12, MEA02 | [BSY] 32(2), 32(3) | 2021-01-01 | **Not met as written:** 32(2) wants findings that are overdue or extended reported to the audit committee, and 32(3) leaves closing a finding to internal control or internal audit. Here the owner of the repository accepts a risk through a pull request, and there is no such committee |
+| Evidence packs | MEA02, MEA04 | [BSY] 30(3), 31(5) | 2021-01-01 | Kept longer than the three years asked for (names and reasons 8 years). Not signed: a pack is proven by its digest in the audit trail |
+
+BSY is BDDK's regulation on banks' information systems, İSEDES its regulation on internal systems; Uyum and Tedbirler are
+MASAK's regulations on the compliance programme and on measures, 5549, 6415 and 7262 the laws behind them.
+
+[BSY]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=34360&MevzuatTertip=5&MevzuatTur=7
+[İSEDES]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=19864&MevzuatTertip=5&MevzuatTur=7
+[Uyum]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=12426&MevzuatTertip=5&MevzuatTur=7
+[Tedbirler]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=200713012&MevzuatTertip=5&MevzuatTur=21
+[5549]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.5549.pdf
+[6415]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.6415.pdf
+[7262]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.7262.pdf
+
 ## Known limitations
 
 - account-service, transfer-service, audit-service, notification-service, open-banking-service and the gateway are
