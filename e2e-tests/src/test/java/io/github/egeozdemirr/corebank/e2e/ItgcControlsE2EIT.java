@@ -186,8 +186,10 @@ class ItgcControlsE2EIT {
 
         await().atMost(CONTROL_RAN).untilAsserted(
                 () -> assertThat(stateOfFindingAbout(CONFLICTS, login)).isEqualTo("RESOLVED"));
-        assertThat(findings().filter(finding -> login.equals(finding.path("subjectName").asString())))
-                .allSatisfy(finding -> assertThat(finding.path("resolvedAt").isNull()).isFalse());
+        // ITGC-AR-01 found the same login, which no employee has, and resolves that in a run of its own.
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(
+                findings().filter(finding -> login.equals(finding.path("subjectName").asString())))
+                .isNotEmpty().allSatisfy(finding -> assertThat(finding.path("resolvedAt").isNull()).isFalse()));
     }
 
     /** The audit trail holds the verdict, the counts and the job that ran the control, and nobody's id or login. */
