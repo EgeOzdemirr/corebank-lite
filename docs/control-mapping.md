@@ -57,7 +57,7 @@ Only BSY and İSEDES are BDDK's. Money laundering is MASAK's field, so the monit
 | Accepted risks (ADR-0033) | BSY 32(2): findings are followed in an action plan, and those without a date, overdue, extended by more than a year or cancelled go to the audit committee. 32(3): internal control or internal audit, whichever found it, decides that a finding is closed | An accepted finding stays a finding, has an owner, a reason and an end, and leaves the control `NOT_EFFECTIVE` | See the next section |
 | Evidence packs (ADR-0034) | BSY 30(3), 31(5): evidence of internal control and internal audit work is kept for at least three years | Packs of closed cases and of the audit period, with their digest in the audit trail; names and reasons are encrypted and readable for 8 years | No signature |
 
-## Requirements known not to be met
+## Requirements known not to be met, and one that does not apply
 
 **BSY 13(3), five years for access records.** For what is in the audit trail this is met: audit-service has no job,
 setting or API that deletes a record, and its database refuses `UPDATE`, `DELETE` and `TRUNCATE` (ADR-0011), so nothing
@@ -69,10 +69,10 @@ access is in the trail:
 - Logins, refused logins and changes of users' rights are Keycloak's events, kept for 90 days (ADR-0012). ITGC-AR-02
   copies the changes of roles into its evidence, which stays; the rest is gone after 90 days.
 
-**BSY 13(4), API queries kept for five years and reviewed monthly.** The article is about queries the **bank** sends to
-data held by **other institutions**, and why it sent them. corebank-lite sends none, so there is nothing to keep today,
-and there is no such record and no monthly review either: whoever adds such a query has to add both. Open banking here
-runs the other way, others query this bank. Those reads are access to customers' secret data, which is 13(3), above.
+**BSY 13(4), API queries kept for five years and reviewed monthly: does not apply today.** The article is about queries
+the **bank** sends to data held by **other institutions**, and why it sent them. corebank-lite sends none. Whoever adds
+such a query has to add its record and the monthly review with it. Open banking here runs the other way: others query
+this bank, and those reads are access to customers' secret data, which is 13(3), above.
 
 **BSY 13(5), backups of the audit records.** The repository sets up no backup of any database.
 
