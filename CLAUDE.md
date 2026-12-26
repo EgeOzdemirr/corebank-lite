@@ -84,6 +84,10 @@ Context for AI assistants (and humans) working in this repository.
 - `scripts/demo-gif.sh`: records the README's `docs/demo/demo.gif` in a compose project of its own (`corebank-demo`,
   deleted at the end) with the Playwright scenes in `e2e-tests/browser/demo` (never part of the e2e run). A change to a
   page it shows records it again.
+- `docs/control-mapping.md`: the draft mapping of the controls to COBIT 2019 and BDDK, with its table in both READMEs. A
+  new control gets its row in all three (`scripts/check-control-mapping.sh`, CI). COBIT by objective code and our own
+  words only, never ISACA's text; articles from the official text only, with source and date, and "not verified"
+  ("doğrulanmadı") for whatever could not be read, never a guess.
 - `docs/p4-handover.md`: what P4 gets from P1 (topics, envelope, access, consumer rules, open limits); a change to a
   topic, an event field, a role or an ACL updates it. `docs/inside-the-setup.md`: how the compose setup works.
 - `frontend/panel/`: staff-only management panel (Angular 22, keycloak-angular, PKCE) served by unprivileged nginx,
