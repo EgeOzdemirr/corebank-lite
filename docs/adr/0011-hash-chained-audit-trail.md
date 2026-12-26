@@ -122,3 +122,23 @@ The chain's order is the order in which audit-service received the events, not t
 To read the business order, sort by `occurredAt` and group by `correlationId`; never use `sequenceNumber` for this.
 Verification is not affected: it checks that each record links to the one recorded before it, whatever the events
 describe.
+
+## Amendment: records without a topic, and what growth costs verification (2026-12-26)
+
+Since reads of the trail are recorded (ADR-0021), not every record comes from Kafka: `topic` then holds
+`local:audit-service`. It is hashed like any other, and a direct append takes the same lock on the head.
+
+**`/audit/verify` gets slower as the chain grows.** It reads and hashes every record from the first one, so its time is
+proportional to the length of the chain, and the chain has no end: every business event, every read of customer data by
+third parties (ADR-0026) and every read of the trail adds to it. Today's chain is short enough for the control that calls
+it (ITGC-APP-02) and for the button in the panel. Later it will not be.
+
+**Option for then: incremental verification from checkpoints.** A full run that found the chain valid stores a checkpoint
+(sequence number, hash, time), and the next run starts from the latest one. Two conditions make it safe:
+
+- A checkpoint is only as good as the place it is kept in. Whoever can rewrite the trail must not be able to rewrite the
+  checkpoints, so they belong with the external anchor named under Limits.
+- An incremental run does not see a change before its checkpoint. A full run therefore stays, less often (for example
+  weekly), and an answer has to say from which record it checked.
+
+Not built now: it would weaken a check that still takes little time.

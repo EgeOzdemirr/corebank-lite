@@ -55,8 +55,9 @@ a new posting moves the money back, and the ledger keeps both (ADR-0002).
 **4. See the balances.** As `accountadmin1`, **Accounts** shows every account with its balance, Zeynep's and Mehmet's
 after the four transfers and the reversal.
 
-**5. Check the audit trail (ADR-0010, ADR-0011, ADR-0021).** As `auditor1`, **Audit trail** lists every event of the
-steps above, newest first, IBANs cut to their last four digits and names to initials. Filter by a correlation id the
+**5. Check the audit trail (ADR-0010, ADR-0011, ADR-0021).** As `auditor1`, open **Audit trail** and choose a
+reason, which is recorded in the trail with every page you read. It lists every event of the steps above, newest first,
+IBANs cut to their last four digits and names to initials. Filter by a correlation id the
 script printed (for example `demo-<time>-duplicate`) to see one transfer's events, then **Verify the chain**:
 `VALID`, with the number of records checked.
 
@@ -418,7 +419,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0018: Metrics on a separate management port, Prometheus rules and Grafana](docs/adr/0018-metrics-on-a-separate-management-port.md)
 - [ADR-0019: Distributed tracing with OpenTelemetry, across the outbox, and JSON logs](docs/adr/0019-distributed-tracing-and-json-logs.md)
 - [ADR-0020: The management panel logs staff in with its own public client, authorization code and PKCE](docs/adr/0020-management-panel-login-pkce-staff-only.md)
-- [ADR-0021: Audit records are listed for viewers with IBANs and names masked, and every read is logged](docs/adr/0021-audit-records-api-masked-for-viewers.md)
+- [ADR-0021: Audit records are listed for viewers with IBANs and names masked, and every read is recorded](docs/adr/0021-audit-records-api-masked-for-viewers.md)
 - [ADR-0022: The panel is served by nginx, which forwards the gateway's paths and reads its settings at start-up](docs/adr/0022-panel-served-by-nginx-on-the-gateway-origin.md)
 - [ADR-0023: A nightly reconciliation compares the balances with the ledger and records every run](docs/adr/0023-nightly-reconciliation-of-balances-and-ledger.md)
 - [ADR-0024: The services run in docker compose, built from source inside Docker](docs/adr/0024-services-run-in-compose-built-from-source.md)
@@ -689,7 +690,7 @@ article asks for, the sources with their gazette numbers and the requirements kn
 | ITGC-APP-02, closed AML cases | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Covers closures of cases, not dismissed alerts |
 | ITGC-DAT-01, deleted when due and not before | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Covers the monitoring's decision records only. Personal data law (KVKK) is not mapped: its text was not read for this table |
 | Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | A transfer up to the approval threshold needs no second person |
-| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. **13(3) is not met for reads and access rights:** staff's reads of the trail are log lines without a retention rule, and Keycloak keeps logins, refused logins and changes of rights for 90 days (only the changes of roles ITGC-AR-02 copies into its evidence stay longer). **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
+| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. **13(3) is not met for logins and access rights:** Keycloak keeps logins, refused logins and changes of rights for 90 days (only the changes of roles ITGC-AR-02 copies into its evidence stay longer). **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
 | Field encryption | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Keys have no set lifetime and sit in `.env`, not in a KMS or HSM; Kafka stores its events unencrypted, and HTTP, PostgreSQL and Redis connections between the containers have no TLS |
 | AML rules R01-R04 and R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | Nothing is reported to MASAK: a report draft is simulated, and nothing watches the ten business days of 28(2). No country risk, 15(3)(b) |
 | Sanctions screening (R05) and its whitelist | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | The lists are synthetic and nothing is frozen. No article on a whitelist of false matches was found |

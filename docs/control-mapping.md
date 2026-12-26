@@ -64,7 +64,6 @@ setting or API that deletes a record, and its database refuses `UPDATE`, `DELETE
 in the trail ends before five years. A retention rule, if one ever comes, must not be shorter than that. But not every
 access is in the trail:
 
-- What staff read of the audit trail is one log line (ADR-0021). No rule says how long logs are kept.
 - Logins, refused logins and changes of users' rights are Keycloak's events, kept for 90 days (ADR-0012). ITGC-AR-02
   copies the changes of roles into its evidence, which stays; the rest is gone after 90 days.
 

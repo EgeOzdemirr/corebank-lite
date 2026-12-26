@@ -1,6 +1,6 @@
-# ADR-0021: Audit records are listed for viewers with IBANs and names masked, and every read is logged
+# ADR-0021: Audit records are listed for viewers with IBANs and names masked, and every read is recorded
 
-- **Status:** Accepted
+- **Status:** Accepted; amended on 2026-12-26 (every read is a record of the chain and needs a reason)
 - **Date:** 2026-12-08
 
 ## Context
@@ -51,7 +51,8 @@ A message that cannot be decrypted (an unknown key, a changed ciphertext) or par
 `messageReadable: false` and `message: null`, and logged as a WARN line with the sequence number and the error type
 only. The viewer still lists the record. Finding a changed record is the job of `/audit/verify`.
 
-**Every list leaves one INFO access log line, never any content:**
+**Every list leaves one INFO access log line, never any content** (until 2026-12-26; now a record of the chain, see the
+amendment):
 
 ```
 Audit records read: reader=<token subject>, page=0, size=20, correlationId=<filter or any>, eventType=<filter or any>, returned=<n>
@@ -101,3 +102,40 @@ The filter values are safe to log because the API accepts only the formats above
   - no name, TCKN or full IBAN of the run is in the answer;
   - accountadmin1 gets 403;
   - audit-service's log holds auditor1's access line.
+
+## Amendment: every read is a record of the chain, with a reason (2026-12-26)
+
+BSY 13(3) asks that access to sensitive or secret data stays on record for at least five years (docs/control-mapping.md).
+The access line above ended whenever the logs did, and whoever could change a log could remove it. The owner decided
+that the reads go into the chain, with ids and a reason only.
+
+- **The read and its record are one transaction.** `GET /audit/records` lists the page and appends an
+  `AuditRecordsRead` record to the chain; if that fails, nothing is answered. The access line is gone.
+- **The record says** who read (`actorUserId`), when, the reason, the filter, `upTo`, `page`, `size`, how many records
+  were returned and how many the list has. The chain never changes, so filter, `upTo` and page name exactly the records
+  that were shown, without copying them. It holds no IBAN, name or IP address. Its message is encrypted like any other.
+- **`reason` is mandatory** and one of `AUDIT_SAMPLING`, `INVESTIGATION` and `EVIDENCE_VERIFICATION`; anything else
+  answers 400. A code and no free text, because a text could name a person. The panel asks once per visit to the page,
+  before it lists anything, and says that every page is recorded. `scripts/verify-evidence-pack.sh` reads for
+  `EVIDENCE_VERIFICATION`.
+- **`upTo` keeps a list still.** Every read adds a record on top of the list, so the second page would repeat the end of
+  the first. The first page's answer carries `upTo`, the chain's newest record at that moment; sent with the later
+  pages, it cuts them from the same list. A request without it starts a new list. Because a read is recorded after its
+  list was cut, no list shows its own read; the next one does.
+- **Written directly, not through Kafka.** audit-service is where the record has to be, and only the same database
+  transaction ties it to the read. A detour through a topic would need a producer, an outbox and a right to write to
+  Kafka in the one service that has none. The record therefore names no topic: its `topic` is `local:audit-service`, a
+  value no Kafka topic can have (a colon is not allowed in a topic's name) and one the event catalogue does not hold.
+- **`GET /audit/verify` is not recorded.** It answers whether the chain is sound and shows nothing of a record. Its
+  callers include a control that runs by itself (ADR-0033).
+
+What this does not cover: a refused read (401 or 403) leaves no record yet, and somebody with direct access to the
+database reads without one, as before; the messages are encrypted there.
+
+Option rejected: **the event `banking.audit.read.v1`** named above. It would arrive after the answer, or never, and the
+service would consume its own event.
+
+Tests: `ReadAuditRecordsServiceTest` (the record, a list that stays the same over its pages, no answer without a
+record), `AuditControllerTest` (400 without a known reason), `AuditRecordsIT` (PostgreSQL: the next page is not shifted,
+the chain with its reads verifies), `JsonAuditTrailReadMessagesTest`, the panel's `audit-page.spec.ts`,
+`VerifyEvidencePackScriptTest` in itgc-controls (the digest on a second page) and `TransferAuditNotificationE2EIT`.

@@ -332,9 +332,11 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
   `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/audit/verify` answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
 - Read the audit records (ADR-0021): `GET /audit/records` lists them newest first for `AUDIT_READ`, optionally of
   one `correlationId` or `eventType`, in pages like the other lists. Each message is decrypted and shown with every
-  IBAN cut to its last four digits and every name to the first letter of each part, and each read leaves one access
-  log line in audit-service (who, which page and filter, how many; never content):
-  `curl -s -H "Authorization: Bearer $(token auditor1)" "localhost:8083/audit/records?correlationId=<id>"`.
+  IBAN cut to its last four digits and every name to the first letter of each part. A `reason` is mandatory
+  (`AUDIT_SAMPLING`, `INVESTIGATION` or `EVIDENCE_VERIFICATION`), and each read is itself a record of the chain
+  (`eventType=AuditRecordsRead`: who, why, which filter and page, how many; never content). Send the first answer's
+  `upTo` with the next pages, or those reads shift them:
+  `curl -s -H "Authorization: Bearer $(token auditor1)" "localhost:8083/audit/records?reason=AUDIT_SAMPLING&correlationId=<id>"`.
 - Read the nightly reconciliation runs (ADR-0023): `GET /ops/reconciliation-runs` lists them newest first for
   `AUDIT_READ`, in pages, each with `balanced` and its number of imbalances per check, and
   `GET /ops/reconciliation-runs/{runId}` shows every difference found. Locally the job runs at 02:00; set
@@ -417,7 +419,8 @@ pages the person's roles open:
 - **Approvals** (`TRANSFER_APPROVE`): the transfers waiting for a checker, to approve or reject.
 - **Reversals** (`TRANSFER_APPROVE`, `TRANSFER_REVERSE`): the reversal queue; checkers decide the pending ones.
 - **Audit trail** (`AUDIT_READ`, at `/audit-trail`): the audit records newest first, filtered by correlation id or
-  event type, each message as audit-service masks it, and a button that verifies the hash chain.
+  event type, each message as audit-service masks it, once a reason is chosen (recorded with every page), and a button
+  that verifies the hash chain.
 - **Alerts** (`AML_ANALYST`, `AML_SUPERVISOR`): the alert queue. An alert's page shows its rule's version, the facts and
   its transfers with masked parties; an analyst dismisses it, opens a case or proposes a whitelist entry there.
 - **Cases** (`AML_ANALYST`, `AML_SUPERVISOR`): a supervisor's list opens with the closures that wait. A case's page has

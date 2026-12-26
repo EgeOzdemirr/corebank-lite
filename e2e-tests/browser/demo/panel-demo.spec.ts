@@ -147,13 +147,18 @@ test('a different checker approves the reversal', async ({ page }, testInfo) => 
 
 test('the audit trail is masked and its hash chain verifies', async ({ page }, testInfo) => {
   const startedAt = Date.now();
-  await caption(page, 'Audit trail: personal data masked, hash chain verified');
+  await caption(page, 'Audit trail: read for a recorded reason, masked, hash chain verified');
   await page.goto('/audit-trail');
   await signIn(page, 'auditor1');
 
   await expect(page.getByRole('heading', { name: 'Audit trail' })).toBeVisible();
-  await expect(page.getByRole('row').nth(1)).toBeVisible();
   const sceneStart = secondsSince(startedAt);
+  await page.getByRole('button', { name: 'List the records…' }).click();
+  await page.waitForTimeout(LOOK_MS / 2);
+  await page.getByLabel('Reason').selectOption('AUDIT_SAMPLING');
+  await page.waitForTimeout(LOOK_MS / 2);
+  await page.getByRole('button', { name: 'List the records', exact: true }).click();
+  await expect(page.getByRole('row').nth(1)).toBeVisible();
   await page.waitForTimeout(LOOK_MS);
   await page.getByRole('button', { name: 'Verify the chain' }).click();
   await expect(page.getByText(/VALID; records checked/)).toBeVisible();

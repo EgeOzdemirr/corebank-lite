@@ -4,7 +4,7 @@ import { PAGE_SIZE } from '../shared/list-page';
 export const AUDIT_RECORDS_URL = '/audit/records';
 export const AUDIT_VERIFY_URL = '/audit/verify';
 
-/** The event types of the contracts (ADR-0001); the audit trail records every one of them. */
+/** What the list can be filtered by: account and transfer events, and the reads of the trail itself (ADR-0021). */
 export const EVENT_TYPES = [
   'AccountOpened',
   'TransferRequested',
@@ -15,8 +15,13 @@ export const EVENT_TYPES = [
   'TransferReversalApproved',
   'TransferReversalRejected',
   'TransferReversed',
+  'AuditRecordsRead',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+
+/** As audit-service's ReadReason: why somebody reads the records, stored with every read (ADR-0021). */
+export const READ_REASONS = ['AUDIT_SAMPLING', 'INVESTIGATION', 'EVIDENCE_VERIFICATION'] as const;
+export type ReadReason = (typeof READ_REASONS)[number];
 
 /** The correlation ids the gateway and audit-service accept (ADR-0015, ADR-0021). */
 const CORRELATION_ID_FORMAT = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -46,6 +51,8 @@ export interface AuditRecordPage {
   readonly page: number;
   readonly size: number;
   readonly totalRecords: number;
+  /** The highest sequence number of the list this page was cut from. */
+  readonly upTo: number;
 }
 
 /** As ChainVerificationResponse: the break fields are null while the chain is valid. */
@@ -79,8 +86,20 @@ export function isCorrelationId(candidate: string): boolean {
   return CORRELATION_ID_FORMAT.test(candidate);
 }
 
-export function auditRecordPageRequest(page: number, filter: AuditFilter): HttpResourceRequest {
-  const params: Record<string, string | number> = { page, size: PAGE_SIZE };
+/**
+ * One page of the list that ends with the record {@link upTo}, or of the whole trail as it is now. Every read adds a
+ * record, so the pages after the first name the list they belong to.
+ */
+export function auditRecordPageRequest(
+  page: number,
+  filter: AuditFilter,
+  reason: ReadReason,
+  upTo: number | undefined,
+): HttpResourceRequest {
+  const params: Record<string, string | number> = { reason, page, size: PAGE_SIZE };
+  if (upTo !== undefined) {
+    params['upTo'] = upTo;
+  }
   if (filter.correlationId !== undefined) {
     params['correlationId'] = filter.correlationId;
   }

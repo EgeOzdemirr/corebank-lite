@@ -69,8 +69,8 @@ public final class InMemoryAuditTrail implements ProcessedEvents, AuditChainHead
     }
 
     @Override
-    public PageResult<AuditRecord> listNewestFirst(AuditRecordFilter filter, PageQuery pageQuery) {
-        List<AuditRecord> matching = records.descendingMap().values().stream()
+    public PageResult<AuditRecord> listNewestFirst(AuditRecordFilter filter, PageQuery pageQuery, long upTo) {
+        List<AuditRecord> matching = records.headMap(upTo, true).descendingMap().values().stream()
                 .filter(record -> filter.correlationIdIfRestricted()
                         .map(record.envelope().correlationId()::equals).orElse(true))
                 .filter(record -> filter.eventTypeIfRestricted()

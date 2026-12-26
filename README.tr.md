@@ -59,8 +59,9 @@ havale `REVERSED` olur: yeni bir muhasebe kaydı (posting) parayı geri taşır,
 **4. Bakiyeleri görün.** `accountadmin1` olarak **Accounts**, dört havale ve ters kayıttan sonra Zeynep'in ve Mehmet'in
 hesapları dahil her hesabı bakiyesiyle gösterir.
 
-**5. Denetim izine bakın (ADR-0010, ADR-0011, ADR-0021).** `auditor1` olarak **Audit trail**, yukarıdaki adımların her
-olayını en yeniden başlayarak listeler; IBAN'lar son dört hanesine, adlar baş harflerine indirilmiştir. Script'in
+**5. Denetim izine bakın (ADR-0010, ADR-0011, ADR-0021).** `auditor1` olarak **Audit trail**'i açın ve bir gerekçe
+seçin; gerekçe, okuduğunuz her sayfayla birlikte denetim izine kaydedilir. Sayfa yukarıdaki adımların her olayını en
+yeniden başlayarak listeler; IBAN'lar son dört hanesine, adlar baş harflerine indirilmiştir. Script'in
 yazdığı bir korelasyon kimliğine göre süzün (örneğin `demo-<zaman>-duplicate`) ve bir havalenin olaylarını görün,
 sonra **Verify the chain**: `VALID` ve doğrulanan denetim kaydı sayısı.
 
@@ -427,7 +428,7 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 - [ADR-0018: Ayrı bir yönetim portunda metrikler, Prometheus kuralları ve Grafana](docs/adr/0018-metrics-on-a-separate-management-port.md)
 - [ADR-0019: OpenTelemetry ile outbox'ı da kapsayan dağıtık iz sürme ve JSON loglar](docs/adr/0019-distributed-tracing-and-json-logs.md)
 - [ADR-0020: Yönetim paneli personeli kendi public istemcisiyle, authorization code ve PKCE ile giriş yaptırır](docs/adr/0020-management-panel-login-pkce-staff-only.md)
-- [ADR-0021: Denetim kayıtları görüntüleyicilere IBAN ve adlar maskeli listelenir, her okuma loglanır](docs/adr/0021-audit-records-api-masked-for-viewers.md)
+- [ADR-0021: Denetim kayıtları görüntüleyicilere IBAN ve adlar maskeli listelenir, her okuma kaydedilir](docs/adr/0021-audit-records-api-masked-for-viewers.md)
 - [ADR-0022: Panel, gateway'in yollarını ileten ve ayarlarını açılışta okuyan nginx ile sunulur](docs/adr/0022-panel-served-by-nginx-on-the-gateway-origin.md)
 - [ADR-0023: Gece mutabakatı bakiyeleri defterle karşılaştırır ve her koşuyu kaydeder](docs/adr/0023-nightly-reconciliation-of-balances-and-ledger.md)
 - [ADR-0024: Servisler docker compose'da çalışır, Docker içinde kaynaktan derlenir](docs/adr/0024-services-run-in-compose-built-from-source.md)
@@ -700,7 +701,7 @@ sayılarıyla kaynaklar ve karşılanmadığı bilinen şartlar [docs/control-ma
 | ITGC-APP-02, kapanan AML vakaları | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Vaka kapanışlarını kapsar, reddedilen alarmları değil |
 | ITGC-DAT-01, zamanı gelince silinir, önce silinmez | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Yalnız işlem izlemenin karar kayıtlarını kapsar. Kişisel veri mevzuatı (KVKK) eşlenmedi: metni bu tablo için okunmadı |
 | Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Onay eşiğine kadar olan havaleler ikinci kişi gerektirmez |
-| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Kayıtlarının sonu yok, yani 13(3)'ün beş yılı onlar için sağlanıyor. **13(3) okumalar ve erişim yetkileri için karşılanmıyor:** personelin denetim izini okuması, saklama kuralı olmayan bir log satırı; Keycloak girişleri, reddedilen girişleri ve yetki değişikliklerini 90 gün tutuyor (yalnız ITGC-AR-02'nin kanıtına kopyaladığı rol değişiklikleri daha uzun kalır). **13(4) bugün uygulanmıyor:** madde bankanın dış kurumlara yaptığı sorguları düzenliyor ve corebank-lite dışarıya sorgu yapmıyor; bize gelen açık bankacılık okumaları 13(3) kapsamında |
+| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Kayıtlarının sonu yok, yani 13(3)'ün beş yılı onlar için sağlanıyor. **13(3) girişler ve erişim yetkileri için karşılanmıyor:** Keycloak girişleri, reddedilen girişleri ve yetki değişikliklerini 90 gün tutuyor (yalnız ITGC-AR-02'nin kanıtına kopyaladığı rol değişiklikleri daha uzun kalır). **13(4) bugün uygulanmıyor:** madde bankanın dış kurumlara yaptığı sorguları düzenliyor ve corebank-lite dışarıya sorgu yapmıyor; bize gelen açık bankacılık okumaları 13(3) kapsamında |
 | Alan şifreleme | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Anahtarların belirlenmiş bir geçerlilik süresi yok ve KMS ya da HSM'de değil `.env`'de duruyorlar; Kafka olayları şifresiz saklıyor ve kaplar arasındaki HTTP, PostgreSQL ve Redis bağlantılarında TLS yok |
 | AML kuralları R01-R04 ve R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | MASAK'a hiçbir şey bildirilmiyor: bildirim taslağı simülasyon ve 28(2)'nin on iş gününü izleyen bir şey yok. Ülke riski, 15(3)(b), yok |
 | Yaptırım taraması (R05) ve beyaz listesi | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | Listeler sentetik ve hiçbir varlık dondurulmuyor. Yanlış eşleşmelerin beyaz listesi hakkında bir madde bulunamadı |

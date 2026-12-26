@@ -30,6 +30,7 @@ public final class CorebankClient {
     /** Longer than transfer-service's posting budget (5 s), so an unknown outcome arrives as an answer. */
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final String JSON = "application/json";
+    private static final String AUDIT_RECORDS = "/audit/records?reason=AUDIT_SAMPLING";
     private static final String CURRENCY = "TRY";
     private static final String CUSTOMER_CHANNEL = "INTERNET_BANKING";
     private static final String OPEN_BANKING_CHANNEL = "OPEN_BANKING";
@@ -517,13 +518,18 @@ public final class CorebankClient {
 
     /** The audit records of one correlation, newest first, as auditor1 reads them: messages masked (ADR-0021). */
     public Response auditRecordsOf(String correlationId) {
-        return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/records?correlationId=" + correlationId,
+        return get(CorebankEnvironment.AUDIT_SERVICE, AUDIT_RECORDS + "&correlationId=" + correlationId,
                 bearer(AUDITOR));
+    }
+
+    /** The latest reads of the audit trail, which are records of it themselves (ADR-0021). */
+    public Response readsOfTheAuditTrail() {
+        return get(CorebankEnvironment.AUDIT_SERVICE, AUDIT_RECORDS + "&eventType=AuditRecordsRead", bearer(AUDITOR));
     }
 
     /** The same list asked for by accountadmin1, who lacks {@code AUDIT_READ}. */
     public Response auditRecordsAsAccountAdministrator(String correlationId) {
-        return get(CorebankEnvironment.AUDIT_SERVICE, "/audit/records?correlationId=" + correlationId,
+        return get(CorebankEnvironment.AUDIT_SERVICE, AUDIT_RECORDS + "&correlationId=" + correlationId,
                 bearer(ACCOUNT_ADMINISTRATOR));
     }
 

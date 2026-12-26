@@ -8,10 +8,18 @@ import { transferPageRequest } from '../transfers/transfer';
 
 /**
  * The only query parameters the panel sends, and the only ones the services' rule allows (ADR-0019): paging, a status,
- * a correlation id and an event type. Paths and query strings reach access logs and browser history, so a filter by
+ * a correlation id, an event type, a reason code and a sequence number. Paths and query strings reach access logs and browser history, so a filter by
  * name, IBAN or TCKN never becomes a query parameter.
  */
-const ALLOWED_QUERY_PARAMETERS = ['page', 'size', 'status', 'correlationId', 'eventType'];
+const ALLOWED_QUERY_PARAMETERS = [
+  'page',
+  'size',
+  'status',
+  'correlationId',
+  'eventType',
+  'reason',
+  'upTo',
+];
 
 function queryParameterNames(request: HttpResourceRequest): string[] {
   return Object.keys((request.params ?? {}) as Record<string, unknown>);
@@ -25,7 +33,12 @@ describe('query parameters sent to the services', () => {
     ['alerts', amlListRequest(ALERTS_URL, 3, 'NEW')],
     [
       'audit records',
-      auditRecordPageRequest(3, { correlationId: 'corr-1', eventType: 'TransferPosted' }),
+      auditRecordPageRequest(
+        3,
+        { correlationId: 'corr-1', eventType: 'TransferPosted' },
+        'AUDIT_SAMPLING',
+        42,
+      ),
     ],
   ])('the %s list sends only allowed parameters', (_list, request) => {
     expect(queryParameterNames(request).length).toBeGreaterThan(0);
@@ -38,7 +51,8 @@ describe('query parameters sent to the services', () => {
       const filter = auditFilterFrom(typed, undefined);
 
       expect(filter.correlationId).toBeUndefined();
-      expect(queryParameterNames(auditRecordPageRequest(0, filter))).not.toContain('correlationId');
+      const request = auditRecordPageRequest(0, filter, 'AUDIT_SAMPLING', undefined);
+      expect(queryParameterNames(request)).not.toContain('correlationId');
     },
   );
 });
