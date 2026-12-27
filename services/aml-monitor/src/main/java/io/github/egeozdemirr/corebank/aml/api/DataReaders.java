@@ -19,7 +19,11 @@ final class DataReaders {
     }
 
     static DataReader ofNotes(Authentication caller) {
-        return hasRole(caller, AUDITOR) ? DataReader.auditor(new StaffId(caller.getName())) : ofParties(caller);
+        return isAuditor(caller) ? DataReader.auditor(new StaffId(caller.getName())) : ofParties(caller);
+    }
+
+    static boolean isAuditor(Authentication caller) {
+        return hasRole(caller, AUDITOR);
     }
 
     private static boolean hasRole(Authentication caller, String role) {

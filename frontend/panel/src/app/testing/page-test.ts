@@ -8,6 +8,7 @@ import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { FakeKeycloak } from '../auth/testing/fake-keycloak';
+import { chooseViewReason } from '../shared/testing/choose-view-reason';
 
 /** A page with fake services: opened with its inputs, read by its text, used through its buttons. */
 export class PageTest<T> {
@@ -45,6 +46,12 @@ export class PageTest<T> {
     TestBed.tick();
   }
 
+  /** Says why they look, on a page that asks for it. */
+  async lookFor(reason: string): Promise<this> {
+    await chooseViewReason(this.fixture, reason);
+    return this;
+  }
+
   /** Waits for the read of an address, which a page sends again after each action, and answers it. */
   async answer(url: string, body: object | Blob): Promise<TestRequest> {
     const request = await this.answerFirst(url, body);
@@ -62,10 +69,10 @@ export class PageTest<T> {
     return request;
   }
 
-  async fail(url: string, status: number): Promise<void> {
+  async fail(url: string, status: number, errorCode = 'X'): Promise<void> {
     this.http
       .expectOne((sent) => sent.url === url)
-      .flush({ errorCode: 'X' }, { status, statusText: 'refused' });
+      .flush({ errorCode }, { status, statusText: 'refused' });
     await this.fixture.whenStable();
   }
 

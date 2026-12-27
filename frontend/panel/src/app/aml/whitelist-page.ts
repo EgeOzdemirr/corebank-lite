@@ -11,9 +11,10 @@ import { Pager } from '../shared/pager';
 import { shortId } from '../shared/short-id';
 import { REVEAL_REASONS } from './alert';
 import { StaffActions } from '../shared/staff-actions';
-import { amlListRequest } from './aml-page';
 import { AmlStaff } from './aml-staff';
+import { AML_VIEW_REASONS, AmlViews } from './aml-views';
 import { ReasonForm, ReasonFormValues } from '../shared/reason-form';
+import { ViewReasonChoice } from '../shared/view-reason';
 import {
   WHITELIST_STATUSES,
   WHITELIST_URL,
@@ -32,10 +33,11 @@ const DONE: Readonly<Record<Decision, string>> = {
 /** The sanctions whitelist (ADR-0031): what analysts proposed from an alert, and a supervisor's decision on it. */
 @Component({
   selector: 'panel-whitelist-page',
-  imports: [ActionNotice, ConfirmButton, DatePipe, Pager, ReasonForm, RouterLink],
+  imports: [ActionNotice, ConfirmButton, DatePipe, Pager, ReasonForm, RouterLink, ViewReasonChoice],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Sanctions whitelist</h1>
+    <panel-view-reason label="List the entries" [reasons]="viewReasons" [(reason)]="views.reason" />
     <label>
       Status
       <select #statusSelect (change)="showStatus(statusSelect.value)">
@@ -133,7 +135,7 @@ const DONE: Readonly<Record<Decision, string>> = {
         </div>
       }
       <panel-pager [page]="list.page" [size]="list.size" [total]="list.totalEntries" />
-    } @else {
+    } @else if (views.reason()) {
       <p>Loading…</p>
     }
   `,
@@ -143,6 +145,8 @@ export class WhitelistPage {
   readonly page = input<string>();
   readonly status = input<string>();
 
+  protected readonly views = inject(AmlViews);
+  protected readonly viewReasons = AML_VIEW_REASONS;
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly actions = inject(StaffActions);
@@ -156,12 +160,16 @@ export class WhitelistPage {
     () => choiceFrom(WHITELIST_STATUSES, this.status()) ?? 'PROPOSED',
   );
   protected readonly entries = httpResource<WhitelistPageOfEntries>(() =>
-    amlListRequest(WHITELIST_URL, pageNumberFrom(this.page()), this.statusFilter()),
+    this.views.list(WHITELIST_URL, pageNumberFrom(this.page()), this.statusFilter()),
   );
   protected readonly busy = signal(false);
   protected readonly lastResult = signal<ActionResult | undefined>(undefined);
   /** The notes opened on this page, by entry. */
   protected readonly notes = signal<Readonly<Record<string, string>>>({});
+
+  constructor() {
+    this.views.startVisit();
+  }
 
   protected showStatus(status: string): Promise<boolean> {
     return restartListWith(this.router, this.route, { status });

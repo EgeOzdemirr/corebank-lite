@@ -162,6 +162,10 @@ Context for AI assistants (and humans) working in this repository.
   append-only `aml_case_step` and an event on `banking.aml.cases.v1`; notes are encrypted and refused if they hold an
   IBAN, a TCKN or a party's name (`PartyNameCheck`; every note is stored through `CheckNoteService`). Whoever opens
   protected data is a `DataReader`, whose `requireOwnReason` holds auditors to `AUDIT_SAMPLING` at every way to a note.
+  Every read of the API goes through a service that takes a `Viewer` and records what it shows with `RecordViewService`
+  (`AmlViewed`, ids only, in the read's transaction: no record, no answer; ADR-0038). `ASSIGNED_CASE` comes from the
+  assignment of an unclosed case only, never from the request; everybody else sends `reason` (`ViewReason`), auditors
+  `AUDIT_SAMPLING` only. A new read gets its `Resource` there and in the schema.
   No machine opens anything: a token without a login session
   (`sid`) carries no role in aml-monitor (`StaffTokenConverter`, ADR-0033). Views show parties masked; `RevealCaseDataService` alone opens parties and notes, for a reason, with an
   `AmlPersonalDataRevealed` event in the same transaction. A note refused for naming a party confirms the name, so it is

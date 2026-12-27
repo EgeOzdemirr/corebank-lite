@@ -1,4 +1,7 @@
+import { Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { AlertsPage } from './alerts-page';
+import { AmlViews } from './aml-views';
 import { CasesPage } from './cases-page';
 import { CustomerRiskPage } from './customer-risk-page';
 import { DismissalReviewsPage } from './dismissal-reviews-page';
@@ -21,9 +24,30 @@ const CASES = '/api/v1/aml/cases';
 const REVIEWS = '/api/v1/aml/dismissal-reviews';
 const WHITELIST = '/api/v1/aml/sanctions-whitelist';
 
+describe('The lists', () => {
+  it.each([
+    ['alerts', AlertsPage, ALERTS],
+    ['cases', CasesPage, CASES],
+    ['dismissals to review', DismissalReviewsPage, REVIEWS],
+    ['whitelist', WhitelistPage, WHITELIST],
+  ])('of %s ask for a reason on every visit, and send it', async (_, list: Type<unknown>, url) => {
+    const page = new PageTest(list, ['AML_SUPERVISOR'], {});
+    await page.fixture.whenStable();
+    page.http.expectNone((sent) => sent.url === url);
+
+    await page.lookFor('DECISION_REVIEW');
+    const request = page.http.expectOne((sent) => sent.url === url);
+    expect(request.request.params.get('reason')).toBe('DECISION_REVIEW');
+    expect(TestBed.inject(AmlViews).reason()).toBe('DECISION_REVIEW');
+
+    TestBed.createComponent(list);
+    expect(TestBed.inject(AmlViews).reason()).toBeUndefined();
+  });
+});
+
 describe('AlertsPage', () => {
   it('opens with the undecided alerts and leads to each alert, customer and case', async () => {
-    const page = new PageTest(AlertsPage, ['AML_ANALYST'], {});
+    const page = await new PageTest(AlertsPage, ['AML_ANALYST'], {}).lookFor('CASEWORK');
     const request = await page.answer(
       ALERTS,
       pageOf(
@@ -40,7 +64,10 @@ describe('AlertsPage', () => {
   });
 
   it('asks for the chosen status, and for undecided alerts when the address names none', async () => {
-    const page = new PageTest(AlertsPage, ['AML_ANALYST'], { status: 'DISMISSED', page: '2' });
+    const page = await new PageTest(AlertsPage, ['AML_ANALYST'], {
+      status: 'DISMISSED',
+      page: '2',
+    }).lookFor('CASEWORK');
     const request = await page.answer(ALERTS, pageOf());
     expect(request.request.params.get('status')).toBe('DISMISSED');
     expect(request.request.params.get('page')).toBe('2');
@@ -52,7 +79,7 @@ describe('AlertsPage', () => {
   });
 
   it('says why the list cannot be shown', async () => {
-    const page = new PageTest(AlertsPage, ['AML_ANALYST'], {});
+    const page = await new PageTest(AlertsPage, ['AML_ANALYST'], {}).lookFor('CASEWORK');
     await page.fail(ALERTS, 403);
 
     expect(page.text).toContain('Your roles do not allow this list.');
@@ -64,7 +91,7 @@ describe('CasesPage', () => {
     ['AML_SUPERVISOR', 'PENDING_CLOSURE'],
     ['AML_ANALYST', 'OPEN'],
   ])('opens for %s with the cases that wait for them', async (role, status) => {
-    const page = new PageTest(CasesPage, [role], {});
+    const page = await new PageTest(CasesPage, [role], {}).lookFor('CASEWORK');
     const request = await page.answer(CASES, pageOf(pendingCase(), amlCase({ customerId: null })));
 
     expect(request.request.params.get('status')).toBe(status);
@@ -74,7 +101,9 @@ describe('CasesPage', () => {
   });
 
   it('shows the chosen status', async () => {
-    const page = new PageTest(CasesPage, ['AML_SUPERVISOR'], { status: 'CLOSED' });
+    const page = await new PageTest(CasesPage, ['AML_SUPERVISOR'], { status: 'CLOSED' }).lookFor(
+      'CASEWORK',
+    );
     const request = await page.answer(CASES, pageOf());
     expect(request.request.params.get('status')).toBe('CLOSED');
 
@@ -89,7 +118,9 @@ describe('DismissalReviewsPage', () => {
     ['Uphold', 'UPHELD', 'Dismissal upheld.'],
     ['Overturn', 'OVERTURNED', 'the alert is new again'],
   ])('%s sends the verdict and reads the sample again', async (button, verdict, message) => {
-    const page = new PageTest(DismissalReviewsPage, ['AML_SUPERVISOR'], {});
+    const page = await new PageTest(DismissalReviewsPage, ['AML_SUPERVISOR'], {}).lookFor(
+      'CASEWORK',
+    );
     await page.answer(REVIEWS, pageOf({ alert: alertSummary(), dismissal: null }));
 
     await page.click(button);
@@ -134,7 +165,9 @@ describe('WhitelistPage', () => {
     ['PROPOSED', 'Reject', 'rejection'],
     ['APPROVED', 'Revoke', 'revocation'],
   ])('lets a supervisor decide on a %s entry: %s', async (status, button, path) => {
-    const page = new PageTest(WhitelistPage, ['AML_SUPERVISOR'], { status });
+    const page = await new PageTest(WhitelistPage, ['AML_SUPERVISOR'], { status }).lookFor(
+      'CASEWORK',
+    );
     await page.answer(WHITELIST, list(entry(status)));
 
     await page.click(button);
@@ -147,7 +180,7 @@ describe('WhitelistPage', () => {
   });
 
   it('shows an analyst the entries that wait, without a decision, and opens a note for a reason', async () => {
-    const page = new PageTest(WhitelistPage, ['AML_ANALYST'], {});
+    const page = await new PageTest(WhitelistPage, ['AML_ANALYST'], {}).lookFor('CASEWORK');
     const request = await page.answer(WHITELIST, list(entry('PROPOSED')));
     expect(request.request.params.get('status')).toBe('PROPOSED');
     expect(page.buttons()).toEqual(['Open…']);
@@ -186,6 +219,16 @@ describe('CustomerRiskPage', () => {
 
     expect(page.text).toContain('Score 1.50, calculated');
     expect(page.text).toContain('0.7500');
+  });
+
+  it('asks for a reason when none came along', async () => {
+    const page = new PageTest(CustomerRiskPage, ['AML_ANALYST'], { customerId: CUSTOMER_ID });
+    await page.fail(url, 400, 'VIEW_REASON_REQUIRED');
+    expect(page.buttons()).toEqual(['Show the score…']);
+
+    await page.lookFor('INVESTIGATION');
+    const request = page.http.expectOne((sent) => sent.url === url);
+    expect(request.request.params.get('reason')).toBe('INVESTIGATION');
   });
 
   it.each([

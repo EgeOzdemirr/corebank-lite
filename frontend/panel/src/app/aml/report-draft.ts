@@ -5,6 +5,7 @@ import { describeLoadError } from '../shared/list-page';
 import { AlertFacts } from './alert-facts';
 import { CASES_URL, ReportDraft } from './aml-case';
 import { AmlStaff } from './aml-staff';
+import { AmlViews } from './aml-views';
 import { PartyTable } from './party-table';
 
 /** The draft of a suspicious transaction report, parties masked (ADR-0032). It is simulated and goes nowhere. */
@@ -40,7 +41,8 @@ export class ReportDraftView {
   readonly caseId = input.required<string>();
   protected readonly staff = inject(AmlStaff);
   protected readonly loadError = describeLoadError;
-  protected readonly draft = httpResource<ReportDraft>(
-    () => `${CASES_URL}/${this.caseId()}/report-draft`,
+  private readonly views = inject(AmlViews);
+  protected readonly draft = httpResource<ReportDraft>(() =>
+    this.views.one(`${CASES_URL}/${this.caseId()}/report-draft`),
   );
 }

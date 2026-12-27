@@ -81,7 +81,7 @@ new_alerts() {
   shift
   while :; do
     answer=$(curl --silent --fail --max-time "$REQUEST_TIMEOUT_SECONDS" --header "Authorization: Bearer $aml_token" \
-      "$GATEWAY_URL/api/v1/aml/alerts?status=NEW&page=$page&size=$ALERT_PAGE_SIZE") \
+      "$GATEWAY_URL/api/v1/aml/alerts?status=NEW&reason=INVESTIGATION&page=$page&size=$ALERT_PAGE_SIZE") \
       || fail "the gateway at $GATEWAY_URL did not answer with the alert queue"
     jq --raw-output '.items[] | select(.accountId | IN($ARGS.positional[])) | "\(.ruleId) \(.accountId) \(.alertId)"' \
       --args "$@" <<<"$answer"

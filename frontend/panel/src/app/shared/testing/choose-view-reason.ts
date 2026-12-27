@@ -1,10 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ViewReason } from '../view-reason';
 
 /** Chooses the reason a list asks for, as somebody who visits its page does (ADR-0037). */
 export async function chooseViewReason<T>(
   fixture: ComponentFixture<T>,
-  reason: ViewReason,
+  reason: string,
 ): Promise<void> {
   const view = fixture.nativeElement as HTMLElement;
   await fixture.whenStable();

@@ -18,11 +18,11 @@ import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
 import io.github.egeozdemirr.corebank.aml.application.DraftReportService;
 import io.github.egeozdemirr.corebank.aml.application.HeldParties;
-import io.github.egeozdemirr.corebank.aml.application.KeepEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.Page;
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService.CaseFile;
+import io.github.egeozdemirr.corebank.aml.application.ReadEvidencePackService;
 import io.github.egeozdemirr.corebank.aml.application.RevealCaseDataService;
 import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
 import io.github.egeozdemirr.corebank.aml.application.StoreAlertService;
@@ -68,10 +68,13 @@ import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.InvalidNoteException;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
+import io.github.egeozdemirr.corebank.aml.domain.viewing.Viewer;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistSubject;
 import io.github.egeozdemirr.corebank.aml.infrastructure.persistence.JdbcPersonalDataKeys;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.aml.support.RecordedViews;
 import io.github.egeozdemirr.corebank.aml.support.TestRules;
 import io.github.egeozdemirr.corebank.aml.support.TestWhitelist;
 import io.github.egeozdemirr.corebank.aml.support.TopicClient;
@@ -82,6 +85,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Currency;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -108,6 +112,7 @@ class CaseworkIT {
     private static final int REPEATS = 12;
     private static final int WRITERS = 4;
     private static final PageQuery FIRST_PAGE = new PageQuery(0, 100);
+    private static final Viewer VIEWER = RecordedViews.investigating(SUPERVISOR);
 
     @Autowired
     private KafkaContainer kafka;
@@ -140,7 +145,7 @@ class CaseworkIT {
     @Autowired
     private DraftReportService reports;
     @Autowired
-    private KeepEvidenceService evidence;
+    private ReadEvidencePackService evidence;
     @Autowired
     private ClosureBacklog backlog;
     @Autowired
@@ -166,7 +171,7 @@ class CaseworkIT {
                 ClosureReason.NOT_THE_LISTED_PARTY, NOTE, COLLEAGUE);
         AmlCase closed = closures.approve(opened.id(), again.version(), SUPERVISOR);
 
-        CaseFile file = reads.caseFile(opened.id());
+        CaseFile file = reads.caseFile(opened.id(), VIEWER);
         assertThat(file.amlCase()).isEqualTo(closed);
         assertThat(closed.analysts()).containsExactlyInAnyOrder(ANALYST, COLLEAGUE);
         assertThat(returned.proposal()).isEmpty();
@@ -175,8 +180,8 @@ class CaseworkIT {
                 CaseAction.CLOSURE_RETURNED, CaseAction.NOTE_ADDED, CaseAction.CLOSURE_PROPOSED, CaseAction.CLOSED);
         assertThat(file.steps().get(1).alerts()).containsExactly(repeat);
         assertThat(file.steps().get(4).reason()).contains(ReturnReason.INSUFFICIENT_EVIDENCE);
-        assertThat(reads.alert(first).inCase()).contains(opened.id());
-        assertThat(reads.casesWithStatus(CaseStatus.CLOSED, FIRST_PAGE).items()).contains(closed);
+        assertThat(reads.alert(first, VIEWER).alert().inCase()).contains(opened.id());
+        assertThat(reads.casesWithStatus(CaseStatus.CLOSED, FIRST_PAGE, VIEWER).items()).contains(closed);
 
         List<String> events = published(EventCatalog.AML_CASE_CHANGED_V1, file.steps().size());
         assertThat(events).hasSize(file.steps().size());
@@ -190,8 +195,9 @@ class CaseworkIT {
         AlertId alert = alert();
         Dismissal dismissal = dismissals.dismiss(alert, DismissalReason.EXPECTED_ACTIVITY, NOTE, ANALYST);
 
-        assertThat(reads.alert(alert).dismissal()).contains(dismissal);
-        assertThat(reads.alertsWithStatus(AlertStatus.DISMISSED, FIRST_PAGE).items()).extracting(TriagedAlert::id)
+        assertThat(reads.alert(alert, VIEWER).alert().dismissal()).contains(dismissal);
+        assertThat(reads.alertsWithStatus(AlertStatus.DISMISSED, FIRST_PAGE, VIEWER).items())
+                .extracting(TriagedAlert::id)
                 .contains(alert);
         assertThat(published(EventCatalog.AML_ALERT_TRIAGED_V1, 1)).singleElement().asString()
                 .contains("\"decision\":\"DISMISSED\"", alert.toString());
@@ -200,16 +206,17 @@ class CaseworkIT {
     @Test
     void anOverturnedDismissal_isQueuedAgain_andJoinsACase() {
         AlertId alert = sampledDismissal();
-        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE).items()).extracting(TriagedAlert::id).contains(alert);
+        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE, VIEWER).items()).extracting(TriagedAlert::id)
+                .contains(alert);
 
         Dismissal reviewed = reviews.review(alert, ReviewVerdict.OVERTURNED, SUPERVISOR);
 
-        assertThat(reads.alert(alert).dismissal()).contains(reviewed);
-        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE).items()).extracting(TriagedAlert::id)
+        assertThat(reads.alert(alert, VIEWER).alert().dismissal()).contains(reviewed);
+        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE, VIEWER).items()).extracting(TriagedAlert::id)
                 .doesNotContain(alert);
-        assertThat(reads.alert(alert).status()).isEqualTo(AlertStatus.NEW);
+        assertThat(reads.alert(alert, VIEWER).alert().status()).isEqualTo(AlertStatus.NEW);
         work.open(alert, COLLEAGUE);
-        assertThat(reads.alert(alert).status()).isEqualTo(AlertStatus.IN_CASE);
+        assertThat(reads.alert(alert, VIEWER).alert().status()).isEqualTo(AlertStatus.IN_CASE);
         assertThat(published(EventCatalog.AML_ALERT_TRIAGED_V1, dismissalsOnAccount() + 1)).last().asString()
                 .contains("DISMISSAL_OVERTURNED", SUPERVISOR.value());
     }
@@ -217,16 +224,17 @@ class CaseworkIT {
     @Test
     void whatACaseProtects_isOpenedInFull_andTheOpeningPublished() {
         AlertId alert = alert();
-        TransferId transfer = reads.alert(alert).alert().transfers().getFirst();
+        TransferId transfer = reads.alert(alert, VIEWER).alert().alert().transfers().getFirst();
         AmlCase opened = work.open(alert, ANALYST);
         work.assign(opened.id(), ANALYST);
         AmlCase noted = work.recordNote(opened.id(), NOTE, ANALYST);
         DataReader analyst = new DataReader(ANALYST, false);
-        assertThat(reads.partiesOf(alert)).containsExactly(AlertedParties.without(transfer, AlertPartyState.PENDING));
+        assertThat(reads.alert(alert, VIEWER).parties())
+                .containsExactly(AlertedParties.without(transfer, AlertPartyState.PENDING));
         alertParties.keep(new TransferParties(transfer, clock.instant(), PARTIES.sourceIban(), PARTIES.targetIban(),
                 PARTIES.beneficiaryName()), clock.instant());
 
-        assertThat(reads.partiesOf(alert)).containsExactly(AlertedParties.kept(transfer, PARTIES));
+        assertThat(reads.alert(alert, VIEWER).parties()).containsExactly(AlertedParties.kept(transfer, PARTIES));
         assertThat(reveals.revealParties(opened.id(), transfer, RevealReason.INVESTIGATION, analyst))
                 .isEqualTo(PARTIES);
         assertThat(reveals.revealCaseNotes(opened.id(), RevealReason.INVESTIGATION, analyst))
@@ -279,7 +287,7 @@ class CaseworkIT {
     }
 
     private TransferParties partiesOf(AlertId alert, String beneficiary) {
-        return new TransferParties(reads.alert(alert).alert().transfers().getFirst(), clock.instant(),
+        return new TransferParties(reads.alert(alert, VIEWER).alert().alert().transfers().getFirst(), clock.instant(),
                 PARTIES.sourceIban(), PARTIES.targetIban(), new PartyName(beneficiary));
     }
 
@@ -291,14 +299,14 @@ class CaseworkIT {
         AlertId stranger = alert(account());
         AmlCase opened = work.open(first, ANALYST);
         assertThat(opened.customer()).as("no opening has arrived").isEmpty();
-        assertThat(reads.undecidedAlerts(opened.id(), FIRST_PAGE).items()).isEmpty();
+        assertThat(reads.undecidedAlerts(opened.id(), FIRST_PAGE, VIEWER).items()).isEmpty();
 
         CustomerId customer = new CustomerId(UUID.randomUUID());
         customers.record(account, customer, clock.instant(), clock.instant());
         customers.record(second, customer, clock.instant(), clock.instant());
 
-        assertThat(reads.caseFile(opened.id()).amlCase().customer()).contains(customer);
-        assertThat(reads.undecidedAlerts(opened.id(), FIRST_PAGE).items()).extracting(TriagedAlert::id)
+        assertThat(reads.caseFile(opened.id(), VIEWER).amlCase().customer()).contains(customer);
+        assertThat(reads.undecidedAlerts(opened.id(), FIRST_PAGE, VIEWER).items()).extracting(TriagedAlert::id)
                 .containsExactly(elsewhere).doesNotContain(stranger);
         work.assign(opened.id(), ANALYST);
         AmlCase pending = work.proposeClosure(opened.id(), ClosureOutcome.FALSE_POSITIVE, ClosureReason.DATA_ERROR,
@@ -327,7 +335,7 @@ class CaseworkIT {
         AmlCase proposed = work.proposeClosure(opened.id(), ClosureOutcome.STR_DRAFTED, ClosureReason.LISTED_PARTY,
                 NOTE, ANALYST);
 
-        ReportDraft draft = reports.draft(opened.id());
+        ReportDraft draft = reports.draft(opened.id(), VIEWER);
 
         assertThat(draft.reported()).isEqualTo(proposed);
         assertThat(draft.alerts()).extracting(reported -> reported.alert().id()).containsExactlyInAnyOrder(first,
@@ -349,7 +357,7 @@ class CaseworkIT {
                 opened.id().value());
         AmlCase closed = closures.approve(opened.id(), pending.version(), SUPERVISOR);
 
-        EvidencePack pack = evidence.packOf(opened.id());
+        EvidencePack pack = evidence.packOf(opened.id(), VIEWER);
         assertThat(pack.caseVersion()).isEqualTo(closed.version());
         assertThat(pack.approval()).isEqualTo(closed.closed().orElseThrow());
         assertThat(published(EventCatalog.AML_EVIDENCE_PACK_GENERATED_V1, 1)).singleElement().asString()
@@ -367,7 +375,7 @@ class CaseworkIT {
                 ClosureReason.NOT_THE_LISTED_PARTY, NOTE, ANALYST);
         List<AlertId> repeats = List.of(sanctionsAlert(), sanctionsAlert());
 
-        AmlCase waiting = reads.caseFile(opened.id()).amlCase();
+        AmlCase waiting = reads.caseFile(opened.id(), VIEWER).amlCase();
         assertThat(waiting.version()).isEqualTo(pending.version() + repeats.size());
         assertThat(waiting.lastStaffStep()).isEqualTo(pending.version());
         assertThat(waiting.proposal()).isEqualTo(pending.proposal());
@@ -384,7 +392,7 @@ class CaseworkIT {
         AmlCase closed = closures.approve(opened.id(), pending.version(), SUPERVISOR);
 
         assertThat(closed.status()).isEqualTo(CaseStatus.CLOSED);
-        assertThat(reads.caseFile(opened.id()).steps()).filteredOn(step -> step.action()
+        assertThat(reads.caseFile(opened.id(), VIEWER).steps()).filteredOn(step -> step.action()
                 == CaseAction.REPEATS_COLLECTED).flatExtracting(CaseStep::alerts)
                 .containsExactlyElementsOf(repeats);
     }
@@ -398,9 +406,10 @@ class CaseworkIT {
                     .mapToObj(repeat -> writers.submit(() -> sanctionsAlert(account))).toList();
             AmlCase opened = work.open(first, ANALYST);
             for (Future<AlertId> alert : arriving) {
-                assertThat(reads.alert(alert.get()).inCase()).contains(opened.id());
+                assertThat(reads.alert(alert.get(), VIEWER).alert().inCase()).contains(opened.id());
             }
-            assertThat(reads.caseFile(opened.id()).steps()).flatExtracting(CaseStep::alerts).hasSize(REPEATS + 1);
+            assertThat(reads.caseFile(opened.id(), VIEWER).steps()).flatExtracting(CaseStep::alerts)
+                .hasSize(REPEATS + 1);
         }
     }
 
@@ -413,7 +422,7 @@ class CaseworkIT {
             Future<Boolean> opened = analysts.submit(() -> succeeds(() -> work.open(alert, COLLEAGUE)));
 
             assertThat(dismissed.get()).isNotEqualTo(opened.get());
-            assertThat(reads.alert(alert).status())
+            assertThat(reads.alert(alert, VIEWER).alert().status())
                     .isEqualTo(dismissed.get() ? AlertStatus.DISMISSED : AlertStatus.IN_CASE);
         }
     }
@@ -452,7 +461,7 @@ class CaseworkIT {
                 + "WHERE case_id = ?", opened.id().value());
         assertRefused("INSERT INTO aml_alert_dismissal (alert_id, reason_code, note, dismissed_by, dismissed_at, "
                 + "sampled) VALUES (?, 'DATA_ERROR', '\\x00', 'someone', now(), false)", sanctionsAlertElsewhere());
-        assertThat(reads.caseFile(opened.id()).amlCase()).isEqualTo(pending);
+        assertThat(reads.caseFile(opened.id(), VIEWER).amlCase()).isEqualTo(pending);
     }
 
     @Test
@@ -477,16 +486,16 @@ class CaseworkIT {
 
     @Test
     void theQueue_countsWhatIsNew() {
-        long before = reads.alertsWithStatus(AlertStatus.NEW, FIRST_PAGE).totalItems();
+        long before = reads.alertsWithStatus(AlertStatus.NEW, FIRST_PAGE, VIEWER).totalItems();
         AlertId waiting = alert();
         work.open(alert(), ANALYST);
 
-        Page<TriagedAlert> queue = reads.alertsWithStatus(AlertStatus.NEW, new PageQuery(0, 1));
+        Page<TriagedAlert> queue = reads.alertsWithStatus(AlertStatus.NEW, new PageQuery(0, 1), VIEWER);
 
         assertThat(queue.totalItems()).isEqualTo(before + 1);
         assertThat(queue.items()).hasSize(1);
-        assertThat(reads.alert(waiting).status()).isEqualTo(AlertStatus.NEW);
-        assertThat(reads.alertsWithStatus(AlertStatus.IN_CASE, FIRST_PAGE).totalItems()).isPositive();
+        assertThat(reads.alert(waiting, VIEWER).alert().status()).isEqualTo(AlertStatus.NEW);
+        assertThat(reads.alertsWithStatus(AlertStatus.IN_CASE, FIRST_PAGE, VIEWER).totalItems()).isPositive();
     }
 
     /** The draw is random, so alerts are dismissed until one is in the sample: one in ten, as configured. */
@@ -539,6 +548,39 @@ class CaseworkIT {
     }
 
     /** The events on this test's account, each valid under its contract and without the note. */
+    /** Who looked, why and at what, by ids only, and in the topic of its own (ADR-0038). */
+    @Test
+    void whatStaffLookAt_isPublishedWithItsReason_andNothingOfTheAnswer() {
+        AlertId alert = alert();
+        AmlCase opened = work.open(alert, ANALYST);
+        work.assign(opened.id(), ANALYST);
+        StaffId reader = new StaffId("reader-" + UUID.randomUUID());
+
+        reads.caseFile(opened.id(), RecordedViews.investigating(reader));
+        reads.alert(alert, RecordedViews.investigating(reader));
+        reads.caseFile(opened.id(), new Viewer(ANALYST, false, Optional.empty()));
+
+        List<String> seen = viewsOf(reader, 2);
+        assertThat(seen).hasSize(2).allSatisfy(event -> assertThat(event).contains(
+                "\"reasonCode\":\"INVESTIGATION\"", alert.toString(), opened.id().toString(), account.toString()));
+        assertThat(seen.getFirst()).contains("\"resource\":\"CASE\"").doesNotContain("98000", "score");
+        assertThat(viewsOf(ANALYST, 1)).filteredOn(event -> event.contains(opened.id().toString())).singleElement()
+                .asString().contains("\"reasonCode\":\"ASSIGNED_CASE\"");
+    }
+
+    private List<String> viewsOf(StaffId reader, int count) {
+        EventCatalog definition = EventCatalog.AML_VIEWED_V1;
+        List<String> events = new TopicClient(kafka.getBootstrapServers()).readUntil(definition.topic(),
+                        received -> received.stream().filter(event -> isBy(reader, event)).count() >= count).stream()
+                .filter(event -> isBy(reader, event)).map(event -> TopicClient.text(event.value())).toList();
+        assertThat(events).allSatisfy(event -> assertThat(contracts.validate(definition, event)).isEmpty());
+        return events;
+    }
+
+    private static boolean isBy(StaffId reader, ConsumerRecord<byte[], byte[]> message) {
+        return reader.value().equals(TopicClient.text(message.key()));
+    }
+
     private List<String> published(EventCatalog definition, int count) {
         List<String> events = new TopicClient(kafka.getBootstrapServers()).readUntil(definition.topic(),
                         received -> received.stream().filter(this::isOnAccount).count() >= count).stream()

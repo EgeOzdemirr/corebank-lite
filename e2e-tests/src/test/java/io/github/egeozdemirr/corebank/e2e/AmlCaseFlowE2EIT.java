@@ -43,6 +43,7 @@ class AmlCaseFlowE2EIT {
     private static final int OK = 200;
     private static final int CREATED = 201;
     private static final int ACCEPTED = 202;
+    private static final int BAD_REQUEST = 400;
     private static final int FORBIDDEN = 403;
     private static final int CONFLICT = 409;
     private static final int UNPROCESSABLE = 422;
@@ -70,6 +71,7 @@ class AmlCaseFlowE2EIT {
         String caseId = opened.text("caseId");
         assertThat(opened.text("customerId")).isEqualTo(payee.customerId());
         done(aml.takeCaseAs(ANALYST, caseId), OK);
+        assertWhoLooksAtTheCaseIsOnRecord(payee, caseId, alertId);
         assertPartiesOpenInFull(payee, caseId, alertId, transferId);
         Response proposed = done(aml.proposeReportAs(ANALYST, caseId, CLOSURE_NOTE), OK);
 
@@ -125,6 +127,35 @@ class AmlCaseFlowE2EIT {
         await().atMost(EVENTUAL).until(() ->
                 aml.undecidedAlertsOfCustomer(ANALYST, payee.customerId()).size() == 1);
         return aml.undecidedAlertsOfCustomer(ANALYST, payee.customerId()).getFirst();
+    }
+
+    /**
+     * That a customer is under review is sensitive in itself, so every look is on record (ADR-0038): the assigned
+     * analyst's with that reason by itself, anybody else's with the one they give, and none is answered without one.
+     */
+    private void assertWhoLooksAtTheCaseIsOnRecord(ScreenedPayee payee, String caseId, String alertId) {
+        Response refused = aml.caseFileWithoutReasonAs(OTHER_ANALYST, caseId);
+        assertThat(refused.status()).as(refused.body().toString()).isEqualTo(BAD_REQUEST);
+        assertThat(refused.text("errorCode")).isEqualTo("VIEW_REASON_REQUIRED");
+
+        JsonNode ownWork = viewOf(aml.caseFileWithoutReasonAs(ANALYST, caseId));
+        JsonNode colleague = viewOf(aml.caseFileAs(OTHER_ANALYST, caseId));
+
+        assertThat(ownWork.path("actorUserId").asString()).isEqualTo(aml.staffId(ANALYST));
+        assertThat(ownWork.at("/payload/reasonCode").asString()).isEqualTo("ASSIGNED_CASE");
+        assertThat(colleague.path("actorUserId").asString()).isEqualTo(aml.staffId(OTHER_ANALYST));
+        assertThat(colleague.at("/payload/reasonCode").asString()).isEqualTo("INVESTIGATION");
+        assertThat(colleague.at("/payload/resource").asString()).isEqualTo("CASE");
+        assertThat(colleague.at("/payload/caseIds/0").asString()).isEqualTo(caseId);
+        assertThat(colleague.at("/payload/alertIds/0").asString()).isEqualTo(alertId);
+        assertThat(colleague.at("/payload/customerIds/0").asString()).isEqualTo(payee.customerId());
+        assertThat(colleague.toString()).doesNotContain(personalDataValues());
+    }
+
+    private JsonNode viewOf(Response answer) {
+        assertThat(answer.status()).as(answer.body().toString()).isEqualTo(OK);
+        return await().atMost(EVENTUAL).until(() -> client.auditRecordsOf(answer, "AmlViewed"),
+                records -> !records.isEmpty()).getFirst().path("message");
     }
 
     private void assertPartiesOpenInFull(ScreenedPayee payee, String caseId, String alertId, String transferId) {

@@ -27,6 +27,7 @@ configMapGenerator:
         banking.aml.evidence-key-destroyed.v1
         banking.aml.case-record-deleted.v1
         banking.aml.party-name-refused.v1
+        banking.aml.viewed.v1
         banking.itgc.control-run.v1
         banking.itgc.access-review.v1
         banking.itgc.evidence-pack-generated.v1

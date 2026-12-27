@@ -109,7 +109,7 @@ class EvidenceKeyServicesTest {
         assertThatThrownBy(() -> reveals.reveal(id, EvidencePart.PARTIES, RevealReason.INVESTIGATION, OVERSEER))
                 .isInstanceOf(CaseRefusedException.class).hasMessageContaining("not kept");
         assertThat(reveals.reveal(id, EvidencePart.NOTES, RevealReason.INVESTIGATION, OVERSEER)).isNotNull();
-        assertThat(packs.packOf(id)).as("the pack outlives its key").isNotNull();
+        assertThat(evidence.find(id)).as("the pack outlives its key").isPresent();
     }
 
     @Test

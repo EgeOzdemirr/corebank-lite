@@ -2,7 +2,7 @@ package io.github.egeozdemirr.corebank.aml.api;
 
 import io.github.egeozdemirr.corebank.aml.application.DraftReportService;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
-import java.security.Principal;
+import io.github.egeozdemirr.corebank.aml.domain.viewing.Viewer;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,9 +23,9 @@ public class ReportDraftController {
     }
 
     @GetMapping(CaseController.PATH + "/{caseId}/report-draft")
-    public ReportDraftResponse draft(@PathVariable UUID caseId, Principal reader) {
-        ReportDraftResponse draft = ReportDraftResponse.from(reports.draft(new CaseId(caseId)));
-        LOG.info("Report draft of case {} read by {}, parties masked", caseId, reader.getName());
+    public ReportDraftResponse draft(@PathVariable UUID caseId, Viewer viewer) {
+        ReportDraftResponse draft = ReportDraftResponse.from(reports.draft(new CaseId(caseId), viewer));
+        LOG.info("Report draft of case {} read by {}, parties masked", caseId, viewer.staff());
         return draft;
     }
 }

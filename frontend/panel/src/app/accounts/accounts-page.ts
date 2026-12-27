@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
 import { describeLoadError, pageNumberFrom } from '../shared/list-page';
 import { MoneyPipe } from '../shared/money.pipe';
 import { Pager } from '../shared/pager';
-import { ViewReason, ViewReasonChoice } from '../shared/view-reason';
+import { VIEW_REASONS, ViewReason, ViewReasonChoice } from '../shared/view-reason';
 import { AccountPage, accountPageRequest } from './account';
 
 /**
@@ -17,7 +17,7 @@ import { AccountPage, accountPageRequest } from './account';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Accounts</h1>
-    <panel-view-reason label="List the accounts" [(reason)]="reason" />
+    <panel-view-reason label="List the accounts" [reasons]="viewReasons" [(reason)]="reason" />
     @if (accounts.error(); as error) {
       <p role="alert">{{ loadError(error) }}</p>
     } @else if (accounts.value(); as list) {
@@ -62,6 +62,7 @@ export class AccountsPage {
   readonly page = input<string>();
 
   private readonly pageNumber = computed(() => pageNumberFrom(this.page()));
+  protected readonly viewReasons = VIEW_REASONS;
   protected readonly reason = signal<ViewReason | undefined>(undefined);
   protected readonly accounts = httpResource<AccountPage>(() => {
     const reason = this.reason();

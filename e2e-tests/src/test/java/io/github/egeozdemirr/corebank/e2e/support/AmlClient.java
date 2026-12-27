@@ -11,7 +11,7 @@ public final class AmlClient {
     private static final String ALERTS = "/api/v1/aml/alerts";
     private static final String CASES = "/api/v1/aml/cases";
     /** The API's largest page: far more alerts than one test run raises. */
-    private static final String UNDECIDED_ALERTS = ALERTS + "?status=NEW&size=100";
+    private static final String UNDECIDED_ALERTS = ALERTS + "?status=NEW&size=100&" + CorebankClient.INVESTIGATING;
 
     private final CorebankClient client;
 
@@ -34,7 +34,7 @@ public final class AmlClient {
     }
 
     private List<String> undecidedAlerts(String username, String field, String value) {
-        Response queue = read(username, UNDECIDED_ALERTS);
+        Response queue = readWithoutReason(username, UNDECIDED_ALERTS);
         return queue.body().path("items").valueStream()
                 .filter(alert -> value.equals(alert.path(field).asString()))
                 .map(alert -> alert.path("alertId").asString())
@@ -63,6 +63,11 @@ public final class AmlClient {
 
     public Response caseFileAs(String username, String caseId) {
         return read(username, CASES + "/" + caseId);
+    }
+
+    /** As the analyst the case is assigned to may ask, whose work on it is reason enough (ADR-0038). */
+    public Response caseFileWithoutReasonAs(String username, String caseId) {
+        return readWithoutReason(username, CASES + "/" + caseId);
     }
 
     public Response takeCaseAs(String username, String caseId) {
@@ -103,6 +108,10 @@ public final class AmlClient {
     }
 
     private Response read(String username, String path) {
+        return readWithoutReason(username, path + "?" + CorebankClient.INVESTIGATING);
+    }
+
+    private Response readWithoutReason(String username, String path) {
         return client.get(CorebankEnvironment.AML_MONITOR, path, client.bearer(username));
     }
 

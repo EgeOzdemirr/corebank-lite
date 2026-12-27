@@ -159,8 +159,8 @@ says so and exits with 3.
 ### Who reads it
 
 `GET /api/v1/aml/cases/{id}/evidence-pack` for `AML_ANALYST`, `AML_SUPERVISOR` and `AUDIT_READ`; the panel offers it to
-AML staff on a closed case. A download is logged with ids and is no event: what may describe a person cannot be read
-without a key. The answer names the digest in `X-Evidence-Manifest-SHA256` for reading only; a check takes it
+AML staff on a closed case. A download needs a reason and is on record since ADR-0038, although what may describe a
+person cannot be read without a key: the pack still says that the customer was under review. The answer names the digest in `X-Evidence-Manifest-SHA256` for reading only; a check takes it
 from the audit trail.
 
 ### The commit of the build

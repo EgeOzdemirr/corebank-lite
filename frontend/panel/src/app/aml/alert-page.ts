@@ -26,8 +26,10 @@ import { AlertFacts } from './alert-facts';
 import { AmlCase, CASES_URL } from './aml-case';
 import { StaffActions, AnsweredAction } from '../shared/staff-actions';
 import { AmlStaff } from './aml-staff';
+import { AML_VIEW_REASONS, AmlViews, asksForReason } from './aml-views';
 import { PartyTable } from './party-table';
 import { ReasonForm, ReasonFormValues } from '../shared/reason-form';
+import { ViewReasonChoice } from '../shared/view-reason';
 import { WHITELIST_REASONS, WHITELIST_URL, WhitelistEntry } from './whitelist-entry';
 
 /**
@@ -36,13 +38,24 @@ import { WHITELIST_REASONS, WHITELIST_URL, WhitelistEntry } from './whitelist-en
  */
 @Component({
   selector: 'panel-alert-page',
-  imports: [ActionNotice, AlertFacts, ConfirmButton, DatePipe, PartyTable, ReasonForm, RouterLink],
+  imports: [
+    ActionNotice,
+    AlertFacts,
+    ConfirmButton,
+    DatePipe,
+    PartyTable,
+    ReasonForm,
+    RouterLink,
+    ViewReasonChoice,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Alert</h1>
     <p class="iban">{{ alertId() }}</p>
     <panel-action-notice [result]="lastResult()" />
-    @if (alert.error(); as error) {
+    @if (asksForReason(alert.error())) {
+      <panel-view-reason label="Show the alert" [reasons]="viewReasons" [(reason)]="views.reason" />
+    } @else if (alert.error(); as error) {
       <p role="alert">{{ loadError(error) }}</p>
     } @else if (alert.value(); as found) {
       <p>
@@ -128,12 +141,15 @@ export class AlertPage {
   private readonly actions = inject(StaffActions);
   protected readonly staff = inject(AmlStaff);
 
+  protected readonly views = inject(AmlViews);
+  protected readonly viewReasons = AML_VIEW_REASONS;
+  protected readonly asksForReason = asksForReason;
   protected readonly dismissalReasons = DISMISSAL_REASONS;
   protected readonly revealReasons = REVEAL_REASONS;
   protected readonly whitelistReasons = WHITELIST_REASONS;
   protected readonly loadError = describeLoadError;
   private readonly url = computed(() => `${ALERTS_URL}/${this.alertId()}`);
-  protected readonly alert = httpResource<Alert>(() => this.url());
+  protected readonly alert = httpResource<Alert>(() => this.views.one(this.url()));
   protected readonly busy = signal(false);
   // Another alert in the same page starts with nothing opened.
   protected readonly lastResult = linkedSignal<string, ActionResult | undefined>({

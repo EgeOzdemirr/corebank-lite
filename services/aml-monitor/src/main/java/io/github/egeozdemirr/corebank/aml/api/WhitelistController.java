@@ -8,6 +8,7 @@ import io.github.egeozdemirr.corebank.aml.application.RevealWhitelistNoteService
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
+import io.github.egeozdemirr.corebank.aml.domain.viewing.Viewer;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntryId;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistStatus;
@@ -71,13 +72,14 @@ public class WhitelistController {
     public WhitelistPageResponse entries(
             @RequestParam WhitelistStatus status,
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
-            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int size) {
-        return WhitelistPageResponse.from(whitelist.withStatus(status, new PageQuery(page, size)));
+            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int size,
+            Viewer viewer) {
+        return WhitelistPageResponse.from(whitelist.withStatus(status, new PageQuery(page, size), viewer));
     }
 
     @GetMapping("/{entryId}")
-    public WhitelistEntryResponse entry(@PathVariable UUID entryId) {
-        return WhitelistEntryResponse.from(whitelist.entry(new WhitelistEntryId(entryId)));
+    public WhitelistEntryResponse entry(@PathVariable UUID entryId, Viewer viewer) {
+        return WhitelistEntryResponse.from(whitelist.entry(new WhitelistEntryId(entryId), viewer));
     }
 
     /** A POST, because it leaves a record: who opened the note, when and why. */

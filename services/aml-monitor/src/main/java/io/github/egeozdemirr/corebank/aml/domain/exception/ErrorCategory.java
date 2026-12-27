@@ -5,6 +5,8 @@ package io.github.egeozdemirr.corebank.aml.domain.exception;
  * exception only has to pick a category and never requires a change to the global error handler.
  */
 public enum ErrorCategory {
+    /** The caller has to say something they did not, or says something they may not. */
+    INVALID_REQUEST,
     NOT_FOUND,
     RULE_VIOLATION,
     /** The request contradicts the current state, for example approving what is already decided. */

@@ -26,9 +26,13 @@ export class StaffActions {
   }
 
   /** Saves a file the service hands out. A link could not do it: a link carries no access token. */
-  async save(url: string, fileName: string): Promise<ActionResult> {
+  async save(
+    url: string,
+    fileName: string,
+    params: Record<string, string> = {},
+  ): Promise<ActionResult> {
     try {
-      const file = await firstValueFrom(this.http.get(url, { responseType: 'blob' }));
+      const file = await firstValueFrom(this.http.get(url, { params, responseType: 'blob' }));
       saveAs(file, fileName);
       return { done: true, message: `${fileName} downloaded.` };
     } catch (error: unknown) {

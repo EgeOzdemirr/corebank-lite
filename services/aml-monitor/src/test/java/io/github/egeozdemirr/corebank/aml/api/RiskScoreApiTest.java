@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.api;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.aml.application.ReadRiskScoreService;
+import io.github.egeozdemirr.corebank.aml.application.RecordViewService;
 import io.github.egeozdemirr.corebank.aml.application.RiskScoreReader;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerAlert;
@@ -15,14 +16,17 @@ import io.github.egeozdemirr.corebank.aml.domain.rule.RuleReference;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleVersion;
 import io.github.egeozdemirr.corebank.aml.domain.rule.RuleWeight;
 import io.github.egeozdemirr.corebank.aml.infrastructure.security.SecurityConfig;
+import io.github.egeozdemirr.corebank.aml.support.RecordedViews;
 import io.github.egeozdemirr.corebank.aml.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.TestTokens;
 import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
 import io.github.egeozdemirr.corebank.security.TokenProperties;
 import java.io.UnsupportedEncodingException;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +67,9 @@ class RiskScoreApiTest {
 
     @Autowired
     private InMemoryRiskScores scores;
+
+    @Autowired
+    private RecordedViews views;
 
     @BeforeEach
     void customerHasAScoreOfTwoAlerts() {
@@ -134,8 +141,26 @@ class RiskScoreApiTest {
                 .hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
+    @Test
+    void lookingAtAScore_takesAReason_andNamesTheCustomer() {
+        String analyst = TestTokens.staff("aml-analyst-1", AML_ANALYST);
+        views.clear();
+
+        assertThat(mvc.get().uri(riskScoreOf(CUSTOMER)).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(analyst))
+                .exchange()).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(views.all()).isEmpty();
+        assertThat(get(riskScoreOf(CUSTOMER), analyst)).hasStatusOk();
+        assertThat(views.all()).singleElement().extracting(view -> view.items().customers())
+                .isEqualTo(List.of(new CustomerId(CUSTOMER)));
+    }
+
     private MvcTestResult get(String path, String token) {
-        return mvc.get().uri(path).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
+        return view(path, "INVESTIGATION", token);
+    }
+
+    private MvcTestResult view(String path, String reason, String token) {
+        return mvc.get().uri(path).param(ViewerResolver.REASON, reason)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
     }
 
     private static String riskScoreOf(UUID customer) {
@@ -152,8 +177,19 @@ class RiskScoreApiTest {
     @TestConfiguration(proxyBeanMethods = false)
     @EnableConfigurationProperties(TokenProperties.class)
     @Import({SecurityConfig.class, ProblemDetailSecurityHandler.class,
-            TestTokenConfiguration.class, ReadRiskScoreService.class})
+            TestTokenConfiguration.class, ReadRiskScoreService.class, RecordViewService.class,
+            ViewerResolver.class, WebConfig.class})
     static class Configuration {
+
+        @Bean
+        RecordedViews recordedViews() {
+            return new RecordedViews();
+        }
+
+        @Bean
+        Clock clock() {
+            return Clock.fixed(NOW, ZoneOffset.UTC);
+        }
 
         @Bean
         InMemoryRiskScores inMemoryRiskScores() {

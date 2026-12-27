@@ -148,10 +148,10 @@ aml_token=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
   "$keycloak_url$REALM_PATH" | jq --raw-output .access_token)
 [[ -n "$aml_token" && "$aml_token" != null ]] || fail "no token for amlanalyst1 from Keycloak at $keycloak_url"
 status=$(http_status --header "Authorization: Bearer $aml_token" \
-  "$gateway_url/api/v1/aml/customers/$NO_CUSTOMER/risk-score")
+  "$gateway_url/api/v1/aml/customers/$NO_CUSTOMER/risk-score?reason=INVESTIGATION")
 [[ "$status" == 404 ]] || fail "GET a risk score through the gateway as amlanalyst1 answered $status, not 404"
 status=$(http_status --header "Authorization: Bearer $token" \
-  "$gateway_url/api/v1/aml/customers/$NO_CUSTOMER/risk-score")
+  "$gateway_url/api/v1/aml/customers/$NO_CUSTOMER/risk-score?reason=INVESTIGATION")
 [[ "$status" == 403 ]] || fail "GET a risk score through the gateway as accountadmin1 answered $status, not 403"
 passed "the gateway routes the AML API to aml-monitor, which serves AML staff only"
 
@@ -352,12 +352,12 @@ staff_token() { # staff_token <login> <name of the password in .env>
 analyst_token=$(staff_token amlanalyst1 COREBANK_AML_USER_PASSWORD)
 supervisor_token=$(staff_token amlsupervisor1 COREBANK_AML_USER_PASSWORD)
 auditor_token=$(staff_token auditor1 COREBANK_DEMO_USER_PASSWORD)
-alert_id=$(aml "$analyst_token" GET "/alerts?status=NEW&size=100" \
+alert_id=$(aml "$analyst_token" GET "/alerts?status=NEW&size=100&reason=CASEWORK" \
   | jq --raw-output '[.items[] | select(.ruleId == "R05")][0].alertId')
 case_id=$(aml "$analyst_token" POST /cases "{\"alertId\":\"$alert_id\"}" | jq --raw-output .caseId)
 aml "$analyst_token" POST "/cases/$case_id/assignment" > /dev/null
 # Other alerts on the same customer would hold the closure up. One by one, asking again each time: an alert brings the
-# repeats of its match into the case with it (ADR-0032).
+# repeats of its match into the case with it (ADR-0032). The case is the analyst's own, so nobody asks why (ADR-0038).
 next_undecided() {
   aml "$analyst_token" GET "/cases/$case_id/undecided-alerts?size=1" | jq --raw-output '.items[0].alertId // empty'
 }
@@ -370,7 +370,7 @@ version=$(aml "$analyst_token" POST "/cases/$case_id/closure-proposal" \
   | jq --raw-output .version)
 aml "$supervisor_token" POST "/cases/$case_id/closure-approval" "{\"version\":$version}" > /dev/null
 evidence_directory=$(mktemp -d)
-aml "$auditor_token" GET "/cases/$case_id/evidence-pack" > "$evidence_directory/pack.zip"
+aml "$auditor_token" GET "/cases/$case_id/evidence-pack?reason=AUDIT_SAMPLING" > "$evidence_directory/pack.zip"
 [[ "$(unzip -p "$evidence_directory/pack.zip" manifest.json | jq --raw-output .applicationRevision)" \
   == "$COREBANK_REVISION" ]] || fail "the evidence pack does not name the commit $COREBANK_REVISION"
 verify_pack() { # verify_pack [--open notes|parties|people]

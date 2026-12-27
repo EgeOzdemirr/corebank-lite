@@ -13,6 +13,7 @@ import static io.github.egeozdemirr.corebank.aml.support.TestCasework.keptPartie
 import static io.github.egeozdemirr.corebank.aml.support.TestCasework.sanctionsAlertOn;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.aml.application.AmlView;
 import io.github.egeozdemirr.corebank.aml.application.CaseAlerts;
 import io.github.egeozdemirr.corebank.aml.application.CheckNoteService;
 import io.github.egeozdemirr.corebank.aml.application.CollectRepeatsService;
@@ -22,11 +23,14 @@ import io.github.egeozdemirr.corebank.aml.application.DraftReportService;
 import io.github.egeozdemirr.corebank.aml.application.GatherEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.KeepEvidenceService;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
+import io.github.egeozdemirr.corebank.aml.application.ReadEvidencePackService;
 import io.github.egeozdemirr.corebank.aml.application.RecordCaseStepService;
 import io.github.egeozdemirr.corebank.aml.application.RecordPartyNameRefusalService;
+import io.github.egeozdemirr.corebank.aml.application.RecordViewService;
 import io.github.egeozdemirr.corebank.aml.application.RevealCaseDataService;
 import io.github.egeozdemirr.corebank.aml.application.RevealEvidenceKeyService;
 import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
+import io.github.egeozdemirr.corebank.aml.application.ViewedItems.Resource;
 import io.github.egeozdemirr.corebank.aml.application.WorkCaseService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.ReportDraft;
@@ -34,10 +38,13 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.TriagedAlert;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePart;
 import io.github.egeozdemirr.corebank.aml.domain.risk.CustomerId;
 import io.github.egeozdemirr.corebank.aml.domain.staff.PartyNameCheck;
+import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
+import io.github.egeozdemirr.corebank.aml.domain.viewing.ViewReason;
 import io.github.egeozdemirr.corebank.aml.infrastructure.security.SecurityConfig;
 import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryEvidence;
+import io.github.egeozdemirr.corebank.aml.support.RecordedViews;
 import io.github.egeozdemirr.corebank.aml.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.TestTokens;
 import io.github.egeozdemirr.corebank.evidence.Sha256;
@@ -98,9 +105,13 @@ class CaseworkApiTest {
     @Autowired
     private InMemoryEvidence evidence;
 
+    @Autowired
+    private RecordedViews views;
+
     @BeforeEach
     void emptyQueue() {
         casework.clear();
+        views.clear();
     }
 
     @Test
@@ -471,6 +482,86 @@ class CaseworkApiTest {
         assertThat(get(location + "/report-draft", AUDITOR_TOKEN)).hasStatus(HttpStatus.FORBIDDEN);
     }
 
+    /** Whoever has a case in hand is not asked why they look at it, its alerts or its draft (ADR-0038). */
+    @Test
+    void theAssignedAnalyst_isNotAsked_andEverybodyElseIs() {
+        TriagedAlert alert = alertOn(account());
+        String location = openCase(alert);
+        String colleague = TestTokens.staff(COLLEAGUE.value(), "AML_ANALYST");
+        assertReasonRequired(location, ANALYST_TOKEN);
+        post(location + "/assignment", "", ANALYST_TOKEN);
+
+        for (String path : List.of(location, location + "/undecided-alerts", ALERTS + "/" + alert.id())) {
+            assertThat(getWithoutReason(path, ANALYST_TOKEN)).hasStatusOk();
+            assertReasonRequired(path, colleague);
+            assertReasonRequired(path, SUPERVISOR_TOKEN);
+        }
+        assertThat(views.all()).hasSize(3).allSatisfy(view -> {
+            assertThat(view.reason()).isEqualTo(ViewReason.ASSIGNED_CASE);
+            assertThat(view.viewed()).isEqualTo(new StaffAction(ANALYST, NOW));
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {ALERTS + "?status=NEW", CASES + "?status=OPEN", REVIEWS})
+    void everyList_needsAReason(String list) {
+        assertReasonRequired(list, SUPERVISOR_TOKEN);
+        assertThat(view(list, "DECISION_REVIEW", SUPERVISOR_TOKEN)).hasStatusOk();
+        assertThat(views.all()).singleElement().extracting(AmlView::reason).isEqualTo(ViewReason.DECISION_REVIEW);
+    }
+
+    /** Whoever says nothing is not told whether the case exists. */
+    @Test
+    void withoutAReason_aMissingCaseLooksLikeAnyOther() {
+        assertReasonRequired(CASES + "/" + UUID.randomUUID(), SUPERVISOR_TOKEN);
+        assertReasonRequired(ALERTS + "/" + UUID.randomUUID(), ANALYST_TOKEN);
+        assertThat(get(CASES + "/" + UUID.randomUUID(), SUPERVISOR_TOKEN)).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(views.all()).isEmpty();
+    }
+
+    /** The assignment is the server's to find, and the sample is the auditors'. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ASSIGNED_CASE", "AUDIT_SAMPLING", "CURIOSITY", ""})
+    void reasonsThatAreNotTheirs_areRefused(String reason) {
+        String location = openCase();
+        post(location + "/assignment", "", ANALYST_TOKEN);
+
+        assertThat(view(location, reason, ANALYST_TOKEN)).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(view(location, reason, SUPERVISOR_TOKEN)).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(views.all()).isEmpty();
+    }
+
+    /** A pack leaves the system, so even the analyst of the case says why, and auditors have one reason. */
+    @Test
+    void anEvidencePack_isTakenForAReasonByEverybody() {
+        String location = openCase();
+        post(location + "/assignment", "", ANALYST_TOKEN);
+        post(location + "/closure-proposal", PROPOSAL, ANALYST_TOKEN);
+        post(location + "/closure-approval", "{\"version\":3}", SUPERVISOR_TOKEN);
+        String pack = location + "/evidence-pack";
+
+        for (String reader : List.of(ANALYST_TOKEN, SUPERVISOR_TOKEN, AUDITOR_TOKEN)) {
+            assertReasonRequired(pack, reader);
+        }
+        assertThat(view(pack, "INVESTIGATION", AUDITOR_TOKEN)).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .extractingPath("$.errorCode").isEqualTo("VIEW_REASON_NOT_ALLOWED");
+        assertThat(view(pack, "AUDIT_SAMPLING", AUDITOR_TOKEN)).hasStatusOk();
+        assertThat(views.all()).singleElement().satisfies(view -> {
+            assertThat(view.reason()).isEqualTo(ViewReason.AUDIT_SAMPLING);
+            assertThat(view.items().resource()).isEqualTo(Resource.EVIDENCE_PACK);
+            assertThat(location).endsWith(view.items().cases().getFirst().toString());
+        });
+    }
+
+    private void assertReasonRequired(String path, String token) {
+        assertThat(getWithoutReason(path, token)).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .extractingPath("$.errorCode").isEqualTo("VIEW_REASON_REQUIRED");
+    }
+
+    private MvcTestResult getWithoutReason(String path, String token) {
+        return mvc.get().uri(path).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
+    }
+
     private static void hasNoParty(String text) {
         assertThat(text).doesNotContain(PARTIES.sourceIban().value(), PARTIES.targetIban().value(),
                 PARTIES.beneficiaryName().value());
@@ -488,7 +579,12 @@ class CaseworkApiTest {
     }
 
     private MvcTestResult get(String path, String token) {
-        return mvc.get().uri(path).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
+        return view(path, AUDITOR_TOKEN.equals(token) ? "AUDIT_SAMPLING" : "INVESTIGATION", token);
+    }
+
+    private MvcTestResult view(String path, String reason, String token) {
+        return mvc.get().uri(path).param(ViewerResolver.REASON, reason)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
     }
 
     private MvcTestResult post(String path, String body, String token) {
@@ -502,13 +598,19 @@ class CaseworkApiTest {
         ReadCaseworkService.class, DismissAlertService.class, ReviewDismissalService.class, CaseAlerts.class,
         WorkCaseService.class, CollectRepeatsService.class, DecideClosureService.class, RevealCaseDataService.class,
         DraftReportService.class, GatherEvidenceService.class,
-        KeepEvidenceService.class, RevealEvidenceKeyService.class, RecordCaseStepService.class,
+        KeepEvidenceService.class, ReadEvidencePackService.class, RevealEvidenceKeyService.class,
+        RecordViewService.class, ViewerResolver.class, WebConfig.class, RecordCaseStepService.class,
         CheckNoteService.class})
     static class Configuration {
 
         @Bean
         RecordPartyNameRefusalService partyNameRefusals() {
             return new RecordPartyNameRefusalService(refusal -> { }, refusal -> { });
+        }
+
+        @Bean
+        RecordedViews recordedViews() {
+            return new RecordedViews();
         }
 
         @Bean

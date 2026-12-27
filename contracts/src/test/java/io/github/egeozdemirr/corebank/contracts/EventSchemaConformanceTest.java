@@ -28,14 +28,16 @@ import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPartyNameRefusedPa
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPartyNameRefusedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlPersonalDataRevealedV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlViewedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.aml.AmlViewedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistEntryChangedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
-import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
+import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
 import io.github.egeozdemirr.corebank.contracts.events.consents.AccountInformationReadPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.AccountInformationReadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedPayloadV1;
@@ -946,6 +948,63 @@ class EventSchemaConformanceTest {
         ((ObjectNode) tree.get("payload")).put("beneficiaryName", "Mehmet Demir");
 
         assertThat(validator.validate(EventCatalog.TRANSFER_VIEWED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
+    void amlViewed_namesWhatItsResourceIsAbout() {
+        AmlViewedV1 event = amlViewed(AmlViewedPayloadV1.ReasonCode.INVESTIGATION);
+        AmlViewedPayloadV1 payload = event.getPayload();
+        assertThat(validate(event)).isEmpty();
+
+        payload.setCaseIds(List.of());
+        assertThat(validate(event)).as("a case is named").isNotEmpty();
+        payload.setResource(AmlViewedPayloadV1.Resource.CASE_LIST);
+        assertThat(validate(event)).as("a page may be empty").isEmpty();
+        payload.setReasonCode(null);
+        assertThat(validate(event)).as("nobody looks without a reason").isNotEmpty();
+    }
+
+    /** An assignment explains a look at that case, never one at a queue, a score or an evidence pack (ADR-0038). */
+    @Test
+    void amlViewed_forAnAssignedCase_isAboutThatCase() {
+        AmlViewedV1 event = amlViewed(AmlViewedPayloadV1.ReasonCode.ASSIGNED_CASE);
+        assertThat(validate(event)).isEmpty();
+
+        for (AmlViewedPayloadV1.Resource resource : List.of(AmlViewedPayloadV1.Resource.CASE_LIST,
+                AmlViewedPayloadV1.Resource.ALERT_LIST, AmlViewedPayloadV1.Resource.EVIDENCE_PACK)) {
+            event.getPayload().setResource(resource);
+            assertThat(validate(event)).as("%s", resource).isNotEmpty();
+        }
+    }
+
+    @Test
+    void amlViewed_withPersonalData_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(amlViewed(AmlViewedPayloadV1.ReasonCode.CASEWORK));
+        ((ObjectNode) tree.get("payload")).put("beneficiaryName", "Mehmet Demir");
+
+        assertThat(validator.validate(EventCatalog.AML_VIEWED_V1, tree.toString())).isNotEmpty();
+    }
+
+    private Collection<?> validate(AmlViewedV1 event) {
+        return validator.validate(EventCatalog.AML_VIEWED_V1, jsonMapper.writeValueAsString(event));
+    }
+
+    private static AmlViewedV1 amlViewed(AmlViewedPayloadV1.ReasonCode reasonCode) {
+        return new AmlViewedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.AML_VIEWED_V1.eventType())
+                .withSchemaVersion(EventCatalog.AML_VIEWED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("staff-1")
+                .withPayload(new AmlViewedPayloadV1()
+                        .withResource(AmlViewedPayloadV1.Resource.CASE)
+                        .withReasonCode(reasonCode)
+                        .withAlertIds(List.of(UUID.randomUUID()))
+                        .withCaseIds(List.of(UUID.randomUUID()))
+                        .withAccountIds(List.of(UUID.randomUUID()))
+                        .withCustomerIds(List.of())
+                        .withWhitelistEntryIds(List.of()));
     }
 
     private Collection<?> validate(TransferViewedV1 event) {

@@ -14,7 +14,7 @@ export const VIEW_REASONS = [
 ] as const;
 export type ViewReason = (typeof VIEW_REASONS)[number];
 
-/** Asks why somebody looks at a list, once per visit to its page, and then says that every page is recorded with it. */
+/** Asks why somebody looks at something, and then says that everything they open is recorded with it. */
 @Component({
   selector: 'panel-view-reason',
   imports: [ReasonForm],
@@ -26,20 +26,21 @@ export type ViewReason = (typeof VIEW_REASONS)[number];
       <panel-reason-form
         [label]="label()"
         hint="Every page you open is recorded in the audit trail with your id, the reason and what is on it."
-        [reasons]="reasons"
+        [reasons]="reasons()"
         [action]="choose"
       />
     }
   `,
 })
-export class ViewReasonChoice {
+export class ViewReasonChoice<R extends string> {
   /** What the button says, such as "List the accounts". */
   readonly label = input('');
-  readonly reason = model<ViewReason | undefined>();
+  /** What there is to choose from; each service has reasons of its own. */
+  readonly reasons = input.required<readonly R[]>();
+  readonly reason = model<R | undefined>();
 
-  protected readonly reasons = VIEW_REASONS;
   protected readonly choose = ({ reason }: ReasonFormValues): Promise<boolean> => {
-    this.reason.set(choiceFrom(VIEW_REASONS, reason));
+    this.reason.set(choiceFrom(this.reasons(), reason));
     return Promise.resolve(this.reason() !== undefined);
   };
 }

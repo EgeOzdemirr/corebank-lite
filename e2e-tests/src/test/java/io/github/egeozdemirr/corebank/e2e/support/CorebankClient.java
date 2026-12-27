@@ -47,6 +47,9 @@ public final class CorebankClient {
     /** Decides reversals: a checker who neither requested them nor approved the transfers (ADR-0016). */
     private static final String REVERSAL_CHECKER = "checker2";
     private static final String REVERSER = "reverser1";
+    private static final int OK = 200;
+    /** Why the tests look at AML data that is nobody's assigned case; no answer comes without it (ADR-0038). */
+    static final String INVESTIGATING = "reason=INVESTIGATION";
     private static final String AML_CUSTOMERS = "/api/v1/aml/customers/";
     private static final String AML_WHITELIST = "/api/v1/aml/sanctions-whitelist";
     private static final String TRANSFERS = "/api/v1/transfers/";
@@ -504,7 +507,8 @@ public final class CorebankClient {
 
     /** A customer's risk score and its breakdown (ADR-0028), as the named realm user asks for it. */
     public Response riskScoreAs(String username, String customerId) {
-        return get(CorebankEnvironment.AML_MONITOR, AML_CUSTOMERS + customerId + "/risk-score", bearer(username));
+        return get(CorebankEnvironment.AML_MONITOR, AML_CUSTOMERS + customerId + "/risk-score?" + INVESTIGATING,
+                bearer(username));
     }
 
     /** An analyst's proposal that a sanctions alert is a false match (ADR-0031). */
@@ -525,7 +529,8 @@ public final class CorebankClient {
 
     /** As {@link #riskScoreAs}, with demo-tpp's token, which names the gateway but not aml-monitor (ADR-0026). */
     public Response riskScoreAsThirdParty(String customerId) {
-        return get(CorebankEnvironment.AML_MONITOR, AML_CUSTOMERS + customerId + "/risk-score", thirdParty());
+        return get(CorebankEnvironment.AML_MONITOR, AML_CUSTOMERS + customerId + "/risk-score?" + INVESTIGATING,
+                thirdParty());
     }
 
     public Response verifyAuditTrail() {
@@ -540,7 +545,7 @@ public final class CorebankClient {
 
     /** The alert queue with a token obtained elsewhere, as the management panel reads it (ADR-0032). */
     public Response newAlertsWith(String accessToken) {
-        return get(CorebankEnvironment.AML_MONITOR, "/api/v1/aml/alerts?status=NEW",
+        return get(CorebankEnvironment.AML_MONITOR, "/api/v1/aml/alerts?status=NEW&" + INVESTIGATING,
                 Map.of(AUTHORIZATION_HEADER, "Bearer " + accessToken));
     }
 
@@ -554,6 +559,16 @@ public final class CorebankClient {
     public Response auditRecordsOf(String correlationId) {
         return get(CorebankEnvironment.AUDIT_SERVICE, AUDIT_RECORDS + "&correlationId=" + correlationId,
                 bearer(AUDITOR));
+    }
+
+    /** The records of one type that a request left in the audit trail, found by its correlation id. */
+    public List<JsonNode> auditRecordsOf(Response answer, String eventType) {
+        Response records = auditRecordsOf(answer.correlationId());
+        if (records.status() != OK) {
+            throw new IllegalStateException("The audit trail answered " + records.status() + ": " + records.body());
+        }
+        return records.body().path("records").valueStream()
+                .filter(record -> eventType.equals(record.path("eventType").asString())).toList();
     }
 
     /** The latest hundred audit records of one event type, newest first. */

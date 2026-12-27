@@ -27,9 +27,11 @@ import {
   ClosureReason,
   RETURN_REASONS,
 } from './aml-case';
-import { amlListRequest, AmlPage } from './aml-page';
+import { AmlPage } from './aml-page';
 import { AmlStaff } from './aml-staff';
+import { AML_VIEW_REASONS, AmlViews, asksForReason } from './aml-views';
 import { ReasonForm, ReasonFormValues } from '../shared/reason-form';
+import { ViewReasonChoice } from '../shared/view-reason';
 import { ReportDraftView } from './report-draft';
 
 /**
@@ -46,13 +48,16 @@ import { ReportDraftView } from './report-draft';
     ReasonForm,
     ReportDraftView,
     RouterLink,
+    ViewReasonChoice,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Case</h1>
     <p class="iban">{{ caseId() }}</p>
     <panel-action-notice [result]="lastResult()" />
-    @if (file.error(); as error) {
+    @if (asksForReason(file.error())) {
+      <panel-view-reason label="Show the case" [reasons]="viewReasons" [(reason)]="views.reason" />
+    } @else if (file.error(); as error) {
       <p role="alert">{{ loadError(error) }}</p>
     } @else if (file.value(); as found) {
       @let summary = found.summary;
@@ -233,6 +238,9 @@ export class CasePage {
   private readonly actions = inject(StaffActions);
   protected readonly staff = inject(AmlStaff);
 
+  protected readonly views = inject(AmlViews);
+  protected readonly viewReasons = AML_VIEW_REASONS;
+  protected readonly asksForReason = asksForReason;
   protected readonly closureReasons = Object.keys(CLOSURE_REASONS);
   protected readonly closureOutcomes = CLOSURE_REASONS;
   protected readonly returnReasons = RETURN_REASONS;
@@ -241,9 +249,10 @@ export class CasePage {
   protected readonly loadError = describeLoadError;
 
   private readonly url = computed(() => `${CASES_URL}/${this.caseId()}`);
-  protected readonly file = httpResource<CaseFile>(() => this.url());
+  protected readonly file = httpResource<CaseFile>(() => this.views.one(this.url()));
+  private readonly shown = computed(() => this.file.hasValue());
   protected readonly undecided = httpResource<AmlPage<AlertSummary>>(() =>
-    amlListRequest(`${this.url()}/undecided-alerts`, 0),
+    this.shown() ? this.views.one(`${this.url()}/undecided-alerts`) : undefined,
   );
   private readonly summary = computed(() =>
     this.file.hasValue() ? this.file.value().summary : undefined,
@@ -330,7 +339,11 @@ export class CasePage {
     const caseId = this.caseId();
     this.busy.set(true);
     try {
-      const result = await this.actions.save(`${this.url()}/evidence-pack`, `case-${caseId}.zip`);
+      const result = await this.actions.save(
+        `${this.url()}/evidence-pack`,
+        `case-${caseId}.zip`,
+        this.views.params(),
+      );
       if (caseId === this.caseId()) {
         this.lastResult.set(result);
       }

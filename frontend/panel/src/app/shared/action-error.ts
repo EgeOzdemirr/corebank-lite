@@ -39,6 +39,7 @@ const REASONS: Readonly<Record<string, string>> = {
   NOTE_NAMES_PERSONAL_NUMBER: 'The note contains an IBAN or a TCKN. Remove it and try again.',
   PARTIES_NOT_KEPT: 'The parties of this transfer are not kept.',
   SANCTIONS_ALERT_NEEDS_CASE: 'A sanctions alert is closed only through a case.',
+  VIEW_REASON_REQUIRED: 'Reload the page and say why you look at it; nothing was opened.',
   WHITELIST_ENTRY_ALREADY_OPEN: 'The match already has a whitelist entry, proposed or in force.',
   WHITELIST_ENTRY_NOT_IN_FORCE: 'The whitelist entry is not in force.',
   WHITELIST_ENTRY_NOT_PROPOSED: 'The whitelist entry no longer waits for a decision.',
@@ -116,7 +117,8 @@ function fallbackMessage(status: number, code: string | undefined, advice: strin
   return `The action was refused (HTTP ${status}${code === undefined ? '' : `, ${code}`}).`;
 }
 
-function errorCodeOf(error: HttpErrorResponse): string | undefined {
+/** The service's code for a refusal, if it sent one. */
+export function errorCodeOf(error: HttpErrorResponse): string | undefined {
   const body: unknown = error.error;
   if (
     typeof body === 'object' &&

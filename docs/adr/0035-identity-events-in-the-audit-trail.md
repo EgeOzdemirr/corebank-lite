@@ -82,8 +82,8 @@ scope, with a smaller right than the first. `RealmExportE2EIT` names both and re
 - **What changed in a user is not kept,** only that somebody changed it, and when.
 - **Logins to Keycloak's master realm are not read.** What its administrator changes in this realm is.
 - **What happened before the first run** is in the trail as far back as Keycloak still had it, 90 days at most.
-- **Some access is still not in the trail:** what AML staff look at (`docs/control-mapping.md`). Requests
-  refused with 401 or 403 have been in it since ADR-0036, looks at accounts and transfers since ADR-0037.
+- **Other access has records of its own:** requests refused with 401 or 403 (ADR-0036), looks at accounts and transfers
+  (ADR-0037) and at AML data (ADR-0038). Direct access to a database has none (`docs/control-mapping.md`).
 
 ## Consequences
 

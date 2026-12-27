@@ -1,8 +1,6 @@
 package io.github.egeozdemirr.corebank.aml.application;
 
 import io.github.egeozdemirr.corebank.aml.domain.casework.AmlCase;
-import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
-import io.github.egeozdemirr.corebank.aml.domain.casework.CaseRefusedException;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.EvidencePack;
 import io.github.egeozdemirr.corebank.aml.domain.evidence.PackKeys;
 import org.springframework.stereotype.Service;
@@ -52,10 +50,5 @@ public class KeepEvidenceService {
                 failures.notKept(closed.id());
             }
         }
-    }
-
-    @Transactional(readOnly = true)
-    public EvidencePack packOf(CaseId id) {
-        return packs.find(id).orElseThrow(CaseRefusedException::noEvidencePack);
     }
 }
