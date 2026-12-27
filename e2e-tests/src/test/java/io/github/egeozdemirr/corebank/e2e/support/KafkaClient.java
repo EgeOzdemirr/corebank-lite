@@ -75,6 +75,13 @@ public final class KafkaClient implements AutoCloseable {
                 "--from-beginning", "--max-messages", "1", "--timeout-ms", CONSUME_TIMEOUT_MS);
     }
 
+    /** Reads one partition without a group, so that only the right to read the topic itself is asked for. */
+    public ExecResult consumeOneWithoutAGroup(String settings, String topic) {
+        return exec(TOOLS + "kafka-console-consumer.sh", "--bootstrap-server", INTERNAL_LISTENER,
+                "--command-config", settingsFile(settings), "--topic", topic, "--partition", "0",
+                "--offset", "earliest", "--max-messages", "1", "--timeout-ms", CONSUME_TIMEOUT_MS);
+    }
+
     /** Reads the topic from its start as a member of the group until no message comes for a few seconds. */
     public ExecResult consumeAll(String settings, String topic, String group) {
         return exec(TOOLS + "kafka-console-consumer.sh", "--bootstrap-server", INTERNAL_LISTENER,

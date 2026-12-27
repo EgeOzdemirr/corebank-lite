@@ -221,7 +221,7 @@ flowchart LR
 | `services/account-service` | bitti | Hesap açma, çift taraflı defter, bakiyeler, transactional outbox ve Kafka'ya aktarıcısı, iç gRPC muhasebe kaydı API'si |
 | `services/transfer-service` | bitti | Havaleler, durum makinesi, maker-checker, limitler, idempotency anahtarları, gRPC ile muhasebe kaydı, Kafka'ya outbox aktarımı, günlük onay süresi dolumu, sonucu bilinmeyen muhasebe kayıtlarının kurtarılması, maker-checker'lı ters kayıtlar |
 | `services/customer-service` | iskelet | Müşteriler, KYC durumu, sentetik TCKN doğrulama; kurulmuyor, P1 dışında bırakıldı ([P4 devir notu](docs/p4-handover.md), İngilizce) |
-| `services/gateway` | bitti | Tek giriş noktası: yönlendirme, Redis'te istemci adresi ve kullanıcı başına istek sınırları (rate limit), token denetimi |
+| `services/gateway` | bitti | Tek giriş noktası: yönlendirme, Redis'te istemci adresi ve kullanıcı başına istek sınırları (rate limit), token denetimi, reddedilen istekler denetim izine (ADR-0036) |
 | `services/audit-service` | bitti | Her olayın yalnız eklenebilen (append-only), hash zincirli denetim izi, zincir doğrulama uç noktası, dead-letter topic |
 | `services/notification-service` | bitti | Sonuçlanan, başarısız olan ve ters kayda alınan havaleleri iki hesap sahibine simüle edilmiş e-posta ve SMS ile bildirir; HTTP API'si yok |
 | `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için müşteri rızaları: üçüncü taraflar ve müşteriler için rıza API'si, onayda account-service ile sahiplik denetimi, süre dolum işi, verilen ve kapanan rızaların yayınlanması, her okumada rızaya ve account-service'e yeniden bakılan hesap bilgisi (hesaplar, bakiyeler, hareketler) ve ödeme başlatma: müşterinin onayladığı ödemeler transfer-service'in ödeme başlatma API'si üzerinden havaleye dönüşür, canlı izlenir; alıcı bilgisi şifrelenir ve ödeme kesinleşince silinir (ADR-0026) |
@@ -284,6 +284,7 @@ grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATIO
 grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_ITGC_CONTROLS_PASSWORD=." .env || echo "KAFKA_ITGC_CONTROLS_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_GATEWAY_PASSWORD=." .env || echo "KAFKA_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
@@ -331,7 +332,7 @@ o kullanıcının adını ve parolasını, her `*_DB_USERNAME` ve `*_DB_PASSWORD
 parolayı alır. Değeri olmayan `AML_PII_KEYS`, `AML_IBAN_INDEX_KEY` (ADR-0030) ve `ITGC_PII_KEYS`
 (ADR-0034) anahtarlarına rastgele anahtar,
 `COREBANK_AML_USER_PASSWORD` (ADR-0028), `COREBANK_ITGC_USER_PASSWORD`, `COREBANK_INFOSEC_USER_PASSWORD`, `ITGC_CONTROLS_CLIENT_SECRET`,
-`KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033) ve `AUDIT_SERVICE_CLIENT_SECRET` (ADR-0035) anahtarlarına rastgele parola verir, değeri olan bir anahtarı asla değiştirmez. `.env`'i
+`KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033), `AUDIT_SERVICE_CLIENT_SECRET` (ADR-0035) ve `KAFKA_GATEWAY_PASSWORD` (ADR-0036) anahtarlarına rastgele parola verir, değeri olan bir anahtarı asla değiştirmez. `.env`'i
 yerinde değiştirir (deponun dışında bir kopyasını saklayın), hiçbir parolayı ya da anahtarı yazmaz ve `.env`
 değişiklik gerektirmiyorsa hiçbir şey yapmaz. Ardından `postgres-databases` rolleri oluşturur ve her birine kendi
 veritabanını, bütün satırlarıyla devreder.
@@ -444,6 +445,7 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 - [ADR-0033: Denetlediği sistemlerden bağımsız BT genel kontrolleri](docs/adr/0033-independent-it-general-controls.md)
 - [ADR-0034: Özeti denetim izinde duran kanıt paketleri](docs/adr/0034-evidence-packs.md)
 - [ADR-0035: Keycloak'un giriş ve yönetim olayları denetim izinde](docs/adr/0035-identity-events-in-the-audit-trail.md)
+- [ADR-0036: 401 ya da 403 ile reddedilen istekler denetim izinde, hiçbir yanıt kaydını beklemez](docs/adr/0036-refused-requests-in-the-audit-trail.md)
 
 Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
 
@@ -703,7 +705,7 @@ sayılarıyla kaynaklar ve karşılanmadığı bilinen şartlar [docs/control-ma
 | ITGC-APP-02, kapanan AML vakaları | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Vaka kapanışlarını kapsar, reddedilen alarmları değil |
 | ITGC-DAT-01, zamanı gelince silinir, önce silinmez | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Yalnız işlem izlemenin karar kayıtlarını kapsar. Kişisel veri mevzuatı (KVKK) eşlenmedi: metni bu tablo için okunmadı |
 | Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Onay eşiğine kadar olan havaleler ikinci kişi gerektirmez |
-| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Kayıtlarının sonu yok, yani 13(3)'ün beş yılı onlar için sağlanıyor. Girişler, reddedilen girişler ve yetki değişiklikleri de aralarında (ADR-0035). **13(3) iki erişim türü için hâlâ karşılanmıyor:** personelin account-service ve transfer-service'te görüntülediği veriler ve servislerin reddettiği istekler (401, 403). **13(4) bugün uygulanmıyor:** madde bankanın dış kurumlara yaptığı sorguları düzenliyor ve corebank-lite dışarıya sorgu yapmıyor; bize gelen açık bankacılık okumaları 13(3) kapsamında |
+| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Kayıtlarının sonu yok, yani 13(3)'ün beş yılı onlar için sağlanıyor. Girişler, reddedilen girişler ve yetki değişiklikleri (ADR-0035) ile 401 ya da 403 ile reddedilen istekler de (ADR-0036) aralarında. **13(3) bir erişim türü için hâlâ karşılanmıyor:** personelin account-service ve transfer-service'te görüntülediği veriler ve bu servislerin 404 ile reddettikleri. **13(4) bugün uygulanmıyor:** madde bankanın dış kurumlara yaptığı sorguları düzenliyor ve corebank-lite dışarıya sorgu yapmıyor; bize gelen açık bankacılık okumaları 13(3) kapsamında |
 | Alan şifreleme | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Anahtarların belirlenmiş bir geçerlilik süresi yok ve KMS ya da HSM'de değil `.env`'de duruyorlar; Kafka olayları şifresiz saklıyor ve kaplar arasındaki HTTP, PostgreSQL ve Redis bağlantılarında TLS yok |
 | AML kuralları R01-R04 ve R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | MASAK'a hiçbir şey bildirilmiyor: bildirim taslağı simülasyon ve 28(2)'nin on iş gününü izleyen bir şey yok. Ülke riski, 15(3)(b), yok |
 | Yaptırım taraması (R05) ve beyaz listesi | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | Listeler sentetik ve hiçbir varlık dondurulmuyor. Yanlış eşleşmelerin beyaz listesi hakkında bir madde bulunamadı |

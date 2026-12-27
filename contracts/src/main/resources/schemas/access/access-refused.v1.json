@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/access/access-refused.v1.json",
+  "title": "AccessRefused v1",
+  "description": "Published to banking.access.refused.v1 by the gateway for requests answered 401 or 403, for the audit trail (ADR-0036). A request with a valid token is an event of its own (REQUEST), and the envelope's actorUserId is the token's user. Requests without a valid token name nobody, so they are counted and published once a minute for each path template and status (SUMMARY), by system:refusal-summary. Partition key: the user, or the path template of a summary. Never a token, a body, an address or the path as it was sent.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.access.AccessRefusedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": { "const": "AccessRefused" },
+        "schemaVersion": { "const": 1 }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.access.AccessRefusedPayloadV1",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["REQUEST", "SUMMARY"]
+        },
+        "pathTemplate": {
+          "type": "string",
+          "pattern": "^((/([a-z0-9-]+|\\*\\*))+|UNROUTED)$",
+          "description": "The gateway's route that matches the path, such as /api/v1/accounts/**, or UNROUTED for a path it does not route. The path itself is not kept: it holds ids, and whatever a caller typed."
+        },
+        "method": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Z]{1,16}$",
+          "description": "The HTTP method, OTHER for one that HTTP does not define; null in a summary."
+        },
+        "status": {
+          "type": "integer",
+          "description": "401 (no valid token) or 403 (a valid token that may not do this). A service behind the gateway can answer 401 to a token the gateway accepts."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many requests this event stands for; 1 for a REQUEST."
+        },
+        "firstRefusedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastRefusedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["kind", "pathTemplate", "method", "status", "count", "firstRefusedAt", "lastRefusedAt"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "properties": { "status": { "enum": [401, 403] } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "REQUEST" } } },
+          "then": { "properties": { "method": { "type": "string" }, "count": { "const": 1 } } },
+          "else": { "properties": { "method": { "type": "null" } } }
+        }
+      ]
+    }
+  },
+  "required": ["payload"],
+  "unevaluatedProperties": false
+}

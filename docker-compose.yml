@@ -258,6 +258,7 @@ services:
         banking.itgc.evidence-pack-generated.v1
         banking.itgc.evidence-key-revealed.v1
         banking.itgc.evidence-key-destroyed.v1
+        banking.access.refused.v1
       # Keeps the latest state of every key for good (ADR-0031); each change stays at least RETENTION_MS.
       COMPACTED_TOPICS: banking.aml.whitelist.v1
       DEAD_LETTER_TOPICS: >-
@@ -276,6 +277,7 @@ services:
       KAFKA_OPEN_BANKING_SERVICE_PASSWORD: ${KAFKA_OPEN_BANKING_SERVICE_PASSWORD:?set KAFKA_OPEN_BANKING_SERVICE_PASSWORD in .env}
       KAFKA_AML_MONITOR_PASSWORD: ${KAFKA_AML_MONITOR_PASSWORD:?set KAFKA_AML_MONITOR_PASSWORD in .env}
       KAFKA_ITGC_CONTROLS_PASSWORD: ${KAFKA_ITGC_CONTROLS_PASSWORD:?set KAFKA_ITGC_CONTROLS_PASSWORD in .env}
+      KAFKA_GATEWAY_PASSWORD: ${KAFKA_GATEWAY_PASSWORD:?set KAFKA_GATEWAY_PASSWORD in .env}
     volumes:
       - service-ca:/etc/kafka/tls:ro
     restart: "no"
@@ -644,6 +646,7 @@ services:
       REDIS_GATEWAY_USERNAME: ${REDIS_GATEWAY_USERNAME}
       REDIS_GATEWAY_PASSWORD: ${REDIS_GATEWAY_PASSWORD}
       REDIS_TLS_CA: file:/etc/corebank/tls/ca.crt
+      KAFKA_GATEWAY_PASSWORD: ${KAFKA_GATEWAY_PASSWORD:?set KAFKA_GATEWAY_PASSWORD in .env}
       ACCOUNT_SERVICE_URI: ${ACCOUNT_SERVICE_URI:-http://account-service:8080}
       TRANSFER_SERVICE_URI: ${TRANSFER_SERVICE_URI:-http://transfer-service:8081}
       AUDIT_SERVICE_URI: ${AUDIT_SERVICE_URI:-http://audit-service:8082}

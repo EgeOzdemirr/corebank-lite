@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.KafkaClient;
 import java.time.Duration;
+import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,6 +45,8 @@ class KafkaAccessControlE2EIT {
     private static final String EVIDENCE_SHREDDINGS = "banking.aml.evidence-key-destroyed.v1";
     private static final String RECORD_DELETIONS = "banking.aml.case-record-deleted.v1";
     private static final String REFUSED_NAMES = "banking.aml.party-name-refused.v1";
+    private static final String REFUSED_ACCESS = "banking.access.refused.v1";
+    private static final String GATEWAY_GROUP = "corebank.gateway.e2e-access-check";
     private static final String ITGC_GROUP = "corebank.itgc-controls.e2e-access-check";
     private static final String ITGC_DEAD_LETTERS = "banking.dlt.itgc-controls";
     /** Under itgc-controls' own prefix: nobody else may announce a control's result. */
@@ -250,6 +253,39 @@ class KafkaAccessControlE2EIT {
     void amlMonitorCannotWriteWhatItgcControlsPublishes() {
         assertRefused(client.produce(as(CorebankEnvironment.AML_MONITOR), ITGC_EVENT));
         assertRefused(client.produce(as(CorebankEnvironment.AML_MONITOR), ITGC_DEAD_LETTERS));
+    }
+
+    /**
+     * The gateway is the one service everybody outside can reach (ADR-0036): whoever took it over could write refusals,
+     * and neither a business event nor a dead letter.
+     */
+    @Test
+    void theGatewayWritesTheRequestsItRefusedAndNothingElse() {
+        String gateway = as(CorebankEnvironment.GATEWAY);
+
+        assertAllowed(client.produce(gateway, REFUSED_ACCESS));
+        for (String topic : List.of(POSTED, CONSENT_GRANTED, WHITELIST, ITGC_EVENT, AUDIT_DEAD_LETTERS)) {
+            assertRefused(client.produce(gateway, topic));
+        }
+        assertRefused(client.deleteRecordsBefore(gateway, REFUSED_ACCESS, 0));
+    }
+
+    /** Not even its own topic, and in no group. That the audit trail reads it is RefusedRequestsE2EIT's to show. */
+    @Test
+    void theGatewayReadsNoTopic() {
+        String gateway = as(CorebankEnvironment.GATEWAY);
+
+        assertRefused(client.consumeOneWithoutAGroup(gateway, REFUSED_ACCESS));
+        assertRefused(client.consumeOneWithoutAGroup(gateway, POSTED));
+        assertRefused(client.consumeOne(gateway, REFUSED_ACCESS, GATEWAY_GROUP));
+    }
+
+    /** A forged refusal would put an innocent user on record. */
+    @Test
+    void nobodyButTheGatewayWritesRefusedRequests() {
+        assertRefused(client.produce(as(CorebankEnvironment.ACCOUNT_SERVICE), REFUSED_ACCESS));
+        assertRefused(client.produce(as(CorebankEnvironment.TRANSFER_SERVICE), REFUSED_ACCESS));
+        assertRefused(client.produce(as(CorebankEnvironment.AUDIT_SERVICE), REFUSED_ACCESS));
     }
 
     /** It reads this topic, so only the missing right to delete can refuse it. */

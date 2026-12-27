@@ -216,7 +216,7 @@ flowchart LR
 | `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox and its relay to Kafka, internal gRPC posting API |
 | `services/transfer-service` | done | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry, recovery of unknown posting outcomes, reversals with maker-checker |
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation; not deployed, left out of P1 ([P4 handover](docs/p4-handover.md)) |
-| `services/gateway` | done | Single entry point: routing, rate limits per client address and per user in Redis, token check |
+| `services/gateway` | done | Single entry point: routing, rate limits per client address and per user in Redis, token check, refused requests to the audit trail (ADR-0036) |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
 | `services/open-banking-service` | done | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, account information (accounts, balances, transactions) checked again against the consent and account-service on every read, and payment initiation: payments the customer authorises become transfers through transfer-service's payment initiation API, followed live, with the payee encrypted and erased once final (ADR-0026) |
@@ -279,6 +279,7 @@ grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATIO
 grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_ITGC_CONTROLS_PASSWORD=." .env || echo "KAFKA_ITGC_CONTROLS_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_GATEWAY_PASSWORD=." .env || echo "KAFKA_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 
@@ -326,8 +327,8 @@ keys get that user's name and password, and every `*_DB_USERNAME` and `*_DB_PASS
 new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030) and
 `ITGC_PII_KEYS` (ADR-0034) random keys, and
 `COREBANK_AML_USER_PASSWORD` (ADR-0028), `COREBANK_ITGC_USER_PASSWORD`, `COREBANK_INFOSEC_USER_PASSWORD`,
-`ITGC_CONTROLS_CLIENT_SECRET` and `KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033) and `AUDIT_SERVICE_CLIENT_SECRET`
-(ADR-0035) random passwords, if they have no value, and never replaces a key that has one. It changes `.env` in place (keep a copy outside the repository), prints no password or key, and does nothing when
+`ITGC_CONTROLS_CLIENT_SECRET` and `KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033), `AUDIT_SERVICE_CLIENT_SECRET`
+(ADR-0035) and `KAFKA_GATEWAY_PASSWORD` (ADR-0036) random passwords, if they have no value, and never replaces a key that has one. It changes `.env` in place (keep a copy outside the repository), prints no password or key, and does nothing when
 the `.env` needs no change. `postgres-databases` then creates the roles and hands each its database, with every row
 kept.
 
@@ -435,6 +436,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0033: IT general controls that are independent of what they control](docs/adr/0033-independent-it-general-controls.md)
 - [ADR-0034: Evidence packs whose digest is in the audit trail](docs/adr/0034-evidence-packs.md)
 - [ADR-0035: Keycloak's login and administration events are in the audit trail](docs/adr/0035-identity-events-in-the-audit-trail.md)
+- [ADR-0036: Requests refused with 401 or 403 are in the audit trail, and no answer waits for their record](docs/adr/0036-refused-requests-in-the-audit-trail.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -692,7 +694,7 @@ article asks for, the sources with their gazette numbers and the requirements kn
 | ITGC-APP-02, closed AML cases | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Covers closures of cases, not dismissed alerts |
 | ITGC-DAT-01, deleted when due and not before | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Covers the monitoring's decision records only. Personal data law (KVKK) is not mapped: its text was not read for this table |
 | Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | A transfer up to the approval threshold needs no second person |
-| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. Logins, refused logins and changes of rights are among them (ADR-0035). **13(3) is still not met for two kinds of access:** what staff look at in account-service and transfer-service, and requests the services refuse (401, 403). **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
+| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. Logins, refused logins and changes of rights (ADR-0035) and requests refused with 401 or 403 (ADR-0036) are among them. **13(3) is still not met for one kind of access:** what staff look at in account-service and transfer-service, and what these refuse with a 404. **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
 | Field encryption | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Keys have no set lifetime and sit in `.env`, not in a KMS or HSM; Kafka stores its events unencrypted, and HTTP, PostgreSQL and Redis connections between the containers have no TLS |
 | AML rules R01-R04 and R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | Nothing is reported to MASAK: a report draft is simulated, and nothing watches the ten business days of 28(2). No country risk, 15(3)(b) |
 | Sanctions screening (R05) and its whitelist | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | The lists are synthetic and nothing is frozen. No article on a whitelist of false matches was found |

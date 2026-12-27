@@ -38,6 +38,8 @@ readonly MONITORED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v
 readonly CONTROLLED_TOPICS=(banking.transfers.posted.v1 banking.transfers.reversed.v1 banking.aml.alert-triage.v1
   banking.aml.cases.v1 banking.aml.case-record-deleted.v1 banking.aml.evidence-key-destroyed.v1)
 readonly ITGC_TOPICS=banking.itgc.
+# The requests the gateway refused (ADR-0036); its own topic, apart from every business event.
+readonly REFUSED_ACCESS_TOPIC=banking.access.refused.v1
 # What the synthetic generator publishes (tools/synthetic-generator, ADR-0028).
 readonly GENERATED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)
 
@@ -69,7 +71,7 @@ allow open-banking-service --operation Write --topic "$CONSENT_TOPICS" --topic "
   --resource-pattern-type prefixed
 
 # The idempotent producers' cluster right, for every service that writes (ADR-0007, ADR-0010).
-allow "account-service,transfer-service,open-banking-service,audit-service,notification-service,aml-monitor,itgc-controls" \
+allow "account-service,transfer-service,open-banking-service,audit-service,notification-service,aml-monitor,itgc-controls,gateway" \
   --operation IdempotentWrite --cluster
 
 # A consumer's group prefix and dead-letter topic (ADR-0010); its topics are granted below.
@@ -81,6 +83,7 @@ consumer() { # consumer <user>
 consumer audit-service
 allow audit-service --operation Read --topic "$ACCOUNT_TOPICS" --topic "$TRANSFER_TOPICS" --topic "$CONSENT_TOPICS" \
   --topic "$PAYMENT_TOPICS" --topic "$AML_TOPICS" --topic "$ITGC_TOPICS" --resource-pattern-type prefixed
+allow audit-service --operation Read --topic "$REFUSED_ACCESS_TOPIC"
 
 consumer notification-service
 notified_topics=()
@@ -115,6 +118,10 @@ controlled_topics=()
 for topic in "${CONTROLLED_TOPICS[@]}"; do controlled_topics+=(--topic "$topic"); done
 allow itgc-controls --operation Read "${controlled_topics[@]}"
 allow itgc-controls --operation Write --topic "$ITGC_TOPICS" --resource-pattern-type prefixed
+
+# The gateway writes what it refused and nothing else (ADR-0036). It is the one service everybody outside can reach, so
+# its user reads no topic, belongs to no consumer group, and can put nothing among the business events.
+allow gateway --operation Write --topic "$REFUSED_ACCESS_TOPIC"
 
 # The synthetic generator (P4, ADR-0028) writes the topics it fills, and only where it has a user: the standalone P4
 # project creates one, P1's stack never does, so synthetic transfers cannot reach P1's consumers or its audit trail.

@@ -129,7 +129,7 @@ that the reads go into the chain, with ids and a reason only.
 - **`GET /audit/verify` is not recorded.** It answers whether the chain is sound and shows nothing of a record. Its
   callers include a control that runs by itself (ADR-0033).
 
-What this does not cover: a refused read (401 or 403) leaves no record yet, and somebody with direct access to the
+A refused read (401 or 403) is a record too, written by way of the gateway (ADR-0036). What this does not cover: somebody with direct access to the
 database reads without one, as before; the messages are encrypted there.
 
 Option rejected: **the event `banking.audit.read.v1`** named above. It would arrive after the answer, or never, and the

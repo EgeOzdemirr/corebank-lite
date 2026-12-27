@@ -2,6 +2,8 @@ package io.github.egeozdemirr.corebank.contracts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.contracts.events.access.AccessRefusedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.access.AccessRefusedV1;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedPayloadV1;
@@ -846,6 +848,61 @@ class EventSchemaConformanceTest {
                         .withAccountIds(List.of(UUID.randomUUID()))
                         .withValidUntil(NOW.plusSeconds(3600))
                         .withGrantedAt(NOW));
+    }
+
+    @Test
+    void accessRefused_ofARequest_conformsToSchema() {
+        assertThat(validate(accessRefused(AccessRefusedPayloadV1.Kind.REQUEST, "GET", 1))).isEmpty();
+        assertThat(validate(accessRefused(AccessRefusedPayloadV1.Kind.REQUEST, "GET", 2))).isNotEmpty();
+        assertThat(validate(accessRefused(AccessRefusedPayloadV1.Kind.REQUEST, null, 1))).isNotEmpty();
+    }
+
+    @Test
+    void accessRefused_inASummary_countsRequestsAndNamesNoMethod() {
+        assertThat(validate(accessRefused(AccessRefusedPayloadV1.Kind.SUMMARY, null, 40))).isEmpty();
+        assertThat(validate(accessRefused(AccessRefusedPayloadV1.Kind.SUMMARY, null, 0))).isNotEmpty();
+        assertThat(validate(accessRefused(AccessRefusedPayloadV1.Kind.SUMMARY, "GET", 40))).isNotEmpty();
+    }
+
+    @Test
+    void accessRefused_isAbout401And403Only() {
+        AccessRefusedV1 event = accessRefused(AccessRefusedPayloadV1.Kind.REQUEST, "GET", 1);
+        event.getPayload().setStatus(404);
+
+        assertThat(validate(event)).isNotEmpty();
+    }
+
+    /** The path as it was sent holds an account's id, or whatever a caller typed. */
+    @Test
+    void accessRefused_withAPathInsteadOfItsTemplate_isRejected() {
+        AccessRefusedV1 event = accessRefused(AccessRefusedPayloadV1.Kind.REQUEST, "GET", 1);
+
+        event.getPayload().setPathTemplate("/api/v1/accounts/Ay\u015fe Sentetik");
+        assertThat(validate(event)).isNotEmpty();
+        event.getPayload().setPathTemplate("UNROUTED");
+        assertThat(validate(event)).isEmpty();
+    }
+
+    private Collection<?> validate(AccessRefusedV1 event) {
+        return validator.validate(EventCatalog.ACCESS_REFUSED_V1, jsonMapper.writeValueAsString(event));
+    }
+
+    private static AccessRefusedV1 accessRefused(AccessRefusedPayloadV1.Kind kind, String method, int count) {
+        return new AccessRefusedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.ACCESS_REFUSED_V1.eventType())
+                .withSchemaVersion(EventCatalog.ACCESS_REFUSED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("customer-1")
+                .withPayload(new AccessRefusedPayloadV1()
+                        .withKind(kind)
+                        .withPathTemplate("/api/v1/accounts/**")
+                        .withMethod(method)
+                        .withStatus(403)
+                        .withCount(count)
+                        .withFirstRefusedAt(NOW)
+                        .withLastRefusedAt(NOW));
     }
 
     private Collection<?> validate(AccountInformationReadV1 event) {

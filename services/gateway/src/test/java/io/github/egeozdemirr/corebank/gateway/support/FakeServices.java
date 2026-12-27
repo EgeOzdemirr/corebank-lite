@@ -16,8 +16,8 @@ import java.util.concurrent.LinkedBlockingDeque;
 
 /**
  * Stand-ins for account-service, transfer-service, audit-service, open-banking-service, aml-monitor and itgc-controls:
- * each answers 200 with its own name and records what it received, so a test sees where the gateway routed a request
- * and which headers arrived.
+ * each answers 200 (or the status a test asks for) with its own name and records what it received, so a test sees where
+ * the gateway routed a request and which headers arrived.
  * They know nothing about tokens; the real services' checks are tested in their own modules.
  */
 public final class FakeServices implements AutoCloseable {
@@ -30,6 +30,9 @@ public final class FakeServices implements AutoCloseable {
     public static final String ITGC_CONTROLS = "itgc-controls";
     /** The fakes answer with this header naming themselves. */
     public static final String SERVED_BY = "X-Served-By";
+
+    /** A request with this header is answered with its value as the status, as a service that refuses it would. */
+    public static final String ANSWER_WITH = "X-Test-Answer-With";
 
     private static final int ANY_PORT = 0;
     private static final int OK = 200;
@@ -94,9 +97,14 @@ public final class FakeServices implements AutoCloseable {
         byte[] response = ("{\"service\":\"" + service + "\"}").getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.getResponseHeaders().set(SERVED_BY, service);
-        exchange.sendResponseHeaders(OK, response.length);
+        exchange.sendResponseHeaders(statusFor(exchange), response.length);
         exchange.getResponseBody().write(response);
         exchange.close();
+    }
+
+    private static int statusFor(HttpExchange exchange) {
+        String wanted = exchange.getRequestHeaders().getFirst(ANSWER_WITH);
+        return wanted == null ? OK : Integer.parseInt(wanted);
     }
 
     /**

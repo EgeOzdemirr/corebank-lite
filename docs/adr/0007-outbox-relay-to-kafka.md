@@ -80,3 +80,9 @@ each service's JPA entity; the table, its columns and the order of the rows are 
 rule is now "no class of the service depends on Kafka". `OutboxRelayIT`, `OutboxRelayConcurrencyIT`,
 `OutboxWriterIT` and `KafkaOrderedSenderTest` run in the library against PostgreSQL and Kafka in containers; the
 services' `OutboxRelayIT` checks their own events through it.
+
+## Amendment: the gateway publishes without an outbox (2026-12-27)
+
+The gateway publishes one event, `AccessRefused`, straight to Kafka. It has no database and changes nothing, so there is
+no transaction an outbox could join. What it cannot deliver it keeps in memory, up to a limit, and counts what it loses;
+ADR-0036 says why that is acceptable for a refusal. Every event about a business change still goes through an outbox.

@@ -215,7 +215,7 @@ user (the token's subject) in Redis: 20 per second with a burst of 40, transfer 
 `/api/v1/transfers`) 5 per second with a burst of 10. Over a limit the answer is 429 `RATE_LIMITED` with
 `Retry-After: 1`. If Redis is down, requests pass and a WARN line says so; transfer writes are still refused with 503
 by transfer-service's idempotency check. The services check the token again, so the gateway adds a layer and replaces
-none:
+none. Requests answered 401 or 403 go to the audit trail by way of Kafka; the answer does not wait for that (ADR-0036):
 
 ```bash
 curl -s -H "Authorization: Bearer $(token accountadmin1)" localhost:8083/api/v1/accounts/<id>/balance
@@ -343,6 +343,9 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
   same list within a minute, as `eventType=IdentityUserEvent` and `eventType=IdentityAdministrationEvent`, with ids and
   codes only. When Keycloak's container is recreated it loses its events, and the trail says so
   (`eventType=IdentityEventsMissing`); locally that is normal.
+- See what was refused with 401 or 403 (ADR-0036): `eventType=AccessRefused` in the same list. A request with a valid token
+  is a record of its own with the user; requests without one are a count for each path template (`kind` `SUMMARY`),
+  within about a minute.
 - Read the nightly reconciliation runs (ADR-0023): `GET /ops/reconciliation-runs` lists them newest first for
   `AUDIT_READ`, in pages, each with `balanced` and its number of imbalances per check, and
   `GET /ops/reconciliation-runs/{runId}` shows every difference found. Locally the job runs at 02:00; set

@@ -129,7 +129,8 @@ public final class CorebankEnvironment {
             NOTIFICATION_SERVICE, "KAFKA_NOTIFICATION_SERVICE_PASSWORD",
             OPEN_BANKING_SERVICE, "KAFKA_OPEN_BANKING_SERVICE_PASSWORD",
             AML_MONITOR, "KAFKA_AML_MONITOR_PASSWORD",
-            ITGC_CONTROLS, "KAFKA_ITGC_CONTROLS_PASSWORD");
+            ITGC_CONTROLS, "KAFKA_ITGC_CONTROLS_PASSWORD",
+            GATEWAY, "KAFKA_GATEWAY_PASSWORD");
     /** The hold job every few seconds instead of every minute, so an alert's parties are kept within the test. */
     private static final String FAST_PARTY_HOLD =
             "{\"corebank\":{\"aml\":{\"parties\":{\"interval\":\"5s\",\"initial-delay\":\"5s\"}}}}";
@@ -165,6 +166,9 @@ public final class CorebankEnvironment {
     /** Keycloak's events every two seconds instead of every minute, so a test sees them recorded (ADR-0035). */
     private static final String FAST_IDENTITY_EVENTS = """
             {"corebank":{"audit":{"identity-events":{"interval":"2s","initial-delay":"1s"}}}}""";
+    /** Requests without a valid token are counted every two seconds instead of every minute (ADR-0036). */
+    private static final String FAST_REFUSAL_SUMMARY = """
+            {"corebank":{"gateway":{"refusals":{"summary-interval":"2s"}}}}""";
     /** Health and Prometheus metrics of each service, on a port of its own (ADR-0018). */
     private static final Map<String, Integer> MANAGEMENT_PORTS = Map.of(
             ACCOUNT_SERVICE, 8090,
@@ -422,7 +426,8 @@ public final class CorebankEnvironment {
                 "SPRING_APPLICATION_JSON", FAST_CONTROLS));
         ImageFromDockerfile gatewayImage = image(GATEWAY);
         // As in docker-compose.yml: the panel's nginx names the browser, and only it is believed (ADR-0015).
-        gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL));
+        gateway = gateway(GATEWAY, gatewayImage, REDIS, Map.of("GATEWAY_TRUSTED_PROXIES", PANEL,
+                "SPRING_APPLICATION_JSON", FAST_REFUSAL_SUMMARY));
         panel = new GenericContainer<>(new ImageFromDockerfile("corebank-e2e/" + PANEL)
                 .withDockerfile(repository.resolve("frontend/panel/Dockerfile")))
                 .withNetwork(network).withNetworkAliases(PANEL)
@@ -779,6 +784,8 @@ public final class CorebankEnvironment {
                 "OPEN_BANKING_SERVICE_URI", "http://" + OPEN_BANKING_SERVICE + ":" + OPEN_BANKING_HTTP_PORT,
                 "AML_MONITOR_URI", "http://" + AML_MONITOR + ":" + AML_MONITOR_HTTP_PORT));
         environment.put("ITGC_CONTROLS_URI", "http://" + ITGC_CONTROLS + ":" + ITGC_CONTROLS_HTTP_PORT);
+        // Both gateways are the same Kafka user, whatever their network alias.
+        environment.put(KAFKA_PASSWORD_VARIABLES.get(GATEWAY), kafkaPasswords.get(GATEWAY));
         environment.putAll(settings);
         return service(alias, image, GATEWAY_HTTP_PORT, environment);
     }

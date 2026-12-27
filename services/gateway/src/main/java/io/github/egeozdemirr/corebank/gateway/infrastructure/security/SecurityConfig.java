@@ -1,9 +1,11 @@
 package io.github.egeozdemirr.corebank.gateway.infrastructure.security;
 
+import io.github.egeozdemirr.corebank.gateway.infrastructure.refusal.RequesterFilter;
 import io.github.egeozdemirr.corebank.gateway.infrastructure.routing.RoutesConfig;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
@@ -36,6 +38,8 @@ public class SecurityConfig {
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(tokenConverter))
                         .authenticationEntryPoint(problemHandler)
                         .accessDeniedHandler(problemHandler))
+                // Right after the token check, so that a refusal further down the chain knows whose it is (ADR-0036).
+                .addFilterAfter(new RequesterFilter(), SecurityWebFiltersOrder.SECURITY_CONTEXT_SERVER_WEB_EXCHANGE)
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(problemHandler)
                         .accessDeniedHandler(problemHandler))

@@ -88,6 +88,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.itgc.evidence-pack-generated.v1` | `ItgcEvidencePackGenerated` | evidence pack id | P4's own: somebody had the evidence pack of the audit period made; the period's version and start and the SHA-256 of the pack's manifest, against which `scripts/verify-evidence-pack.sh` checks a copy (ADR-0034) |
 | `banking.itgc.evidence-key-revealed.v1` | `ItgcEvidenceKeyRevealed` | evidence pack id | P4's own: an auditor was given the key of such a pack's encrypted file, with a reason code; never the key (ADR-0034) |
 | `banking.itgc.evidence-key-destroyed.v1` | `ItgcEvidenceKeyDestroyed` | evidence pack id | P4's own: that key was destroyed at the end of its retention period, with the time the pack was made (ADR-0034) |
+| `banking.access.refused.v1` | `AccessRefused` | user id, or the path template of a summary | The gateway answered 401 or 403: one event for each request with a valid token, a count a minute for the others (ADR-0036). For the audit trail only |
 | `banking.aml.suppressions.v1` | `AmlMatchSuppressed` | account id | P4's own: a match covered by an approved whitelist entry, in place of its alert; names the entry, its approver and the list version |
 
 Every transfer event carries both accounts and IBANs, the beneficiary name, the amount and currency, the channel
@@ -197,6 +198,9 @@ adds its grant in the change that uses it.
 - Write on its dead-letter topic `banking.dlt.itgc-controls` and on the prefix `banking.itgc.`, for its own results.
 
 audit-service reads the prefix `banking.itgc.` too, so the controls' results enter the hash chain. Nobody else does.
+
+The gateway's user (`KAFKA_GATEWAY_PASSWORD`) may write `banking.access.refused.v1` and nothing else, and reads no topic
+(ADR-0036).
 
 `allow.everyone.if.no.acl.found` is false: without these, Kafka refuses the consumer, and the alarm above fires.
 
