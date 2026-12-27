@@ -68,8 +68,11 @@ access is in the trail:
   whitelist, a customer's risk score, report drafts and the download of an evidence pack show customer and account ids,
   amounts and masked parties, and no record is made. Only opening the parties or a note in full is one, with its reason
   (ADR-0032).
-- **The runs of the reconciliation in account-service.** `GET /ops/reconciliation-runs/{runId}` shows auditors the
-  differences found, with account ids and amounts, and no record is made.
+
+**Outside 13(3): the runs of the reconciliation in account-service.** The article is about access to sensitive or secret
+data, and `GET /ops/reconciliation-runs` and `/{runId}` hold none: totals, identifiers of accounts and postings, and
+differences. No balance, IBAN or name is in the answer (ADR-0023), so looking at it is not recorded. Whoever needs the
+balance behind a difference opens the account, with a reason and on record (ADR-0037).
 
 What is in it: what staff look at in account-service and transfer-service, with its reason (ADR-0037), the reads by third
 parties (ADR-0026), every read of the trail itself (ADR-0021), and refused access: a refused login, of a person or of a

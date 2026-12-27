@@ -218,7 +218,7 @@ owner and justification, and every service role with its one database.
 | --- | --- | --- |
 | `GET /audit/verify` | audit-service | `VALID`, or the first changed, removed or cut record of the hash chain (ADR-0011) |
 | `GET /audit/records` | audit-service | The trail, paged, IBANs and names masked; needs a `reason`, and every read is a record of the trail itself (ADR-0021) |
-| `GET /ops/reconciliation-runs` | account-service | Every nightly balance-to-ledger run and its imbalances (ADR-0023) |
+| `GET /ops/reconciliation-runs` | account-service | Every nightly balance-to-ledger run and its imbalances, as differences without balances (ADR-0023) |
 
 The automated IT general controls read them with the confidential client `itgc-controls`
 (`ITGC_CONTROLS_CLIENT_SECRET`), whose service account holds `ITGC_COLLECTOR` and, in Keycloak, `view-users` and
