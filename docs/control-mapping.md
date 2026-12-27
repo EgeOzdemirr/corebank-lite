@@ -50,7 +50,7 @@ Only BSY and İSEDES are BDDK's. Money laundering is MASAK's field, so the monit
 | Control | What the articles ask for | What it does | What stays open |
 | --- | --- | --- | --- |
 | Maker-checker (ADR-0005, ADR-0016) | BSY 11(5), 23(1); İSEDES 15(2)(c), as for ITGC-APP-01 | A transfer above the threshold and every reversal need a second person | Transfers up to the threshold |
-| Audit trail (ADR-0010, ADR-0011, ADR-0035, ADR-0036) | BSY 13(1): which system, when, what changed, who. 13(2): good enough to investigate an incident. 13(3): at least five years for changes to banking records, every access to sensitive or secret data, changes of access rights and refused access. 13(4): queries to other institutions' data and their purpose for five years, reviewed at least monthly. 13(6), as for ITGC-OPS-02 | Keeps every business event, every login, refused login, refused request and change of rights in an append-only hash chain | See the next section |
+| Audit trail (ADR-0010, ADR-0011, ADR-0035, ADR-0036, ADR-0037) | BSY 13(1): which system, when, what changed, who. 13(2): good enough to investigate an incident. 13(3): at least five years for changes to banking records, every access to sensitive or secret data, changes of access rights and refused access. 13(4): queries to other institutions' data and their purpose for five years, reviewed at least monthly. 13(6), as for ITGC-OPS-02 | Keeps every business event, every login, refused login, refused request, change of rights and look of staff at an account in an append-only hash chain | See the next section |
 | Field encryption (ADR-0014) | BSY 9(2): current algorithms, keys long enough for a set lifetime, blocked once it ends, safe throughout. 9(3): sensitive data is stored encrypted and sent over connections secured end to end | Encrypts names, identity numbers and messages of the audit trail with keys per service; internal gRPC and Kafka use TLS | No set lifetime for keys, no KMS or HSM, Kafka stores its events unencrypted, and HTTP, PostgreSQL and Redis connections between the containers have no TLS |
 | AML rules R01-R04, R06 (ADR-0028) | 5549 4(1), Tedbirler 27(1): suspicious transactions are reported. Tedbirler 28(2): within ten business days. Tedbirler 18(1), Uyum 15(3)(c): complex and unusual transactions get attention. Uyum 15(3)(d): linked transactions are watched together. Tedbirler 19(1), Uyum 15(3)(ç): transactions fit the customer. Uyum 15(3)(a): high-risk customers are watched | Detects structuring and other patterns, scores customers, and has analysts decide with a reason | Nothing is sent to MASAK, and nothing watches the ten days. No country risk, Uyum 15(3)(b) |
 | Sanctions screening and whitelist (ADR-0031) | 6415 5(1), 12(4); 7262 3(1), 3(4): freezing decisions are carried out without delay. Uyum 7(1): customers and transactions are watched against them, with criteria for possible matches | Screens account holders and beneficiaries, now and when a list changes; a second person approves a false match | The lists are synthetic and nothing is frozen. No article on a whitelist was found; it stands on Uyum 7(1)'s criteria for possible matches only |
@@ -64,11 +64,11 @@ setting or API that deletes a record, and its database refuses `UPDATE`, `DELETE
 in the trail ends before five years. A retention rule, if one ever comes, must not be shorter than that. But not every
 access is in the trail:
 
-- **What staff look at.** When staff open a customer's account, balance or transfer in account-service or
-  transfer-service, no record is made. The same reads by third parties (ADR-0026) and every read of the trail itself
-  (ADR-0021) are records.
-- **Refusals disguised as "not found".** Whoever asks for somebody else's account or transfer gets a 404, and that is no
-  record yet. Every other refused access is one: a refused login, of a person or of a service (ADR-0035), and a request
+- **What staff look at in transfer-service.** When staff open a customer's transfer or reversal or a queue of them, no
+  record is made. What they look at in account-service is a record with its reason (ADR-0037), as are the reads by third
+  parties (ADR-0026) and every read of the trail itself (ADR-0021).
+- **transfer-service's refusals disguised as "not found".** Whoever asks for somebody else's transfer gets a 404, and
+  that is no record yet; for somebody else's account it is one (ADR-0037). So is every other refused access: a refused login, of a person or of a service (ADR-0035), and a request
   refused with 401 or 403, with the user if a valid token names one and as a count if not (ADR-0036).
 
 Logins, refused logins and changes of rights come from Keycloak, which keeps them for 90 days; audit-service brings them

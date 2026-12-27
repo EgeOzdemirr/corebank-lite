@@ -24,13 +24,29 @@ describe('AccountsPage', () => {
   let fixture: ComponentFixture<AccountsPage>;
   let http: HttpTestingController;
 
-  function open(pageParameter?: string): void {
+  async function visit(pageParameter?: string): Promise<HTMLElement> {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(AccountsPage);
     fixture.componentRef.setInput('page', pageParameter);
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  /** Chooses the reason the page asks for, as somebody who visits it does. */
+  async function open(pageParameter?: string, reason = 'CUSTOMER_REQUEST'): Promise<void> {
+    const view = await visit(pageParameter);
+    view.querySelector<HTMLButtonElement>('panel-reason-form button')?.click();
+    await fixture.whenStable();
+    const select = view.querySelector('panel-reason-form select') as HTMLSelectElement;
+    select.value = reason;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    view
+      .querySelector('panel-reason-form form')
+      ?.dispatchEvent(new Event('submit', { cancelable: true }));
     TestBed.tick();
   }
 
@@ -47,8 +63,29 @@ describe('AccountsPage', () => {
 
   afterEach(() => http.verify());
 
-  it('asks the gateway for the first page of 20', () => {
-    open();
+  it('lists nothing before a reason is chosen', async () => {
+    const view = await visit();
+
+    http.expectNone((sent) => sent.url === '/api/v1/accounts');
+    expect(view.querySelector('table')).toBeNull();
+    expect(view.textContent).toContain('List the accounts');
+  });
+
+  it('sends the reason with every page, and says that it is recorded', async () => {
+    await open(undefined, 'COMPLAINT');
+    const view = await answer(page([ACCOUNT], 0, 21));
+    fixture.componentRef.setInput('page', '1');
+    TestBed.tick();
+
+    const second = http.expectOne((sent) => sent.url === '/api/v1/accounts');
+    expect(second.request.params.get('page')).toBe('1');
+    expect(second.request.params.get('reason')).toBe('COMPLAINT');
+    second.flush(page([], 1, 21));
+    expect(view.textContent).toContain('Viewed for COMPLAINT; every page is recorded');
+  });
+
+  it('asks the gateway for the first page of 20', async () => {
+    await open();
 
     const request = http.expectOne((sent) => sent.url === '/api/v1/accounts');
     expect(request.request.params.get('page')).toBe('0');
@@ -56,8 +93,8 @@ describe('AccountsPage', () => {
     request.flush(page([]));
   });
 
-  it('asks for the page in the address', () => {
-    open('3');
+  it('asks for the page in the address', async () => {
+    await open('3');
 
     const request = http.expectOne((sent) => sent.url === '/api/v1/accounts');
     expect(request.request.params.get('page')).toBe('3');
@@ -65,7 +102,7 @@ describe('AccountsPage', () => {
   });
 
   it('shows each account with its exact balance', async () => {
-    open();
+    await open();
 
     const view = await answer(page([ACCOUNT]));
 
@@ -81,7 +118,7 @@ describe('AccountsPage', () => {
   });
 
   it('says so when the page is empty', async () => {
-    open();
+    await open();
 
     const view = await answer(page([]));
 
@@ -90,7 +127,7 @@ describe('AccountsPage', () => {
   });
 
   it('explains a refusal instead of showing a list', async () => {
-    open();
+    await open();
 
     const view = await answer({ status: 403 });
 

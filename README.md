@@ -52,8 +52,9 @@ filter by `POSTED`, and request the reversal of the 750.00 transfer with the rea
 `checker2`: **Reversals** shows the pending request; approve it. The reversal is `POSTED` and the transfer `REVERSED`:
 a new posting moves the money back, and the ledger keeps both (ADR-0002).
 
-**4. See the balances.** As `accountadmin1`, **Accounts** shows every account with its balance, Zeynep's and Mehmet's
-after the four transfers and the reversal.
+**4. See the balances.** As `accountadmin1`, open **Accounts** and choose a reason, which is recorded in the audit trail
+with every page you open (ADR-0037). It shows every account with its balance, Zeynep's and Mehmet's after the four
+transfers and the reversal.
 
 **5. Check the audit trail (ADR-0010, ADR-0011, ADR-0021).** As `auditor1`, open **Audit trail** and choose a
 reason, which is recorded in the trail with every page you read. It lists every event of the steps above, newest first,
@@ -213,7 +214,7 @@ flowchart LR
 | `libs/jobs` | done | Metrics of scheduled jobs: runs, outcomes, last success and failure, staleness limit (ADR-0018), shared by the services that run scheduled jobs (ADR-0001) |
 | `libs/security` | done | Access tokens of the servlet services: token rules and decoder, realm roles, 401/403 problem details, management chain, service account token for internal gRPC (ADR-0012, ADR-0013) |
 | `libs/outbox` | done | The transactional outbox writer and its relay to Kafka, in order per partition key, with cleanup and backlog metric (ADR-0007), shared by the services that publish events (ADR-0001) |
-| `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox and its relay to Kafka, internal gRPC posting API |
+| `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox and its relay to Kafka, internal gRPC posting API, staff's looks at accounts to the audit trail (ADR-0037) |
 | `services/transfer-service` | done | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry, recovery of unknown posting outcomes, reversals with maker-checker |
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation; not deployed, left out of P1 ([P4 handover](docs/p4-handover.md)) |
 | `services/gateway` | done | Single entry point: routing, rate limits per client address and per user in Redis, token check, refused requests to the audit trail (ADR-0036) |
@@ -437,6 +438,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0034: Evidence packs whose digest is in the audit trail](docs/adr/0034-evidence-packs.md)
 - [ADR-0035: Keycloak's login and administration events are in the audit trail](docs/adr/0035-identity-events-in-the-audit-trail.md)
 - [ADR-0036: Requests refused with 401 or 403 are in the audit trail, and no answer waits for their record](docs/adr/0036-refused-requests-in-the-audit-trail.md)
+- [ADR-0037: What staff look at is on record with a reason, and nothing is shown without the record](docs/adr/0037-staff-views-of-customer-data.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -695,7 +697,7 @@ article asks for, the sources with their gazette numbers and the requirements kn
 | ITGC-APP-02, closed AML cases | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Covers closures of cases, not dismissed alerts |
 | ITGC-DAT-01, deleted when due and not before | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Covers the monitoring's decision records only. Personal data law (KVKK) is not mapped: its text was not read for this table |
 | Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | A transfer up to the approval threshold needs no second person |
-| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. Logins, refused logins and changes of rights (ADR-0035) and requests refused with 401 or 403 (ADR-0036) are among them. **13(3) is still not met for one kind of access:** what staff look at in account-service and transfer-service, and what these refuse with a 404. **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
+| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. Logins, refused logins and changes of rights (ADR-0035), requests refused with 401 or 403 (ADR-0036) and what staff look at in account-service (ADR-0037) are among them. **13(3) is still not met for one kind of access:** what staff look at in transfer-service, and what it refuses with a 404. **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
 | Field encryption | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Keys have no set lifetime and sit in `.env`, not in a KMS or HSM; Kafka stores its events unencrypted, and HTTP, PostgreSQL and Redis connections between the containers have no TLS |
 | AML rules R01-R04 and R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | Nothing is reported to MASAK: a report draft is simulated, and nothing watches the ten business days of 28(2). No country risk, 15(3)(b) |
 | Sanctions screening (R05) and its whitelist | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | The lists are synthetic and nothing is frozen. No article on a whitelist of false matches was found |

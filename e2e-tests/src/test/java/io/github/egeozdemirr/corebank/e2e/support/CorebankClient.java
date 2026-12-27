@@ -53,6 +53,8 @@ public final class CorebankClient {
     private static final String REVERSALS = "/reversals";
     private static final String TRANSFER_LIST = "/api/v1/transfers?size=100";
     private static final String ACCOUNT_LIST = "/api/v1/accounts?size=100";
+    /** Why accountadmin1 looks at accounts, unless a test says otherwise (ADR-0037). */
+    private static final String VIEW_REASON = "INVESTIGATION";
     private static final String RECONCILIATION_RUNS = "/ops/reconciliation-runs";
     /** The staff queue of reversals across all transfers (ADR-0016). */
     private static final String REVERSAL_QUEUE = "/api/v1/reversals?size=100";
@@ -166,7 +168,8 @@ public final class CorebankClient {
 
     /** The newest accounts (up to 100), as accountadmin1 sees them: every account. */
     public Response accounts() {
-        return get(CorebankEnvironment.ACCOUNT_SERVICE, ACCOUNT_LIST, bearer(ACCOUNT_ADMINISTRATOR));
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, ACCOUNT_LIST + "&reason=" + VIEW_REASON,
+                bearer(ACCOUNT_ADMINISTRATOR));
     }
 
     /** The newest accounts (up to 100) customer1 sees: only their own. */
@@ -179,14 +182,32 @@ public final class CorebankClient {
         return get(CorebankEnvironment.ACCOUNT_SERVICE, ACCOUNT_LIST, bearer(CHECKER));
     }
 
+    /** As accountadmin1, who may read every account. */
     public Response balance(String accountId) {
-        return get(CorebankEnvironment.ACCOUNT_SERVICE, "/api/v1/accounts/" + accountId + "/balance",
+        return balance(accountId, VIEW_REASON);
+    }
+
+    public Response balance(String accountId, String reason) {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, balancePath(accountId) + "?reason=" + reason,
                 bearer(ACCOUNT_ADMINISTRATOR));
+    }
+
+    public Response balanceWithoutReason(String accountId) {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, balancePath(accountId), bearer(ACCOUNT_ADMINISTRATOR));
+    }
+
+    /** As customer1, who sees the balance of their own accounts only. */
+    public Response balanceSeenByCustomer(String accountId) {
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, balancePath(accountId), bearer(CUSTOMER));
     }
 
     /** As {@link #balance(String)}, but without any token. */
     public Response balanceWithoutToken(String accountId) {
-        return get(CorebankEnvironment.ACCOUNT_SERVICE, "/api/v1/accounts/" + accountId + "/balance", Map.of());
+        return get(CorebankEnvironment.ACCOUNT_SERVICE, balancePath(accountId), Map.of());
+    }
+
+    private static String balancePath(String accountId) {
+        return "/api/v1/accounts/" + accountId + "/balance";
     }
 
     /** Made by customer1, who must own the source account. */

@@ -46,6 +46,9 @@ Context for AI assistants (and humans) working in this repository.
   domain code is never shared between services (ADR-0001). A copied technical class moves into a library before a
   change of behaviour; a mechanical change applied identically to every copy (dead code, renaming) stays in the copies.
 - `services/account-service/`: accounts, double-entry ledger, balances, transactional outbox. PostgreSQL + Flyway.
+  People's reads go through `ViewAccountsService` only (ADR-0037): `ACCOUNT_ADMIN` gives a `reason` (`ViewReason`, codes
+  only; 400 without), and what they are shown, or a refusal answered with 404, is an `AccountViewed` event (ids only) in
+  the transaction of the read: no record, no answer. A customer's look at their own accounts is no record.
 - `services/transfer-service/`: transfers, maker-checker, limits, idempotency, posting over gRPC, outbox, jobs. Its
   own gRPC API, `PaymentInitiationService` (ADR-0026), turns a payment a customer authorised in open-banking-service
   into a transfer of that customer on the OPEN_BANKING channel (the customer API refuses that channel); only

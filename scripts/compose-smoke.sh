@@ -129,7 +129,9 @@ token=$(curl --silent --fail --max-time "$CHECK_TIMEOUT_SECONDS" \
   "$keycloak_url$REALM_PATH" | jq --raw-output .access_token)
 [[ -n "$token" && "$token" != null ]] || fail "no token from Keycloak at $keycloak_url"
 
-status=$(http_status --header "Authorization: Bearer $token" "$gateway_url/api/v1/accounts")
+# accountadmin1 sees other people's accounts, so a list needs a reason (ADR-0037).
+readonly ACCOUNT_LIST_PATH="/api/v1/accounts?reason=INVESTIGATION"
+status=$(http_status --header "Authorization: Bearer $token" "$gateway_url$ACCOUNT_LIST_PATH")
 [[ "$status" == 200 ]] || fail "GET /api/v1/accounts through the gateway with a token answered $status, not 200"
 passed "the gateway serves a request with a token"
 
@@ -241,11 +243,11 @@ answers_200() {
 }
 
 recreate_at_new_addresses gateway
-eventually "the panel did not reach the recreated gateway" answers_200 "$panel_url/api/v1/accounts"
+eventually "the panel did not reach the recreated gateway" answers_200 "$panel_url$ACCOUNT_LIST_PATH"
 passed "the panel reaches the gateway at its new address"
 
 recreate_at_new_addresses account-service
-eventually "the gateway did not reach the recreated account-service" answers_200 "$gateway_url/api/v1/accounts"
+eventually "the gateway did not reach the recreated account-service" answers_200 "$gateway_url$ACCOUNT_LIST_PATH"
 passed "the gateway reaches account-service at its new address"
 
 open_account() { # open_account <customer id> <holder name> <TCKN>: prints the new account as JSON

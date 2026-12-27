@@ -5,10 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 
 import io.github.egeozdemirr.corebank.account.application.AccountDetails;
-import io.github.egeozdemirr.corebank.account.application.AccountQueryService;
-import io.github.egeozdemirr.corebank.account.application.LedgerQueryService;
 import io.github.egeozdemirr.corebank.account.application.OpenAccountService;
 import io.github.egeozdemirr.corebank.account.application.PageResult;
+import io.github.egeozdemirr.corebank.account.application.ViewAccountsService;
 import io.github.egeozdemirr.corebank.account.domain.account.Account;
 import io.github.egeozdemirr.corebank.account.support.TestAccounts;
 import io.github.egeozdemirr.corebank.account.support.TestTokens;
@@ -44,10 +43,7 @@ class AccountSecurityTest {
     private OpenAccountService openAccountService;
 
     @MockitoBean
-    private AccountQueryService accountQueryService;
-
-    @MockitoBean
-    private LedgerQueryService ledgerQueryService;
+    private ViewAccountsService viewAccountsService;
 
     @Test
     void withoutToken_isUnauthorizedWithProblemDetailsAndBearerChallenge() {
@@ -57,7 +53,7 @@ class AccountSecurityTest {
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(result).bodyJson().extractingPath("$.errorCode").isEqualTo("UNAUTHENTICATED");
         assertThat(result.getResponse().getHeader(HttpHeaders.WWW_AUTHENTICATE)).startsWith("Bearer");
-        Mockito.verifyNoInteractions(accountQueryService);
+        Mockito.verifyNoInteractions(viewAccountsService);
     }
 
     @Test
@@ -105,7 +101,7 @@ class AccountSecurityTest {
     @Test
     void readingAnAccount_needsOnlyAValidToken() {
         Account account = TestAccounts.customerAccount("3.00");
-        given(accountQueryService.getAccount(any(), any())).willReturn(new AccountDetails(account, account.balance()));
+        given(viewAccountsService.getAccount(any(), any())).willReturn(new AccountDetails(account, account.balance()));
 
         assertThat(mvc.get().uri(ACCOUNT, account.id().value())
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.customer(UUID.randomUUID())))
@@ -115,7 +111,7 @@ class AccountSecurityTest {
 
     @Test
     void listingAccounts_needsAValidToken() {
-        given(accountQueryService.listAccounts(any(), any())).willReturn(new PageResult<>(List.of(), 0, 20, 0));
+        given(viewAccountsService.listAccounts(any(), any())).willReturn(new PageResult<>(List.of(), 0, 20, 0));
 
         assertThat(mvc.get().uri(ACCOUNTS).exchange()).hasStatus(HttpStatus.UNAUTHORIZED);
         assertThat(mvc.get().uri(ACCOUNTS)
@@ -143,6 +139,6 @@ class AccountSecurityTest {
 
         assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
         assertThat(result).bodyJson().extractingPath("$.errorCode").isEqualTo("UNAUTHENTICATED");
-        Mockito.verifyNoInteractions(accountQueryService);
+        Mockito.verifyNoInteractions(viewAccountsService);
     }
 }

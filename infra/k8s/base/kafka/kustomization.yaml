@@ -13,7 +13,8 @@ configMapGenerator:
   - name: kafka-init
     literals:
       - >-
-        TOPICS=banking.accounts.opened.v1 banking.transfers.requested.v1 banking.transfers.approved.v1
+        TOPICS=banking.accounts.opened.v1 banking.accounts.viewed.v1
+        banking.transfers.requested.v1 banking.transfers.approved.v1
         banking.transfers.posted.v1 banking.transfers.failed.v1 banking.transfers.reversal-requested.v1
         banking.transfers.reversal-approved.v1 banking.transfers.reversal-rejected.v1 banking.transfers.reversed.v1
         banking.consents.granted.v1 banking.consents.closed.v1
