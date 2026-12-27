@@ -351,8 +351,8 @@ each of them must have been through, and a change to it is a pull request with a
 - **Judged as it stood at the merge.** An approval counts if it is the reviewer's latest verdict and was given for the
   very commit that was merged; one that came later, was withdrawn or was given before the last push does not. A check
   counts by its last result before the merge: a new attempt afterwards changes nothing, and a skipped check did not pass.
-- **A check counts from the day it was required.** Two of today's five checks came with the end-to-end tests, a fifth
-  when they were split. The policy names each one's time, from the ruleset's own history. GitHub shows that history only
+- **A check counts from the day it was required.** Two of today's six checks came with the end-to-end tests, two more
+  when these were split. The policy names each one's time, from the ruleset's own history. GitHub shows that history only
   to administrators, so the times are declared, and `BRANCH_RULES_DIFFER` reports it when policy and ruleset part.
 - **Results come from the workflow runs.** GitHub's API of checks is closed to a token for one repository only; the
   runs' jobs, every attempt of them, say the same.
