@@ -8,8 +8,9 @@ import org.testcontainers.images.builder.Transferable;
 
 /**
  * Kafka's own command-line tools in a container on the services' network (ADR-0025), for the tests that check who may
- * connect and what each user may do. Each call writes its client settings to a file of its own in the container; the
- * clients give up within seconds instead of the default minute. Closing it removes the container.
+ * connect and for reading topics as the admin; {@link KafkaAccess} tries what each user may do. Each call writes its
+ * client settings to a file of its own in the container; the clients give up within seconds instead of the default
+ * minute. Closing it removes the container.
  */
 public final class KafkaClient implements AutoCloseable {
 
@@ -61,13 +62,6 @@ public final class KafkaClient implements AutoCloseable {
                 settingsFile(settings), "--list");
     }
 
-    /** Sends one keyed message with kafka-console-producer.sh to the topic. */
-    public ExecResult produce(String settings, String topic) {
-        return exec("bash", "-c", "echo e2e-key:e2e-value | " + TOOLS + "kafka-console-producer.sh"
-                + " --bootstrap-server " + INTERNAL_LISTENER + " --command-config " + settingsFile(settings)
-                + " --topic " + topic + " --property parse.key=true --property key.separator=:");
-    }
-
     /** Reads at most one message from the topic's start as a member of the group, waiting a few seconds. */
     public ExecResult consumeOne(String settings, String topic, String group) {
         return exec(TOOLS + "kafka-console-consumer.sh", "--bootstrap-server", INTERNAL_LISTENER,
@@ -75,29 +69,11 @@ public final class KafkaClient implements AutoCloseable {
                 "--from-beginning", "--max-messages", "1", "--timeout-ms", CONSUME_TIMEOUT_MS);
     }
 
-    /** Reads one partition without a group, so that only the right to read the topic itself is asked for. */
-    public ExecResult consumeOneWithoutAGroup(String settings, String topic) {
-        return exec(TOOLS + "kafka-console-consumer.sh", "--bootstrap-server", INTERNAL_LISTENER,
-                "--command-config", settingsFile(settings), "--topic", topic, "--partition", "0",
-                "--offset", "earliest", "--max-messages", "1", "--timeout-ms", CONSUME_TIMEOUT_MS);
-    }
-
     /** Reads the topic from its start as a member of the group until no message comes for a few seconds. */
     public ExecResult consumeAll(String settings, String topic, String group) {
         return exec(TOOLS + "kafka-console-consumer.sh", "--bootstrap-server", INTERNAL_LISTENER,
                 "--command-config", settingsFile(settings), "--topic", topic, "--group", group,
                 "--from-beginning", "--timeout-ms", CONSUME_TIMEOUT_MS);
-    }
-
-    /**
-     * Deletes the records before the offset from the topic's first partition. Offset 0 deletes nothing, yet needs the
-     * same right, so it shows who may delete without touching a record.
-     */
-    public ExecResult deleteRecordsBefore(String settings, String topic, long offset) {
-        String offsets = temporaryFile("offsets", ".json", "{\"version\":1,\"partitions\":[{\"topic\":\"" + topic
-                + "\",\"partition\":0,\"offset\":" + offset + "}]}");
-        return exec(TOOLS + "kafka-delete-records.sh", "--bootstrap-server", INTERNAL_LISTENER,
-                "--command-config", settingsFile(settings), "--offset-json-file", offsets);
     }
 
     /** The earliest offset each partition of the topic still holds, one {@code topic:partition:offset} per line. */
@@ -131,12 +107,8 @@ public final class KafkaClient implements AutoCloseable {
     }
 
     private String settingsFile(String settings) {
-        return temporaryFile("client", ".properties", settings + SHORT_TIMEOUTS);
-    }
-
-    private String temporaryFile(String name, String extension, String content) {
-        String file = "/tmp/" + name + "-" + UUID.randomUUID() + extension;
-        container.copyFileToContainer(Transferable.of(content), file);
+        String file = "/tmp/client-" + UUID.randomUUID() + ".properties";
+        container.copyFileToContainer(Transferable.of(settings + SHORT_TIMEOUTS), file);
         return file;
     }
 
