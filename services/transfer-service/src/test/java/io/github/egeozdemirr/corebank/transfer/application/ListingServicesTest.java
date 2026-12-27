@@ -10,6 +10,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.reversal.TransferReversal;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
+import io.github.egeozdemirr.corebank.transfer.domain.viewing.ViewReason;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import java.time.Duration;
 import java.util.Optional;
@@ -22,8 +23,9 @@ import org.junit.jupiter.api.Test;
 class ListingServicesTest {
 
     private static final UserId OTHER_MAKER = new UserId("maker-2");
-    private static final Requester REVIEWER = new Requester(REVERSAL_CHECKER, null, true);
-    private static final Requester MAKER_ONLY = new Requester(MAKER, TestTransfers.CUSTOMER, false);
+    private static final Viewer REVIEWER = new Viewer(new Requester(REVERSAL_CHECKER, null, true),
+            ViewReason.TRANSACTION_REVIEW);
+    private static final Viewer MAKER_ONLY = new Viewer(new Requester(MAKER, TestTransfers.CUSTOMER, false), null);
     private static final PageQuery FIRST_PAGE = new PageQuery(0, 20);
 
     private final ReversalServicesFixture fixture = new ReversalServicesFixture();

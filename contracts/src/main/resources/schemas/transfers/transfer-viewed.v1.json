@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://egeozdemirr.github.io/corebank-lite/schemas/transfers/transfer-viewed.v1.json",
+  "title": "TransferViewed v1",
+  "description": "Published to banking.transfers.viewed.v1 when reviewers look at transfers or reversals, and when anybody asks for one they may not see, for the audit trail (ADR-0037). Reviewers get their answer only after the event is stored. A customer's look at the transfers they made is no event. The envelope's actorUserId is whoever asked. Partition key: that user. Identifiers and codes only: never an IBAN, a name, an amount, a reversal's reason or anything else the answer held.",
+  "javaType": "io.github.egeozdemirr.corebank.contracts.events.transfers.TransferViewedV1",
+  "type": "object",
+  "extends": {
+    "$ref": "../common/event-envelope.v1.json"
+  },
+  "allOf": [
+    {
+      "$ref": "../common/event-envelope.v1.json"
+    },
+    {
+      "properties": {
+        "eventType": { "const": "TransferViewed" },
+        "schemaVersion": { "const": 1 }
+      }
+    }
+  ],
+  "properties": {
+    "payload": {
+      "javaType": "io.github.egeozdemirr.corebank.contracts.events.transfers.TransferViewedPayloadV1",
+      "type": "object",
+      "properties": {
+        "resource": {
+          "type": "string",
+          "enum": ["TRANSFER_LIST", "TRANSFER", "REVERSAL_LIST", "REVERSAL"]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["SHOWN", "REFUSED"],
+          "description": "REFUSED: it exists and is not theirs to see. They were told that it does not exist."
+        },
+        "reasonCode": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+          "description": "Why the reviewer looked, such as TRANSACTION_REVIEW; null if the view was refused."
+        },
+        "transferIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "TRANSFER_LIST: the transfers on the page that was shown. REVERSAL_LIST: those its reversals are of. Otherwise the transfer asked for, or the one the reversal is of."
+        },
+        "reversalIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "REVERSAL_LIST: the reversals on the page that was shown. REVERSAL: the one asked for. Otherwise empty."
+        }
+      },
+      "required": ["resource", "outcome", "reasonCode", "transferIds", "reversalIds"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "outcome": { "const": "SHOWN" } } },
+          "then": { "properties": { "reasonCode": { "type": "string" } } },
+          "else": { "properties": { "reasonCode": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "resource": { "enum": ["TRANSFER", "REVERSAL"] } } },
+          "then": { "properties": { "transferIds": { "minItems": 1, "maxItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "resource": { "const": "REVERSAL" } } },
+          "then": { "properties": { "reversalIds": { "minItems": 1, "maxItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "resource": { "enum": ["TRANSFER_LIST", "TRANSFER"] } } },
+          "then": { "properties": { "reversalIds": { "maxItems": 0 } } }
+        }
+      ]
+    }
+  },
+  "required": ["payload"],
+  "unevaluatedProperties": false
+}

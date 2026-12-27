@@ -218,7 +218,7 @@ class IdempotencyWebTest {
     void readsNeedNoKey() {
         given(transferQueryService.getTransfer(any(), any())).willReturn(posted());
 
-        assertThat(mvc.get().uri(TRANSFERS + "/{id}", UUID.randomUUID())
+        assertThat(mvc.get().uri(TRANSFERS + "/{id}", UUID.randomUUID()).param("reason", "COMPLAINT")
                 .header(HttpHeaders.AUTHORIZATION, bearer(MAKER)).exchange()).hasStatus(HttpStatus.OK);
         assertThat(store.size()).isZero();
     }

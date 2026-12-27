@@ -111,7 +111,8 @@ class ListingIT extends ReversalApiIntegrationTest {
     }
 
     private MvcTestResult list(String uri, String authorization) {
-        return mvc.get().uri(uri).header(HttpHeaders.AUTHORIZATION, authorization).exchange();
+        return mvc.get().uri(uri).param("reason", "TRANSACTION_REVIEW")
+                .header(HttpHeaders.AUTHORIZATION, authorization).exchange();
     }
 
     private static List<String> idsOf(JsonNode items, String idField) {

@@ -9,10 +9,10 @@
 
 BSY 13(3) asks that every access to sensitive or secret data stays on record for at least five years
 (`docs/control-mapping.md`). Reads of the audit trail and third parties' reads of accounts have been records since
-ADR-0021 and ADR-0026. An account administrator could still open any customer's account, balance and ledger entries and
-leave nothing but a line in a log.
+ADR-0021 and ADR-0026. An account administrator could still open any customer's account, balance and ledger entries, and
+a checker or a reverser any transfer and reversal, and leave nothing but a line in a log.
 
-This is about account-service. transfer-service follows by the same rules in the next step of the plan.
+This is about account-service and transfer-service, which follow the same rules.
 
 ## Decision
 
@@ -21,6 +21,9 @@ This is about account-service. transfer-service follows by the same rules in the
 Whoever may see other people's accounts, which is `ACCOUNT_ADMIN`, names a reason with every read: the query parameter
 `reason` of `GET /api/v1/accounts`, `/{id}`, `/{id}/balance` and `/{id}/ledger-entries`. Without one, or with one that is
 not on the list, the answer is 400 and nothing is read.
+
+The same holds for whoever may see other people's transfers, which is `TRANSFER_APPROVE` or `TRANSFER_REVERSE`, at
+`GET /api/v1/transfers`, `/{id}`, `/{id}/reversals/{reversalId}` and `GET /api/v1/reversals`.
 
 | Code | When |
 | --- | --- |
@@ -32,8 +35,16 @@ not on the list, the answer is 400 and nothing is read.
 A code and never free text, which could name a person in a trail nothing is deleted from. The panel asks once per visit
 to the page and sends the reason with every page of the list.
 
-Nobody else is asked. A customer sees only their own accounts, and other staff and services see none (an empty list,
-ADR-0012); a reason they send is ignored.
+**Looking at the approval queue is `TRANSACTION_REVIEW`.** That is `GET /api/v1/transfers?status=PENDING_APPROVAL`, and
+the reversals that wait for a decision too: whoever opens them checks transactions before deciding on them. The panel's
+page "Approvals" has no other purpose, so it does not ask. It sends `TRANSACTION_REVIEW` by itself and says so on the
+page. The pages "Transfers" and "Reversals" serve more than one purpose and ask. The API takes any reason of the list for
+a queue: a checker may also open it because of a complaint.
+
+Nobody else is asked. A customer sees only their own accounts and transfers, and other staff and services see none (an
+empty list, ADR-0012); a reason they send is ignored.
+
+Each service has the list in its own code, since domain code is not shared (ADR-0001). A new reason is added to both.
 
 ### What is recorded
 
@@ -47,14 +58,24 @@ ADR-0012); a reason they send is ignored.
 | `reasonCode` | the reason; null if refused |
 | `accountIds` | the accounts on the page that was shown, or the one asked for |
 
-Never an IBAN, a name, an amount or anything else of the answer. For audit-service only; nobody else may read it.
+`TransferViewed` on `banking.transfers.viewed.v1` has the same fields but for these:
 
-- **Everything an account administrator is shown is a record,** an empty page too.
-- **A customer's look at their own accounts is none.** It is no access by the bank, and a record of each would say when
+| Field | |
+| --- | --- |
+| `resource` | `TRANSFER_LIST`, `TRANSFER`, `REVERSAL_LIST` or `REVERSAL` |
+| `transferIds` | the transfers on the page that was shown, those its reversals are of, or the one asked for |
+| `reversalIds` | the reversals on the page that was shown, or the one asked for; empty if it was about transfers |
+
+Never an IBAN, a name, an amount, a reversal's reason or anything else of the answer. For audit-service only; nobody
+else may read either.
+
+- **Everything these members of staff are shown is a record,** an empty page too.
+- **A customer's look at their own accounts and transfers is none.** It is no access by the bank, and a record of each would say when
   customers use their bank and little else.
-- **A refusal disguised as "not found" is one.** Somebody who asks for an account that is not theirs is told that it does
-  not exist (ADR-0012). The gateway cannot tell that from a wrong id (ADR-0036); account-service can. An id that no
-  account has is no access to anything and is not recorded.
+- **A refusal disguised as "not found" is one.** Somebody who asks for an account or transfer that is not theirs is told
+  that it does not exist (ADR-0012), and so is a customer who asks for the reversal of their own transfer (ADR-0016). The
+  gateway cannot tell that from a wrong id (ADR-0036); the services can. An id that nothing has, or a reversal under
+  another transfer's address, is no access to anything and is not recorded.
 
 ### No record, no answer
 
@@ -63,7 +84,8 @@ This is the strict rule of ADR-0021 and ADR-0026, and the reason why ADR-0036 le
 does show somebody's data. Kafka may be away, since the outbox keeps the event until it is back (ADR-0007).
 
 The "not found" of a refusal is an exception, and it would undo the record with the transaction. `ViewAccountsService`
-therefore commits on that one exception (`noRollbackFor`). It changes nothing else, so there is nothing else to undo.
+therefore commits on that one exception (`noRollbackFor`), and so do `TransferQueryService` and `ReversalQueryService`.
+They change nothing else, so there is nothing else to undo.
 
 ### People and services read through different classes
 
@@ -71,23 +93,33 @@ therefore commits on that one exception (`noRollbackFor`). It changes nothing el
 services over gRPC, which show nobody anything themselves: what open-banking-service passes on is recorded there
 (ADR-0026). A read added to the HTTP API gets its record by going through the first one.
 
+transfer-service needs no such split: only people read through its query services. They take a `Viewer`, which cannot be
+made for a reviewer without a reason, and pass what they found to `ViewRecorder`.
+
 ## Limits
 
 - **The reason is what staff say.** Nothing checks that a customer asked. It makes a lie a record with a name on it, and
   a reviewer can compare the reasons with the work.
+- **Decisions are no views.** The answer to an approval, a rejection or a reversal request shows the transfer or the
+  reversal. Its own event already names who decided on what, so no second record is made.
+- **Other staff pages are not covered.** What AML staff look at in aml-monitor and the runs of the reconciliation in
+  account-service are reads of customers' data without a record in the trail; `docs/control-mapping.md` lists them.
 - **Nobody is alarmed.** Somebody who opens a thousand accounts leaves a thousand records and wakes nobody.
 - **A record does not say what the data was,** only whose and when. The ledger has the entries; a balance at that time
   can be worked out from them.
-- **While records cannot be stored, a refused account answers 500 and an unknown one 404.** The difference tells that the
-  account exists. The outbox is in the same database as the accounts, so this takes a fault of that one table.
+- **While records cannot be stored, a refused account or transfer answers 500 and an unknown one 404.** The difference
+  tells that it exists. The outbox is in the same database, so this takes a fault of that one table.
 - **Opening an account is no view.** Its answer shows what the administrator has just typed; `AccountOpened` names them.
 - **Direct access to the database** leaves no record here, as before.
 
 ## Consequences
 
-- Clients of the account API with `ACCOUNT_ADMIN` have to send `reason`; the panel, the smoke and load tests do.
-- A person's read of accounts is no longer a read-only transaction, and an administrator's writes one outbox row.
-- No new secret and no new right in Kafka: account-service writes and audit-service reads the prefix
-  `banking.accounts.`.
+- Clients of the account API with `ACCOUNT_ADMIN`, and of the transfer API with `TRANSFER_APPROVE` or
+  `TRANSFER_REVERSE`, have to send `reason` with every read; the panel, the smoke and load tests do.
+- A person's read is no longer a read-only transaction, and a recorded one writes one outbox row.
+- No new secret and no new right in Kafka: the services already write, and audit-service reads, the prefixes
+  `banking.accounts.` and `banking.transfers.`.
 - Tests: `ViewAccountsServiceTest` (the rules, no record and no answer), `AccountControllerTest` (400 without a reason),
   `AccountApiIT` (the event in the outbox, also for a refusal), `StaffViewsE2EIT` from the gateway to the chain.
+  In transfer-service `RecordedViewsTest`, `TransferControllerTest`, `ReversalQueueControllerTest` and
+  `RecordedViewsIT` hold the same.

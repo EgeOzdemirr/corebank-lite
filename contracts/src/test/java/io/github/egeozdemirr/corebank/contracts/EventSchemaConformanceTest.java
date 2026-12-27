@@ -74,6 +74,8 @@ import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversa
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversalRequestedV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferReversedV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferViewedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.transfers.TransferViewedV1;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -911,6 +913,59 @@ class EventSchemaConformanceTest {
         ((ObjectNode) tree.get("payload")).put("iban", TARGET_IBAN);
 
         assertThat(validator.validate(EventCatalog.ACCOUNT_VIEWED_V1, tree.toString())).isNotEmpty();
+    }
+
+    @Test
+    void transferViewed_givesTheReasonOfWhatWasShown_andNoneOfWhatWasRefused() {
+        assertThat(validate(transferViewed(TransferViewedPayloadV1.Outcome.SHOWN, "COMPLAINT"))).isEmpty();
+        assertThat(validate(transferViewed(TransferViewedPayloadV1.Outcome.SHOWN, null))).isNotEmpty();
+        assertThat(validate(transferViewed(TransferViewedPayloadV1.Outcome.REFUSED, null))).isEmpty();
+        assertThat(validate(transferViewed(TransferViewedPayloadV1.Outcome.REFUSED, "COMPLAINT"))).isNotEmpty();
+    }
+
+    @Test
+    void transferViewed_namesWhatItsResourceIsAbout() {
+        TransferViewedV1 event = transferViewed(TransferViewedPayloadV1.Outcome.SHOWN, "COMPLAINT");
+        TransferViewedPayloadV1 payload = event.getPayload();
+
+        payload.setReversalIds(List.of(UUID.randomUUID()));
+        assertThat(validate(event)).isNotEmpty();
+        payload.setResource(TransferViewedPayloadV1.Resource.REVERSAL);
+        assertThat(validate(event)).isEmpty();
+        payload.setTransferIds(List.of());
+        assertThat(validate(event)).isNotEmpty();
+        payload.setResource(TransferViewedPayloadV1.Resource.REVERSAL_LIST);
+        payload.setReversalIds(List.of());
+        assertThat(validate(event)).isEmpty();
+    }
+
+    @Test
+    void transferViewed_withPersonalData_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(
+                transferViewed(TransferViewedPayloadV1.Outcome.SHOWN, "COMPLAINT"));
+        ((ObjectNode) tree.get("payload")).put("beneficiaryName", "Mehmet Demir");
+
+        assertThat(validator.validate(EventCatalog.TRANSFER_VIEWED_V1, tree.toString())).isNotEmpty();
+    }
+
+    private Collection<?> validate(TransferViewedV1 event) {
+        return validator.validate(EventCatalog.TRANSFER_VIEWED_V1, jsonMapper.writeValueAsString(event));
+    }
+
+    private static TransferViewedV1 transferViewed(TransferViewedPayloadV1.Outcome outcome, String reasonCode) {
+        return new TransferViewedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.TRANSFER_VIEWED_V1.eventType())
+                .withSchemaVersion(EventCatalog.TRANSFER_VIEWED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("staff-1")
+                .withPayload(new TransferViewedPayloadV1()
+                        .withResource(TransferViewedPayloadV1.Resource.TRANSFER)
+                        .withOutcome(outcome)
+                        .withReasonCode(reasonCode)
+                        .withTransferIds(List.of(UUID.randomUUID()))
+                        .withReversalIds(List.of()));
     }
 
     private Collection<?> validate(AccountViewedV1 event) {

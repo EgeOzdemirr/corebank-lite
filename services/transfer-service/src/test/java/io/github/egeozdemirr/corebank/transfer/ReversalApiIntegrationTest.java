@@ -60,6 +60,7 @@ abstract class ReversalApiIntegrationTest extends TransferApiIntegrationTest {
 
     MvcTestResult readReversal(String transferId, String reversalId, String authorization) {
         return mvc.get().uri(REVERSALS + "/{reversalId}", transferId, reversalId)
+                .param("reason", "TRANSACTION_REVIEW")
                 .header(HttpHeaders.AUTHORIZATION, authorization).exchange();
     }
 

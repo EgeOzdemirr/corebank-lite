@@ -28,6 +28,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.reversal.TransferReversed;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
+import io.github.egeozdemirr.corebank.transfer.domain.viewing.ViewReason;
 import io.github.egeozdemirr.corebank.transfer.support.ScriptedReversalGateway;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import java.time.Instant;
@@ -37,7 +38,8 @@ import org.junit.jupiter.api.Test;
 class ReversalServicesTest {
 
     private static final ReversalRejection INSUFFICIENT_FUNDS = new ReversalRejection("INSUFFICIENT_FUNDS");
-    private static final Requester REVIEWER = new Requester(REVERSAL_CHECKER, null, true);
+    private static final Viewer REVIEWER = new Viewer(new Requester(REVERSAL_CHECKER, null, true),
+            ViewReason.TRANSACTION_REVIEW);
 
     private final ReversalServicesFixture fixture = new ReversalServicesFixture();
 
@@ -262,7 +264,7 @@ class ReversalServicesTest {
     @Test
     void query_showsTheReversalToReviewersOnly() {
         TransferReversal reversal = fixture.request(fixture.postedWithChecker().id());
-        Requester transferMaker = new Requester(MAKER, TestTransfers.CUSTOMER, false);
+        Viewer transferMaker = new Viewer(new Requester(MAKER, TestTransfers.CUSTOMER, false), null);
 
         assertThat(fixture.queryService.getReversal(reversal.transferId(), reversal.id(), REVIEWER))
                 .isEqualTo(reversal);

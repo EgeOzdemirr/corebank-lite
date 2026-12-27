@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { FakeKeycloak } from '../auth/testing/fake-keycloak';
+import { chooseViewReason } from '../shared/testing/choose-view-reason';
 import { Transfer, TransferPage, transferStatusFrom } from './transfer';
 import { TransfersPage } from './transfers-page';
 
@@ -32,7 +33,7 @@ describe('TransfersPage', () => {
   let fixture: ComponentFixture<TransfersPage>;
   let http: HttpTestingController;
 
-  function open(status?: string, roles: string[] = ['TRANSFER_APPROVE']): void {
+  async function open(status?: string, roles: string[] = ['TRANSFER_APPROVE']): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -44,7 +45,7 @@ describe('TransfersPage', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(TransfersPage);
     fixture.componentRef.setInput('status', status);
-    TestBed.tick();
+    await chooseViewReason(fixture, 'COMPLAINT');
   }
 
   function sentStatus(): string | null {
@@ -55,26 +56,47 @@ describe('TransfersPage', () => {
 
   afterEach(() => http.verify());
 
-  it('lists every status unless one is chosen', () => {
-    open();
+  it('lists nothing before a reason is chosen, and sends it with the page', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        ...new FakeKeycloak(['TRANSFER_APPROVE']).providers(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(TransfersPage);
+    await fixture.whenStable();
+    http.expectNone((sent) => sent.url === '/api/v1/transfers');
+
+    await chooseViewReason(fixture, 'COMPLAINT');
+
+    const request = http.expectOne((sent) => sent.url === '/api/v1/transfers');
+    expect(request.request.params.get('reason')).toBe('COMPLAINT');
+    request.flush(page([]));
+  });
+
+  it('lists every status unless one is chosen', async () => {
+    await open();
 
     expect(sentStatus()).toBeNull();
   });
 
-  it('asks only for the chosen status', () => {
-    open('PENDING_APPROVAL');
+  it('asks only for the chosen status', async () => {
+    await open('PENDING_APPROVAL');
 
     expect(sentStatus()).toBe('PENDING_APPROVAL');
   });
 
-  it('ignores a status the service does not know, instead of sending it', () => {
-    open('DELETED');
+  it('ignores a status the service does not know, instead of sending it', async () => {
+    await open('DELETED');
 
     expect(sentStatus()).toBeNull();
   });
 
   it('shows the transfer with its failure reason and both people', async () => {
-    open();
+    await open();
     http.expectOne((sent) => sent.url === '/api/v1/transfers').flush(page([FAILED_TRANSFER]));
     await fixture.whenStable();
 
@@ -88,7 +110,7 @@ describe('TransfersPage', () => {
   });
 
   it('starts again on the first page when another status is chosen', async () => {
-    open();
+    await open();
     http.expectOne((sent) => sent.url === '/api/v1/transfers').flush(page([]));
     await fixture.whenStable();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -128,7 +150,7 @@ describe('TransfersPage reversal requests', () => {
     });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(TransfersPage);
-    TestBed.tick();
+    await chooseViewReason(fixture, 'CUSTOMER_REQUEST');
     http
       .expectOne((sent) => sent.url === '/api/v1/transfers')
       .flush(page([POSTED, FAILED_TRANSFER]));

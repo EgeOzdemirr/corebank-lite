@@ -22,6 +22,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferPosted;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
 import io.github.egeozdemirr.corebank.transfer.domain.user.UserId;
+import io.github.egeozdemirr.corebank.transfer.domain.viewing.ViewReason;
 import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,8 @@ import org.junit.jupiter.api.Test;
 /** Approval and rejection by a checker, and the expiry that replaces both after the business day. */
 class TransferDecisionServicesTest {
 
-    private static final Requester REVIEWER = new Requester(CHECKER, null, true);
+    private static final Viewer REVIEWER = new Viewer(new Requester(CHECKER, null, true),
+            ViewReason.TRANSACTION_REVIEW);
 
     private final TransferServicesFixture fixture = new TransferServicesFixture();
 
@@ -137,7 +139,7 @@ class TransferDecisionServicesTest {
     @Test
     void query_returnsTheStoredTransferToItsMakerAndToReviewers() {
         Transfer posted = fixture.createService.create(fixture.command("10.00"));
-        Requester maker = new Requester(MAKER, TestTransfers.CUSTOMER, false);
+        Viewer maker = new Viewer(new Requester(MAKER, TestTransfers.CUSTOMER, false), null);
 
         assertThat(fixture.queryService.getTransfer(posted.id(), maker).snapshot()).isEqualTo(posted.snapshot());
         assertThat(fixture.queryService.getTransfer(posted.id(), REVIEWER).snapshot()).isEqualTo(posted.snapshot());
@@ -147,9 +149,9 @@ class TransferDecisionServicesTest {
     @Test
     void query_hidesTransfersFromEveryoneElse() {
         Transfer posted = fixture.createService.create(fixture.command("10.00"));
-        Requester otherCustomer = new Requester(new UserId("customer-2"), new CustomerId(TestTokens.OTHER_CUSTOMER),
-                false);
-        Requester staffWithoutReviewRole = new Requester(new UserId("auditor-1"), null, false);
+        Viewer otherCustomer = new Viewer(new Requester(new UserId("customer-2"),
+                new CustomerId(TestTokens.OTHER_CUSTOMER), false), null);
+        Viewer staffWithoutReviewRole = new Viewer(new Requester(new UserId("auditor-1"), null, false), null);
 
         assertThatThrownBy(() -> fixture.queryService.getTransfer(posted.id(), otherCustomer))
                 .isInstanceOf(TransferNotFoundException.class);

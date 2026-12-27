@@ -9,6 +9,7 @@ import { ConfirmButton } from '../shared/confirm-button';
 import { describeLoadError, pageNumberFrom, restartListWith } from '../shared/list-page';
 import { MoneyPipe } from '../shared/money.pipe';
 import { Pager } from '../shared/pager';
+import { ViewReason, ViewReasonChoice } from '../shared/view-reason';
 import { TransferDecisions } from '../transfers/transfer-decisions';
 import {
   Reversal,
@@ -20,11 +21,12 @@ import {
 
 /**
  * Reversal requests of every transfer (ADR-0016). Checkers and reversers see the queue; only checkers decide, and the
- * service refuses the requester and the transfer's own checker.
+ * service refuses the requester and the transfer's own checker. Nothing is listed before a reason is chosen, which is
+ * recorded with every page (ADR-0037).
  */
 @Component({
   selector: 'panel-reversals-page',
-  imports: [ActionNotice, ConfirmButton, DatePipe, MoneyPipe, Pager],
+  imports: [ActionNotice, ConfirmButton, DatePipe, MoneyPipe, Pager, ViewReasonChoice],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Reversals</h1>
@@ -37,6 +39,7 @@ import {
         }
       </select>
     </label>
+    <panel-view-reason label="List the reversals" [(reason)]="reason" />
     <panel-action-notice [result]="lastResult()" />
     @if (reversals.error(); as error) {
       <p role="alert">{{ loadError(error) }}</p>
@@ -100,7 +103,7 @@ import {
         </div>
       }
       <panel-pager [page]="list.page" [size]="list.size" [total]="list.totalReversals" />
-    } @else {
+    } @else if (reason()) {
       <p>Loading…</p>
     }
   `,
@@ -118,9 +121,13 @@ export class ReversalsPage {
   protected readonly statuses = REVERSAL_STATUSES;
   protected readonly statusFilter = computed(() => reversalStatusFrom(this.status()));
   private readonly pageNumber = computed(() => pageNumberFrom(this.page()));
-  protected readonly reversals = httpResource<ReversalPage>(() =>
-    reversalPageRequest(this.pageNumber(), this.statusFilter()),
-  );
+  protected readonly reason = signal<ViewReason | undefined>(undefined);
+  protected readonly reversals = httpResource<ReversalPage>(() => {
+    const reason = this.reason();
+    return reason === undefined
+      ? undefined
+      : reversalPageRequest(this.pageNumber(), this.statusFilter(), reason);
+  });
   protected readonly canDecide = computed(() => this.session.roles().includes('TRANSFER_APPROVE'));
   protected readonly busy = signal(false);
   protected readonly lastResult = signal<ActionResult | undefined>(undefined);

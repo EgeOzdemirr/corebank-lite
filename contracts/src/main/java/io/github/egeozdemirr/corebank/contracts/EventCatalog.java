@@ -26,6 +26,8 @@ public enum EventCatalog {
     TRANSFER_REVERSAL_REJECTED_V1("TransferReversalRejected", 1, "banking.transfers.reversal-rejected.v1",
             "transfers/transfer-reversal-rejected.v1.json"),
     TRANSFER_REVERSED_V1("TransferReversed", 1, "banking.transfers.reversed.v1", "transfers/transfer-reversed.v1.json"),
+    /** Keyed by whoever looked, like {@link #ACCOUNT_VIEWED_V1} (ADR-0037). */
+    TRANSFER_VIEWED_V1("TransferViewed", 1, "banking.transfers.viewed.v1", "transfers/transfer-viewed.v1.json"),
     /** Keyed by the customer, not an account: one consent covers several accounts (ADR-0026). */
     CONSENT_GRANTED_V1("ConsentGranted", 1, "banking.consents.granted.v1", "consents/consent-granted.v1.json"),
     CONSENT_CLOSED_V1("ConsentClosed", 1, "banking.consents.closed.v1", "consents/consent-closed.v1.json"),

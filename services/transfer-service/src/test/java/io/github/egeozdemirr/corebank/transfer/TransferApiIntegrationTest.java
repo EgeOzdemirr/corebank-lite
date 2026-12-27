@@ -124,8 +124,8 @@ abstract class TransferApiIntegrationTest {
     }
 
     MvcTestResult read(String transferId, String authorization) {
-        return mvc.get().uri(TRANSFERS + "/{id}", transferId).header(HttpHeaders.AUTHORIZATION, authorization)
-                .exchange();
+        return mvc.get().uri(TRANSFERS + "/{id}", transferId).param("reason", "TRANSACTION_REVIEW")
+                .header(HttpHeaders.AUTHORIZATION, authorization).exchange();
     }
 
     /** A customer login of the customer who owns the test's source account. */

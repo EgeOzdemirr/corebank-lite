@@ -17,6 +17,7 @@ const TYPING_DELAY_MS = 60;
 const MILLISECONDS_PER_SECOND = 1_000;
 const REVERSIBLE_AMOUNT = '750.00';
 const REVERSAL_REASON = 'DUPLICATE_TRANSFER';
+const VIEW_REASON = 'TRANSACTION_REVIEW';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -82,6 +83,14 @@ async function keepScene(page: Page, testInfo: TestInfo, scene: number, startSec
   await writeFile(join(directory, `scene-${scene}.start`), startSeconds.toFixed(2));
 }
 
+/** Staff say why before a list opens; the reason is recorded with every page of it (ADR-0037). */
+async function openList(page: Page, button: string): Promise<void> {
+  await page.getByRole('button', { name: `${button}…` }).click();
+  await page.getByLabel('Reason').selectOption(VIEW_REASON);
+  await page.waitForTimeout(LOOK_MS / 2);
+  await page.getByRole('button', { name: button, exact: true }).click();
+}
+
 function secondsSince(startedAt: number): number {
   return (Date.now() - startedAt) / MILLISECONDS_PER_SECOND;
 }
@@ -110,9 +119,10 @@ test('a reversal is requested with a fixed reason code', async ({ page }, testIn
   await signIn(page, 'reverser1');
 
   await expect(page.getByRole('heading', { name: 'Transfers', exact: true })).toBeVisible();
+  const sceneStart = secondsSince(startedAt);
+  await openList(page, 'List the transfers');
   const row = page.getByRole('row').filter({ hasText: REVERSIBLE_AMOUNT });
   await expect(row).toHaveCount(1);
-  const sceneStart = secondsSince(startedAt);
   await page.waitForTimeout(LOOK_MS);
   await row.getByRole('button', { name: 'Reverse…' }).click();
   await page.waitForTimeout(LOOK_MS / 2);
@@ -131,9 +141,10 @@ test('a different checker approves the reversal', async ({ page }, testInfo) => 
   await signIn(page, 'checker2');
 
   await expect(page.getByRole('heading', { name: 'Reversals', exact: true })).toBeVisible();
+  const sceneStart = secondsSince(startedAt);
+  await openList(page, 'List the reversals');
   const row = page.getByRole('row').filter({ hasText: REVERSAL_REASON });
   await expect(row).toHaveCount(1);
-  const sceneStart = secondsSince(startedAt);
   await page.waitForTimeout(LOOK_MS);
   await row.getByRole('button', { name: 'Approve' }).click();
   await page.waitForTimeout(LOOK_MS / 2);

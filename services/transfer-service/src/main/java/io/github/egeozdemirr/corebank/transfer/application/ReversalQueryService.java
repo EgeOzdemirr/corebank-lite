@@ -14,35 +14,44 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Reads reversals for reviewers only. The reason code (FRAUD_SUSPECTED above all) and the staff ids must never reach
  * the customer, who would otherwise learn of a fraud suspicion (ADR-0016); the customer sees only that the transfer
- * became REVERSED. Anyone else gets the same answer as for an unknown reversal.
+ * became REVERSED. Anyone else gets the same answer as for an unknown reversal. Views and refusals are recorded as in
+ * {@link TransferQueryService} (ADR-0037).
  */
 @Service
-@Transactional(readOnly = true)
+@Transactional(noRollbackFor = ReversalNotFoundException.class)
 public class ReversalQueryService {
 
     private final ReversalReader reversalReader;
     private final ReversalListing reversalListing;
+    private final ViewRecorder viewRecorder;
 
-    public ReversalQueryService(ReversalReader reversalReader, ReversalListing reversalListing) {
+    public ReversalQueryService(ReversalReader reversalReader, ReversalListing reversalListing,
+                                ViewRecorder viewRecorder) {
         this.reversalReader = reversalReader;
         this.reversalListing = reversalListing;
+        this.viewRecorder = viewRecorder;
     }
 
-    public TransferReversal getReversal(TransferId transferId, ReversalId reversalId, Requester requester) {
-        if (!requester.reviewer()) {
+    public TransferReversal getReversal(TransferId transferId, ReversalId reversalId, Viewer viewer) {
+        TransferReversal reversal = reversalReader.findById(reversalId)
+                .filter(found -> found.transferId().equals(transferId))
+                .orElseThrow(() -> new ReversalNotFoundException(reversalId));
+        if (!viewer.requester().reviewer()) {
+            viewRecorder.refused(viewer, ViewedItems.of(reversal));
             throw new ReversalNotFoundException(reversalId);
         }
-        return reversalReader.findById(reversalId)
-                .filter(reversal -> reversal.transferId().equals(transferId))
-                .orElseThrow(() -> new ReversalNotFoundException(reversalId));
+        viewRecorder.shown(viewer, ViewedItems.of(reversal));
+        return reversal;
     }
 
     /** The reviewers' queue; anyone else sees an empty list, as they see no single reversal. */
     public PageResult<TransferReversal> listReversals(Optional<ReversalStatus> status, PageQuery page,
-                                                      Requester requester) {
-        if (!requester.reviewer()) {
+                                                      Viewer viewer) {
+        if (!viewer.requester().reviewer()) {
             return PageResult.empty(page);
         }
-        return reversalListing.list(status, page);
+        PageResult<TransferReversal> reversals = reversalListing.list(status, page);
+        viewRecorder.shown(viewer, ViewedItems.ofReversals(reversals.items()));
+        return reversals;
     }
 }

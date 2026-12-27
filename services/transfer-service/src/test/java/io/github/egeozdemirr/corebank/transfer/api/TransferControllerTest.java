@@ -22,8 +22,8 @@ import io.github.egeozdemirr.corebank.transfer.application.IdempotencyRejectedEx
 import io.github.egeozdemirr.corebank.transfer.application.PageQuery;
 import io.github.egeozdemirr.corebank.transfer.application.PageResult;
 import io.github.egeozdemirr.corebank.transfer.application.RejectTransferService;
-import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import io.github.egeozdemirr.corebank.transfer.application.TransferQueryService;
+import io.github.egeozdemirr.corebank.transfer.application.Viewer;
 import io.github.egeozdemirr.corebank.transfer.domain.account.AccountId;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.AccountNotFoundException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.ApprovalExpiredException;
@@ -38,6 +38,7 @@ import io.github.egeozdemirr.corebank.transfer.domain.transfer.FailureReason;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
+import io.github.egeozdemirr.corebank.transfer.domain.viewing.ViewReason;
 import io.github.egeozdemirr.corebank.transfer.infrastructure.idempotency.InMemoryIdempotencyStoreConfiguration;
 import io.github.egeozdemirr.corebank.transfer.support.TestTokens;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
@@ -281,15 +282,15 @@ class TransferControllerTest {
         Transfer transfer = Transfer.request(TransferId.newId(), order("10.00"), POLICY, NOW);
         given(transferQueryService.getTransfer(eq(transfer.id()), any())).willReturn(transfer);
 
-        assertThat(mvc.get().uri(TRANSFERS + "/{id}", transfer.id().value())
+        assertThat(mvc.get().uri(TRANSFERS + "/{id}", transfer.id().value()).param("reason", "COMPLAINT")
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value())))
                 .exchange())
                 .hasStatus(HttpStatus.OK)
                 .bodyJson().extractingPath("$.source.iban").isEqualTo("TR809999900000000000000001");
-        ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
-        verify(transferQueryService).getTransfer(eq(transfer.id()), requester.capture());
-        assertThat(requester.getValue().user()).isEqualTo(CHECKER);
-        assertThat(requester.getValue().reviewer()).isTrue();
+        ArgumentCaptor<Viewer> viewer = ArgumentCaptor.forClass(Viewer.class);
+        verify(transferQueryService).getTransfer(eq(transfer.id()), viewer.capture());
+        assertThat(viewer.getValue().requester().user()).isEqualTo(CHECKER);
+        assertThat(viewer.getValue().requester().reviewer()).isTrue();
     }
 
     @Test
@@ -298,7 +299,8 @@ class TransferControllerTest {
         given(transferQueryService.listTransfers(any(), any(), any()))
                 .willReturn(new PageResult<>(List.of(transfer), 1, 5, 6));
 
-        MvcTestResult result = mvc.get().uri(TRANSFERS + "?status=PENDING_APPROVAL&page=1&size=5")
+        MvcTestResult result = mvc.get()
+                .uri(TRANSFERS + "?status=PENDING_APPROVAL&page=1&size=5&reason=TRANSACTION_REVIEW")
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value()))).exchange();
 
         assertThat(result).hasStatus(HttpStatus.OK);
@@ -306,10 +308,10 @@ class TransferControllerTest {
                 .isEqualTo(transfer.id().value().toString());
         assertThat(result).bodyJson().extractingPath("$.transfers[0].status").isEqualTo("PENDING_APPROVAL");
         assertThat(result).bodyJson().extractingPath("$.totalTransfers").isEqualTo(6);
-        ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
+        ArgumentCaptor<Viewer> viewer = ArgumentCaptor.forClass(Viewer.class);
         verify(transferQueryService).listTransfers(eq(Optional.of(TransferStatus.PENDING_APPROVAL)),
-                eq(new PageQuery(1, 5)), requester.capture());
-        assertThat(requester.getValue().reviewer()).isTrue();
+                eq(new PageQuery(1, 5)), viewer.capture());
+        assertThat(viewer.getValue().requester().reviewer()).isTrue();
     }
 
     /** A customer may list too; the use case keeps the list to their own transfers. */
@@ -321,19 +323,51 @@ class TransferControllerTest {
         assertThat(mvc.get().uri(TRANSFERS)
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.maker("maker-1"))).exchange())
                 .hasStatus(HttpStatus.OK);
-        ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
+        ArgumentCaptor<Viewer> viewer = ArgumentCaptor.forClass(Viewer.class);
         verify(transferQueryService).listTransfers(eq(Optional.empty()), eq(new PageQuery(0, 20)),
-                requester.capture());
-        assertThat(requester.getValue().reviewer()).isFalse();
+                viewer.capture());
+        assertThat(viewer.getValue().requester().reviewer()).isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"status=SENT", "page=-1", "size=0", "size=101", "size=many"})
     void listTransfers_withAnInvalidParameter_isBadRequest(String query) {
-        assertThat(mvc.get().uri(TRANSFERS + "?" + query)
+        assertThat(mvc.get().uri(TRANSFERS + "?reason=TRANSACTION_REVIEW&" + query)
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value()))).exchange())
                 .hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
         verifyNoInteractions(transferQueryService);
+    }
+
+    /** ADR-0037: a reviewer says why before they see anything; a customer is not asked. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/0b6b5f0e-0000-4000-8000-000000000001"})
+    void readingWithoutAReason_isBadRequestForAReviewerOnly(String path) {
+        given(transferQueryService.getTransfer(any(), any()))
+                .willReturn(Transfer.request(TransferId.newId(), order("10.00"), POLICY, NOW));
+        given(transferQueryService.listTransfers(any(), any(), any()))
+                .willReturn(new PageResult<>(List.of(), 0, 20, 0));
+
+        assertThat(mvc.get().uri(TRANSFERS + path)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value()))).exchange())
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("INVALID_REQUEST");
+        verifyNoInteractions(transferQueryService);
+        assertThat(mvc.get().uri(TRANSFERS + path)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.maker("maker-1"))).exchange())
+                .hasStatus(HttpStatus.OK);
+    }
+
+    @Test
+    void theReason_reachesTheUseCase() {
+        given(transferQueryService.listTransfers(any(), any(), any()))
+                .willReturn(new PageResult<>(List.of(), 0, 20, 0));
+
+        assertThat(mvc.get().uri(TRANSFERS + "?reason=INVESTIGATION")
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value()))).exchange())
+                .hasStatus(HttpStatus.OK);
+        ArgumentCaptor<Viewer> viewer = ArgumentCaptor.forClass(Viewer.class);
+        verify(transferQueryService).listTransfers(any(), any(), viewer.capture());
+        assertThat(viewer.getValue().reason()).isEqualTo(ViewReason.INVESTIGATION);
     }
 
     @Test

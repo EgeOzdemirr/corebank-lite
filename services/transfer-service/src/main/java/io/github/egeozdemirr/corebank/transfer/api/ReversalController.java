@@ -7,13 +7,16 @@ import io.github.egeozdemirr.corebank.transfer.application.RequestReversalServic
 import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import io.github.egeozdemirr.corebank.transfer.application.ReversalDecisionCommand;
 import io.github.egeozdemirr.corebank.transfer.application.ReversalQueryService;
+import io.github.egeozdemirr.corebank.transfer.application.Viewer;
 import io.github.egeozdemirr.corebank.transfer.domain.reversal.ReversalId;
 import io.github.egeozdemirr.corebank.transfer.domain.reversal.ReversalStatus;
 import io.github.egeozdemirr.corebank.transfer.domain.reversal.TransferReversal;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
+import io.github.egeozdemirr.corebank.transfer.domain.viewing.ViewReason;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -123,10 +126,12 @@ public class ReversalController {
             + "staff ids are never shown to the customer, who sees only the transfer's REVERSED status")
     @ApiResponse(responseCode = TransferController.NOT_FOUND,
             description = "Unknown, of another transfer, or not visible to the requester")
-    public ReversalResponse getReversal(@AuthenticationPrincipal Requester requester, @PathVariable UUID transferId,
+    @Parameter(name = ViewerResolver.REASON, in = ParameterIn.QUERY, description = ViewerResolver.REASON_DESCRIPTION,
+            schema = @Schema(implementation = ViewReason.class))
+    public ReversalResponse getReversal(@Parameter(hidden = true) Viewer viewer, @PathVariable UUID transferId,
                                         @PathVariable UUID reversalId) {
         return ReversalResponse.from(reversalQueryService.getReversal(new TransferId(transferId),
-                new ReversalId(reversalId), requester));
+                new ReversalId(reversalId), viewer));
     }
 
     static URI location(TransferId transferId, ReversalId reversalId) {

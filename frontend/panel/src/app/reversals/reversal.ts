@@ -1,6 +1,7 @@
 import { HttpResourceRequest } from '@angular/common/http';
 import { Money } from '../shared/money';
 import { PAGE_SIZE } from '../shared/list-page';
+import { ViewReason } from '../shared/view-reason';
 
 export const REVERSALS_URL = '/api/v1/reversals';
 
@@ -49,8 +50,9 @@ export function reversalStatusFrom(raw: string | undefined): ReversalStatus | un
 export function reversalPageRequest(
   page: number,
   status: ReversalStatus | undefined,
+  reason: ViewReason,
 ): HttpResourceRequest {
-  const params: Record<string, string | number> = { page, size: PAGE_SIZE };
+  const params: Record<string, string | number> = { page, size: PAGE_SIZE, reason };
   if (status !== undefined) {
     params['status'] = status;
   }

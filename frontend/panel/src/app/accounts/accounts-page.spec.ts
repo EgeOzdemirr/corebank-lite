@@ -2,6 +2,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { chooseViewReason } from '../shared/testing/choose-view-reason';
+import { ViewReason } from '../shared/view-reason';
 import { Account, AccountPage } from './account';
 import { AccountsPage } from './accounts-page';
 
@@ -36,18 +38,12 @@ describe('AccountsPage', () => {
   }
 
   /** Chooses the reason the page asks for, as somebody who visits it does. */
-  async function open(pageParameter?: string, reason = 'CUSTOMER_REQUEST'): Promise<void> {
-    const view = await visit(pageParameter);
-    view.querySelector<HTMLButtonElement>('panel-reason-form button')?.click();
-    await fixture.whenStable();
-    const select = view.querySelector('panel-reason-form select') as HTMLSelectElement;
-    select.value = reason;
-    select.dispatchEvent(new Event('change'));
-    await fixture.whenStable();
-    view
-      .querySelector('panel-reason-form form')
-      ?.dispatchEvent(new Event('submit', { cancelable: true }));
-    TestBed.tick();
+  async function open(
+    pageParameter?: string,
+    reason: ViewReason = 'CUSTOMER_REQUEST',
+  ): Promise<void> {
+    await visit(pageParameter);
+    await chooseViewReason(fixture, reason);
   }
 
   async function answer(body: AccountPage | { status: number }): Promise<HTMLElement> {

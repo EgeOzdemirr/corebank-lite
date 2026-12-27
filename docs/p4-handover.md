@@ -68,6 +68,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.transfers.reversal-approved.v1` | `TransferReversalApproved` | source account id | A second person approved the reversal |
 | `banking.transfers.reversal-rejected.v1` | `TransferReversalRejected` | source account id | The reversal was rejected; the transfer stays posted |
 | `banking.transfers.reversed.v1` | `TransferReversed` | source account id | The money moved back by a compensating posting (ADR-0009) |
+| `banking.transfers.viewed.v1` | `TransferViewed` | user id | Staff looked at transfers or reversals, with a reason code (`TRANSACTION_REVIEW` for the approval queues), or somebody asked for one they may not see; ids only (ADR-0037). For the audit trail only |
 | `banking.consents.granted.v1` | `ConsentGranted` | customer id | A customer authorised a third party's consent |
 | `banking.consents.closed.v1` | `ConsentClosed` | customer id | Rejected, revoked or expired |
 | `banking.consents.account-information-read.v1` | `AccountInformationRead` | consent id | A third party read account information, or was refused |

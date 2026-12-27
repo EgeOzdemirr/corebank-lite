@@ -28,8 +28,8 @@ function queryParameterNames(request: HttpResourceRequest): string[] {
 describe('query parameters sent to the services', () => {
   it.each<[string, HttpResourceRequest]>([
     ['accounts', accountPageRequest(3, 'CUSTOMER_REQUEST')],
-    ['transfers', transferPageRequest(3, 'POSTED')],
-    ['reversals', reversalPageRequest(3, 'APPROVED')],
+    ['transfers', transferPageRequest(3, 'POSTED', 'COMPLAINT')],
+    ['reversals', reversalPageRequest(3, 'APPROVED', 'COMPLAINT')],
     ['alerts', amlListRequest(ALERTS_URL, 3, 'NEW')],
     [
       'audit records',

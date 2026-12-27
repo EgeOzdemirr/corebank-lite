@@ -56,6 +56,9 @@ Context for AI assistants (and humans) working in this repository.
   relaying client is recorded as `initiatingClientId` (transfer table and transfer events).
   `corebank.transfer.policy.version` names the thresholds and limits in every transfer: changed values need the next
   version, or the service does not start (`transfer_policy_version`).
+  Reads follow account-service's rules (ADR-0037): `TRANSFER_APPROVE` and `TRANSFER_REVERSE` give a `reason`, and what
+  they are shown, or a refusal answered with 404, is a `TransferViewed` event through `ViewRecorder`. The approval queue
+  is `TRANSACTION_REVIEW`, which the panel sends by itself. The two `ViewReason` lists stay equal.
 - `services/audit-service/`: consumes every catalog topic into an append-only SHA-256 hash chain (ADR-0010, ADR-0011);
   JDBC only, no JPA. `GET /audit/records` needs a `reason` (`ReadReason`, codes only), and every read is a record of the
   chain in the same transaction (`AuditRecordsRead`, topic `local:audit-service`, ADR-0021); later pages send `upTo`.
