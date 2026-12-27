@@ -292,7 +292,7 @@ class HotAccountConcurrencyIT {
     }
 
     private BigDecimal fundingBalance() {
-        byte[] body = mvc.get().uri(ACCOUNTS + "/{id}/balance", TRY_FUNDING_ACCOUNT)
+        byte[] body = mvc.get().uri(ACCOUNTS + "/{id}/balance", TRY_FUNDING_ACCOUNT).param("reason", "INVESTIGATION")
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.accountAdministrator())).exchange()
                 .getResponse().getContentAsByteArray();
         return new BigDecimal(jsonMapper.readTree(body).get("balance").get("amount").asString());

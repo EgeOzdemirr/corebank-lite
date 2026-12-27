@@ -229,6 +229,7 @@ services:
     environment:
       TOPICS: >-
         banking.accounts.opened.v1
+        banking.accounts.viewed.v1
         banking.transfers.requested.v1
         banking.transfers.approved.v1
         banking.transfers.posted.v1

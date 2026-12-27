@@ -309,7 +309,7 @@ export function teardown(data) {
   const accounts = data.customers.flatMap((customer) => customer.accounts).concat([data.hotAccount]);
   let totalCents = 0;
   for (const account of accounts) {
-    const response = http.get(`${GATEWAY_URL}/api/v1/accounts/${account.id}/balance`,
+    const response = http.get(`${GATEWAY_URL}/api/v1/accounts/${account.id}/balance?reason=INVESTIGATION`,
       bearer(accountAdmin.token, 'setup'));
     if (response.status !== 200) {
       throw new Error(`reading a balance failed with ${response.status}`);

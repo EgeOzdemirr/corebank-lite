@@ -87,8 +87,8 @@ user on record. `KafkaAccessControlE2EIT` holds all of it.
 ## Limits
 
 - **Access answered with 404 is not seen here.** Whoever asks for somebody else's account or transfer is told that it
-  does not exist (ADR-0012), and the gateway cannot tell that from a wrong id. account-service and transfer-service will
-  record these themselves, with what staff look at (the next step of the plan).
+  does not exist (ADR-0012), and the gateway cannot tell that from a wrong id. account-service records these itself, with
+  what staff look at (ADR-0037); transfer-service will (the next step of the plan).
 - **The route, not the endpoint.** `POST` on `/api/v1/transfers/**` may be an approval or a new transfer.
 - **A logged-in user can still add many records,** as many as the rate limits allow (ADR-0015). Each one names them, and
   `CorebankGatewayAuthFailuresHigh` reports it.

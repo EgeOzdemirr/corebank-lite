@@ -6,6 +6,8 @@ import io.github.egeozdemirr.corebank.contracts.events.access.AccessRefusedPaylo
 import io.github.egeozdemirr.corebank.contracts.events.access.AccessRefusedV1;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountOpenedV1;
+import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountViewedPayloadV1;
+import io.github.egeozdemirr.corebank.contracts.events.accounts.AccountViewedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertRaisedV1;
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlAlertTriagedPayloadV1;
@@ -32,8 +34,8 @@ import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevea
 import io.github.egeozdemirr.corebank.contracts.events.aml.AmlWhitelistNoteRevealedV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.MonetaryAmountV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferDetailsV1;
-import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1.ReasonCode;
+import io.github.egeozdemirr.corebank.contracts.events.common.TransferReversalDetailsV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.AccountInformationReadPayloadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.AccountInformationReadV1;
 import io.github.egeozdemirr.corebank.contracts.events.consents.ConsentClosedPayloadV1;
@@ -881,6 +883,53 @@ class EventSchemaConformanceTest {
         assertThat(validate(event)).isNotEmpty();
         event.getPayload().setPathTemplate("UNROUTED");
         assertThat(validate(event)).isEmpty();
+    }
+
+    @Test
+    void accountViewed_givesTheReasonOfWhatWasShown_andNoneOfWhatWasRefused() {
+        assertThat(validate(accountViewed(AccountViewedPayloadV1.Outcome.SHOWN, "COMPLAINT"))).isEmpty();
+        assertThat(validate(accountViewed(AccountViewedPayloadV1.Outcome.SHOWN, null))).isNotEmpty();
+        assertThat(validate(accountViewed(AccountViewedPayloadV1.Outcome.REFUSED, null))).isEmpty();
+        assertThat(validate(accountViewed(AccountViewedPayloadV1.Outcome.REFUSED, "COMPLAINT"))).isNotEmpty();
+        assertThat(validate(accountViewed(AccountViewedPayloadV1.Outcome.SHOWN, "Ay\u015fe asked"))).isNotEmpty();
+    }
+
+    @Test
+    void accountViewed_namesOneAccount_andOnlyAListAnyNumber() {
+        AccountViewedV1 event = accountViewed(AccountViewedPayloadV1.Outcome.SHOWN, "COMPLAINT");
+        event.getPayload().setAccountIds(List.of());
+
+        assertThat(validate(event)).isNotEmpty();
+        event.getPayload().setResource(AccountViewedPayloadV1.Resource.ACCOUNT_LIST);
+        assertThat(validate(event)).isEmpty();
+    }
+
+    @Test
+    void accountViewed_withPersonalData_isRejected() {
+        ObjectNode tree = (ObjectNode) jsonMapper.valueToTree(
+                accountViewed(AccountViewedPayloadV1.Outcome.SHOWN, "COMPLAINT"));
+        ((ObjectNode) tree.get("payload")).put("iban", TARGET_IBAN);
+
+        assertThat(validator.validate(EventCatalog.ACCOUNT_VIEWED_V1, tree.toString())).isNotEmpty();
+    }
+
+    private Collection<?> validate(AccountViewedV1 event) {
+        return validator.validate(EventCatalog.ACCOUNT_VIEWED_V1, jsonMapper.writeValueAsString(event));
+    }
+
+    private static AccountViewedV1 accountViewed(AccountViewedPayloadV1.Outcome outcome, String reasonCode) {
+        return new AccountViewedV1()
+                .withEventId(UUID.randomUUID())
+                .withEventType(EventCatalog.ACCOUNT_VIEWED_V1.eventType())
+                .withSchemaVersion(EventCatalog.ACCOUNT_VIEWED_V1.schemaVersion())
+                .withOccurredAt(NOW)
+                .withCorrelationId("correlation-1")
+                .withActorUserId("staff-1")
+                .withPayload(new AccountViewedPayloadV1()
+                        .withResource(AccountViewedPayloadV1.Resource.BALANCE)
+                        .withOutcome(outcome)
+                        .withReasonCode(reasonCode)
+                        .withAccountIds(List.of(UUID.randomUUID())));
     }
 
     private Collection<?> validate(AccessRefusedV1 event) {

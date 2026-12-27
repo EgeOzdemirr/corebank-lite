@@ -5,11 +5,12 @@ export const AUDIT_RECORDS_URL = '/audit/records';
 export const AUDIT_VERIFY_URL = '/audit/verify';
 
 /**
- * What the list can be filtered by: account and transfer events, the reads of the trail itself (ADR-0021), logins,
+ * What the list can be filtered by: account and transfer events, staff's looks at accounts (ADR-0037), the reads of the trail itself (ADR-0021), logins,
  * changes of rights and gaps in them (ADR-0035), and requests refused with 401 or 403 (ADR-0036).
  */
 export const EVENT_TYPES = [
   'AccountOpened',
+  'AccountViewed',
   'TransferRequested',
   'TransferApproved',
   'TransferPosted',

@@ -12,6 +12,8 @@ package io.github.egeozdemirr.corebank.contracts;
 public enum EventCatalog {
 
     ACCOUNT_OPENED_V1("AccountOpened", 1, "banking.accounts.opened.v1", "accounts/account-opened.v1.json"),
+    /** Keyed by whoever looked: a page of the list is about many accounts (ADR-0037). */
+    ACCOUNT_VIEWED_V1("AccountViewed", 1, "banking.accounts.viewed.v1", "accounts/account-viewed.v1.json"),
     TRANSFER_REQUESTED_V1("TransferRequested", 1, "banking.transfers.requested.v1",
             "transfers/transfer-requested.v1.json"),
     TRANSFER_APPROVED_V1("TransferApproved", 1, "banking.transfers.approved.v1", "transfers/transfer-approved.v1.json"),

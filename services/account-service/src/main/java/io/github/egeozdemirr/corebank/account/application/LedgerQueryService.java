@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.account.domain.ledger.LedgerEntry;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Ledger entries as other services read them; people look through {@link ViewAccountsService} (ADR-0037). */
 @Service
 @Transactional(readOnly = true)
 public class LedgerQueryService {
@@ -19,17 +20,6 @@ public class LedgerQueryService {
     public LedgerQueryService(AccountReader accountReader, LedgerReader ledgerReader) {
         this.accountReader = accountReader;
         this.ledgerReader = ledgerReader;
-    }
-
-    /**
-     * An unknown account is reported as not found rather than as an empty page, and so is one the requester may not
-     * see (ADR-0012).
-     */
-    public PageResult<LedgerEntry> getEntries(AccountId accountId, Requester requester, PageQuery pageQuery) {
-        if (accountReader.findById(accountId).filter(requester::maySee).isEmpty()) {
-            throw new AccountNotFoundException(accountId);
-        }
-        return ledgerReader.findEntries(accountId, pageQuery);
     }
 
     /**

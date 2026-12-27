@@ -211,8 +211,58 @@ class AccountApiIT {
                 .hasStatus(HttpStatus.FORBIDDEN);
     }
 
+    /** The record is in the outbox, encrypted, by the time the answer is given (ADR-0037). */
+    @Test
+    void whatStaffSee_isAnEventInTheOutbox_withIdsAndTheReasonOnly() {
+        MvcTestResult created = openAccount("TRY", "10.00", "trace-it-8");
+        UUID accountId = idOf(created);
+
+        assertThat(get(ACCOUNTS + "/{id}", accountId).header("X-Correlation-Id", "view-it-1").exchange())
+                .hasStatus(HttpStatus.OK);
+
+        JsonNode view = singleView("view-it-1");
+        assertThat(view.get("actorUserId").asString()).isEqualTo(TestTokens.ACCOUNT_ADMIN_USER);
+        assertThat(view.get("payload").get("reasonCode").asString()).isEqualTo("CUSTOMER_REQUEST");
+        assertThat(view.get("payload").get("outcome").asString()).isEqualTo("SHOWN");
+        assertThat(view.get("payload").get("accountIds").get(0).asString()).isEqualTo(accountId.toString());
+        assertThat(view.toString()).doesNotContain(read(created).get("iban").asString(),
+                read(created).get("holderName").asString());
+    }
+
+    /** They are told that the account does not exist; the refusal outlives the exception that says so. */
+    @Test
+    void anAccountOfSomebodyElse_isNotFound_andTheRefusalIsAnEvent() {
+        UUID foreign = idOf(openAccount("TRY", null, "trace-it-9"));
+
+        assertThat(mvc.get().uri(ACCOUNTS + "/{id}/balance", foreign)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.customer(UUID.randomUUID())))
+                .header("X-Correlation-Id", "view-it-2").exchange())
+                .hasStatus(HttpStatus.NOT_FOUND);
+
+        JsonNode view = singleView("view-it-2");
+        assertThat(view.get("actorUserId").asString()).isEqualTo(TestTokens.CUSTOMER_USER);
+        assertThat(view.get("payload").get("outcome").asString()).isEqualTo("REFUSED");
+        assertThat(view.get("payload").get("reasonCode").isNull()).isTrue();
+        assertThat(view.get("payload").get("accountIds").get(0).asString()).isEqualTo(foreign.toString());
+    }
+
+    private JsonNode singleView(String correlationId) {
+        List<String> views = jdbcClient.sql("""
+                        SELECT id, payload_ciphertext FROM outbox_event WHERE event_type = 'AccountViewed'
+                        """)
+                .query((row, number) -> cipher.decrypt(row.getBytes("payload_ciphertext"),
+                        ProtectedColumn.OUTBOX_EVENT_PAYLOAD, row.getObject("id", UUID.class))).list();
+        String view = views.stream()
+                .filter(payload -> jsonMapper.readTree(payload).get("correlationId").asString().equals(correlationId))
+                .reduce((first, second) -> {
+                    throw new AssertionError("More than one view is recorded");
+                }).orElseThrow();
+        assertThat(contractValidator.validate(EventCatalog.ACCOUNT_VIEWED_V1, view)).isEmpty();
+        return jsonMapper.readTree(view);
+    }
+
     private MockMvcTester.MockMvcRequestBuilder get(String uriTemplate, Object... uriVariables) {
-        return mvc.get().uri(uriTemplate, uriVariables)
+        return mvc.get().uri(uriTemplate, uriVariables).param("reason", "CUSTOMER_REQUEST")
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.accountAdministrator()));
     }
 

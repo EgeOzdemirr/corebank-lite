@@ -56,8 +56,9 @@ onaylayamaz, müşteri ise panele hiç giremez.
 gerekçesiyle isteyin. `checker2` olarak girin: **Reversals** bekleyen talebi gösterir; onaylayın. Ters kayıt `POSTED`,
 havale `REVERSED` olur: yeni bir muhasebe kaydı (posting) parayı geri taşır, defter ikisini de tutar (ADR-0002).
 
-**4. Bakiyeleri görün.** `accountadmin1` olarak **Accounts**, dört havale ve ters kayıttan sonra Zeynep'in ve Mehmet'in
-hesapları dahil her hesabı bakiyesiyle gösterir.
+**4. Bakiyeleri görün.** `accountadmin1` olarak **Accounts**'u açın ve bir gerekçe seçin; gerekçe, açtığınız her sayfayla
+birlikte denetim izine kaydedilir (ADR-0037). Sayfa, dört havale ve ters kayıttan sonra Zeynep'in ve Mehmet'in hesapları
+dahil her hesabı bakiyesiyle gösterir.
 
 **5. Denetim izine bakın (ADR-0010, ADR-0011, ADR-0021).** `auditor1` olarak **Audit trail**'i açın ve bir gerekçe
 seçin; gerekçe, okuduğunuz her sayfayla birlikte denetim izine kaydedilir. Sayfa yukarıdaki adımların her olayını en
@@ -218,7 +219,7 @@ flowchart LR
 | `libs/jobs` | bitti | Zamanlanmış işlerin metrikleri: koşular, sonuçlar, son başarı ve hata, bayatlık sınırı (ADR-0018); zamanlanmış iş çalıştıran servisler paylaşır (ADR-0001) |
 | `libs/security` | bitti | Servlet servislerinin erişim token'ları: token kuralları ve çözücü, realm rolleri, 401/403 problem ayrıntıları, yönetim zinciri, iç gRPC için servis hesabı token'ı (ADR-0012, ADR-0013) |
 | `libs/outbox` | bitti | Transactional outbox yazıcısı ve Kafka'ya aktarıcısı (relay): bölümleme anahtarı başına sırayla, temizlik ve birikme metriğiyle (ADR-0007); olay yayınlayan servisler paylaşır (ADR-0001) |
-| `services/account-service` | bitti | Hesap açma, çift taraflı defter, bakiyeler, transactional outbox ve Kafka'ya aktarıcısı, iç gRPC muhasebe kaydı API'si |
+| `services/account-service` | bitti | Hesap açma, çift taraflı defter, bakiyeler, transactional outbox ve Kafka'ya aktarıcısı, iç gRPC muhasebe kaydı API'si, personelin hesap görüntülemeleri denetim izine (ADR-0037) |
 | `services/transfer-service` | bitti | Havaleler, durum makinesi, maker-checker, limitler, idempotency anahtarları, gRPC ile muhasebe kaydı, Kafka'ya outbox aktarımı, günlük onay süresi dolumu, sonucu bilinmeyen muhasebe kayıtlarının kurtarılması, maker-checker'lı ters kayıtlar |
 | `services/customer-service` | iskelet | Müşteriler, KYC durumu, sentetik TCKN doğrulama; kurulmuyor, P1 dışında bırakıldı ([P4 devir notu](docs/p4-handover.md), İngilizce) |
 | `services/gateway` | bitti | Tek giriş noktası: yönlendirme, Redis'te istemci adresi ve kullanıcı başına istek sınırları (rate limit), token denetimi, reddedilen istekler denetim izine (ADR-0036) |
@@ -446,6 +447,7 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 - [ADR-0034: Özeti denetim izinde duran kanıt paketleri](docs/adr/0034-evidence-packs.md)
 - [ADR-0035: Keycloak'un giriş ve yönetim olayları denetim izinde](docs/adr/0035-identity-events-in-the-audit-trail.md)
 - [ADR-0036: 401 ya da 403 ile reddedilen istekler denetim izinde, hiçbir yanıt kaydını beklemez](docs/adr/0036-refused-requests-in-the-audit-trail.md)
+- [ADR-0037: Personelin baktığı her şey gerekçesiyle kayıtlı, kaydı olmayan hiçbir şey gösterilmez](docs/adr/0037-staff-views-of-customer-data.md)
 
 Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
 
@@ -706,7 +708,7 @@ sayılarıyla kaynaklar ve karşılanmadığı bilinen şartlar [docs/control-ma
 | ITGC-APP-02, kapanan AML vakaları | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Vaka kapanışlarını kapsar, reddedilen alarmları değil |
 | ITGC-DAT-01, zamanı gelince silinir, önce silinmez | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Yalnız işlem izlemenin karar kayıtlarını kapsar. Kişisel veri mevzuatı (KVKK) eşlenmedi: metni bu tablo için okunmadı |
 | Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Onay eşiğine kadar olan havaleler ikinci kişi gerektirmez |
-| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Kayıtlarının sonu yok, yani 13(3)'ün beş yılı onlar için sağlanıyor. Girişler, reddedilen girişler ve yetki değişiklikleri (ADR-0035) ile 401 ya da 403 ile reddedilen istekler de (ADR-0036) aralarında. **13(3) bir erişim türü için hâlâ karşılanmıyor:** personelin account-service ve transfer-service'te görüntülediği veriler ve bu servislerin 404 ile reddettikleri. **13(4) bugün uygulanmıyor:** madde bankanın dış kurumlara yaptığı sorguları düzenliyor ve corebank-lite dışarıya sorgu yapmıyor; bize gelen açık bankacılık okumaları 13(3) kapsamında |
+| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Kayıtlarının sonu yok, yani 13(3)'ün beş yılı onlar için sağlanıyor. Girişler, reddedilen girişler ve yetki değişiklikleri (ADR-0035), 401 ya da 403 ile reddedilen istekler (ADR-0036) ve personelin account-service'te görüntüledikleri de (ADR-0037) aralarında. **13(3) bir erişim türü için hâlâ karşılanmıyor:** personelin transfer-service'te görüntülediği veriler ve bu servisin 404 ile reddettikleri. **13(4) bugün uygulanmıyor:** madde bankanın dış kurumlara yaptığı sorguları düzenliyor ve corebank-lite dışarıya sorgu yapmıyor; bize gelen açık bankacılık okumaları 13(3) kapsamında |
 | Alan şifreleme | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Anahtarların belirlenmiş bir geçerlilik süresi yok ve KMS ya da HSM'de değil `.env`'de duruyorlar; Kafka olayları şifresiz saklıyor ve kaplar arasındaki HTTP, PostgreSQL ve Redis bağlantılarında TLS yok |
 | AML kuralları R01-R04 ve R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | MASAK'a hiçbir şey bildirilmiyor: bildirim taslağı simülasyon ve 28(2)'nin on iş gününü izleyen bir şey yok. Ülke riski, 15(3)(b), yok |
 | Yaptırım taraması (R05) ve beyaz listesi | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | Listeler sentetik ve hiçbir varlık dondurulmuyor. Yanlış eşleşmelerin beyaz listesi hakkında bir madde bulunamadı |

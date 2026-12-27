@@ -59,6 +59,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | Topic | Event | Key (partition) | What it says |
 | --- | --- | --- | --- |
 | `banking.accounts.opened.v1` | `AccountOpened` | account id | Account, IBAN, customer id, holder name, currency, opening date |
+| `banking.accounts.viewed.v1` | `AccountViewed` | user id | Staff looked at accounts, with a reason code, or somebody asked for an account they may not see; ids only (ADR-0037). For the audit trail only |
 | `banking.transfers.requested.v1` | `TransferRequested` | source account id | A maker created a transfer |
 | `banking.transfers.approved.v1` | `TransferApproved` | source account id | Approved by a checker, or automatically below the threshold (`checkerUserId` null) |
 | `banking.transfers.posted.v1` | `TransferPosted` | source account id | The money moved; `postingId` names the ledger posting |

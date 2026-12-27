@@ -218,7 +218,7 @@ by transfer-service's idempotency check. The services check the token again, so 
 none. Requests answered 401 or 403 go to the audit trail by way of Kafka; the answer does not wait for that (ADR-0036):
 
 ```bash
-curl -s -H "Authorization: Bearer $(token accountadmin1)" localhost:8083/api/v1/accounts/<id>/balance
+curl -s -H "Authorization: Bearer $(token accountadmin1)" "localhost:8083/api/v1/accounts/<id>/balance?reason=CUSTOMER_REQUEST"
 ```
 
 Ports can be changed in `.env` (`GATEWAY_PORT`, and `ACCOUNT_SERVICE_PORT`, `ACCOUNT_SERVICE_GRPC_PORT`,
@@ -278,7 +278,9 @@ curl -s -X POST localhost:8083/api/v1/accounts \
 ```
 
 Then `GET /api/v1/accounts/{id}/balance` and `GET /api/v1/accounts/{id}/ledger-entries`, with the token of
-`accountadmin1` or of `customer1`, whose `customer_id` owns this account; `customer2` gets 404.
+`accountadmin1` or of `customer1`, whose `customer_id` owns this account; `customer2` gets 404. `accountadmin1` has to say
+why (`?reason=` with `CUSTOMER_REQUEST`, `TRANSACTION_REVIEW`, `COMPLAINT` or `INVESTIGATION`; 400 without), and every look
+of theirs is in the audit trail, as is `customer2`'s refusal (`eventType=AccountViewed`, ADR-0037).
 `GET /api/v1/accounts` lists accounts newest first, one page at a time (`page` from 0, `size` 1-100, default 20; the
 answer carries `totalAccounts`): `accountadmin1` sees every account, the bank's funding accounts with their
 ledger-derived balance included, a customer only their own, and other staff none (an empty page, not 403).

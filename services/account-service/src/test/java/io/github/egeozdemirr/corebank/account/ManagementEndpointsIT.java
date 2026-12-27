@@ -147,7 +147,8 @@ class ManagementEndpointsIT {
         assertThat(opened.statusCode()).as(opened.body()).isEqualTo(201);
         String accountId = jsonMapper.readTree(opened.body()).get("accountId").asString();
         String iban = jsonMapper.readTree(opened.body()).get("iban").asString();
-        assertThat(get(applicationPort, "/api/v1/accounts/" + accountId, TestTokens.accountAdministrator())
+        assertThat(get(applicationPort, "/api/v1/accounts/" + accountId + "?reason=INVESTIGATION",
+                TestTokens.accountAdministrator())
                 .statusCode()).isEqualTo(OK);
 
         String metrics = get(managementPort, PROMETHEUS).body();
