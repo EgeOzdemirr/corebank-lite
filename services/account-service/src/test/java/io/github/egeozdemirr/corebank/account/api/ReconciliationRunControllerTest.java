@@ -91,7 +91,7 @@ class ReconciliationRunControllerTest {
     }
 
     @Test
-    void getRun_returnsEveryDifferenceWithItsAmounts() {
+    void getRun_returnsEveryDifference() {
         AccountId account = AccountId.newId();
         ReconciliationRun run = run(List.of(accountImbalance(account),
                 Imbalance.ofCurrency(Money.of("-0.60", TestAccounts.TRY))));
@@ -105,11 +105,22 @@ class ReconciliationRunControllerTest {
         assertThat(result).bodyJson().extractingPath("$.imbalanceCounts.currencyTotals").isEqualTo(1);
         assertThat(result).bodyJson().extractingPath("$.imbalances[0].check").isEqualTo("ACCOUNT_BALANCE");
         assertThat(result).bodyJson().extractingPath("$.imbalances[0].subject").isEqualTo(account.value().toString());
-        assertThat(result).bodyJson().extractingPath("$.imbalances[0].expected.amount").isEqualTo("300.00");
-        assertThat(result).bodyJson().extractingPath("$.imbalances[0].recorded.amount").isEqualTo("301.25");
         assertThat(result).bodyJson().extractingPath("$.imbalances[0].difference.amount").isEqualTo("1.25");
         assertThat(result).bodyJson().extractingPath("$.imbalances[1].subject").isEqualTo("TRY");
         assertThat(result).bodyJson().extractingPath("$.imbalances[1].difference.amount").isEqualTo("-0.60");
+    }
+
+    /** This answer is not on record as a look at an account, so it must not show what is in one (ADR-0023). */
+    @Test
+    void getRun_showsNoBalance() {
+        ReconciliationRun run = run(List.of(accountImbalance(AccountId.newId())));
+        given(service.getRun(run.id())).willReturn(run);
+
+        MvcTestResult result = asAuditor(mvc.get().uri(RUN, run.id().value()));
+
+        assertThat(result).bodyJson().extractingPath("$.imbalances[0]").asMap()
+                .containsOnlyKeys("check", "subject", "difference");
+        assertThat(result).bodyText().doesNotContain("300.00", "301.25");
     }
 
     @Test

@@ -62,15 +62,16 @@ failed one, and a night without a run is a stale job, both reported by the exist
 stale after 26 hours, ADR-0018). Grafana shows the latest run's counts per check.
 
 **The endpoint.** `GET /ops/reconciliation-runs` lists the recorded runs newest first, in pages (`page`, `size` up to
-100, `totalRuns`), each with its times, actor, checked counts, `balanced` and the number of imbalances per check.
-`GET /ops/reconciliation-runs/{runId}` adds every difference: check, subject, expected, recorded and their
-difference; an unknown id is 404 `RECONCILIATION_RUN_NOT_FOUND`. Both are read-only and need `AUDIT_READ`, the role
-that already reads the audit trail (ADR-0021): the runs are control evidence for auditors, not an operator's tool, and
-P4 reads them with an auditor's (or its own client's) token. Every other method under `/ops` is refused. The gateway
-routes exactly these two paths to account-service with the standard rate limit; any other `/ops` path stays unrouted
-(403), so the internal job names and operations that may come later are not reachable from outside by accident. The
-endpoint answers what was recorded and nothing more: it starts no run, because a run on request would let a caller
-load the database at will and would blur the nightly schedule the control relies on.
+100, `totalRuns`), each with its times, actor, checked counts, `balanced` and the number of imbalances per check. `GET
+/ops/reconciliation-runs/{runId}` adds every difference: check, subject and the difference (since the amendment of
+2026-12-27 without the expected and recorded amounts); an unknown id is 404 `RECONCILIATION_RUN_NOT_FOUND`. Both are
+read-only and need `AUDIT_READ`, the role that already reads the audit trail (ADR-0021): the runs are control evidence
+for auditors, not an operator's tool, and P4 reads them with an auditor's (or its own client's) token. Every other
+method under `/ops` is refused. The gateway routes exactly these two paths to account-service with the standard rate
+limit; any other `/ops` path stays unrouted (403), so the internal job names and operations that may come later are
+not reachable from outside by accident. The endpoint answers what was recorded and nothing more: it starts no run,
+because a run on request would let a caller load the database at will and would blur the nightly schedule the control
+relies on.
 
 ## Options considered
 
@@ -116,3 +117,22 @@ load the database at will and would blur the nightly schedule the control relies
 - `infra/prometheus/tests/corebank-reconciliation.test.yml`: the alarm fires at once, survives a restart, reports
   several instances once and ends with a balanced run. `MetricsE2EIT` checks that a running account-service exports
   the metric.
+
+## Amendment: the answer shows no balances (2026-12-27)
+
+`GET /ops/reconciliation-runs/{runId}` showed the expected and the recorded amount of every difference. For
+`ACCOUNT_BALANCE` these are a customer's balance, next to the account's id: an auditor, who may open no account
+(ADR-0012), read it here, and without a record. The answer now holds the check, the subject and the difference only.
+
+- **All three checks lose the two amounts.** A currency's and a posting's total must be zero, so their difference is the
+  recorded amount and nothing is lost.
+- **The database keeps both amounts** in `reconciliation_imbalance`, as evidence of what the run saw.
+- **Whoever needs the balance** opens the account in account-service: an account administrator, with a reason and on
+  record (ADR-0037).
+
+**Looking at the runs is therefore no access to sensitive data and is not recorded.** They hold totals, identifiers and
+differences. `docs/control-mapping.md` classifies them as outside BSY 13(3) for this reason. A field that shows a
+balance, an IBAN or a name would end that, so `ReconciliationRunControllerTest.getRun_showsNoBalance` fixes the fields.
+
+One case remains: if an account has a stored balance and not a single ledger line, the difference is the balance. The
+books are broken then, and the finding cannot be stated without it.

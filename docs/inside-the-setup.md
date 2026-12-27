@@ -352,8 +352,8 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
   within about a minute.
 - Read the nightly reconciliation runs (ADR-0023): `GET /ops/reconciliation-runs` lists them newest first for
   `AUDIT_READ`, in pages, each with `balanced` and its number of imbalances per check, and
-  `GET /ops/reconciliation-runs/{runId}` shows every difference found. Locally the job runs at 02:00; set
-  `RECONCILIATION_CRON` (a Spring cron, e.g. `0 */5 * * * *`) in `.env` to see runs sooner:
+  `GET /ops/reconciliation-runs/{runId}` shows every difference found, never a balance. Locally the job runs at 02:00;
+  set `RECONCILIATION_CRON` (a Spring cron, e.g. `0 */5 * * * *`) in `.env` to see runs sooner:
   `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconciliation-runs`.
 - Open banking consents (ADR-0026): `demo-tpp` asks `customer1` for a consent to read an account of theirs, with its
   client credentials token; the third party is the token's client, never a value of the body:
