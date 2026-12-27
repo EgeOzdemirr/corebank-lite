@@ -279,6 +279,7 @@ grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATIO
 grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_ITGC_CONTROLS_PASSWORD=." .env || echo "KAFKA_ITGC_CONTROLS_PASSWORD=$(openssl rand -hex 24)" >> .env
+grep -q "^KAFKA_GATEWAY_PASSWORD=." .env || echo "KAFKA_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
 grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
 

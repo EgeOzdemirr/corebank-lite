@@ -1,4 +1,4 @@
-# Alerts about the gateway, the system's single entry point (ADR-0015, ADR-0018). All three read the gateway's
+# Alerts about the gateway, the system's single entry point (ADR-0015, ADR-0018). The first ones read the gateway's
 # http_server_requests_seconds, which counts requests its security filter refuses as well as routed ones
 # (GatewayRequestMetricsIT). Actuator paths are left out: Prometheus's own scrapes are not traffic. No label names a
 # user or an address. Tests in ../tests.
@@ -79,3 +79,41 @@ groups:
         annotations:
           summary: "The gateway has refused more than 30 requests a minute for 30 minutes"
           description: "For 30 minutes the gateway has answered more than 30 requests a minute with 401 or 403. A client keeps using broken credentials, or probing goes on; the rate limit (ADR-0015) slows but does not stop it."
+
+      # Requests without a valid token at more than 20 a minute on one path template, for two minutes in a row: somebody
+      # tries out tokens, or scans. The audit trail has them as a count only (ADR-0036), so this alert is
+      # what brings a person to look. It needs no comparison with the hour before, unlike the surge above, and names the
+      # path. The panel asks for a token before its first request and renews it, so staff at work stay far below 20.
+      - alert: CorebankGatewayRequestsWithoutToken
+        expr: >-
+          sum by (service, path) (increase(corebank_gateway_refused_requests_total{service="gateway", token="none"}[1m])) > 20
+        for: 1m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "{{ $value | humanize }} requests a minute without a valid token on {{ $labels.path }}"
+          description: "For two minutes more than 20 requests a minute on {{ $labels.path }} have carried no token or an invalid one (UNROUTED: paths the gateway does not serve). That is a sign of brute force or of a scan for tokens and paths, or a client whose login broke. The audit trail has the counts (AccessRefused, SUMMARY); Keycloak's refused logins of the same minutes are there too (IdentityUserEvent). The limit per client address (ADR-0015) slows a flood but does not end it."
+
+      # Refused requests do not reach Kafka (ADR-0036). The gateway keeps them in memory and tries again, so nothing is
+      # lost yet: the next alert says when it is.
+      - alert: CorebankGatewayRefusalsNotRecorded
+        expr: sum by (service) (increase(corebank_gateway_refusals_failed_sends_total{service="gateway"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "The gateway cannot record refused requests"
+          description: "For 5 minutes Kafka has not taken the gateway's records of refused requests. They wait in the gateway's memory. Check Kafka, and the errorType in the gateway's log: an authentication or authorization error means its Kafka user (KAFKA_GATEWAY_PASSWORD, infra/kafka/acls.sh). Do not restart the gateway before Kafka is back: what waits would be lost."
+
+      # Refused requests that will never be in the audit trail: more waited than the gateway keeps in memory. The trail
+      # cannot show this gap itself, so the alert stays for a day. The counter exists at zero from the start.
+      - alert: CorebankGatewayRefusalsLost
+        expr: sum by (service) (increase(corebank_gateway_refusals_lost_total{service="gateway"}[1d])) > 0
+        labels:
+          severity: critical
+          category: security
+        annotations:
+          summary: "{{ $value | humanize }} refused requests are missing from the audit trail"
+          description: "In the last 24 hours the gateway refused more requests with a valid token than it could keep while Kafka was away (corebank.gateway.refusals.queue-capacity). Their users are not in the audit trail. Note the period of the outage with the incident; the gateway's metrics still have the numbers by path (corebank_gateway_refused_requests_total)."

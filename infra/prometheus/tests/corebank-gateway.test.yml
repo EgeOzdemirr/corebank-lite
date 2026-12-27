@@ -199,3 +199,83 @@ tests:
       - eval_time: 75m
         alertname: CorebankGateway5xxRateHigh
         exp_alerts: []
+
+  - name: a flood without tokens on one path warns within two minutes and names the path; other paths do not add up to it
+    interval: 15s
+    input_series:
+      # 40 a minute on /audit/** from minute 5; 16 a minute on each of two other paths all the time.
+      - series: 'corebank_gateway_refused_requests_total{service="gateway", instance="g", path="/audit/**", status="401", token="none"}'
+        values: "0x20 10+10x40"
+      - series: 'corebank_gateway_refused_requests_total{service="gateway", instance="g", path="/api/v1/accounts/**", status="401", token="none"}'
+        values: "0+4x60"
+      - series: 'corebank_gateway_refused_requests_total{service="gateway", instance="g", path="UNROUTED", status="401", token="none"}'
+        values: "0+4x60"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CorebankGatewayRequestsWithoutToken
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: CorebankGatewayRequestsWithoutToken
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: security
+              service: gateway
+              path: /audit/**
+            exp_annotations:
+              summary: "40 requests a minute without a valid token on /audit/**"
+              description: "For two minutes more than 20 requests a minute on /audit/** have carried no token or an invalid one (UNROUTED: paths the gateway does not serve). That is a sign of brute force or of a scan for tokens and paths, or a client whose login broke. The audit trail has the counts (AccessRefused, SUMMARY); Keycloak's refused logins of the same minutes are there too (IdentityUserEvent). The limit per client address (ADR-0015) slows a flood but does not end it."
+
+  - name: refusals of known users are no flood without tokens, however many
+    interval: 15s
+    input_series:
+      - series: 'corebank_gateway_refused_requests_total{service="gateway", instance="g", path="/audit/**", status="403", token="valid"}'
+        values: "0+50x40"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CorebankGatewayRequestsWithoutToken
+        exp_alerts: []
+
+  - name: records Kafka does not take warn after five minutes, a single failed send does not
+    interval: 1m
+    input_series:
+      # One failure at minute 3, then none; from minute 20 four a minute.
+      - series: 'corebank_gateway_refusals_failed_sends_total{service="gateway", instance="g"}'
+        values: "0x2 1x16 5+4x20"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: CorebankGatewayRefusalsNotRecorded
+        exp_alerts: []
+      - eval_time: 28m
+        alertname: CorebankGatewayRefusalsNotRecorded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: security
+              service: gateway
+            exp_annotations:
+              summary: "The gateway cannot record refused requests"
+              description: "For 5 minutes Kafka has not taken the gateway's records of refused requests. They wait in the gateway's memory. Check Kafka, and the errorType in the gateway's log: an authentication or authorization error means its Kafka user (KAFKA_GATEWAY_PASSWORD, infra/kafka/acls.sh). Do not restart the gateway before Kafka is back: what waits would be lost."
+
+  - name: a lost refusal is critical at once and stays for a day
+    interval: 1h
+    input_series:
+      - series: 'corebank_gateway_refusals_lost_total{service="gateway", instance="g"}'
+        values: "0x4 24x40"
+    alert_rule_test:
+      - eval_time: 4h
+        alertname: CorebankGatewayRefusalsLost
+        exp_alerts: []
+      - eval_time: 40h
+        alertname: CorebankGatewayRefusalsLost
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: CorebankGatewayRefusalsLost
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: security
+              service: gateway
+            exp_annotations:
+              summary: "24 refused requests are missing from the audit trail"
+              description: "In the last 24 hours the gateway refused more requests with a valid token than it could keep while Kafka was away (corebank.gateway.refusals.queue-capacity). Their users are not in the audit trail. Note the period of the outage with the incident; the gateway's metrics still have the numbers by path (corebank_gateway_refused_requests_total)."

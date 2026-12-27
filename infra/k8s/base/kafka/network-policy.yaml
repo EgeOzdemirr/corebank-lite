@@ -21,6 +21,8 @@ spec:
                   - open-banking-service
                   - aml-monitor
                   - itgc-controls
+                  # Writes the requests it refused, for the audit trail (ADR-0036).
+                  - gateway
                   - kafka-init
                   # The broker reaches itself through the Service, to end a transaction for example.
                   - kafka

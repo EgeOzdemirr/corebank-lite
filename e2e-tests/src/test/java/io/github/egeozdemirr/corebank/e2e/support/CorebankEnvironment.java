@@ -129,7 +129,8 @@ public final class CorebankEnvironment {
             NOTIFICATION_SERVICE, "KAFKA_NOTIFICATION_SERVICE_PASSWORD",
             OPEN_BANKING_SERVICE, "KAFKA_OPEN_BANKING_SERVICE_PASSWORD",
             AML_MONITOR, "KAFKA_AML_MONITOR_PASSWORD",
-            ITGC_CONTROLS, "KAFKA_ITGC_CONTROLS_PASSWORD");
+            ITGC_CONTROLS, "KAFKA_ITGC_CONTROLS_PASSWORD",
+            GATEWAY, "KAFKA_GATEWAY_PASSWORD");
     /** The hold job every few seconds instead of every minute, so an alert's parties are kept within the test. */
     private static final String FAST_PARTY_HOLD =
             "{\"corebank\":{\"aml\":{\"parties\":{\"interval\":\"5s\",\"initial-delay\":\"5s\"}}}}";

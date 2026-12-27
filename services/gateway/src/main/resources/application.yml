@@ -24,6 +24,26 @@ spring:
         redis:
           truststore:
             certificate: ${REDIS_TLS_CA:file:../../infra/tls/generated/ca.crt}
+  kafka:
+    # Refused requests go to the audit trail (ADR-0036); nothing else of the gateway needs Kafka, and it starts and
+    # answers without it. SASL_SSL with the gateway's own user (ADR-0025), which may write one topic and read none.
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9093}
+    security:
+      protocol: SASL_SSL
+    properties:
+      sasl.mechanism: SCRAM-SHA-512
+      sasl.jaas.config: org.apache.kafka.common.security.scram.ScramLoginModule required username="gateway" password="${KAFKA_GATEWAY_PASSWORD}";
+      ssl.truststore.type: PEM
+      ssl.truststore.location: ${KAFKA_TLS_CA:../../infra/tls/generated/ca.crt}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        request.timeout.ms: 5000
+        # A send gives up after this and is repeated.
+        delivery.timeout.ms: 10000
+        # How long send() may wait while Kafka is unreachable; on the publisher's own thread, never on a request's.
+        max.block.ms: 5000
 
 server:
   port: ${GATEWAY_PORT:8083}
@@ -65,6 +85,16 @@ corebank:
       trusted-proxies: ${GATEWAY_TRUSTED_PROXIES:}
       # A recreated proxy container gets a new address (ADR-0024); host names are resolved again this often.
       proxy-lookup-interval: 5s
+    # Requests answered 401 or 403 go to the audit trail (ADR-0036). No answer waits for its record.
+    refusals:
+      # Those with a valid token wait here, one event each, while Kafka is away; more than this many are lost, counted
+      # and reported (CorebankGatewayRefusalsLost).
+      queue-capacity: 10000
+      # Those without a valid token are counted into one event for each path template and status this often.
+      summary-interval: 1m
+      retry-pause: 5s
+      # How long a stopping gateway still tries to send what waits.
+      shutdown-drain: 5s
   security:
     # Access tokens from the corebank realm (ADR-0012); keys are fetched from jwk-set-uri, which may name another host
     # than the issuer inside a container network. Tokens must name the gateway in aud (ADR-0015).
