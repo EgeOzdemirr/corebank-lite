@@ -557,8 +557,8 @@ and runs only in CI.
 In CI only the job "Resolve dependencies" downloads from Maven Central, and only when a pom changed; the build and
 end-to-end jobs run Maven offline from its cache, so they cannot hit Maven Central's rate limit (ADR-0017).
 
-**End-to-end tests** (`e2e-tests`, only with `-Pe2e`; CI runs them in two parallel jobs, those of transaction
-monitoring in one of their own) build an image of each service from its jar and its `Dockerfile` (Temurin 21 JRE,
+**End-to-end tests** (`e2e-tests`, only with `-Pe2e`; CI runs them in three parallel jobs, those of transaction
+monitoring and those of access rights and IT controls in one each) build an image of each service from its jar and its `Dockerfile` (Temurin 21 JRE,
 non-root UID 10001, OpenShift compatible) and run the whole system with PostgreSQL, Redis, Kafka, Keycloak and Jaeger.
 Every request goes through the gateway with its default limits, as a client's would; only the rate limit test uses a
 second gateway with small buckets. The browser tests also build the panel's image and run Playwright
@@ -568,6 +568,7 @@ second gateway with small buckets. The browser tests also build the panel's imag
 ```bash
 ./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests   # skips the services' own tests, not the end-to-end ones
 ./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests -Dgroups=aml   # only the tests of transaction monitoring
+./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests -Dgroups=controls   # only those of access rights and IT controls
 ```
 
 - A posted transfer: five events in one valid audit chain, three notifications, balances moved.

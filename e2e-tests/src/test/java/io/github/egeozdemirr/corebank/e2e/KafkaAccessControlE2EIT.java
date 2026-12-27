@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
 
@@ -20,6 +21,7 @@ import org.testcontainers.containers.Container.ExecResult;
  * the client failed for another reason. Nothing is written to an event topic: a test message there would reach
  * audit-service, notification-service and aml-monitor as an invalid event.
  */
+@Tag("controls")
 class KafkaAccessControlE2EIT {
 
     private static final String POSTED = "banking.transfers.posted.v1";

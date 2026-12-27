@@ -8,12 +8,14 @@ import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcClient;
 import java.time.Duration;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
  * The control reports in a real browser (ADR-0033): a control reviewer goes from the controls to a run and its sample,
  * and to the findings (e2e-tests/browser/tests/itgc-report.spec.ts).
  */
+@Tag("controls")
 class ItgcReportBrowserE2EIT {
 
     private static final String REVIEWER = "itgcreviewer1";
