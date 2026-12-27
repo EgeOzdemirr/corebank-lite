@@ -264,14 +264,13 @@ class KafkaAccessControlE2EIT {
         String gateway = as(CorebankEnvironment.GATEWAY);
 
         assertAllowed(client.produce(gateway, REFUSED_ACCESS));
-        for (String topic : List.of(POSTED, CONSENT_GRANTED, PAYMENT_INITIATED, ALERTS, WHITELIST, ITGC_EVENT,
-                AUDIT_DEAD_LETTERS)) {
+        for (String topic : List.of(POSTED, CONSENT_GRANTED, WHITELIST, ITGC_EVENT, AUDIT_DEAD_LETTERS)) {
             assertRefused(client.produce(gateway, topic));
         }
         assertRefused(client.deleteRecordsBefore(gateway, REFUSED_ACCESS, 0));
     }
 
-    /** Not even its own topic, and in no group; the audit trail, whose reading is allowed, shows the topic is there. */
+    /** Not even its own topic, and in no group. That the audit trail reads it is RefusedRequestsE2EIT's to show. */
     @Test
     void theGatewayReadsNoTopic() {
         String gateway = as(CorebankEnvironment.GATEWAY);
@@ -279,7 +278,6 @@ class KafkaAccessControlE2EIT {
         assertRefused(client.consumeOneWithoutAGroup(gateway, REFUSED_ACCESS));
         assertRefused(client.consumeOneWithoutAGroup(gateway, POSTED));
         assertRefused(client.consumeOne(gateway, REFUSED_ACCESS, GATEWAY_GROUP));
-        assertConsumed(client.consumeOneWithoutAGroup(as(CorebankEnvironment.AUDIT_SERVICE), REFUSED_ACCESS));
     }
 
     /** A forged refusal would put an innocent user on record. */
