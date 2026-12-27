@@ -6,7 +6,8 @@ package io.github.egeozdemirr.corebank.contracts;
  * <p>Topic names carry the schema version so that a breaking change opens a new topic while consumers of the old
  * one keep running. Producers use the account id as the partition key so that one account's events stay ordered;
  * consent events, which cover several accounts, use the customer id, reads under a consent the consent's id (ADR-0026),
- * and the results of the IT general controls, which are about no account, the control's id (ADR-0033).
+ * the results of the IT general controls, which are about no account, the control's id (ADR-0033), and requests the
+ * gateway refused the user's id (ADR-0036).
  */
 public enum EventCatalog {
 
@@ -70,7 +71,9 @@ public enum EventCatalog {
     ITGC_EVIDENCE_KEY_REVEALED_V1("ItgcEvidenceKeyRevealed", 1, "banking.itgc.evidence-key-revealed.v1",
             "itgc/itgc-evidence-key-revealed.v1.json"),
     ITGC_EVIDENCE_KEY_DESTROYED_V1("ItgcEvidenceKeyDestroyed", 1, "banking.itgc.evidence-key-destroyed.v1",
-            "itgc/itgc-evidence-key-destroyed.v1.json");
+            "itgc/itgc-evidence-key-destroyed.v1.json"),
+    /** What the gateway refused, keyed by the user, or by the path template if no valid token named one (ADR-0036). */
+    ACCESS_REFUSED_V1("AccessRefused", 1, "banking.access.refused.v1", "access/access-refused.v1.json");
 
     /** Base of every schema {@code $id}; schemas are packaged on the classpath under {@link #SCHEMA_CLASSPATH_ROOT}. */
     public static final String SCHEMA_ID_BASE = "https://egeozdemirr.github.io/corebank-lite/schemas/";
