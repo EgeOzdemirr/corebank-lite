@@ -43,9 +43,11 @@ import io.github.egeozdemirr.corebank.aml.domain.staff.ActorId;
 import io.github.egeozdemirr.corebank.aml.domain.staff.InvalidNoteException;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffAction;
+import io.github.egeozdemirr.corebank.aml.domain.viewing.Viewer;
 import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryCasework;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryEvidence;
+import io.github.egeozdemirr.corebank.aml.support.RecordedViews;
 import io.github.egeozdemirr.corebank.aml.support.TestCasework;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -62,6 +64,7 @@ class CaseworkServicesTest {
 
     private static final String ENTRY = "SDN-1001";
     private static final PageQuery FIRST_PAGE = new PageQuery(0, 10);
+    private static final Viewer VIEWER = RecordedViews.investigating(SUPERVISOR);
 
     private final InMemoryCasework casework = new InMemoryCasework();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -80,7 +83,8 @@ class CaseworkServicesTest {
     private final DismissAlertService dismissals = new DismissAlertService(casework, casework, noteCheck, casework,
             casework, clock);
     private final ReviewDismissalService reviews = new ReviewDismissalService(casework, casework, casework, clock);
-    private final ReadCaseworkService reads = new ReadCaseworkService(casework, casework, casework);
+    private final ReadCaseworkService reads = new ReadCaseworkService(casework, casework, casework,
+            new RecordedViews().recordedAt(clock));
     private final AccountId account = account();
 
     @Test
@@ -92,8 +96,8 @@ class CaseworkServicesTest {
         assertThat(dismissal.dismissed()).isEqualTo(new StaffAction(ANALYST, NOW));
         assertThat(casework.notes()).containsExactly(NOTE);
         assertThat(casework.decisions()).containsExactly(dismissal);
-        assertThat(reads.alertsWithStatus(AlertStatus.NEW, FIRST_PAGE).items()).isEmpty();
-        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE).totalItems()).as("not sampled").isZero();
+        assertThat(reads.alertsWithStatus(AlertStatus.NEW, FIRST_PAGE, VIEWER).items()).isEmpty();
+        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE, VIEWER).totalItems()).as("not sampled").isZero();
         assertThatThrownBy(() -> work.open(alert, ANALYST)).isInstanceOf(TriageRefusedException.class);
     }
 
@@ -102,12 +106,12 @@ class CaseworkServicesTest {
         AlertId alert = casework.store(alertOn(account));
         casework.sampleNext(true);
         dismissals.dismiss(alert, DismissalReason.EXPECTED_ACTIVITY, NOTE, ANALYST);
-        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE).items()).extracting(TriagedAlert::id)
+        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE, VIEWER).items()).extracting(TriagedAlert::id)
                 .containsExactly(alert);
 
         reviews.review(alert, ReviewVerdict.OVERTURNED, SUPERVISOR);
 
-        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE).items()).isEmpty();
+        assertThat(reads.dismissalsAwaitingReview(FIRST_PAGE, VIEWER).items()).isEmpty();
         assertThat(casework.statusOf(alert)).isEqualTo(AlertStatus.NEW);
         assertThat(casework.decisions()).hasSize(2);
         work.open(alert, COLLEAGUE);
@@ -123,7 +127,8 @@ class CaseworkServicesTest {
 
         AmlCase opened = work.open(first, ANALYST);
 
-        assertThat(reads.caseFile(opened.id()).steps()).singleElement().extracting(CaseStep::alerts).asInstanceOf(
+        assertThat(reads.caseFile(opened.id(), VIEWER).steps()).singleElement().extracting(CaseStep::alerts)
+                .asInstanceOf(
                 InstanceOfAssertFactories.LIST).containsExactly(first, repeat);
         assertThat(casework.statusOf(otherEntry)).isEqualTo(AlertStatus.NEW);
         assertThat(casework.statusOf(otherAccount)).isEqualTo(AlertStatus.NEW);
@@ -150,11 +155,11 @@ class CaseworkServicesTest {
         AmlCase returned = closures.sendBack(opened, pending.version(), ReturnReason.INSUFFICIENT_EVIDENCE, NOTE,
                 SUPERVISOR);
         assertThat(evidence.announced()).isEmpty();
-        assertThatThrownBy(() -> evidencePacks.packOf(returned.id())).isInstanceOf(CaseRefusedException.class);
+        assertThat(evidence.find(returned.id())).isEmpty();
 
         AmlCase closed = closures.approve(opened, propose(opened).version(), SUPERVISOR);
 
-        EvidencePack pack = evidencePacks.packOf(opened);
+        EvidencePack pack = evidence.find(opened).orElseThrow();
         assertThat(evidence.announced()).containsExactly(pack);
         assertThat(pack.caseVersion()).isEqualTo(closed.version());
         assertThat(pack.approval()).isEqualTo(new StaffAction(SUPERVISOR, NOW));
@@ -217,11 +222,11 @@ class CaseworkServicesTest {
 
         assertThat(repeats).allSatisfy(repeat ->
                 assertThat(casework.statusOf(repeat)).isEqualTo(AlertStatus.IN_CASE));
-        assertThat(reads.undecidedAlerts(pending.id(), FIRST_PAGE).items()).isEmpty();
+        assertThat(reads.undecidedAlerts(pending.id(), FIRST_PAGE, VIEWER).items()).isEmpty();
         AmlCase closed = closures.approve(pending.id(), pending.version(), SUPERVISOR);
 
         assertThat(closed.status()).isEqualTo(CaseStatus.CLOSED);
-        assertThat(reads.caseFile(pending.id()).steps())
+        assertThat(reads.caseFile(pending.id(), VIEWER).steps())
                 .filteredOn(step -> step.action() == CaseAction.REPEATS_COLLECTED)
                 .flatExtracting(CaseStep::alerts).containsExactlyElementsOf(repeats);
     }
@@ -253,7 +258,7 @@ class CaseworkServicesTest {
         AmlCase next = work.open(later, COLLEAGUE);
 
         assertThat(next.id()).isNotEqualTo(pending.id());
-        assertThat(reads.casesWithStatus(CaseStatus.CLOSED, FIRST_PAGE).totalItems()).isOne();
+        assertThat(reads.casesWithStatus(CaseStatus.CLOSED, FIRST_PAGE, VIEWER).totalItems()).isOne();
     }
 
     @Test
@@ -281,7 +286,7 @@ class CaseworkServicesTest {
         AmlCase pending = work.proposeClosure(opened.id(), ClosureOutcome.TRUE_POSITIVE_NO_REPORT,
                 ClosureReason.PURPOSE_DOCUMENTED, NOTE, ANALYST);
 
-        assertThat(reads.undecidedAlerts(opened.id(), FIRST_PAGE).items()).extracting(TriagedAlert::id)
+        assertThat(reads.undecidedAlerts(opened.id(), FIRST_PAGE, VIEWER).items()).extracting(TriagedAlert::id)
                 .containsExactly(third);
         assertThatThrownBy(() -> closures.approve(opened.id(), pending.version(), SUPERVISOR))
                 .isInstanceOf(UndecidedAlertsException.class);
@@ -316,7 +321,7 @@ class CaseworkServicesTest {
         assertThat(casework.changes()).extracting(change -> change.step().action()).containsExactly(
                 CaseAction.OPENED, CaseAction.NOTE_ADDED, CaseAction.ASSIGNED, CaseAction.CLOSURE_PROPOSED,
                 CaseAction.CLOSED);
-        assertThat(reads.caseFile(opened.id()).steps()).hasSize(5);
+        assertThat(reads.caseFile(opened.id(), VIEWER).steps()).hasSize(5);
     }
 
     @Test
@@ -325,7 +330,7 @@ class CaseworkServicesTest {
         CaseId noCase = new CaseId(UUID.randomUUID());
         AlertId undecided = casework.store(alertOn(account));
 
-        assertThatThrownBy(() -> reads.alert(noAlert)).isInstanceOf(TriageRefusedException.class);
+        assertThatThrownBy(() -> reads.alert(noAlert, VIEWER).alert()).isInstanceOf(TriageRefusedException.class);
         assertThatThrownBy(() -> dismissals.dismiss(noAlert, DismissalReason.DATA_ERROR, NOTE, ANALYST))
                 .isInstanceOf(TriageRefusedException.class);
         assertThatThrownBy(() -> reviews.review(noAlert, ReviewVerdict.UPHELD, SUPERVISOR))
@@ -333,8 +338,8 @@ class CaseworkServicesTest {
         assertThatThrownBy(() -> reviews.review(undecided, ReviewVerdict.UPHELD, SUPERVISOR))
                 .hasMessageContaining("has not been dismissed");
         assertThatThrownBy(() -> work.open(noAlert, ANALYST)).isInstanceOf(TriageRefusedException.class);
-        assertRefused(() -> reads.caseFile(noCase), "CASE_NOT_FOUND");
-        assertRefused(() -> reads.undecidedAlerts(noCase, FIRST_PAGE), "CASE_NOT_FOUND");
+        assertRefused(() -> reads.caseFile(noCase, VIEWER), "CASE_NOT_FOUND");
+        assertRefused(() -> reads.undecidedAlerts(noCase, FIRST_PAGE, VIEWER), "CASE_NOT_FOUND");
         assertRefused(() -> work.assign(noCase, ANALYST), "CASE_NOT_FOUND");
         assertRefused(() -> closures.approve(noCase, 1, SUPERVISOR), "CASE_NOT_FOUND");
     }

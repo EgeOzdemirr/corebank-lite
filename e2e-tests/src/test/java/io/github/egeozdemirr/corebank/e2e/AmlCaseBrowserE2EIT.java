@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 import io.github.egeozdemirr.corebank.e2e.support.AmlClient;
@@ -10,7 +11,9 @@ import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import io.github.egeozdemirr.corebank.e2e.support.PersonalData;
 import io.github.egeozdemirr.corebank.e2e.support.ScreenedPayee;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -60,6 +63,18 @@ class AmlCaseBrowserE2EIT {
         assertThat(closed.path("status").asString()).isEqualTo("CLOSED");
         assertThat(closed.at("/closure/proposedBy").asString()).isEqualTo(aml.staffId(ANALYST));
         assertThat(closed.at("/closure/closedBy").asString()).isEqualTo(aml.staffId(SUPERVISOR));
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(reasonsForLookingAt(caseId))
+                .as("the analyst's own case, and what the supervisor opened from the list of cases")
+                .contains(tuple(aml.staffId(ANALYST), "ASSIGNED_CASE"),
+                        tuple(aml.staffId(SUPERVISOR), "DECISION_REVIEW")));
         personalData.assertNotLogged(environment);
+    }
+
+    private List<Tuple> reasonsForLookingAt(String caseId) {
+        return client.auditRecordsOfType("AmlViewed").body().path("records").valueStream()
+                .map(record -> record.path("message"))
+                .filter(view -> view.at("/payload/caseIds").toString().contains(caseId))
+                .map(view -> tuple(view.path("actorUserId").asString(), view.at("/payload/reasonCode").asString()))
+                .toList();
     }
 }

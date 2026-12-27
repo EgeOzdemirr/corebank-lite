@@ -30,6 +30,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     private static final Map<ErrorCategory, HttpStatus> STATUS_BY_CATEGORY = Map.of(
+            ErrorCategory.INVALID_REQUEST, HttpStatus.BAD_REQUEST,
             ErrorCategory.NOT_FOUND, HttpStatus.NOT_FOUND,
             ErrorCategory.RULE_VIOLATION, HttpStatus.UNPROCESSABLE_CONTENT,
             ErrorCategory.CONFLICT, HttpStatus.CONFLICT,

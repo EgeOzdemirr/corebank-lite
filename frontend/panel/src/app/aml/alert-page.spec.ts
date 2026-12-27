@@ -32,6 +32,20 @@ describe('AlertPage', () => {
     page.http.verify();
   });
 
+  it('asks for a reason when none came along, and takes it to the next alert', async () => {
+    const page = new PageTest(AlertPage, ['AML_ANALYST'], { alertId: ALERT_ID });
+    await page.fail(URL, 400, 'VIEW_REASON_REQUIRED');
+    expect(page.buttons()).toEqual(['Show the alert…']);
+
+    await page.lookFor('CASEWORK');
+    const request = await page.answer(URL, alert());
+    expect(request.request.params.get('reason')).toBe('CASEWORK');
+
+    page.show({ alertId: 'next' });
+    const next = page.http.expectOne((sent) => sent.url === '/api/v1/aml/alerts/next');
+    expect(next.request.params.get('reason')).toBe('CASEWORK');
+  });
+
   it('dismisses with a reason and a note, and only when both are there', async () => {
     const page = await open(['AML_ANALYST'], alert());
     await page.click('Dismiss…');

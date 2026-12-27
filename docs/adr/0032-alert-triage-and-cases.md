@@ -148,6 +148,8 @@ not recognised).
 
 ### Opening parties and notes
 
+Every look at an alert, a case or a report draft is on record with its reason (ADR-0038).
+
 An alert's detail shows the parties of its transfers masked, as the audit viewer does (ADR-0021), or says why there are
 none: `PENDING` (the hold job keeps them within minutes), `ERASED` or `UNAVAILABLE`. The full values and the notes are
 opened with a reason code (`DECISION_REVIEW`, `AUDIT_SAMPLING`, `INVESTIGATION`), which is a POST because it leaves a

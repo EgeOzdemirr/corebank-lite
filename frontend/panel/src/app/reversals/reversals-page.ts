@@ -9,7 +9,7 @@ import { ConfirmButton } from '../shared/confirm-button';
 import { describeLoadError, pageNumberFrom, restartListWith } from '../shared/list-page';
 import { MoneyPipe } from '../shared/money.pipe';
 import { Pager } from '../shared/pager';
-import { ViewReason, ViewReasonChoice } from '../shared/view-reason';
+import { VIEW_REASONS, ViewReason, ViewReasonChoice } from '../shared/view-reason';
 import { TransferDecisions } from '../transfers/transfer-decisions';
 import {
   Reversal,
@@ -39,7 +39,7 @@ import {
         }
       </select>
     </label>
-    <panel-view-reason label="List the reversals" [(reason)]="reason" />
+    <panel-view-reason label="List the reversals" [reasons]="viewReasons" [(reason)]="reason" />
     <panel-action-notice [result]="lastResult()" />
     @if (reversals.error(); as error) {
       <p role="alert">{{ loadError(error) }}</p>
@@ -121,6 +121,7 @@ export class ReversalsPage {
   protected readonly statuses = REVERSAL_STATUSES;
   protected readonly statusFilter = computed(() => reversalStatusFrom(this.status()));
   private readonly pageNumber = computed(() => pageNumberFrom(this.page()));
+  protected readonly viewReasons = VIEW_REASONS;
   protected readonly reason = signal<ViewReason | undefined>(undefined);
   protected readonly reversals = httpResource<ReversalPage>(() => {
     const reason = this.reason();

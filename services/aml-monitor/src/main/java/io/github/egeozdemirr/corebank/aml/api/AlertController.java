@@ -3,11 +3,13 @@ package io.github.egeozdemirr.corebank.aml.api;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
 import io.github.egeozdemirr.corebank.aml.application.PageQuery;
 import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService;
+import io.github.egeozdemirr.corebank.aml.application.ReadCaseworkService.AlertFile;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.AlertStatus;
 import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
+import io.github.egeozdemirr.corebank.aml.domain.viewing.Viewer;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -47,16 +49,17 @@ public class AlertController {
     public PageResponse<AlertSummaryResponse> alerts(
             @RequestParam AlertStatus status,
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
-            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int size) {
-        return PageResponse.from(casework.alertsWithStatus(status, new PageQuery(page, size)),
+            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int size,
+            Viewer viewer) {
+        return PageResponse.from(casework.alertsWithStatus(status, new PageQuery(page, size), viewer),
                 AlertSummaryResponse::from);
     }
 
     @GetMapping("/{alertId}")
-    public AlertResponse alert(@PathVariable UUID alertId, Principal reader) {
-        AlertId id = new AlertId(alertId);
-        AlertResponse response = AlertResponse.from(casework.alert(id), casework.partiesOf(id));
-        LOG.info("Alert {} read by {}, parties masked", alertId, reader.getName());
+    public AlertResponse alert(@PathVariable UUID alertId, Viewer viewer) {
+        AlertFile file = casework.alert(new AlertId(alertId), viewer);
+        AlertResponse response = AlertResponse.from(file.alert(), file.parties());
+        LOG.info("Alert {} read by {}, parties masked", alertId, viewer.staff());
         return response;
     }
 

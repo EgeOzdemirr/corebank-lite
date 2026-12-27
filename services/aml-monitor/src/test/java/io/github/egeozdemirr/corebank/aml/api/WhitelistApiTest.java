@@ -7,6 +7,7 @@ import io.github.egeozdemirr.corebank.aml.application.DecideWhitelistEntryServic
 import io.github.egeozdemirr.corebank.aml.application.ProposeWhitelistEntryService;
 import io.github.egeozdemirr.corebank.aml.application.ReadWhitelistService;
 import io.github.egeozdemirr.corebank.aml.application.RecordPartyNameRefusalService;
+import io.github.egeozdemirr.corebank.aml.application.RecordViewService;
 import io.github.egeozdemirr.corebank.aml.application.RecordWhitelistProposalService;
 import io.github.egeozdemirr.corebank.aml.application.RevealWhitelistNoteService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
@@ -22,6 +23,7 @@ import io.github.egeozdemirr.corebank.aml.infrastructure.security.SecurityConfig
 import io.github.egeozdemirr.corebank.aml.support.ConfiguredNameMatching;
 import io.github.egeozdemirr.corebank.aml.support.InMemoryWhitelist;
 import io.github.egeozdemirr.corebank.aml.support.MutableClock;
+import io.github.egeozdemirr.corebank.aml.support.RecordedViews;
 import io.github.egeozdemirr.corebank.aml.support.TestTokenConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.TestTokens;
 import io.github.egeozdemirr.corebank.aml.support.TestWhitelist;
@@ -29,6 +31,7 @@ import io.github.egeozdemirr.corebank.security.ProblemDetailSecurityHandler;
 import io.github.egeozdemirr.corebank.security.TokenProperties;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -238,8 +241,23 @@ class WhitelistApiTest {
                 + "\",\"validityDays\":" + validityDays + "}";
     }
 
+    /** Entries name a customer's account and the list it matched, so looking at them is on record (ADR-0038). */
+    @Test
+    void lookingAtEntries_takesAReason() {
+        for (String path : List.of(PATH + "?status=PROPOSED", PATH + "/" + UUID.randomUUID())) {
+            assertThat(mvc.get().uri(path).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(ANALYST)).exchange())
+                    .hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.errorCode")
+                    .isEqualTo("VIEW_REASON_REQUIRED");
+        }
+    }
+
     private MvcTestResult get(String path, String token) {
-        return mvc.get().uri(path).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
+        return view(path, "CASEWORK", token);
+    }
+
+    private MvcTestResult view(String path, String reason, String token) {
+        return mvc.get().uri(path).param(ViewerResolver.REASON, reason)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
     }
 
     private MvcTestResult post(String path, String body, String token) {
@@ -252,12 +270,18 @@ class WhitelistApiTest {
     @EnableConfigurationProperties(TokenProperties.class)
     @Import({SecurityConfig.class, ProblemDetailSecurityHandler.class, TestTokenConfiguration.class,
             ProposeWhitelistEntryService.class, DecideWhitelistEntryService.class, ReadWhitelistService.class,
-            RevealWhitelistNoteService.class, RecordWhitelistProposalService.class, CheckNoteService.class})
+            RevealWhitelistNoteService.class, RecordWhitelistProposalService.class, CheckNoteService.class,
+            RecordViewService.class, ViewerResolver.class, WebConfig.class})
     static class Configuration {
 
         @Bean
         RecordPartyNameRefusalService partyNameRefusals() {
             return new RecordPartyNameRefusalService(refusal -> { }, refusal -> { });
+        }
+
+        @Bean
+        RecordedViews recordedViews() {
+            return new RecordedViews();
         }
 
         @Bean

@@ -6,6 +6,7 @@ import io.github.egeozdemirr.corebank.aml.application.ReviewDismissalService;
 import io.github.egeozdemirr.corebank.aml.domain.alert.AlertId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.Dismissal;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
+import io.github.egeozdemirr.corebank.aml.domain.viewing.Viewer;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -41,8 +42,8 @@ public class DismissalReviewController {
     public PageResponse<DismissalToReviewResponse> awaitingReview(
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
             @RequestParam(defaultValue = AlertController.DEFAULT_PAGE_SIZE)
-            @Min(1) @Max(AlertController.MAX_PAGE_SIZE) int size) {
-        return PageResponse.from(casework.dismissalsAwaitingReview(new PageQuery(page, size)),
+            @Min(1) @Max(AlertController.MAX_PAGE_SIZE) int size, Viewer viewer) {
+        return PageResponse.from(casework.dismissalsAwaitingReview(new PageQuery(page, size), viewer),
                 DismissalToReviewResponse::from);
     }
 

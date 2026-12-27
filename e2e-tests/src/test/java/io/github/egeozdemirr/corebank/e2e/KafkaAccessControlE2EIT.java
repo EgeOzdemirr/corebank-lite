@@ -47,6 +47,7 @@ class KafkaAccessControlE2EIT {
     private static final String EVIDENCE_SHREDDINGS = "banking.aml.evidence-key-destroyed.v1";
     private static final String RECORD_DELETIONS = "banking.aml.case-record-deleted.v1";
     private static final String REFUSED_NAMES = "banking.aml.party-name-refused.v1";
+    private static final String AML_VIEWS = "banking.aml.viewed.v1";
     private static final String REFUSED_ACCESS = "banking.access.refused.v1";
     private static final String GATEWAY_GROUP = "corebank.gateway.e2e-access-check";
     private static final String ITGC_GROUP = "corebank.itgc-controls.e2e-access-check";
@@ -217,6 +218,15 @@ class KafkaAccessControlE2EIT {
         assertAllowed(access.produce(CorebankEnvironment.AML_MONITOR, REFUSED_NAMES));
         assertRefused(access.produce(CorebankEnvironment.TRANSFER_SERVICE, ALERT_TRIAGE));
         assertRefused(access.produce(CorebankEnvironment.TRANSFER_SERVICE, CASES));
+    }
+
+    /** Who looked at AML data is for the audit trail only (ADR-0038): not even aml-monitor reads it. */
+    @Test
+    void onlyAmlMonitorWritesWhoLookedAtAmlData_andNoControlReadsIt() {
+        assertAllowed(access.produce(CorebankEnvironment.AML_MONITOR, AML_VIEWS));
+        assertRefused(access.produce(CorebankEnvironment.ACCOUNT_SERVICE, AML_VIEWS));
+        assertRefused(access.consume(CorebankEnvironment.AML_MONITOR, AML_VIEWS, AML_MONITOR_GROUP));
+        assertRefused(access.consume(CorebankEnvironment.ITGC_CONTROLS, AML_VIEWS, ITGC_GROUP));
     }
 
     /** It records its suppressions for the audit trail; nothing of its own reads them back. */

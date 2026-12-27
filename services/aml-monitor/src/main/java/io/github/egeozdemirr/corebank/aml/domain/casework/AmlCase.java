@@ -130,6 +130,11 @@ public record AmlCase(CaseId id, AccountId account, Optional<CustomerId> custome
                 CaseAction.CLOSURE_RETURNED, supervisor, List.of(), Optional.of(reason)));
     }
 
+    /** Whether the analyst is working on it now; a closed case is in nobody's hands. */
+    public boolean isInHandsOf(StaffId analyst) {
+        return status != CaseStatus.CLOSED && assignee.filter(analyst::equals).isPresent();
+    }
+
     /** What the case protects is opened by the analyst who has it, or by who oversees cases. */
     public void requireOpenableBy(DataReader reader) {
         if (!reader.oversees() && assignee.filter(reader.staff()::equals).isEmpty()) {

@@ -1,4 +1,3 @@
-import { HttpResourceRequest } from '@angular/common/http';
 import { PAGE_SIZE } from '../shared/list-page';
 
 export const AML_URL = '/api/v1/aml';
@@ -11,10 +10,11 @@ export interface AmlPage<T> {
   readonly totalItems: number;
 }
 
-export function amlListRequest(url: string, page: number, status?: string): HttpResourceRequest {
+/** The query parameters of one page of a list. */
+export function listParams(page: number, status?: string): Record<string, string | number> {
   const params: Record<string, string | number> = { page, size: PAGE_SIZE };
   if (status !== undefined) {
     params['status'] = status;
   }
-  return { url, params };
+  return params;
 }

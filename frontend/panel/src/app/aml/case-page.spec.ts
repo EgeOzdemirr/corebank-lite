@@ -227,6 +227,38 @@ describe('CasePage', () => {
     expect(save).toHaveBeenCalledOnce();
   });
 
+  it("shows an analyst's own case without a question, and asks about any other", async () => {
+    const page = await open(['AML_ANALYST'], amlCase());
+    expect(page.element.querySelector('panel-view-reason')).toBeNull();
+
+    page.show({ caseId: 'another' });
+    await page.fail('/api/v1/aml/cases/another', 400, 'VIEW_REASON_REQUIRED');
+    expect(page.buttons()).toEqual(['Show the case…']);
+    page.http.expectNone((sent) => sent.url.endsWith('/undecided-alerts'));
+
+    await page.lookFor('DECISION_REVIEW');
+    for (const path of ['', '/undecided-alerts']) {
+      const request = await page.answerFirst(
+        `/api/v1/aml/cases/another${path}`,
+        path === '' ? caseFile(pendingCase()) : pageOf(),
+      );
+      expect(request.request.params.get('reason')).toBe('DECISION_REVIEW');
+    }
+  });
+
+  it('downloads the evidence for the reason the case was opened with', async () => {
+    const page = new PageTest(CasePage, ['AML_SUPERVISOR'], { caseId: CASE_ID });
+    await page.fail(URL, 400, 'VIEW_REASON_REQUIRED');
+    await page.lookFor('INVESTIGATION');
+    await answer(page, { ...pendingCase(), status: 'CLOSED' });
+
+    await page.click('Download the evidence pack', false);
+    const request = await vi.waitFor(() =>
+      page.http.expectOne((sent) => sent.url === `${URL}/evidence-pack`),
+    );
+    expect(request.request.params.get('reason')).toBe('INVESTIGATION');
+  });
+
   it('offers no evidence before the closure', async () => {
     const page = await open(['AML_SUPERVISOR'], pendingCase());
 

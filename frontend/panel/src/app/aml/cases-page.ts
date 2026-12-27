@@ -6,9 +6,11 @@ import { choiceFrom } from '../shared/choice';
 import { describeLoadError, pageNumberFrom, restartListWith } from '../shared/list-page';
 import { Pager } from '../shared/pager';
 import { shortId } from '../shared/short-id';
+import { ViewReasonChoice } from '../shared/view-reason';
 import { AmlCase, CASE_STATUSES, CASES_URL } from './aml-case';
-import { amlListRequest, AmlPage } from './aml-page';
+import { AmlPage } from './aml-page';
 import { AmlStaff } from './aml-staff';
+import { AML_VIEW_REASONS, AmlViews } from './aml-views';
 
 /**
  * Cases by status (ADR-0032), the oldest first. It opens with the reader's own queue: closures that wait for approval
@@ -16,10 +18,11 @@ import { AmlStaff } from './aml-staff';
  */
 @Component({
   selector: 'panel-cases-page',
-  imports: [DatePipe, Pager, RouterLink],
+  imports: [DatePipe, Pager, RouterLink, ViewReasonChoice],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Cases</h1>
+    <panel-view-reason label="List the cases" [reasons]="viewReasons" [(reason)]="views.reason" />
     <label>
       Status
       <select #statusSelect (change)="showStatus(statusSelect.value)">
@@ -68,7 +71,7 @@ import { AmlStaff } from './aml-staff';
         </div>
       }
       <panel-pager [page]="list.page" [size]="list.size" [total]="list.totalItems" />
-    } @else {
+    } @else if (views.reason()) {
       <p>Loading…</p>
     }
   `,
@@ -78,6 +81,8 @@ export class CasesPage {
   readonly page = input<string>();
   readonly status = input<string>();
 
+  protected readonly views = inject(AmlViews);
+  protected readonly viewReasons = AML_VIEW_REASONS;
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   protected readonly staff = inject(AmlStaff);
@@ -91,8 +96,12 @@ export class CasesPage {
       (this.staff.isSupervisor() ? 'PENDING_CLOSURE' : 'OPEN'),
   );
   protected readonly cases = httpResource<AmlPage<AmlCase>>(() =>
-    amlListRequest(CASES_URL, pageNumberFrom(this.page()), this.statusFilter()),
+    this.views.list(CASES_URL, pageNumberFrom(this.page()), this.statusFilter()),
   );
+
+  constructor() {
+    this.views.startVisit();
+  }
 
   protected showStatus(status: string): Promise<boolean> {
     return restartListWith(this.router, this.route, { status });

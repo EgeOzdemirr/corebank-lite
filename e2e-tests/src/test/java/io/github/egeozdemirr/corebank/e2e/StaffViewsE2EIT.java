@@ -145,11 +145,7 @@ class StaffViewsE2EIT {
     }
 
     private List<JsonNode> viewsOf(Response answer, String eventType) {
-        Response records = client.auditRecordsOf(answer.correlationId());
-        assertThat(records.status()).as(records.body().toString()).isEqualTo(OK);
-        return records.body().path("records").valueStream()
-                .filter(record -> eventType.equals(record.path("eventType").asString()))
-                .toList();
+        return client.auditRecordsOf(answer, eventType);
     }
 
     private static JsonNode payload(JsonNode record) {

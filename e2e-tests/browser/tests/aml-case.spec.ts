@@ -20,6 +20,14 @@ async function followInList(page: Page, title: string): Promise<void> {
   await link.click();
 }
 
+/** Says why they look at a list; what they open from it is recorded with the same reason (ADR-0038). */
+async function lookAt(page: Page, list: string, reason: string): Promise<void> {
+  await expect(page.locator('tbody tr')).toHaveCount(0);
+  await page.getByRole('button', { name: `${list}…` }).click();
+  await page.getByLabel('Reason').selectOption(reason);
+  await page.getByRole('button', { name: list, exact: true }).click();
+}
+
 /**
  * The panel's AML flow (ADR-0032) on the sanctions alert AmlCaseBrowserE2EIT left in the queue: an analyst opens a
  * case, opens the parties for a reason and proposes the closure; a supervisor, in a browser of their own, approves
@@ -34,6 +42,7 @@ test('an analyst works a case, a supervisor closes it and an auditor reads the r
   await page.goto('/aml-alerts');
   await signIn(page, required('ANALYST_USERNAME'), password);
   await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible();
+  await lookAt(page, 'List the alerts', 'CASEWORK');
   await followInList(page, alertId);
   await expect(page.getByText('Status: NEW')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Dismiss…' })).toHaveCount(0);
@@ -60,7 +69,9 @@ test('an analyst works a case, a supervisor closes it and an auditor reads the r
   await expect(page.getByRole('button', { name: 'Open…', exact: true })).toBeVisible();
   await expect(page.getByText(targetIban)).toHaveCount(0);
 
+  // A reload forgets the reason, and the analyst's own case needs none.
   await page.getByRole('link', { name: 'case', exact: true }).click();
+  await page.reload();
   await page.getByRole('button', { name: 'Propose closure…' }).click();
   await page.getByLabel('Reason').selectOption('LISTED_PARTY');
   await page.getByLabel('Note (').fill(CLOSURE_NOTE);
@@ -76,6 +87,7 @@ test('an analyst works a case, a supervisor closes it and an auditor reads the r
   await supervisorPage.goto('/aml-cases');
   await signIn(supervisorPage, required('SUPERVISOR_USERNAME'), password);
   await expect(supervisorPage.getByRole('heading', { name: 'Cases', exact: true })).toBeVisible();
+  await lookAt(supervisorPage, 'List the cases', 'DECISION_REVIEW');
   await followInList(supervisorPage, caseId);
   await supervisorPage.getByRole('button', { name: 'Approve closure' }).click();
   await supervisorPage.getByRole('button', { name: 'Yes, approve closure' }).click();

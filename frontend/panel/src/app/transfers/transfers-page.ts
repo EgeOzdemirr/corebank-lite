@@ -10,7 +10,7 @@ import { ActionNotice } from '../shared/action-notice';
 import { describeLoadError, pageNumberFrom, restartListWith } from '../shared/list-page';
 import { MoneyPipe } from '../shared/money.pipe';
 import { Pager } from '../shared/pager';
-import { ViewReason, ViewReasonChoice } from '../shared/view-reason';
+import { VIEW_REASONS, ViewReason, ViewReasonChoice } from '../shared/view-reason';
 import { TransferDecisions } from './transfer-decisions';
 import {
   Transfer,
@@ -39,7 +39,7 @@ import {
         }
       </select>
     </label>
-    <panel-view-reason label="List the transfers" [(reason)]="reason" />
+    <panel-view-reason label="List the transfers" [reasons]="viewReasons" [(reason)]="reason" />
     <panel-action-notice [result]="lastResult()" />
     @if (transfers.error(); as error) {
       <p role="alert">{{ loadError(error) }}</p>
@@ -117,6 +117,7 @@ export class TransfersPage {
   protected readonly statuses = TRANSFER_STATUSES;
   protected readonly statusFilter = computed(() => transferStatusFrom(this.status()));
   private readonly pageNumber = computed(() => pageNumberFrom(this.page()));
+  protected readonly viewReasons = VIEW_REASONS;
   protected readonly reason = signal<ViewReason | undefined>(undefined);
   protected readonly transfers = httpResource<TransferPage>(() => {
     const reason = this.reason();

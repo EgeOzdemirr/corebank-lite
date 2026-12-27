@@ -102,9 +102,8 @@ made for a reviewer without a reason, and pass what they found to `ViewRecorder`
   a reviewer can compare the reasons with the work.
 - **Decisions are no views.** The answer to an approval, a rejection or a reversal request shows the transfer or the
   reversal. Its own event already names who decided on what, so no second record is made.
-- **Other staff pages are not covered.** What AML staff look at in aml-monitor are reads of customers' data without a
-  record in the trail; `docs/control-mapping.md` lists them. The runs of the reconciliation are no such reads: they show
-  no balance (ADR-0023).
+- **Other staff pages are not covered here.** What AML staff look at in aml-monitor is on record by ADR-0038. The runs
+  of the reconciliation show no balance and need none (ADR-0023).
 - **Nobody is alarmed.** Somebody who opens a thousand accounts leaves a thousand records and wakes nobody.
 - **A record does not say what the data was,** only whose and when. The ledger has the entries; a balance at that time
   can be worked out from them.

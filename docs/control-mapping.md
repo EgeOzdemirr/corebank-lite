@@ -50,7 +50,7 @@ Only BSY and İSEDES are BDDK's. Money laundering is MASAK's field, so the monit
 | Control | What the articles ask for | What it does | What stays open |
 | --- | --- | --- | --- |
 | Maker-checker (ADR-0005, ADR-0016) | BSY 11(5), 23(1); İSEDES 15(2)(c), as for ITGC-APP-01 | A transfer above the threshold and every reversal need a second person | Transfers up to the threshold |
-| Audit trail (ADR-0010, ADR-0011, ADR-0035, ADR-0036, ADR-0037) | BSY 13(1): which system, when, what changed, who. 13(2): good enough to investigate an incident. 13(3): at least five years for changes to banking records, every access to sensitive or secret data, changes of access rights and refused access. 13(4): queries to other institutions' data and their purpose for five years, reviewed at least monthly. 13(6), as for ITGC-OPS-02 | Keeps every business event, every login, refused login, refused request, change of rights and look of staff at an account, transfer or reversal in an append-only hash chain | See the next section |
+| Audit trail (ADR-0010, ADR-0011, ADR-0035, ADR-0036, ADR-0037, ADR-0038) | BSY 13(1): which system, when, what changed, who. 13(2): good enough to investigate an incident. 13(3): at least five years for changes to banking records, every access to sensitive or secret data, changes of access rights and refused access. 13(4): queries to other institutions' data and their purpose for five years, reviewed at least monthly. 13(6), as for ITGC-OPS-02 | Keeps every business event, every login, refused login, refused request, change of rights and look of staff at an account, transfer, reversal or AML case in an append-only hash chain | See the next section |
 | Field encryption (ADR-0014) | BSY 9(2): current algorithms, keys long enough for a set lifetime, blocked once it ends, safe throughout. 9(3): sensitive data is stored encrypted and sent over connections secured end to end | Encrypts names, identity numbers and messages of the audit trail with keys per service; internal gRPC and Kafka use TLS | No set lifetime for keys, no KMS or HSM, Kafka stores its events unencrypted, and HTTP, PostgreSQL and Redis connections between the containers have no TLS |
 | AML rules R01-R04, R06 (ADR-0028) | 5549 4(1), Tedbirler 27(1): suspicious transactions are reported. Tedbirler 28(2): within ten business days. Tedbirler 18(1), Uyum 15(3)(c): complex and unusual transactions get attention. Uyum 15(3)(d): linked transactions are watched together. Tedbirler 19(1), Uyum 15(3)(ç): transactions fit the customer. Uyum 15(3)(a): high-risk customers are watched | Detects structuring and other patterns, scores customers, and has analysts decide with a reason | Nothing is sent to MASAK, and nothing watches the ten days. No country risk, Uyum 15(3)(b) |
 | Sanctions screening and whitelist (ADR-0031) | 6415 5(1), 12(4); 7262 3(1), 3(4): freezing decisions are carried out without delay. Uyum 7(1): customers and transactions are watched against them, with criteria for possible matches | Screens account holders and beneficiaries, now and when a list changes; a second person approves a false match | The lists are synthetic and nothing is frozen. No article on a whitelist was found; it stands on Uyum 7(1)'s criteria for possible matches only |
@@ -61,23 +61,25 @@ Only BSY and İSEDES are BDDK's. Money laundering is MASAK's field, so the monit
 
 **BSY 13(3), five years for access records.** For what is in the audit trail this is met: audit-service has no job,
 setting or API that deletes a record, and its database refuses `UPDATE`, `DELETE` and `TRUNCATE` (ADR-0011), so nothing
-in the trail ends before five years. A retention rule, if one ever comes, must not be shorter than that. But not every
-access is in the trail:
+in the trail ends before five years. A retention rule, if one ever comes, must not be shorter than that. Since ADR-0038
+every access of staff to customers' data **through the services** is in the trail, also what AML staff look at in
+aml-monitor. One kind of access is not:
 
-- **What AML staff look at in aml-monitor.** Alerts, cases and their files, undecided alerts, dismissal reviews, the
-  whitelist, a customer's risk score, report drafts and the download of an evidence pack show customer and account ids,
-  amounts and masked parties, and no record is made. Only opening the parties or a note in full is one, with its reason
-  (ADR-0032).
+- **Direct access to a database.** Whoever logs in to PostgreSQL as its administrator, or with a service's own password,
+  reads what the database holds, and nothing records it. Names, identity numbers and notes are encrypted there
+  (ADR-0014); accounts' IBANs, balances, amounts, and which customer has an AML case are not. ITGC-AR-02 checks who
+  holds such a login, not what they read.
 
 **Outside 13(3): the runs of the reconciliation in account-service.** The article is about access to sensitive or secret
 data, and `GET /ops/reconciliation-runs` and `/{runId}` hold none: totals, identifiers of accounts and postings, and
 differences. No balance, IBAN or name is in the answer (ADR-0023), so looking at it is not recorded. Whoever needs the
 balance behind a difference opens the account, with a reason and on record (ADR-0037).
 
-What is in it: what staff look at in account-service and transfer-service, with its reason (ADR-0037), the reads by third
-parties (ADR-0026), every read of the trail itself (ADR-0021), and refused access: a refused login, of a person or of a
-service (ADR-0035), a request refused with 401 or 403, with the user if a valid token names one and as a count if not
-(ADR-0036), and somebody else's account or transfer that was answered with "not found" (ADR-0037).
+What is in it: what staff look at in account-service and transfer-service (ADR-0037) and in aml-monitor (ADR-0038), with
+its reason, the reads by third parties (ADR-0026), every read of the trail itself (ADR-0021), and refused access: a
+refused login, of a person or of a service (ADR-0035), a request refused with 401 or 403, with the user if a valid token
+names one and as a count if not (ADR-0036), and somebody else's account or transfer that was answered with "not found"
+(ADR-0037).
 
 Logins, refused logins and changes of rights come from Keycloak, which keeps them for 90 days; audit-service brings them
 into the trail every minute (ADR-0035). The trail has them from its first run on and up to 90 days before, and it says so

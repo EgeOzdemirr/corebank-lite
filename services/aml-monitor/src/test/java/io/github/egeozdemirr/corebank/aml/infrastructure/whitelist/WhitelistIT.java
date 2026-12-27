@@ -29,6 +29,7 @@ import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.InvalidNoteException;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
+import io.github.egeozdemirr.corebank.aml.domain.viewing.Viewer;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistConflictException;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistEntry;
 import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistNotFoundException;
@@ -38,6 +39,7 @@ import io.github.egeozdemirr.corebank.aml.domain.whitelist.WhitelistValidity;
 import io.github.egeozdemirr.corebank.aml.infrastructure.persistence.JdbcPersonalDataKeys;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.aml.support.RecordedViews;
 import io.github.egeozdemirr.corebank.aml.support.TestMessages;
 import io.github.egeozdemirr.corebank.aml.support.TestWhitelist;
 import io.github.egeozdemirr.corebank.aml.support.TopicClient;
@@ -75,6 +77,7 @@ class WhitelistIT {
     private static final int VALIDITY_DAYS = 30;
     private static final DataReader OVERSEER = new DataReader(SUPERVISOR, true);
     private static final PageQuery FIRST_PAGE = new PageQuery(0, 100);
+    private static final Viewer VIEWER = RecordedViews.investigating(SUPERVISOR);
     private static final String ALERTS = EventCatalog.AML_ALERT_RAISED_V1.topic();
     private static final String WHITELIST = EventCatalog.AML_WHITELIST_ENTRY_CHANGED_V1.topic();
     private static final String SUPPRESSIONS = EventCatalog.AML_MATCH_SUPPRESSED_V1.topic();
@@ -139,7 +142,7 @@ class WhitelistIT {
     void aProposal_isReadBackAsMade_withItsNoteEncryptedOnly() {
         WhitelistEntry proposed = propose(alertOn(UUID.randomUUID()));
 
-        assertThat(reads.entry(proposed.id())).isEqualTo(proposed);
+        assertThat(reads.entry(proposed.id(), VIEWER)).isEqualTo(proposed);
         Collection<Object> row = jdbc.sql("SELECT * FROM sanctions_whitelist WHERE entry_id = ?")
                 .param(proposed.id().value()).query().singleRow().values();
         assertThat(row).noneSatisfy(value -> assertThat(value instanceof byte[] bytes
@@ -159,11 +162,11 @@ class WhitelistIT {
         WhitelistEntry revoked = decisions.revoke(
                 decisions.approve(propose(alertOn(UUID.randomUUID())).id(), SUPERVISOR).id(), SUPERVISOR);
 
-        assertThat(reads.entry(rejected.id())).isEqualTo(rejected);
-        assertThat(reads.entry(revoked.id())).isEqualTo(revoked);
-        assertThat(reads.withStatus(WhitelistStatus.PROPOSED, FIRST_PAGE).entries()).contains(waiting)
+        assertThat(reads.entry(rejected.id(), VIEWER)).isEqualTo(rejected);
+        assertThat(reads.entry(revoked.id(), VIEWER)).isEqualTo(revoked);
+        assertThat(reads.withStatus(WhitelistStatus.PROPOSED, FIRST_PAGE, VIEWER).entries()).contains(waiting)
                 .doesNotContain(rejected, revoked);
-        assertThat(reads.withStatus(WhitelistStatus.REVOKED, FIRST_PAGE).totalEntries()).isPositive();
+        assertThat(reads.withStatus(WhitelistStatus.REVOKED, FIRST_PAGE, VIEWER).totalEntries()).isPositive();
     }
 
     @Test
@@ -205,7 +208,7 @@ class WhitelistIT {
         assertThat(protectedRows()).isEqualTo(protectedBefore - erased);
         assertThatThrownBy(() -> notes.reveal(rejected.id(), RevealReason.AUDIT_SAMPLING, OVERSEER))
                 .isInstanceOf(WhitelistNotFoundException.class);
-        assertThat(reads.entry(rejected.id())).isEqualTo(rejected);
+        assertThat(reads.entry(rejected.id(), VIEWER)).isEqualTo(rejected);
     }
 
     @Test

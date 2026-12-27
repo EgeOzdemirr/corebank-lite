@@ -13,7 +13,7 @@ import io.github.egeozdemirr.corebank.aml.application.DecideClosureService;
 import io.github.egeozdemirr.corebank.aml.application.DismissAlertService;
 import io.github.egeozdemirr.corebank.aml.application.EvidenceKeys;
 import io.github.egeozdemirr.corebank.aml.application.HoldPartiesService;
-import io.github.egeozdemirr.corebank.aml.application.KeepEvidenceService;
+import io.github.egeozdemirr.corebank.aml.application.ReadEvidencePackService;
 import io.github.egeozdemirr.corebank.aml.application.RevealEvidenceKeyService;
 import io.github.egeozdemirr.corebank.aml.application.StoreAlertService;
 import io.github.egeozdemirr.corebank.aml.application.WorkCaseService;
@@ -38,8 +38,10 @@ import io.github.egeozdemirr.corebank.aml.domain.rule.StructuringParameters;
 import io.github.egeozdemirr.corebank.aml.domain.staff.DataReader;
 import io.github.egeozdemirr.corebank.aml.domain.staff.RevealReason;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
+import io.github.egeozdemirr.corebank.aml.domain.viewing.Viewer;
 import io.github.egeozdemirr.corebank.aml.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.aml.support.PostgresContainerConfiguration;
+import io.github.egeozdemirr.corebank.aml.support.RecordedViews;
 import io.github.egeozdemirr.corebank.aml.support.TestRules;
 import io.github.egeozdemirr.corebank.aml.support.TopicClient;
 import io.github.egeozdemirr.corebank.aml.support.VerificationScript;
@@ -73,6 +75,7 @@ import org.testcontainers.kafka.KafkaContainer;
 @Import({PostgresContainerConfiguration.class, KafkaContainerConfiguration.class})
 class CaseRetentionIT {
 
+    private static final Viewer VIEWER = RecordedViews.investigating(SUPERVISOR);
     private static final Duration FALSE_POSITIVE_KEPT = Duration.ofDays(90);
     private static final Duration OTHERS_KEPT = Duration.ofDays(2922);
     private static final Duration MOMENT = Duration.ofMinutes(5);
@@ -96,7 +99,7 @@ class CaseRetentionIT {
     @Autowired
     private DecideClosureService closures;
     @Autowired
-    private KeepEvidenceService evidence;
+    private ReadEvidencePackService evidence;
     @Autowired
     private EvidenceKeys keys;
     @Autowired
@@ -122,7 +125,7 @@ class CaseRetentionIT {
     @Test
     void aFalsePositivesPartiesKey_isDestroyedAfter90Days_whileItsNotesAndTheProofStay() {
         CaseId id = closedCase(ClosureOutcome.FALSE_POSITIVE, ClosureReason.DATA_ERROR);
-        EvidencePack pack = evidence.packOf(id);
+        EvidencePack pack = evidence.packOf(id, VIEWER);
         VerificationScript script = new VerificationScript(directory);
         String file = script.save(pack.content()).toString();
         String digest = pack.manifestDigest().hex();
@@ -148,9 +151,9 @@ class CaseRetentionIT {
         assertThat(reveals.reveal(id, EvidencePart.NOTES, RevealReason.AUDIT_SAMPLING, AUDITOR).hex())
                 .isEqualTo(notesKey);
         assertRefused("DELETE FROM aml_evidence_notes_key WHERE case_id = ?", id);
-        assertThat(evidence.packOf(id).content()).isEqualTo(pack.content());
+        assertThat(evidence.packOf(id, VIEWER).content()).isEqualTo(pack.content());
         Result notes = script.run(Map.of(VerificationScript.KEY, notesKey), VerificationScript.OPEN, "notes",
-                script.save(evidence.packOf(id).content()).toString(), digest);
+                script.save(evidence.packOf(id, VIEWER).content()).toString(), digest);
         assertThat(notes.exitCode()).as(notes.output()).isEqualTo(VerificationScript.VERIFIED);
         assertThat(notes.output()).contains(TEXT).doesNotContain(PARTIES.beneficiaryName().value());
 
@@ -192,7 +195,7 @@ class CaseRetentionIT {
         AlertId alert = alert();
         CaseId id = closedCase(alert, ClosureOutcome.TRUE_POSITIVE_NO_REPORT, ClosureReason.PURPOSE_DOCUMENTED);
         VerificationScript script = new VerificationScript(directory);
-        EvidencePack pack = evidence.packOf(id);
+        EvidencePack pack = evidence.packOf(id, VIEWER);
         String copy = script.save(pack.content()).toString();
 
         closedAgo(id, OTHERS_KEPT.minus(MOMENT));

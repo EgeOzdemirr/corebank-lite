@@ -9,6 +9,7 @@ import io.github.egeozdemirr.corebank.aml.domain.casework.CaseId;
 import io.github.egeozdemirr.corebank.aml.domain.casework.CaseStatus;
 import io.github.egeozdemirr.corebank.aml.domain.staff.JustificationNote;
 import io.github.egeozdemirr.corebank.aml.domain.staff.StaffId;
+import io.github.egeozdemirr.corebank.aml.domain.viewing.Viewer;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -49,13 +50,14 @@ public class CaseController {
             @RequestParam CaseStatus status,
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
             @RequestParam(defaultValue = AlertController.DEFAULT_PAGE_SIZE)
-            @Min(1) @Max(AlertController.MAX_PAGE_SIZE) int size) {
-        return PageResponse.from(casework.casesWithStatus(status, new PageQuery(page, size)), CaseResponse::from);
+            @Min(1) @Max(AlertController.MAX_PAGE_SIZE) int size, Viewer viewer) {
+        return PageResponse.from(casework.casesWithStatus(status, new PageQuery(page, size), viewer),
+                CaseResponse::from);
     }
 
     @GetMapping("/{caseId}")
-    public CaseFileResponse caseFile(@PathVariable UUID caseId) {
-        return CaseFileResponse.from(casework.caseFile(new CaseId(caseId)));
+    public CaseFileResponse caseFile(@PathVariable UUID caseId, Viewer viewer) {
+        return CaseFileResponse.from(casework.caseFile(new CaseId(caseId), viewer));
     }
 
     /** Undecided alerts on the customer's accounts: while there is one, no supervisor approves the closure. */
@@ -64,8 +66,8 @@ public class CaseController {
             @PathVariable UUID caseId,
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
             @RequestParam(defaultValue = AlertController.DEFAULT_PAGE_SIZE)
-            @Min(1) @Max(AlertController.MAX_PAGE_SIZE) int size) {
-        return PageResponse.from(casework.undecidedAlerts(new CaseId(caseId), new PageQuery(page, size)),
+            @Min(1) @Max(AlertController.MAX_PAGE_SIZE) int size, Viewer viewer) {
+        return PageResponse.from(casework.undecidedAlerts(new CaseId(caseId), new PageQuery(page, size), viewer),
                 AlertSummaryResponse::from);
     }
 

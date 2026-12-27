@@ -10,17 +10,24 @@ import { Pager } from '../shared/pager';
 import { shortId } from '../shared/short-id';
 import { ALERTS_URL, Dismissal, DISMISSAL_REVIEWS_URL, DismissalToReview } from './alert';
 import { StaffActions } from '../shared/staff-actions';
-import { amlListRequest, AmlPage } from './aml-page';
+import { ViewReasonChoice } from '../shared/view-reason';
+import { AmlPage } from './aml-page';
 import { AmlStaff } from './aml-staff';
+import { AML_VIEW_REASONS, AmlViews } from './aml-views';
 
 /** The sample of dismissed alerts a supervisor checks (ADR-0032). The alert's own page has the facts and the note. */
 @Component({
   selector: 'panel-dismissal-reviews-page',
-  imports: [ActionNotice, ConfirmButton, DatePipe, Pager, RouterLink],
+  imports: [ActionNotice, ConfirmButton, DatePipe, Pager, RouterLink, ViewReasonChoice],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Dismissal reviews</h1>
     <p>A random sample of the alerts one analyst dismissed. Read the alert before you decide.</p>
+    <panel-view-reason
+      label="List the dismissals"
+      [reasons]="viewReasons"
+      [(reason)]="views.reason"
+    />
     <panel-action-notice [result]="lastResult()" />
     @if (reviews.error(); as error) {
       <p role="alert">{{ loadError(error) }}</p>
@@ -77,7 +84,7 @@ import { AmlStaff } from './aml-staff';
         </div>
       }
       <panel-pager [page]="list.page" [size]="list.size" [total]="list.totalItems" />
-    } @else {
+    } @else if (views.reason()) {
       <p>Loading…</p>
     }
   `,
@@ -86,15 +93,21 @@ export class DismissalReviewsPage {
   /** The query parameter, bound by the router. */
   readonly page = input<string>();
 
+  protected readonly views = inject(AmlViews);
+  protected readonly viewReasons = AML_VIEW_REASONS;
   private readonly actions = inject(StaffActions);
   protected readonly staff = inject(AmlStaff);
   protected readonly shortId = shortId;
   protected readonly loadError = describeLoadError;
   protected readonly reviews = httpResource<AmlPage<DismissalToReview>>(() =>
-    amlListRequest(DISMISSAL_REVIEWS_URL, pageNumberFrom(this.page())),
+    this.views.list(DISMISSAL_REVIEWS_URL, pageNumberFrom(this.page())),
   );
   protected readonly busy = signal(false);
   protected readonly lastResult = signal<ActionResult | undefined>(undefined);
+
+  constructor() {
+    this.views.startVisit();
+  }
 
   protected async review(item: DismissalToReview, verdict: string, done: string): Promise<void> {
     this.busy.set(true);

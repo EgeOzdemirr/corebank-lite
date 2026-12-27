@@ -434,6 +434,8 @@ pages the person's roles open:
 - **Audit trail** (`AUDIT_READ`, at `/audit-trail`): the audit records newest first, filtered by correlation id or
   event type, each message as audit-service masks it, once a reason is chosen (recorded with every page), and a button
   that verifies the hash chain.
+- The four AML lists below ask for a reason on every visit and take it along to what is opened from them. Every look is
+  in the audit trail (`eventType=AmlViewed`, ADR-0038); an analyst's own open case needs no reason.
 - **Alerts** (`AML_ANALYST`, `AML_SUPERVISOR`): the alert queue. An alert's page shows its rule's version, the facts and
   its transfers with masked parties; an analyst dismisses it, opens a case or proposes a whitelist entry there.
 - **Cases** (`AML_ANALYST`, `AML_SUPERVISOR`): a supervisor's list opens with the closures that wait. A case's page has

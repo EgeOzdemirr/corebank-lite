@@ -85,6 +85,7 @@ One topic per event type, named `banking.<area>.<event>.v<N>`; a breaking change
 | `banking.aml.evidence-key-destroyed.v1` | `AmlEvidenceKeyDestroyed` | account id (of the alert the case was opened with) | P4's own: one of those keys was destroyed at the end of its retention period, with the part, the outcome and the closure that decide when it was due; ITGC-DAT-01 reads it (ADR-0034) |
 | `banking.aml.case-record-deleted.v1` | `AmlCaseRecordDeleted` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: the whole record of a closed case or a dismissed alert was deleted 8 years after the decision; its id and both times, which ITGC-DAT-01 compares with the decision in the audit trail (ADR-0034) |
 | `banking.aml.party-name-refused.v1` | `AmlPartyNameRefused` | account id (of the alert; for a case, of the alert it was opened with) | P4's own: a note was refused because it names a party, which confirms the name to its writer; who, the alert or the case, and when, never the name (ADR-0034) |
+| `banking.aml.viewed.v1` | `AmlViewed` | user id | P4's own: AML staff or an auditor looked at alerts, cases, the whitelist, a risk score or a report draft, or downloaded an evidence pack, with a reason code (`ASSIGNED_CASE` if the case is in their hands); ids only (ADR-0038). For the audit trail only |
 | `banking.itgc.control-run.v1` | `ItgcControlRunCompleted` | control id, such as `ITGC-SOD-01` | P4's own: an IT general control ran; its version, what it judged by, the outcome (`EFFECTIVE`, `NOT_EFFECTIVE`, `SOURCE_UNAVAILABLE` with the reason), the tests without an answer, the audit period and counts, those from before it apart (`findingCountBeforePeriod`), never whom a finding is about (ADR-0033) |
 | `banking.itgc.access-review.v1` | `AccessReviewChanged` | access review id | P4's own: a reviewer opened an access review or decided on one account (`KEEP`, `REMOVE`); ids, the verdict and counts, never the reason, a login or a role (ADR-0033) |
 | `banking.itgc.evidence-pack-generated.v1` | `ItgcEvidencePackGenerated` | evidence pack id | P4's own: somebody had the evidence pack of the audit period made; the period's version and start and the SHA-256 of the pack's manifest, against which `scripts/verify-evidence-pack.sh` checks a copy (ADR-0034) |
@@ -178,7 +179,9 @@ detection uses (ADR-0028; owner decision of 2026-12-17: rights come with the cha
 - Write on `banking.aml.alert-triage.v1`, `banking.aml.cases.v1` and `banking.aml.personal-data-revealed.v1`, where
   its outbox records what is decided about alerts and cases and who opened their personal data (ADR-0032). Write on
   `banking.aml.party-name-refused.v1` for the notes refused for naming a party (ADR-0034). ITGC-APP-02 tests second
-  approvers on the cases topic.
+  approvers on the cases topic;
+- Write on `banking.aml.viewed.v1`, where its outbox records who looked at what, and why (ADR-0038). Only audit-service
+  reads it.
 
 Its party hold (ADR-0030) reads `banking.transfers.posted.v1` as well, in the group `corebank.aml-monitor.party-hold`;
 the topic and the prefix are granted above, so it needs no grant of its own. It holds every transfer's IBANs and
@@ -236,7 +239,10 @@ whose notes `AUDIT_READ` may open too. Alerts, their dismissal and its review, a
 `/api/v1/aml/dismissal-reviews` and `/api/v1/aml/cases` (ADR-0032), for the two AML roles only, except that `AUDIT_READ`
 may open notes, for the reason `AUDIT_SAMPLING` only; every other role gets 403, and so does every token without a login session, which is what a service account gets
 (ADR-0033). aml-monitor has no service account: it calls no other
-service with a token.
+service with a token. Every `GET` needs `reason` (`CASEWORK`, `DECISION_REVIEW` or `INVESTIGATION`; for `AUDIT_READ`,
+which may only download evidence packs, `AUDIT_SAMPLING`) and answers 400 `VIEW_REASON_REQUIRED` without one. The analyst a
+case is assigned to needs none for that case, its alerts, its report draft and the customer's undecided alerts until it
+is closed (ADR-0038).
 
 The ITGC API of `itgc-controls` is routed under `/api/v1/itgc/**` and checks tokens that name `itgc-controls` in their
 audience (the command-line client's and the panel's do). So far it serves, for `ITGC_REVIEWER` and `AUDIT_READ`:

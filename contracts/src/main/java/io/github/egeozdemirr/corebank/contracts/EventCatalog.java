@@ -63,6 +63,8 @@ public enum EventCatalog {
             "aml/aml-case-record-deleted.v1.json"),
     AML_PARTY_NAME_REFUSED_V1("AmlPartyNameRefused", 1, "banking.aml.party-name-refused.v1",
             "aml/aml-party-name-refused.v1.json"),
+    /** Keyed by whoever looked, like {@link #ACCOUNT_VIEWED_V1} (ADR-0038). */
+    AML_VIEWED_V1("AmlViewed", 1, "banking.aml.viewed.v1", "aml/aml-viewed.v1.json"),
     /** Keyed by the control, so that one control's results stay in order (ADR-0033). */
     ITGC_CONTROL_RUN_COMPLETED_V1("ItgcControlRunCompleted", 1, "banking.itgc.control-run.v1",
             "itgc/itgc-control-run-completed.v1.json"),
