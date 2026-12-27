@@ -21,6 +21,8 @@ import io.github.egeozdemirr.corebank.transfer.support.RecordingActorContext;
 import io.github.egeozdemirr.corebank.transfer.support.ScriptedPostingGateway;
 import io.github.egeozdemirr.corebank.transfer.support.TestTransfers;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 /** The application services wired to in-memory fakes, with one source and one target account. */
 final class TransferServicesFixture {
@@ -43,7 +45,10 @@ final class TransferServicesFixture {
     final ApproveTransferService approveService =
             new ApproveTransferService(recorder, postingStep, ISTANBUL, clock);
     final RejectTransferService rejectService = new RejectTransferService(recorder, ISTANBUL, clock);
-    final TransferQueryService queryService = new TransferQueryService(store, store);
+    /** Who looked at what, as it would be published (ADR-0037). */
+    final List<TransferView> views = new ArrayList<>();
+    final ViewRecorder viewRecorder = new ViewRecorder(views::add, clock);
+    final TransferQueryService queryService = new TransferQueryService(store, store, viewRecorder);
     final PostingRecoveryPolicy recoveryPolicy = new PostingRecoveryPolicy(RECOVERY_GRACE, 50, 3,
             new RecoveryBackoff(Duration.ofMinutes(1), 2, Duration.ofHours(1)));
     final RecoverUnknownPostingsService recoveryService = new RecoverUnknownPostingsService(store,

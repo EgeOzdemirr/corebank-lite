@@ -10,6 +10,7 @@ import { ActionNotice } from '../shared/action-notice';
 import { describeLoadError, pageNumberFrom, restartListWith } from '../shared/list-page';
 import { MoneyPipe } from '../shared/money.pipe';
 import { Pager } from '../shared/pager';
+import { ViewReason, ViewReasonChoice } from '../shared/view-reason';
 import { TransferDecisions } from './transfer-decisions';
 import {
   Transfer,
@@ -19,10 +20,13 @@ import {
   transferStatusFrom,
 } from './transfer';
 
-/** Every customer's transfers, newest first, optionally of one status, for the reviewers (checkers, reversers). */
+/**
+ * Every customer's transfers, newest first, optionally of one status, for the reviewers (checkers, reversers). Nothing is
+ * listed before a reason is chosen; transfer-service records every page with it (ADR-0037).
+ */
 @Component({
   selector: 'panel-transfers-page',
-  imports: [ActionNotice, DatePipe, MoneyPipe, Pager, ReversalRequestButton],
+  imports: [ActionNotice, DatePipe, MoneyPipe, Pager, ReversalRequestButton, ViewReasonChoice],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Transfers</h1>
@@ -35,6 +39,7 @@ import {
         }
       </select>
     </label>
+    <panel-view-reason label="List the transfers" [(reason)]="reason" />
     <panel-action-notice [result]="lastResult()" />
     @if (transfers.error(); as error) {
       <p role="alert">{{ loadError(error) }}</p>
@@ -94,7 +99,7 @@ import {
         </div>
       }
       <panel-pager [page]="list.page" [size]="list.size" [total]="list.totalTransfers" />
-    } @else {
+    } @else if (reason()) {
       <p>Loading…</p>
     }
   `,
@@ -112,9 +117,13 @@ export class TransfersPage {
   protected readonly statuses = TRANSFER_STATUSES;
   protected readonly statusFilter = computed(() => transferStatusFrom(this.status()));
   private readonly pageNumber = computed(() => pageNumberFrom(this.page()));
-  protected readonly transfers = httpResource<TransferPage>(() =>
-    transferPageRequest(this.pageNumber(), this.statusFilter()),
-  );
+  protected readonly reason = signal<ViewReason | undefined>(undefined);
+  protected readonly transfers = httpResource<TransferPage>(() => {
+    const reason = this.reason();
+    return reason === undefined
+      ? undefined
+      : transferPageRequest(this.pageNumber(), this.statusFilter(), reason);
+  });
   protected readonly loadError = describeLoadError;
   protected readonly canRequestReversal = computed(() =>
     this.session.roles().includes('TRANSFER_REVERSE'),

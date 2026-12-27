@@ -302,14 +302,16 @@ curl -s -X POST localhost:8083/api/v1/transfers/<transferId>/approval \
 ```
 
 `GET /api/v1/transfers/{id}` answers the maker and users with `TRANSFER_APPROVE` or `TRANSFER_REVERSE`; anyone else
-gets 404.
+gets 404. Whoever has one of these roles says why, here and in the lists below, with the same `reason` codes as for
+accounts, and every look is in the audit trail (`eventType=TransferViewed`, ADR-0037). Looking at the approval queue is
+`TRANSACTION_REVIEW`.
 
 `GET /api/v1/transfers` lists transfers newest first, optionally of one `status` (`?status=PENDING_APPROVAL` is the
 approval queue), one page at a time (`page` from 0, `size` 1-100, default 20; the answer carries `totalTransfers`).
 Users with `TRANSFER_APPROVE` or `TRANSFER_REVERSE` see every transfer; anyone else sees only the transfers they made:
 
 ```bash
-curl -s "localhost:8083/api/v1/transfers?status=PENDING_APPROVAL&size=50" -H "Authorization: Bearer $(token checker1)"
+curl -s "localhost:8083/api/v1/transfers?status=PENDING_APPROVAL&size=50&reason=TRANSACTION_REVIEW" -H "Authorization: Bearer $(token checker1)"
 ```
 
 A posted transfer can be reversed within 30 days, always with maker-checker (ADR-0016): `reverser1` asks with a fixed

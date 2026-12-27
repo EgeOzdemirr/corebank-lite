@@ -8,12 +8,15 @@ import io.github.egeozdemirr.corebank.transfer.application.RejectTransferService
 import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import io.github.egeozdemirr.corebank.transfer.application.TransferDecisionCommand;
 import io.github.egeozdemirr.corebank.transfer.application.TransferQueryService;
+import io.github.egeozdemirr.corebank.transfer.application.Viewer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.Transfer;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferId;
 import io.github.egeozdemirr.corebank.transfer.domain.transfer.TransferStatus;
+import io.github.egeozdemirr.corebank.transfer.domain.viewing.ViewReason;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -143,22 +146,26 @@ public class TransferController {
     @Operation(summary = "List transfers, newest first: every transfer for a reviewer (TRANSFER_APPROVE or "
             + "TRANSFER_REVERSE), only one's own for anyone else; status=PENDING_APPROVAL is the approval queue")
     @ApiResponse(responseCode = "400", description = "Unknown status, or page or size out of range")
+    @Parameter(name = ViewerResolver.REASON, in = ParameterIn.QUERY, description = ViewerResolver.REASON_DESCRIPTION,
+            schema = @Schema(implementation = ViewReason.class))
     public TransferPageResponse listTransfers(
-            @AuthenticationPrincipal Requester requester,
+            @Parameter(hidden = true) Viewer viewer,
             @Parameter(description = "Only transfers in this status") @RequestParam(required = false)
             TransferStatus status,
             @Parameter(description = PAGE_DESCRIPTION) @RequestParam(defaultValue = "0") @PositiveOrZero int page,
             @Parameter(description = SIZE_DESCRIPTION) @RequestParam(defaultValue = DEFAULT_PAGE_SIZE)
             @Min(1) @Max(MAX_PAGE_SIZE) int size) {
         return TransferPageResponse.from(
-                transferQueryService.listTransfers(Optional.ofNullable(status), new PageQuery(page, size), requester));
+                transferQueryService.listTransfers(Optional.ofNullable(status), new PageQuery(page, size), viewer));
     }
 
     @GetMapping("/{transferId}")
     @Operation(summary = "Get a transfer: its maker, or a reviewer (TRANSFER_APPROVE or TRANSFER_REVERSE)")
     @ApiResponse(responseCode = NOT_FOUND, description = "Unknown, or not visible to the requester")
-    public TransferResponse getTransfer(@AuthenticationPrincipal Requester requester, @PathVariable UUID transferId) {
-        return TransferResponse.from(transferQueryService.getTransfer(new TransferId(transferId), requester));
+    @Parameter(name = ViewerResolver.REASON, in = ParameterIn.QUERY, description = ViewerResolver.REASON_DESCRIPTION,
+            schema = @Schema(implementation = ViewReason.class))
+    public TransferResponse getTransfer(@Parameter(hidden = true) Viewer viewer, @PathVariable UUID transferId) {
+        return TransferResponse.from(transferQueryService.getTransfer(new TransferId(transferId), viewer));
     }
 
     private static TransferDecisionCommand decision(UUID transferId, Requester requester) {

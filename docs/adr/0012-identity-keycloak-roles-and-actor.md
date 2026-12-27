@@ -57,12 +57,12 @@ check fails closed. Ownership is checked before the account's state, and before 
 | `GET /api/v1/accounts` (list) | any authenticated user; `ACCOUNT_ADMIN` sees every account, with a reason and on record (ADR-0037), a customer their own, anyone else an empty page |
 | `POST /api/v1/transfers` | `TRANSFER_CREATE`, a `customer_id`, and ownership of the source account (403 otherwise; nothing is recorded) |
 | `POST /api/v1/transfers/{id}/approval`, `/rejection` | `TRANSFER_APPROVE`, not the maker |
-| `GET /api/v1/transfers/{id}` | the maker, `TRANSFER_APPROVE` or `TRANSFER_REVERSE` |
-| `GET /api/v1/transfers` (list) | any authenticated user; `TRANSFER_APPROVE` or `TRANSFER_REVERSE` see every transfer, anyone else only the transfers they made |
+| `GET /api/v1/transfers/{id}` | the maker; `TRANSFER_APPROVE` or `TRANSFER_REVERSE`, with a reason and on record (ADR-0037) |
+| `GET /api/v1/transfers` (list) | any authenticated user; `TRANSFER_APPROVE` or `TRANSFER_REVERSE` see every transfer, with a reason and on record (ADR-0037), anyone else only the transfers they made |
 | `POST /api/v1/transfers/{id}/reversals` | `TRANSFER_REVERSE` |
 | `POST /api/v1/transfers/{id}/reversals/{reversalId}/approval`, `/rejection` | `TRANSFER_APPROVE`, neither the reversal's requester nor the transfer's checker (ADR-0016) |
-| `GET /api/v1/transfers/{id}/reversals/{reversalId}` | `TRANSFER_APPROVE` or `TRANSFER_REVERSE`; 404 for everyone else, the customer included (ADR-0016) |
-| `GET /api/v1/reversals` (the reversal queue) | `TRANSFER_APPROVE` or `TRANSFER_REVERSE` (ADR-0016) |
+| `GET /api/v1/transfers/{id}/reversals/{reversalId}` | `TRANSFER_APPROVE` or `TRANSFER_REVERSE`, with a reason and on record (ADR-0037); 404 for everyone else, the customer included (ADR-0016) |
+| `GET /api/v1/reversals` (the reversal queue) | `TRANSFER_APPROVE` or `TRANSFER_REVERSE` (ADR-0016), with a reason and on record (ADR-0037) |
 | `GET /audit/verify` | `AUDIT_READ` |
 | `GET /audit/records` | `AUDIT_READ`; messages masked, every read recorded with its reason (ADR-0021) |
 | gRPC `corebank.ledger.v1.LedgerService/*` | `LEDGER_POSTING` |

@@ -38,6 +38,7 @@ describe('ApprovalsPage', () => {
   function expectQueueRead(): void {
     const request = http.expectOne((sent) => sent.url === '/api/v1/transfers');
     expect(request.request.params.get('status')).toBe('PENDING_APPROVAL');
+    expect(request.request.params.get('reason')).toBe('TRANSACTION_REVIEW');
     request.flush(QUEUE([PENDING]));
   }
 
@@ -61,6 +62,10 @@ describe('ApprovalsPage', () => {
   });
 
   afterEach(() => http.verify());
+
+  it('says that the view is recorded, and for which reason', () => {
+    expect(page.textContent).toContain('Viewed for TRANSACTION_REVIEW; every page is recorded');
+  });
 
   it('lists only the transfers that wait for approval, with the maker', () => {
     expect(page.querySelector('tbody tr')?.textContent).toContain('maker-subject');

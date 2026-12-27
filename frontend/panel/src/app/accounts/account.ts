@@ -1,17 +1,9 @@
 import { HttpResourceRequest } from '@angular/common/http';
 import { Money } from '../shared/money';
 import { PAGE_SIZE } from '../shared/list-page';
+import { ViewReason } from '../shared/view-reason';
 
 export const ACCOUNTS_URL = '/api/v1/accounts';
-
-/** As account-service's ViewReason: why staff look at accounts, recorded with every page (ADR-0037). */
-export const VIEW_REASONS = [
-  'CUSTOMER_REQUEST',
-  'TRANSACTION_REVIEW',
-  'COMPLAINT',
-  'INVESTIGATION',
-] as const;
-export type ViewReason = (typeof VIEW_REASONS)[number];
 
 /** As account-service's AccountResponse; never a TCKN. customerId is null for the bank's own funding accounts. */
 export interface Account {

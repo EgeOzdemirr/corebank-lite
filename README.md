@@ -43,14 +43,16 @@ which waits for a checker (`PENDING_APPROVAL`); Mehmet sends 300.00 TRY back (`P
 correlation id starting with the run's `demo-<time>` prefix, printed first. Each run opens new accounts, so running it
 again adds another set.
 
-**2. Approve the large transfer (maker-checker).** Open the panel at <http://localhost:4200> and sign in as
-`checker1` with the demo password. **Approvals** lists the 60000.00 transfer; approve it, confirm, and it is `POSTED`.
-The maker can never approve their own transfer, and a customer cannot sign in to the panel at all.
+**2. Approve the large transfer (maker-checker).** Open the panel at <http://localhost:4200> and sign in as `checker1`
+with the demo password. **Approvals** lists the 60000.00 transfer; approve it, confirm, and it is `POSTED`. Every look
+of staff at transfers is recorded in the audit trail with a reason (ADR-0037); on this page it is always a transaction
+review. The maker can never approve their own transfer, and a customer cannot sign in to the panel at all.
 
-**3. Reverse a transfer (maker-checker again, ADR-0016).** Sign out, sign in as `reverser1`, open **Transfers**,
-filter by `POSTED`, and request the reversal of the 750.00 transfer with the reason `DUPLICATE_TRANSFER`. Sign in as
-`checker2`: **Reversals** shows the pending request; approve it. The reversal is `POSTED` and the transfer `REVERSED`:
-a new posting moves the money back, and the ledger keeps both (ADR-0002).
+**3. Reverse a transfer (maker-checker again, ADR-0016).** Sign out, sign in as `reverser1`, open **Transfers**, choose
+a reason for looking at them, filter by `POSTED`, and request the reversal of the 750.00 transfer with the reason
+`DUPLICATE_TRANSFER`. Sign in as `checker2`: **Reversals** asks for a reason too and shows the pending request; approve
+it. The reversal is `POSTED` and the transfer `REVERSED`: a new posting moves the money back, and the ledger keeps both
+(ADR-0002).
 
 **4. See the balances.** As `accountadmin1`, open **Accounts** and choose a reason, which is recorded in the audit trail
 with every page you open (ADR-0037). It shows every account with its balance, Zeynep's and Mehmet's after the four
@@ -215,7 +217,7 @@ flowchart LR
 | `libs/security` | done | Access tokens of the servlet services: token rules and decoder, realm roles, 401/403 problem details, management chain, service account token for internal gRPC (ADR-0012, ADR-0013) |
 | `libs/outbox` | done | The transactional outbox writer and its relay to Kafka, in order per partition key, with cleanup and backlog metric (ADR-0007), shared by the services that publish events (ADR-0001) |
 | `services/account-service` | done | Account opening, double-entry ledger, balances, transactional outbox and its relay to Kafka, internal gRPC posting API, staff's looks at accounts to the audit trail (ADR-0037) |
-| `services/transfer-service` | done | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry, recovery of unknown posting outcomes, reversals with maker-checker |
+| `services/transfer-service` | done | Transfers, state machine, maker-checker, limits, idempotency keys, posting via gRPC, outbox relay to Kafka, daily approval expiry, recovery of unknown posting outcomes, reversals with maker-checker, staff's looks at transfers and reversals to the audit trail (ADR-0037) |
 | `services/customer-service` | skeleton | Customers, KYC status, synthetic TCKN validation; not deployed, left out of P1 ([P4 handover](docs/p4-handover.md)) |
 | `services/gateway` | done | Single entry point: routing, rate limits per client address and per user in Redis, token check, refused requests to the audit trail (ADR-0036) |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
@@ -697,7 +699,7 @@ article asks for, the sources with their gazette numbers and the requirements kn
 | ITGC-APP-02, closed AML cases | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Covers closures of cases, not dismissed alerts |
 | ITGC-DAT-01, deleted when due and not before | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Covers the monitoring's decision records only. Personal data law (KVKK) is not mapped: its text was not read for this table |
 | Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | A transfer up to the approval threshold needs no second person |
-| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. Logins, refused logins and changes of rights (ADR-0035), requests refused with 401 or 403 (ADR-0036) and what staff look at in account-service (ADR-0037) are among them. **13(3) is still not met for one kind of access:** what staff look at in transfer-service, and what it refuses with a 404. **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
+| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. Logins, refused logins and changes of rights (ADR-0035), requests refused with 401 or 403 (ADR-0036) and what staff look at in account-service and transfer-service (ADR-0037) are among them. **13(3) is still not met for two kinds of access:** what AML staff look at in aml-monitor (opening parties and notes in full is recorded), and the runs of the reconciliation. **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
 | Field encryption | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Keys have no set lifetime and sit in `.env`, not in a KMS or HSM; Kafka stores its events unencrypted, and HTTP, PostgreSQL and Redis connections between the containers have no TLS |
 | AML rules R01-R04 and R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | Nothing is reported to MASAK: a report draft is simulated, and nothing watches the ten business days of 28(2). No country risk, 15(3)(b) |
 | Sanctions screening (R05) and its whitelist | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | The lists are synthetic and nothing is frozen. No article on a whitelist of false matches was found |

@@ -13,8 +13,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import io.github.egeozdemirr.corebank.transfer.application.PageQuery;
 import io.github.egeozdemirr.corebank.transfer.application.PageResult;
-import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import io.github.egeozdemirr.corebank.transfer.application.ReversalQueryService;
+import io.github.egeozdemirr.corebank.transfer.application.Viewer;
 import io.github.egeozdemirr.corebank.transfer.domain.policy.ReversalWindow;
 import io.github.egeozdemirr.corebank.transfer.domain.reversal.ReversalId;
 import io.github.egeozdemirr.corebank.transfer.domain.reversal.ReversalReason;
@@ -40,8 +40,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /** The reviewers' list of reversals (ADR-0016): HTTP translation and the production access rules. */
 @WebMvcTest(ReversalQueueController.class)
@@ -70,10 +70,10 @@ class ReversalQueueControllerTest {
                 .isEqualTo(reversal.id().value().toString());
         assertThat(result).bodyJson().extractingPath("$.reversals[0].reasonCode").isEqualTo("DUPLICATE_TRANSFER");
         assertThat(result).bodyJson().extractingPath("$.totalReversals").isEqualTo(1);
-        ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
+        ArgumentCaptor<Viewer> viewer = ArgumentCaptor.forClass(Viewer.class);
         verify(reversalQueryService).listReversals(eq(Optional.of(ReversalStatus.PENDING_APPROVAL)),
-                eq(new PageQuery(0, 10)), requester.capture());
-        assertThat(requester.getValue().reviewer()).isTrue();
+                eq(new PageQuery(0, 10)), viewer.capture());
+        assertThat(viewer.getValue().requester().reviewer()).isTrue();
     }
 
     @Test
@@ -107,8 +107,20 @@ class ReversalQueueControllerTest {
         verifyNoInteractions(reversalQueryService);
     }
 
+    /** ADR-0037: a reviewer says why before they see anything. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "?reason=", "?reason=curiosity"})
+    void withoutAReasonOfTheList_isBadRequestAndNothingIsRead(String query) {
+        assertThat(mvc.get().uri(QUEUE + query)
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.checker(CHECKER.value()))).exchange())
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("INVALID_REQUEST");
+        verifyNoInteractions(reversalQueryService);
+    }
+
     private MvcTestResult list(String token, String query) {
-        return mvc.get().uri(QUEUE + query).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
+        return mvc.get().uri(QUEUE + query).param("reason", "TRANSACTION_REVIEW")
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
     }
 
     private static TransferReversal pendingReversal() {

@@ -16,10 +16,10 @@ import io.github.egeozdemirr.corebank.transfer.application.ApproveReversalServic
 import io.github.egeozdemirr.corebank.transfer.application.RejectReversalService;
 import io.github.egeozdemirr.corebank.transfer.application.RequestReversalCommand;
 import io.github.egeozdemirr.corebank.transfer.application.RequestReversalService;
-import io.github.egeozdemirr.corebank.transfer.application.Requester;
 import io.github.egeozdemirr.corebank.transfer.application.ReversalDecisionCommand;
 import io.github.egeozdemirr.corebank.transfer.application.ReversalIdempotencyKeyAlreadyUsedException;
 import io.github.egeozdemirr.corebank.transfer.application.ReversalQueryService;
+import io.github.egeozdemirr.corebank.transfer.application.Viewer;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.DomainException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.ReversalAlreadyActiveException;
 import io.github.egeozdemirr.corebank.transfer.domain.exception.ReversalNotFoundException;
@@ -227,9 +227,9 @@ class ReversalControllerTest {
 
         assertThat(get(reversal, TestTokens.checker(CHECKER.value()))).hasStatus(HttpStatus.OK)
                 .bodyJson().extractingPath("$.requesterUserId").isEqualTo(REVERSER.value());
-        ArgumentCaptor<Requester> requester = ArgumentCaptor.forClass(Requester.class);
-        verify(reversalQueryService).getReversal(eq(reversal.transferId()), eq(reversal.id()), requester.capture());
-        assertThat(requester.getValue().reviewer()).isTrue();
+        ArgumentCaptor<Viewer> viewer = ArgumentCaptor.forClass(Viewer.class);
+        verify(reversalQueryService).getReversal(eq(reversal.transferId()), eq(reversal.id()), viewer.capture());
+        assertThat(viewer.getValue().requester().reviewer()).isTrue();
     }
 
     /** A customer passes the HTTP rule but gets the answer for an unknown reversal from the use case (ADR-0016). */
@@ -258,6 +258,7 @@ class ReversalControllerTest {
 
     private MvcTestResult get(TransferReversal reversal, String token) {
         return mvc.get().uri(REVERSALS + "/{reversalId}", reversal.transferId().value(), reversal.id().value())
+                .param("reason", "TRANSACTION_REVIEW")
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
     }
 

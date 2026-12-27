@@ -42,9 +42,10 @@ CI runs all of them in the job "Panel (Angular)".
 - `src/app/auth/`: the staff roles, the signed-in session and the route guard `requireAnyRole`.
 - `src/app/navigation.ts`: the pages and the roles that open them; the menu and the routes both use it.
 - `src/app/accounts/`, `src/app/transfers/`: the lists, each with the shape of its service's response. They load
-  with `httpResource` and keep the page and filter in the address bar. The accounts are listed only after a reason is
-  chosen, which is recorded with every page (ADR-0037).
-- `src/app/approvals/`, `src/app/reversals/`: the checkers' queue and the reversal queue.
+  with `httpResource` and keep the page and filter in the address bar. Accounts, transfers and reversals are listed only
+  after a reason is chosen (`src/app/shared/view-reason.ts`), which is recorded with every page (ADR-0037).
+- `src/app/approvals/`, `src/app/reversals/`: the checkers' queue and the reversal queue. The checkers' queue does not
+  ask: its reason is always `TRANSACTION_REVIEW`.
 - `src/app/audit/`: the audit trail and the chain verification. Its page path is `/audit-trail`, because `/audit/`
   belongs to the gateway; a test checks every page path against the gateway paths and `proxy.conf.json`.
 - `src/app/aml/`: alerts, cases, dismissal reviews, the sanctions whitelist and a customer's risk score (ADR-0032).

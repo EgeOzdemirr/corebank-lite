@@ -238,6 +238,7 @@ services:
         banking.transfers.reversal-approved.v1
         banking.transfers.reversal-rejected.v1
         banking.transfers.reversed.v1
+        banking.transfers.viewed.v1
         banking.consents.granted.v1
         banking.consents.closed.v1
         banking.consents.account-information-read.v1

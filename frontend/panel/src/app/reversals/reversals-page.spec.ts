@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { FakeKeycloak } from '../auth/testing/fake-keycloak';
+import { chooseViewReason } from '../shared/testing/choose-view-reason';
 import { Reversal, ReversalPage } from './reversal';
 import { ReversalsPage } from './reversals-page';
 
@@ -49,7 +50,9 @@ async function open(roles: string[], status?: string) {
   const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(ReversalsPage);
   fixture.componentRef.setInput('status', status);
-  TestBed.tick();
+  await fixture.whenStable();
+  http.expectNone((sent) => sent.url === '/api/v1/reversals');
+  await chooseViewReason(fixture, 'TRANSACTION_REVIEW');
   const request = http.expectOne((sent) => sent.url === '/api/v1/reversals');
   request.flush(LIST);
   await fixture.whenStable();
@@ -61,6 +64,7 @@ describe('ReversalsPage', () => {
     const { request, http } = await open(['TRANSFER_REVERSE'], 'PENDING_APPROVAL');
 
     expect(request.request.params.get('status')).toBe('PENDING_APPROVAL');
+    expect(request.request.params.get('reason')).toBe('TRANSACTION_REVIEW');
     http.verify();
   });
 

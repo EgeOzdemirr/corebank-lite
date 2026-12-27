@@ -53,7 +53,7 @@ public final class CorebankClient {
     private static final String REVERSALS = "/reversals";
     private static final String TRANSFER_LIST = "/api/v1/transfers?size=100";
     private static final String ACCOUNT_LIST = "/api/v1/accounts?size=100";
-    /** Why accountadmin1 looks at accounts, unless a test says otherwise (ADR-0037). */
+    /** Why staff look at accounts, transfers and reversals, unless a test says otherwise (ADR-0037). */
     private static final String VIEW_REASON = "INVESTIGATION";
     private static final String RECONCILIATION_RUNS = "/ops/reconciliation-runs";
     /** The staff queue of reversals across all transfers (ADR-0016). */
@@ -273,7 +273,18 @@ public final class CorebankClient {
 
     /** Read by checker1, who as a reviewer sees every transfer. */
     public Response transfer(String transferId) {
+        return get(CorebankEnvironment.TRANSFER_SERVICE, TRANSFERS + transferId + "?reason=" + VIEW_REASON,
+                bearer(CHECKER));
+    }
+
+    public Response transferWithoutReason(String transferId) {
         return get(CorebankEnvironment.TRANSFER_SERVICE, TRANSFERS + transferId, bearer(CHECKER));
+    }
+
+    /** What waits for approval, as checker1 sees it. */
+    public Response approvalQueue() {
+        return get(CorebankEnvironment.TRANSFER_SERVICE,
+                TRANSFER_LIST + "&status=PENDING_APPROVAL&reason=TRANSACTION_REVIEW", bearer(CHECKER));
     }
 
     /** Read by customer1, who made it. */
@@ -328,7 +339,8 @@ public final class CorebankClient {
 
     /** Read by checker2, a reviewer. */
     public Response reversal(String transferId, String reversalId) {
-        return get(CorebankEnvironment.TRANSFER_SERVICE, reversalPath(transferId, reversalId),
+        return get(CorebankEnvironment.TRANSFER_SERVICE,
+                reversalPath(transferId, reversalId) + "?reason=" + VIEW_REASON,
                 bearer(REVERSAL_CHECKER));
     }
 
@@ -349,7 +361,8 @@ public final class CorebankClient {
 
     /** The newest reversals (up to 100) in a status, as checker2 reviews them. */
     public Response reversalQueue(String status) {
-        return get(CorebankEnvironment.TRANSFER_SERVICE, REVERSAL_QUEUE + "&status=" + status,
+        return get(CorebankEnvironment.TRANSFER_SERVICE,
+                REVERSAL_QUEUE + "&status=" + status + "&reason=" + VIEW_REASON,
                 bearer(REVERSAL_CHECKER));
     }
 

@@ -1,6 +1,7 @@
 import { HttpResourceRequest } from '@angular/common/http';
 import { Money } from '../shared/money';
 import { PAGE_SIZE } from '../shared/list-page';
+import { ViewReason } from '../shared/view-reason';
 
 export const TRANSFERS_URL = '/api/v1/transfers';
 
@@ -55,8 +56,9 @@ export function transferStatusFrom(raw: string | undefined): TransferStatus | un
 export function transferPageRequest(
   page: number,
   status: TransferStatus | undefined,
+  reason: ViewReason,
 ): HttpResourceRequest {
-  const params: Record<string, string | number> = { page, size: PAGE_SIZE };
+  const params: Record<string, string | number> = { page, size: PAGE_SIZE, reason };
   if (status !== undefined) {
     params['status'] = status;
   }
