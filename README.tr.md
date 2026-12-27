@@ -568,8 +568,8 @@ gizlenmez (ADR-0001, 2026-12-08 eki). Analiz `SONAR_TOKEN` depo gizli bilgisini 
 CI'da yalnız "Resolve dependencies" işi Maven Central'dan indirir, o da yalnız bir pom değiştiğinde; derleme ve uçtan
 uca işler Maven'ı önbelleğinden çevrimdışı çalıştırır, böylece Maven Central'ın hız sınırına takılmazlar (ADR-0017).
 
-**Uçtan uca testler** (`e2e-tests`, yalnız `-Pe2e` ile; CI onları iki paralel işte çalıştırır, işlem izlemeninkileri
-kendi işinde) her servisin imajını jar'ından ve `Dockerfile`'ından derler (Temurin 21 JRE, root olmayan UID 10001,
+**Uçtan uca testler** (`e2e-tests`, yalnız `-Pe2e` ile; CI onları üç paralel işte çalıştırır; işlem izlemeninkiler ve
+erişim haklarıyla BT kontrollerininkiler birer ayrı iştedir) her servisin imajını jar'ından ve `Dockerfile`'ından derler (Temurin 21 JRE, root olmayan UID 10001,
 OpenShift uyumlu) ve bütün sistemi PostgreSQL, Redis, Kafka, Keycloak ve Jaeger ile çalıştırır. Her istek, bir
 istemcininki gibi, varsayılan limitleriyle gateway'den geçer; yalnız istek sınırı testi küçük kovalı ikinci bir
 gateway kullanır. Tarayıcı testleri ayrıca panelin imajını derler ve Playwright'ı çalıştırır (`e2e-tests/browser`,
@@ -578,6 +578,7 @@ imaj `mcr.microsoft.com/playwright`; sürümü `package.json`'daki `@playwright/
 ```bash
 ./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests   # servislerin kendi testlerini atlar, uçtan uca olanları değil
 ./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests -Dgroups=aml   # yalnız işlem izlemenin testleri
+./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests -Dgroups=controls   # yalnız erişim hakları ve BT kontrolleri
 ```
 
 - Sonuçlanan bir havale: tek bir geçerli denetim zincirinde beş olay, üç bildirim, taşınmış bakiyeler.

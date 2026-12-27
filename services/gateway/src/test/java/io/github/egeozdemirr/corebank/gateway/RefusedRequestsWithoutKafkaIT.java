@@ -33,6 +33,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @ExtendWith(OutputCaptureExtension.class)
 class RefusedRequestsWithoutKafkaIT {
 
+    private static final String FAILED_SENDS = "corebank.gateway.refusals.failed.sends";
+    private static final String LOST = "corebank.gateway.refusals.lost";
     private static final int REFUSALS = 50;
     /** Less than one blocked send (max.block.ms) for all of them together. */
     private static final Duration UNHINDERED = Duration.ofSeconds(1);
@@ -43,13 +45,16 @@ class RefusedRequestsWithoutKafkaIT {
     @Autowired
     private MeterRegistry meters;
 
+    /** Other test classes share this gateway, and what they had refused is counted too: only the difference is ours. */
     @Test
     void refusalsAndOtherRequestsAreAnsweredAtOnce(CapturedOutput output) {
+        long failedBefore = count(FAILED_SENDS);
+        long lostBefore = count(LOST);
         String user = UUID.randomUUID().toString();
         String bearer = TestTokens.bearer(TestTokens.validFor(user));
         client.get().uri("/ops/jobs").header(HttpHeaders.AUTHORIZATION, bearer).exchange()
                 .expectStatus().isForbidden();
-        await().untilAsserted(() -> assertThat(count("corebank.gateway.refusals.failed.sends")).isPositive());
+        await().untilAsserted(() -> assertThat(count(FAILED_SENDS)).isGreaterThan(failedBefore));
 
         long started = System.nanoTime();
         IntStream.range(0, REFUSALS).forEach(request -> client.get().uri("/ops/jobs")
@@ -58,7 +63,7 @@ class RefusedRequestsWithoutKafkaIT {
                 .expectStatus().isOk();
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(UNHINDERED);
-        assertThat(count("corebank.gateway.refusals.lost")).isZero();
+        assertThat(count(LOST)).isEqualTo(lostBefore);
         assertThat(output.getAll()).contains("A refused request is not recorded yet and is sent again: errorType=")
                 .doesNotContain(user);
     }

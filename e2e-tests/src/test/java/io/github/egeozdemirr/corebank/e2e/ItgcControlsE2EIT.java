@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -30,6 +31,7 @@ import tools.jackson.databind.JsonNode;
  * Keycloak and through the gateway, and every attempt to change something with the same token is refused. Its right to
  * Kafka is in {@link KafkaAccessControlE2EIT}, its database in {@link DatabaseIsolationE2EIT}.
  */
+@Tag("controls")
 class ItgcControlsE2EIT {
 
     private static final String REVIEWER = "itgcreviewer1";

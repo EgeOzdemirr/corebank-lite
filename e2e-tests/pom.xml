@@ -189,7 +189,8 @@
                 <configuration>
                     <skipTests>${skipE2ETests}</skipTests>
                     <!-- A hung run (a deadlock, a container that never starts) fails after 15 minutes instead of
-                         blocking until the CI job's limit; all tests together take about 11 minutes there. -->
+                         blocking until the CI job's limit. That is for the tests of one CI job; all of them in one run
+                         may take longer. -->
                     <forkedProcessTimeoutInSeconds>900</forkedProcessTimeoutInSeconds>
                     <systemPropertyVariables>
                         <corebank.repository.dir>${maven.multiModuleProjectDirectory}</corebank.repository.dir>

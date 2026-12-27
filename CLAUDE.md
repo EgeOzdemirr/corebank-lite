@@ -334,9 +334,11 @@ infrastructure (implements application ports)
 - Architecture: `ArchitectureTest` (ArchUnit) guards the layer rules.
 - End-to-end: `e2e-tests` (`*E2EIT`) runs the services as containers built from their jars and `Dockerfile`s; only
   with `-Pe2e` (`./mvnw -Pe2e -pl e2e-tests -am verify -DskipTests`; `-DskipTests` skips the services' tests, only
-  `-DskipE2ETests` skips the end-to-end tests) and in two CI jobs with a 20-minute limit
-  each: "End-to-end tests (transaction monitoring)" runs the classes tagged `@Tag("aml")`, "End-to-end tests" all
-  others; tag every new AML class. The panel's browser tests are Playwright in `e2e-tests/browser`, run by
+  `-DskipE2ETests` skips the end-to-end tests) and in three CI jobs with a 20-minute limit
+  each (and 15 minutes for the tests in them): "End-to-end tests (transaction monitoring)" runs the classes tagged
+  `@Tag("aml")`, "End-to-end tests (access and IT controls)" those tagged `@Tag("controls")` (Kafka's access rights,
+  itgc-controls), "End-to-end tests" all others; tag every new class of the two. `EndToEndJobsTest` checks that every
+  class runs in exactly one job. The panel's browser tests are Playwright in `e2e-tests/browser`, run by
   `PanelBrowserE2EIT`, `AmlCaseBrowserE2EIT`,
   `ItgcReportBrowserE2EIT` and `AccessReviewBrowserE2EIT` in the Playwright image; keep that image's version equal to
   `@playwright/test`. A test that closes a case uses a customer of its own (`ScreenedPayee`): a closure waits for every

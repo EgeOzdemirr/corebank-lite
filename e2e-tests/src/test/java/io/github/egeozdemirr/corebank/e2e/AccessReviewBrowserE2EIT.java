@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.egeozdemirr.corebank.e2e.support.BrowserTestRun;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
  * neither their own account nor another reviewer's, which information security decides on
  * (e2e-tests/browser/tests/access-review.spec.ts).
  */
+@Tag("controls")
 class AccessReviewBrowserE2EIT {
 
     private static final String REVIEWER = "itgcreviewer1";

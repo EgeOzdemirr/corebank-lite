@@ -318,8 +318,10 @@ jobs:
 
   # Runs next to the build job, not after it. The services' own tests and quality gates run in the build job; here
   # they are only packaged (-DskipTests skips their tests, not the end-to-end ones) and run as containers.
-  # Two jobs, each with the whole system: the tests of transaction monitoring (tagged "aml") and all others. Together
-  # they came too close to the limit. A test without the tag runs in the first job, so none is left out.
+  # Three jobs, each with the whole system: the tests of transaction monitoring (tagged "aml"), those of Kafka's access
+  # rights and the IT general controls (tagged "controls") and all others. Together they came too close to the limits. A
+  # test without a tag runs in the first job, so none is left out; EndToEndJobsTest checks it against this list. A name
+  # here is a required check of the branch: a changed one changes the ruleset and change-policy.yml (ADR-0033).
   e2e:
     name: ${{ matrix.name }}
     needs: dependencies
@@ -329,11 +331,14 @@ jobs:
       matrix:
         include:
           - name: End-to-end tests
-            selection: -DexcludedGroups=aml
+            selection: -DexcludedGroups=aml,controls
             logs: e2e-service-logs
           - name: End-to-end tests (transaction monitoring)
             selection: -Dgroups=aml
             logs: e2e-aml-service-logs
+          - name: End-to-end tests (access and IT controls)
+            selection: -Dgroups=controls
+            logs: e2e-controls-service-logs
     # Usually 10 to 14 minutes; stops a hung run long before GitHub's default of 6 hours.
     timeout-minutes: 20
     steps:
