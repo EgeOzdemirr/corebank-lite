@@ -142,3 +142,26 @@ new containers of Kafka and aml-monitor, `compose-upgrade-smoke.sh` around an up
 
 A user `gateway` (`KAFKA_GATEWAY_PASSWORD`) writes `banking.access.refused.v1` and may do nothing else: it reads no
 topic and has no consumer group (ADR-0036). audit-service reads that topic. Nobody else may read or write it.
+
+## Amendment: the access checks run in one client process (2026-12-27)
+
+`KafkaAccessControlE2EIT` tried each right with a command-line tool of its own, a JVM and a login each time. About 60
+tries took 160 to 219 seconds in CI, in a job whose tests had come to 713 of the 900 seconds they may take. All tries
+are now made by one process, `AccessProbe`, in a container on the services' network. No check was dropped:
+
+- **Each try is made as the user it is about.** A client is made from that user's credentials for one try only, over
+  SASL_SSL with SCRAM as before. `everyTryReachesTheBrokerAsItsOwnUser` holds it to that: the broker's own log of
+  refused requests must name the user that was tried, for every user there is.
+- **Only "not authorized" is a refusal.** The tools' output was searched for the word; now the client's exception
+  decides. A try that times out or cannot log in is neither allowed nor refused, and the test fails.
+- **An empty topic counts as read once a fetch is answered,** since Kafka refuses the fetch, not only the messages. The
+  tool waited eight seconds for a message instead.
+- **A failure names the right:** `infra/kafka/acls.sh must not allow this: User:gateway produce
+  banking.transfers.posted.v1`.
+
+Checked by giving three rights too many for one run: Write on `banking.transfers.posted.v1` to the gateway, Read on
+`banking.transfers.requested.v1` to notification-service, and Delete on `banking.transfers.posted.v1` to aml-monitor.
+Exactly the three tests about them failed, each naming its right.
+
+On the same machine the tests themselves took 126 seconds before and 36 seconds after, without the environment's
+start. The test tries what it lists: a right too many that no test tries is still not found.

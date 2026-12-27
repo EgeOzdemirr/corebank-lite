@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.e2e.support;
 
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.github.egeozdemirr.corebank.e2e.probe.AccessProbe;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -120,6 +122,10 @@ public final class CorebankEnvironment {
      * passes; kept, not raised, so that a set-up that grows slow again fails instead of hiding behind the limit.
      */
     private static final Duration KAFKA_INIT_TIMEOUT = Duration.ofMinutes(2);
+    /** The log the Kafka image's own configuration sends refused requests to. */
+    private static final String KAFKA_REFUSALS = "/opt/kafka/logs/kafka-authorizer.log";
+    private static final String PROBE_CLASSES = "/opt/probe/";
+    private static final String PROBE_PACKAGE = AccessProbe.class.getPackageName().replace('.', '/');
     private static final Duration KAFKA_CLIENT_LIFETIME = Duration.ofMinutes(10);
     /** The variable that holds each Kafka user's password, as in docker-compose.yml and init-kafka.sh. */
     private static final Map<String, String> KAFKA_PASSWORD_VARIABLES = Map.of(
@@ -892,6 +898,16 @@ public final class CorebankEnvironment {
                 .withCommand(String.valueOf(KAFKA_CLIENT_LIFETIME.toSeconds()));
     }
 
+    /** A container that runs {@link AccessProbe} with the Kafka image's libraries, not started. */
+    GenericContainer<?> newKafkaAccessProbe() {
+        return kafkaTools()
+                .withCopyFileToContainer(MountableFile.forClasspathResource(PROBE_PACKAGE),
+                        PROBE_CLASSES + PROBE_PACKAGE)
+                .withCreateContainerCmdModifier(command -> command.withEntrypoint("java"))
+                .withCommand("-cp", PROBE_CLASSES + ":/opt/kafka/libs/*", AccessProbe.class.getName())
+                .withExposedPorts(AccessProbe.PORT);
+    }
+
     /** The Kafka image on the network with the development CA, for the set-up and the tests' clients. */
     private GenericContainer<?> kafkaTools() {
         return new GenericContainer<>(DockerImageName.parse(KAFKA_IMAGE))
@@ -912,6 +928,24 @@ public final class CorebankEnvironment {
             throw new IllegalArgumentException(service + " has no Kafka user");
         }
         return password;
+    }
+
+    /** The services with a Kafka user of their own (ADR-0025). */
+    public Set<String> kafkaUsers() {
+        return kafkaPasswords.keySet();
+    }
+
+    /** What the broker refused so far, one line each with the user it knew the client as. */
+    public List<String> kafkaRefusals() {
+        try {
+            return kafka.execInContainer("cat", KAFKA_REFUSALS).getStdout().lines()
+                    .filter(line -> line.contains(" is Denied ")).toList();
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Cannot read the broker's log of refusals", exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while reading the broker's log of refusals", exception);
+        }
     }
 
     private Transferable kafkaTlsFile(String file) {
