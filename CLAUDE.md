@@ -76,7 +76,10 @@ Context for AI assistants (and humans) working in this repository.
   again. `PaymentInitiated` and `PaymentClosed` (ids only) are keyed by the debtor account. Its only personal data, a
   payment's payee, is encrypted under `OPEN_BANKING_PII_KEYS` (`libs/crypto`) and erased once the payment is final. JDBC
   only.
-- `services/gateway/`: the single entry point (ADR-0015). `services/customer-service/`: a skeleton, not deployed and
+- `services/gateway/`: the single entry point (ADR-0015). It records every request answered 401 or 403 as `AccessRefused`
+  (ADR-0036; `infrastructure.refusal`, the only package that knows Kafka): one event with a valid token's user, a count a
+  minute for each path template without one, never the path, query or token as sent. It has no outbox, and no answer
+  waits for the record; what is lost is counted. Its Kafka user writes that one topic and reads none. `services/customer-service/`: a skeleton, not deployed and
   left out of P1 (decision K17); `docs/p4-handover.md` says what that leaves open.
 - `infra/k8s/`: Kustomize manifests (ADR-0027): `base/` holds the services (Deployment, Service, ConfigMap, network
   policies; restricted Pod Security, read-only root, probes on the management port), `base/kafka/` Kafka with its volume,
@@ -261,8 +264,9 @@ infrastructure (implements application ports)
 - `api`: HTTP and gRPC translation only (request -> command, result -> response). One exception handler per protocol
   (`GlobalExceptionHandler`, `GrpcExceptionTranslator`), both mapping by `ErrorCategory`.
 - `infrastructure`: JPA/JDBC adapters, outbox, configuration. Only the outbox adapter knows the event contracts; only
-  the gRPC adapter knows the gRPC contracts; only the outbox library talks to Kafka (ADR-0007), apart from consumers
-  and aml-monitor's Kafka Streams topology, which live in infrastructure (ADR-0028).
+  the gRPC adapter knows the gRPC contracts; only the outbox library talks to Kafka (ADR-0007), apart from consumers,
+  aml-monitor's Kafka Streams topology (ADR-0028) and the gateway's refused requests (ADR-0036), which live in
+  infrastructure.
 
 ## P4 integration rules
 

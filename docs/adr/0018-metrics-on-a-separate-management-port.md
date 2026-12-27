@@ -143,6 +143,10 @@ or an address: the series carry only service, route, method and status.
 | `CorebankGatewayAuthFailureSurge` (warning, `category: security`, after 2 minutes) | 401 and 403 come at more than 30 a minute and more than three times the average of the hour before | Trying tokens and probing paths show as a jump; a fixed threshold alone would fire on a busy day's expired sessions, a ratio alone on three refusals instead of one |
 | `CorebankGatewayAuthFailuresHigh` (warning, `category: security`, after 30 minutes) | 401 and 403 stay above 30 a minute | The surge compares with the hour before, which catches up with a rate that stays high; this one keeps reporting it |
 
+| `CorebankGatewayRequestsWithoutToken` (warning, `category: security`, after a minute) | one path template has more than 20 requests a minute without a valid token | Brute force or a scan; faster than the two above, and it names the path (ADR-0036) |
+| `CorebankGatewayRefusalsNotRecorded` (warning, `category: security`, after 5 minutes) | Kafka does not take the records of refused requests | They wait in memory, so there is time to repair it (ADR-0036) |
+| `CorebankGatewayRefusalsLost` (critical, `category: security`, for a day) | refusals did not fit into that memory | The audit trail cannot show this gap itself (ADR-0036) |
+
 The thresholds are the owner's decision for P1 (week 6, K20); production would set them from measured traffic. A
 counter reset by a restart is neither a surge nor a burst of errors (`rate` reads the fall as a reset; rule tests).
 

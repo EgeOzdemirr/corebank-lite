@@ -137,3 +137,8 @@ a pattern that spanned an update raised no alert. The owner asked whether this w
 pattern's three transfers and a whitelisted match, and looks for all of it afterwards. `compose-smoke.sh` runs it around
 new containers of Kafka and aml-monitor, `compose-upgrade-smoke.sh` around an update and then without the volume, and
 `scripts/kind-kafka-storage.sh` checks the volume claim and the password change on kind.
+
+## Amendment: the gateway's user (2026-12-27)
+
+A user `gateway` (`KAFKA_GATEWAY_PASSWORD`) writes `banking.access.refused.v1` and may do nothing else: it reads no
+topic and has no consumer group (ADR-0036). audit-service reads that topic. Nobody else may read or write it.

@@ -82,8 +82,8 @@ scope, with a smaller right than the first. `RealmExportE2EIT` names both and re
 - **What changed in a user is not kept,** only that somebody changed it, and when.
 - **Logins to Keycloak's master realm are not read.** What its administrator changes in this realm is.
 - **What happened before the first run** is in the trail as far back as Keycloak still had it, 90 days at most.
-- **Two kinds of access are still not in the trail:** what staff look at in account-service and transfer-service, and
-  requests the services refuse with 401 or 403. They are the next step of the plan.
+- **One kind of access is still not in the trail:** what staff look at in account-service and transfer-service. It is
+  the next step of the plan. Requests refused with 401 or 403 have been in it since ADR-0036.
 
 ## Consequences
 
