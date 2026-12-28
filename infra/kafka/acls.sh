@@ -4,13 +4,11 @@
 # topics they consume, only under their own consumer group prefix corebank.<service>. (ADR-0010), and write only their
 # own dead-letter topic. Nobody but admin reads a dead-letter topic.
 #
-# Usage: KAFKA_USER_NAMES=<users> acls.sh <bootstrap server> <admin client config>; run by init-kafka.sh, which names
-# the users it created. Adding an ACL that exists changes nothing, so the script runs on every start.
+# Usage: KAFKA_USER_NAMES=<users> acls.sh; run by init-kafka.sh, which names the users it creates. Prints one grant a
+# line, the users first, in the words of kafka-acls.sh; KafkaSetup (setup/, next to this script) adds those that are
+# missing.
 set -euo pipefail
 
-readonly BOOTSTRAP="$1"
-readonly ADMIN_CLIENT_CONFIG="$2"
-readonly KAFKA_ACLS=/opt/kafka/bin/kafka-acls.sh
 readonly ACCOUNT_TOPICS=banking.accounts.
 readonly TRANSFER_TOPICS=banking.transfers.
 readonly CONSENT_TOPICS=banking.consents.
@@ -43,26 +41,12 @@ readonly REFUSED_ACCESS_TOPIC=banking.access.refused.v1
 # What the synthetic generator publishes (tools/synthetic-generator, ADR-0028).
 readonly GENERATED_TOPICS=(banking.accounts.opened.v1 banking.transfers.posted.v1)
 
-# shellcheck source=infra/kafka/kafka-calls.sh
-source "$(dirname "$0")/kafka-calls.sh"
-
-allow() { # allow <users, separated by commas> <kafka-acls.sh arguments...>; every user gets every listed right
-  local users="$1" principals=() user
-  shift
-  for user in ${users//,/ }; do principals+=(--allow-principal "User:$user"); done
-  in_parallel "adding an ACL for $users ($*)" \
-    "$KAFKA_ACLS" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CLIENT_CONFIG" --add "${principals[@]}" "$@"
+allow() { # allow <users, separated by commas> <what they may do>; every user gets every operation on every resource
+  echo "$*"
 }
 
-explain_refusal() { # explain_refusal <kafka-acls.sh output file>
-  if grep -q SecurityDisabledException "$1"; then
-    echo "acls.sh: this broker has no authorizer, so it was started from an older infra/kafka/start-kafka.sh." \
-      "Stop aml-monitor and recreate it: docker compose stop aml-monitor && docker compose up -d --force-recreate kafka" >&2
-  fi
-}
-
-# Each call grants one set of rights on one set of resources of one pattern type: the tool adds every combination
-# of its users, operations and resources, so only grants that share all three are merged into one call.
+# Each line grants one set of rights on one set of resources of one pattern type: every combination of its users,
+# operations and resources is a grant, so only grants that share all three stand on one line.
 
 # The producers' topics, by name prefix (ADR-0007).
 allow account-service --operation Write --topic "$ACCOUNT_TOPICS" --resource-pattern-type prefixed
@@ -131,6 +115,3 @@ if [[ " ${KAFKA_USER_NAMES:-} " == *" synthetic-generator "* ]]; then
   allow synthetic-generator --operation Write "${generated_topics[@]}"
   allow synthetic-generator --operation IdempotentWrite --cluster
 fi
-
-wait_for_calls acls.sh explain_refusal || exit 1
-echo "acls.sh: access control lists are in place"

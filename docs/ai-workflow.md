@@ -1929,3 +1929,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   records written in between, and a search would have missed them. **Found by** the AI reading its own code again before
   the pull request; every test had passed. An index with another key is now retired as soon as the new one starts, with a
   unit and an integration test, and what is left of the gap is a limit in ADR-0039 that ITGC-OPS-02 finds.
+- **A speed-up that treated the symptom (P4, 2026-12-28).** On 2026-12-10 the AI made Kafka's set-up faster by running its
+  calls side by side and left one JVM per topic. The time then grew with every topic P4 added, from 41 seconds in CI to
+  two minutes. **Caught by** the end-to-end tests' limit, which had been kept on purpose and failed a pull request that
+  had nothing to do with Kafka. One process does all of it now. Comparing Kafka's metadata log before and after also
+  showed something nobody had noticed: every start had written all passwords again.
