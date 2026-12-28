@@ -246,7 +246,8 @@ no lag left and its dead-letter topic is empty; CI runs it as the job "P4 standa
   stops detection until the event is gone. So the generator's default period ends before the day it was set (it
   reads no clock to check). P1's services stamp `occurredAt` from their own clocks; a clock more than an hour ahead
   would stop detection the same way. That is an open limit. `CorebankConsumerNotConsuming` may miss it, because each
-  replaced thread runs briefly before it fails again; the detection group's lag would show it.
+  replaced thread runs briefly before it fails again; `CorebankAmlDetectionBehind` reports it (amendment of
+  2026-12-28).
 
 ## Amendment: rule versions (2026-12-18)
 
@@ -630,3 +631,31 @@ pattern that spans one raises its alert (`scripts/kafka-continuity.sh`). Two thi
 The table under "Kafka: users and access control lists" gave itgc-controls Read on the prefixes `banking.transfers.` and
 `banking.aml.`, and Read on `banking.itgc.`. It has Read on six topics by name instead, and only Write on
 `banking.itgc.` (ADR-0033). audit-service gets Read on `banking.itgc.` with the first topic under it.
+
+## Amendment: an alarm when detection falls behind (2026-12-28)
+
+Until now only a detection that does not consume at all raised an alarm. One that is too slow, or fails on the same
+event again and again, did not for certain. `CorebankAmlDetectionBehind` (critical) fires when an event has been on
+`banking.accounts.opened.v1` or `banking.transfers.posted.v1` for more than 10 minutes and detection has not finished
+it.
+
+- **What is measured.** The job `aml-detection-progress` asks Kafka every minute for the offset detection has committed
+  in each partition and for the partition's end (`aml_detection_processed_offset`, `aml_detection_end_offset`). The rule
+  compares what is committed now with where the partition ended 10 minutes ago. So time decides: one stuck event on a
+  quiet day counts, and a burst that is worked off in time does not.
+- **With detection's own rights.** The job uses a consumer that names detection's group, joins nothing and reads no
+  message. Read on the group and on the topics is enough, so there is no new Kafka user, right or exporter.
+- **If the measurement fails**, its series disappear instead of showing old numbers, and `CorebankJobFailing` and
+  `CorebankJobStale` name the job.
+- **Tried** with an event stamped three hours ahead of the broker's clock (`StuckDetectionIT`): each new thread reports
+  that it is running and fails within half a second, and the event stays counted as waiting.
+
+| Option | For | Against |
+| --- | --- | --- |
+| **Committed offset against the end 10 minutes ago (chosen)** | A time, whatever the traffic; also sees a stuck event | Needs 10 minutes of Prometheus history, so it is blind for the first 10 minutes after a gap |
+| The consumers' own metric `records_lag` | Already exported | Follows what was read, not what was finished; a consumer that cannot connect has none; a number of events needs a threshold that fits the traffic |
+| Reading the waiting event's timestamp | An age in seconds | Fetches messages with names and IBANs for a number |
+| An exporter for all consumer groups | Every consumer at once | One more container with a Kafka user that sees every group |
+
+Open limit: the alarm covers detection's own topics. The alert store and the other consumers have none for lag; a
+consumer that Kafka refuses or that stopped is still `CorebankConsumerNotConsuming`'s.

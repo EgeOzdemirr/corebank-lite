@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.config.StreamsBuilderFactoryBean;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.testcontainers.kafka.KafkaContainer;
 
@@ -50,6 +51,12 @@ class DetectionIT {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private DetectionProgressJob progress;
+
+    @Autowired
+    private StreamsBuilderFactoryBean streams;
 
     private TopicClient topics;
 
@@ -116,6 +123,40 @@ class DetectionIT {
         await().atMost(STARTUP).untilAsserted(() -> assertThat(jdbc.sql(
                         "SELECT rule_id FROM aml_alert WHERE account_id = ?").param(accountId)
                 .query(String.class).list()).containsExactly("R04"));
+    }
+
+    /**
+     * What waits while detection does not process is measured from outside it (alarm CorebankAmlDetectionBehind), and
+     * nothing is left once it has caught up.
+     */
+    @Test
+    void whatDetectionHasNotProcessed_isMeasured() {
+        await().atMost(STARTUP).untilAsserted(() -> assertThat(waiting(POSTED) + waiting(OPENED)).isZero());
+        String accountId = UUID.randomUUID().toString();
+
+        streams.stop();
+        try {
+            topics.publish(OPENED, accountId, TestMessages.accountOpened(UUID.randomUUID(),
+                    UUID.fromString(accountId), TestMessages.OCCURRED_AT), UUID.randomUUID());
+            topics.publish(OPENED, accountId, TestMessages.accountOpened(UUID.randomUUID(),
+                    UUID.fromString(accountId), TestMessages.OCCURRED_AT), UUID.randomUUID());
+            await().atMost(STARTUP).untilAsserted(() -> assertThat(waiting(OPENED)).isEqualTo(2));
+            assertThat(waiting(POSTED)).isZero();
+        } finally {
+            streams.start();
+        }
+
+        await().atMost(STARTUP).untilAsserted(() -> assertThat(waiting(OPENED)).isZero());
+    }
+
+    private long waiting(String topic) {
+        progress.run();
+        return sumOf(DetectionProgressJob.END_OFFSET, topic) - sumOf(DetectionProgressJob.PROCESSED_OFFSET, topic);
+    }
+
+    private long sumOf(String meter, String topic) {
+        return meters.get(meter).tag("topic", topic).gauges().stream().mapToLong(gauge -> Math.round(gauge.value()))
+                .sum();
     }
 
     private static boolean isAbout(ConsumerRecord<byte[], byte[]> message, UUID accountId) {

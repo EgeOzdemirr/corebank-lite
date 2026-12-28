@@ -219,7 +219,8 @@ until kafka-init has run (about a minute locally), so it does not alarm. The rul
 - one stopped consumer next to a working one: only the stopped one alarms;
 - a stopped consumer: alarms until the service restarts.
 
-Slow consumption (lag) remains without an alarm, as before. A Kafka that does not answer at all shows in the outbox
+Slow consumption (lag) remains without an alarm, as before (since 2026-12-28 detection has one,
+`CorebankAmlDetectionBehind`, ADR-0028). A Kafka that does not answer at all shows in the outbox
 alarms (`CorebankJobFailing`, `CorebankOutboxBacklogOld`), not here: the consumer then keeps waiting for the broker
 and no refusal event is published.
 

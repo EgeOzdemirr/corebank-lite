@@ -43,6 +43,9 @@ class ControlSchedulerIT {
     private ControlScheduler scheduler;
 
     @Autowired
+    private OpenFindingsJob openFindings;
+
+    @Autowired
     private List<ItgcControl> controls;
 
     @Autowired
@@ -138,6 +141,14 @@ class ControlSchedulerIT {
         assertThat(runs.latest(changes.definition().id(), 2)).extracting(ControlRunSummary::unavailableReason)
                 .containsExactly(UnavailableReason.NO_TOKEN, UnavailableReason.NEEDS_WRITE_ACCESS);
         assertThat(meters.get("corebank.itgc.source.token.expiry").tag("source", "github").gauge().value()).isNaN();
+    }
+
+    /** The alarm CorebankItgcControlNotEffective reads one series per control, also for one that never ran. */
+    @Test
+    void everyControlShowsHowManyFindingsAreOpen() {
+        openFindings.run();
+
+        assertThat(meters.get(OpenFindingsJob.METER).gauges()).hasSameSizeAs(controls);
     }
 
     private BranchProtection asDeclared() {

@@ -62,3 +62,43 @@ tests:
       - eval_time: 5h
         alertname: CorebankItgcTokenExpiring
         exp_alerts: []
+
+  - name: an open finding that nobody accepted warns until it is gone, and accepted ones never do
+    interval: 5m
+    input_series:
+      # Both instances count the same rows. Two findings from 10 minutes on, one left from 30, none from 40; at 50
+      # minutes an acceptance ends and opens its finding again.
+      - series: 'corebank_itgc_open_findings{service="itgc-controls", instance="a", control="ITGC-SOD-01"}'
+        values: "0 0 2 2 2 2 1 1 0 0 1"
+      - series: 'corebank_itgc_open_findings{service="itgc-controls", instance="b", control="ITGC-SOD-01"}'
+        values: "0 0 2 2 2 2 1 1 0 0 1"
+      # Its findings are all accepted, although its runs say NOT_EFFECTIVE.
+      - series: 'corebank_itgc_open_findings{service="itgc-controls", instance="a", control="ITGC-CM-01"}'
+        values: "0x10"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CorebankItgcControlNotEffective
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CorebankItgcControlNotEffective
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: itgc-controls
+              control: ITGC-SOD-01
+            exp_annotations:
+              summary: "ITGC-SOD-01 has open findings that nobody accepted (2)"
+              description: "Findings of ITGC-SOD-01 in the audit period that are still open and that nobody accepted: 2. The panel's findings page (IT controls) or GET /api/v1/itgc/findings lists them. Correct what they name, or have the risk's owner accept it in risk-acceptances.yml (ADR-0033); the next run then ends the alarm."
+      - eval_time: 40m
+        alertname: CorebankItgcControlNotEffective
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: CorebankItgcControlNotEffective
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: itgc-controls
+              control: ITGC-SOD-01
+            exp_annotations:
+              summary: "ITGC-SOD-01 has open findings that nobody accepted (1)"
+              description: "Findings of ITGC-SOD-01 in the audit period that are still open and that nobody accepted: 1. The panel's findings page (IT controls) or GET /api/v1/itgc/findings lists them. Correct what they name, or have the risk's owner accept it in risk-acceptances.yml (ADR-0033); the next run then ends the alarm."

@@ -45,7 +45,7 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $labels.task }} in {{ $labels.service }} has not succeeded for too long"
-          description: "No instance of {{ $labels.service }} has finished {{ $labels.task }} successfully within its limit. Postings, events or expiries it handles are piling up."
+          description: "No instance of {{ $labels.service }} has finished {{ $labels.task }} successfully within its limit. The work it does is piling up; a control of itgc-controls has given no verdict since then."
 
   - name: corebank-outbox
     rules:

@@ -32,6 +32,34 @@ groups:
           summary: "{{ $labels.service }}'s Kafka consumer {{ $labels.consumer }} is not consuming"
           description: "{{ $labels.consumer }} of {{ $labels.service }} ({{ $labels.instance }}) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped. If the log repeats 'Restoration in progress' with the same position, a transaction hangs and no restart helps (ADR-0028): in the Kafka container, kafka-transactions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties find-hanging --broker-id 1 --max-transaction-timeout 1 lists it; run the same command with abort --topic <topic> --partition <partition> --start-offset <start offset> for every line (docs/inside-the-setup.md, A transaction that hangs)."
 
+  # How far detection has come (ADR-0028). aml-monitor asks Kafka every minute what detection has committed and where its
+  # topics end.
+  - name: corebank-detection
+    rules:
+      # An event that was on its topic 10 minutes ago is still not processed: detection is too slow, or stuck on an event
+      # it fails on again and again. CorebankConsumerNotConsuming cannot see the first and may miss the second: each new
+      # thread runs for a moment before it fails, and a scrape in that moment starts its 5 minutes again. Time decides,
+      # not the number of events: one waiting event is enough, and a burst that is processed in time is none. A topic
+      # that ends earlier than it did 10 minutes ago was created again, and its old end says nothing. If the
+      # measurement fails, its series are gone and CorebankJobFailing names aml-detection-progress.
+      - alert: CorebankAmlDetectionBehind
+        expr: |
+          sum by (service, topic) (
+            (
+                max by (service, topic, partition) (aml_detection_end_offset offset 10m)
+              -
+                max by (service, topic, partition) (aml_detection_processed_offset)
+            ) > 0
+            unless
+              max by (service, topic, partition) (aml_detection_end_offset)
+                < max by (service, topic, partition) (aml_detection_end_offset offset 10m)
+          )
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }}'s detection is more than 10 minutes behind on {{ $labels.topic }}"
+          description: "Events on {{ $labels.topic }} that have waited more than 10 minutes: {{ $value }}. They are not screened: no rule and no sanctions list has seen them, and no alert is raised for them. They are not lost. If the log of {{ $labels.service }} repeats 'A thread of the Streams application ... failed', it is stuck on one event and the line names the error; otherwise it is too slow for the traffic (ADR-0028)."
+
   # The sanctions whitelist's topic against the database (ADR-0031). aml-monitor compares them every five minutes and
   # announces again what the topic lost; the gauges keep what its last comparison found. One run puts a loss right, so a
   # value that stays for a quarter of an hour does not repair itself.

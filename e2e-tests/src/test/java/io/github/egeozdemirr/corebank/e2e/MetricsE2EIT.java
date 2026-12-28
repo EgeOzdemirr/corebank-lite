@@ -50,7 +50,9 @@ class MetricsE2EIT {
     private static final String SYNTHETIC_NAME_PART = "Sentetik";
     private static final String ALARM_RULES = "infra/prometheus/rules";
     /** The application's own metrics; the JVM's and Spring's are there whatever the rules say. */
-    private static final Pattern COREBANK_METRIC = Pattern.compile("\\bcorebank_[a-z_]+");
+    private static final Pattern COREBANK_METRIC = Pattern.compile("\\b(?:corebank|aml)_[a-z_]+");
+    /** Comments and the texts for people, which name tables, too. */
+    private static final Pattern PROSE = Pattern.compile("\\s*(?:#|summary:|description:)");
     private static final List<String> SERVICES = List.of(CorebankEnvironment.ACCOUNT_SERVICE,
             CorebankEnvironment.TRANSFER_SERVICE, CorebankEnvironment.AUDIT_SERVICE,
             CorebankEnvironment.NOTIFICATION_SERVICE, CorebankEnvironment.OPEN_BANKING_SERVICE,
@@ -110,17 +112,18 @@ class MetricsE2EIT {
 
     /**
      * An alarm on a metric no service exports never fires and never says so (ADR-0018): every corebank metric the
-     * Prometheus rules read is exported by at least one service.
+     * Prometheus rules read is exported by at least one service, some of them once their job has run after the start.
      */
     @Test
     @Order(2)
     void everyMetricTheAlarmRulesRead_isExportedByAService() {
-        String exported = SERVICES.stream()
-                .map(service -> get(environment.managementUrl(service) + PROMETHEUS).body())
-                .collect(Collectors.joining("\n"));
+        Set<String> read = metricsReadByAlarmRules();
 
-        assertThat(metricsReadByAlarmRules()).isNotEmpty().allSatisfy(metric -> assertThat(exported).as(metric)
-                .containsPattern(Pattern.compile("^" + metric + "[{ ]", Pattern.MULTILINE)));
+        await().atMost(EVENTUAL).untilAsserted(() -> {
+            String exported = metricsOfEveryService();
+            assertThat(read).isNotEmpty().allSatisfy(metric -> assertThat(exported).as(metric)
+                    .containsPattern(Pattern.compile("^" + metric + "[{ ]", Pattern.MULTILINE)));
+        });
     }
 
     @Test
@@ -140,6 +143,11 @@ class MetricsE2EIT {
         return account;
     }
 
+    private String metricsOfEveryService() {
+        return SERVICES.stream().map(service -> get(environment.managementUrl(service) + PROMETHEUS).body())
+                .collect(Collectors.joining("\n"));
+    }
+
     private Set<String> metricsReadByAlarmRules() {
         try (Stream<Path> rules = Files.list(environment.repositoryPath(ALARM_RULES))) {
             return rules.filter(file -> file.getFileName().toString().endsWith(".yml"))
@@ -152,7 +160,8 @@ class MetricsE2EIT {
 
     private static Stream<String> metricNamesIn(Path rules) {
         try {
-            return COREBANK_METRIC.matcher(Files.readString(rules)).results().map(MatchResult::group);
+            return Files.readAllLines(rules).stream().filter(line -> !PROSE.matcher(line).lookingAt())
+                    .flatMap(line -> COREBANK_METRIC.matcher(line).results().map(MatchResult::group));
         } catch (IOException exception) {
             throw new UncheckedIOException("Cannot read " + rules, exception);
         }

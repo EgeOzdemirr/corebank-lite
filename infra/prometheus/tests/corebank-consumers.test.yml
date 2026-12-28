@@ -194,3 +194,100 @@ tests:
             exp_annotations:
               summary: "aml-monitor suppresses sanctions matches without a recorded decision"
               description: "1 approvals on banking.aml.whitelist.v1 are not supported by the database of aml-monitor, and their matches raise no alert. A database restored from an older backup, or a message aml-monitor did not write, does this. The events on banking.aml.suppressions.v1 name the entries; propose each match again, which replaces its state on the topic (ADR-0031)."
+
+  - name: an event that detection is stuck on alerts once it has waited for 10 minutes, however little traffic there is
+    interval: 1m
+    input_series:
+      # One event arrives at 5 minutes on partition 0 and is never finished until 20 minutes; two more wait behind it
+      # from 8 minutes. Partition 1 goes on, and the second instance measures the same.
+      - series: 'aml_detection_end_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="0"}'
+        values: "40x4 41x2 43x20"
+      - series: 'aml_detection_processed_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="0"}'
+        values: "40x19 43x7"
+      - series: 'aml_detection_end_offset{service="aml-monitor", instance="b", topic="banking.transfers.posted.v1", partition="0"}'
+        values: "40x4 41x2 43x20"
+      - series: 'aml_detection_processed_offset{service="aml-monitor", instance="b", topic="banking.transfers.posted.v1", partition="0"}'
+        values: "40x19 43x7"
+      - series: 'aml_detection_end_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="1"}'
+        values: "10+1x26"
+      - series: 'aml_detection_processed_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="1"}'
+        values: "10+1x26"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aml-monitor
+              topic: banking.transfers.posted.v1
+            exp_annotations:
+              summary: "aml-monitor's detection is more than 10 minutes behind on banking.transfers.posted.v1"
+              description: "Events on banking.transfers.posted.v1 that have waited more than 10 minutes: 1. They are not screened: no rule and no sanctions list has seen them, and no alert is raised for them. They are not lost. If the log of aml-monitor repeats 'A thread of the Streams application ... failed', it is stuck on one event and the line names the error; otherwise it is too slow for the traffic (ADR-0028)."
+      - eval_time: 18m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aml-monitor
+              topic: banking.transfers.posted.v1
+            exp_annotations:
+              summary: "aml-monitor's detection is more than 10 minutes behind on banking.transfers.posted.v1"
+              description: "Events on banking.transfers.posted.v1 that have waited more than 10 minutes: 3. They are not screened: no rule and no sanctions list has seen them, and no alert is raised for them. They are not lost. If the log of aml-monitor repeats 'A thread of the Streams application ... failed', it is stuck on one event and the line names the error; otherwise it is too slow for the traffic (ADR-0028)."
+      - eval_time: 20m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts: []
+
+  - name: a burst that is worked off in time is no alert, although events always wait
+    interval: 1m
+    input_series:
+      # 1000 events a minute for the whole time; detection is five minutes behind all along.
+      - series: 'aml_detection_end_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="0"}'
+        values: "5000+1000x40"
+      - series: 'aml_detection_processed_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="0"}'
+        values: "0+1000x40"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts: []
+
+  - name: neither a restart of aml-monitor nor a topic that was created again alerts
+    interval: 1m
+    input_series:
+      # Stopped for 5 minutes while 50 events arrive, which it works off in a minute.
+      - series: 'aml_detection_end_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="0"}'
+        values: "100x9 _x5 150x20"
+      - series: 'aml_detection_processed_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="0"}'
+        values: "100x9 _x5 120 150x19"
+      # Created again at 10 minutes: its offsets start at 0.
+      - series: 'aml_detection_end_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="1"}'
+        values: "500x9 0x5 3x20"
+      - series: 'aml_detection_processed_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="1"}'
+        values: "500x9 0x5 3x20"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts: []
+      - eval_time: 26m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts: []
+
+  - name: a measurement that fails says nothing here
+    interval: 1m
+    input_series:
+      - series: 'aml_detection_end_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="0"}'
+        values: "40x4 45x5 _x20"
+      - series: 'aml_detection_processed_offset{service="aml-monitor", instance="a", topic="banking.transfers.posted.v1", partition="0"}'
+        values: "40x9 _x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts: []
