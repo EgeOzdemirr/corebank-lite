@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.egeozdemirr.corebank.audit.application.BuildSubjectIndexService;
 import io.github.egeozdemirr.corebank.audit.application.RecordAuditEventService;
 import io.github.egeozdemirr.corebank.audit.application.VerifyAuditChainService;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
@@ -47,6 +48,9 @@ class AuditRecordsIT {
 
     @Autowired
     private VerifyAuditChainService verifyAuditChainService;
+
+    @Autowired
+    private BuildSubjectIndexService buildSubjectIndexService;
 
     @Autowired
     private JsonMapper jsonMapper;
@@ -120,6 +124,31 @@ class AuditRecordsIT {
         assertThat(verifyAuditChainService.verify().isValid()).as("the reads are links like any other").isTrue();
     }
 
+    /** Who looked at a case, and who asked that, without reading a record that is about something else (ADR-0039). */
+    @Test
+    void recordsAreFoundByWhatTheyAreAbout_andSoIsTheSearchItself() {
+        buildSubjectIndexService.build();
+        UUID caseId = UUID.randomUUID();
+        UUID viewed = recordMessage(EventCatalog.AML_VIEWED_V1, "corr-" + UUID.randomUUID(),
+                "{\"payload\":{\"caseIds\":[\"%s\"]}}".formatted(caseId));
+        record(EventCatalog.TRANSFER_POSTED_V1, "corr-" + UUID.randomUUID());
+        String aboutTheCase = "?reason=INVESTIGATION&subjectType=CASE&subjectId=" + caseId;
+
+        JsonNode first = read(list(aboutTheCase));
+        JsonNode second = read(list(aboutTheCase));
+        JsonNode looks = read(list(aboutTheCase + "&eventType=AmlViewed"));
+
+        assertThat(eventIdsOf(first)).containsExactly(viewed);
+        assertThat(first.get("unindexedRecords").isIntegralNumber()).isTrue();
+        assertThat(second.get("totalRecords").asLong()).isEqualTo(2);
+        JsonNode search = second.get("records").get(0);
+        assertThat(search.get("eventType").asString()).isEqualTo("AuditRecordsRead");
+        assertThat(search.get("message").get("payload").get("filterCaseId").asString()).isEqualTo(caseId.toString());
+        assertThat(eventIdsOf(looks)).containsExactly(viewed);
+        assertThat(eventIdsOf(read(list("?reason=INVESTIGATION&subjectType=ALERT&subjectId=" + caseId))))
+                .as("the same id of another type").isEmpty();
+    }
+
     @Test
     void withoutAuditRead_nothingIsListed() {
         MvcTestResult refused = mvc.get().uri(RECORDS).header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(
@@ -129,10 +158,16 @@ class AuditRecordsIT {
     }
 
     private UUID record(EventCatalog definition, String correlationId) {
+        return recordMessage(definition, correlationId, null);
+    }
+
+    /** With this message, or with the test's usual one if it is null. */
+    private UUID recordMessage(EventCatalog definition, String correlationId, String message) {
         UUID eventId = UUID.randomUUID();
         EventEnvelope envelope = new EventEnvelope(eventId, definition.eventType(), definition.schemaVersion(),
                 definition.topic(), TestEvents.OCCURRED_AT, correlationId, TestEvents.ACTOR);
-        recordAuditEventService.record(new AuditedEvent(envelope, TestEvents.message(eventId, definition)));
+        recordAuditEventService.record(new AuditedEvent(envelope,
+                message == null ? TestEvents.message(eventId, definition) : message));
         return eventId;
     }
 

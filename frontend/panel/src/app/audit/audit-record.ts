@@ -1,5 +1,5 @@
-import { HttpResourceRequest } from '@angular/common/http';
-import { PAGE_SIZE } from '../shared/list-page';
+import { HttpErrorResponse, HttpResourceRequest } from '@angular/common/http';
+import { describeLoadError, PAGE_SIZE } from '../shared/list-page';
 
 export const AUDIT_RECORDS_URL = '/audit/records';
 export const AUDIT_VERIFY_URL = '/audit/verify';
@@ -36,6 +36,27 @@ export type EventType = (typeof EVENT_TYPES)[number];
 export const READ_REASONS = ['AUDIT_SAMPLING', 'INVESTIGATION', 'EVIDENCE_VERIFICATION'] as const;
 export type ReadReason = (typeof READ_REASONS)[number];
 
+/** As audit-service's SubjectType: what a record can be about and be found by (ADR-0039). */
+export const SUBJECT_TYPES = [
+  'ACCOUNT',
+  'TRANSFER',
+  'CUSTOMER',
+  'ALERT',
+  'CASE',
+  'WHITELIST_ENTRY',
+] as const;
+export type SubjectType = (typeof SUBJECT_TYPES)[number];
+
+export interface AuditSubject {
+  readonly type: SubjectType;
+  readonly id: string;
+}
+
+const UUID_FORMAT = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The errorCode of a search by subject before its index is built. */
+const SUBJECT_INDEX_NOT_BUILT = 'SUBJECT_INDEX_NOT_BUILT';
+
 /** The correlation ids the gateway and audit-service accept (ADR-0015, ADR-0021). */
 const CORRELATION_ID_FORMAT = /^[A-Za-z0-9._:-]{1,64}$/;
 
@@ -66,6 +87,8 @@ export interface AuditRecordPage {
   readonly totalRecords: number;
   /** The highest sequence number of the list this page was cut from. */
   readonly upTo: number;
+  /** How many records a search by subject may have missed; null for any other list. */
+  readonly unindexedRecords: number | null;
 }
 
 /** As ChainVerificationResponse: the break fields are null while the chain is valid. */
@@ -79,20 +102,51 @@ export interface ChainVerification {
 export interface AuditFilter {
   readonly correlationId?: string;
   readonly eventType?: EventType;
+  readonly subject?: AuditSubject;
 }
 
-/** The filter from the address bar; a value the service would refuse is left out instead of sent. */
-export function auditFilterFrom(
-  correlationId: string | undefined,
-  eventType: string | undefined,
-): AuditFilter {
+/** The filter as somebody typed it, in the form or in the address bar. */
+export interface TypedAuditFilter {
+  readonly correlationId?: string;
+  readonly eventType?: string;
+  readonly subjectType?: string;
+  readonly subjectId?: string;
+}
+
+/** The filter to send; a value the service would refuse is left out. */
+export function auditFilterFrom({
+  correlationId,
+  eventType,
+  subjectType,
+  subjectId,
+}: TypedAuditFilter): AuditFilter {
   return {
     correlationId:
       correlationId !== undefined && CORRELATION_ID_FORMAT.test(correlationId)
         ? correlationId
         : undefined,
     eventType: EVENT_TYPES.find((type) => type === eventType),
+    subject: auditSubjectFrom(subjectType, subjectId),
   };
+}
+
+/** Undefined unless both parts are there and valid: half a subject names nothing. */
+export function auditSubjectFrom(
+  subjectType: string | undefined,
+  subjectId: string | undefined,
+): AuditSubject | undefined {
+  const type = SUBJECT_TYPES.find((known) => known === subjectType);
+  return type !== undefined && subjectId !== undefined && UUID_FORMAT.test(subjectId)
+    ? { type, id: subjectId }
+    : undefined;
+}
+
+/** As for every list, but an index that is being built passes by itself and is no fault. */
+export function describeAuditLoadError(error: unknown): string {
+  const body: unknown = error instanceof HttpErrorResponse ? error.error : undefined;
+  return (body as { errorCode?: unknown } | null | undefined)?.errorCode === SUBJECT_INDEX_NOT_BUILT
+    ? 'The index by subject is being built. Try again in a few minutes.'
+    : describeLoadError(error);
 }
 
 export function isCorrelationId(candidate: string): boolean {
@@ -118,6 +172,10 @@ export function auditRecordPageRequest(
   }
   if (filter.eventType !== undefined) {
     params['eventType'] = filter.eventType;
+  }
+  if (filter.subject !== undefined) {
+    params['subjectType'] = filter.subject.type;
+    params['subjectId'] = filter.subject.id;
   }
   return { url: AUDIT_RECORDS_URL, params };
 }

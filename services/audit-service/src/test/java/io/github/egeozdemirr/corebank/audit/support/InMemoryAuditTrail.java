@@ -28,6 +28,12 @@ public final class InMemoryAuditTrail implements ProcessedEvents, AuditChainHead
     private final List<Integer> pageReads = new ArrayList<>();
     private ChainHead head = ChainHead.GENESIS;
     private boolean headLocked;
+    private InMemorySubjectIndex index = new InMemorySubjectIndex();
+
+    /** Where a search by subject looks. */
+    public void searchThrough(InMemorySubjectIndex subjectIndex) {
+        index = subjectIndex;
+    }
 
     @Override
     public boolean markProcessed(UUID eventId, Instant processedAt) {
@@ -75,6 +81,8 @@ public final class InMemoryAuditTrail implements ProcessedEvents, AuditChainHead
                         .map(record.envelope().correlationId()::equals).orElse(true))
                 .filter(record -> filter.eventTypeIfRestricted()
                         .map(record.envelope().eventType()::equals).orElse(true))
+                .filter(record -> filter.subjectIfRestricted()
+                        .map(subject -> index.recordsAbout(subject).contains(record.sequenceNumber())).orElse(true))
                 .toList();
         List<AuditRecord> onPage = matching.stream().skip(pageQuery.offset()).limit(pageQuery.size()).toList();
         return new PageResult<>(onPage, pageQuery.page(), pageQuery.size(), matching.size());

@@ -139,3 +139,10 @@ Tests: `ReadAuditRecordsServiceTest` (the record, a list that stays the same ove
 record), `AuditControllerTest` (400 without a known reason), `AuditRecordsIT` (PostgreSQL: the next page is not shifted,
 the chain with its reads verifies), `JsonAuditTrailReadMessagesTest`, the panel's `audit-page.spec.ts`,
 `VerifyEvidencePackScriptTest` in itgc-controls (the digest on a second page) and `TransferAuditNotificationE2EIT`.
+
+## Amendment: a filter by what a record is about (2026-12-28)
+
+`subjectType` and `subjectId` restrict the list to the records about one account, transfer, customer, alert, case or
+whitelist entry (ADR-0039). The record of the read names the subject, so `AuditRecordsRead` has schema version 2; a
+filter by subject that is not set is left out of it. For such a list, which records were shown also depends on the index
+by subject, which is not under the chain's hash: ITGC-OPS-02 compares the two.

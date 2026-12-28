@@ -221,7 +221,7 @@ owner and justification, and every service role with its one database.
 | --- | --- | --- |
 | `GET /audit/verify` | audit-service | `VALID`, or the first changed, removed or cut record of the hash chain (ADR-0011) |
 | `GET /audit/subjects/verify` | audit-service | Whether the index by subject says what the chain says, and which messages are unreadable or were erased (ADR-0039) |
-| `GET /audit/records` | audit-service | The trail, paged, IBANs and names masked; needs a `reason`, and every read is a record of the trail itself (ADR-0021) |
+| `GET /audit/records` | audit-service | The trail, paged, IBANs and names masked; needs a `reason`, and every read is a record of the trail itself (ADR-0021). Can be searched by account, transfer, customer, alert, case or whitelist entry (ADR-0039) |
 | `GET /ops/reconciliation-runs` | account-service | Every nightly balance-to-ledger run and its imbalances, as differences without balances (ADR-0023) |
 
 The automated IT general controls read them with the confidential client `itgc-controls`

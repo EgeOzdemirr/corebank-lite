@@ -33,7 +33,7 @@ public class VerifySubjectIndexService {
     /** Empty while there is no index with the service's key and rules, that is until its first build is complete. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<SubjectIndexVerification> verify() {
-        Optional<SubjectIndexVerification> verification = generations.active().filter(requirements::canCheck)
+        Optional<SubjectIndexVerification> verification = generations.active().filter(requirements::fits)
                 .map(comparison::compare);
         verification.ifPresentOrElse(VerifySubjectIndexService::log,
                 () -> LOG.warn("The audit trail's subject index is not built yet, so there is nothing to check"));

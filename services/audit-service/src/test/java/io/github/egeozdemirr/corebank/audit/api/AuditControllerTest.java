@@ -15,10 +15,13 @@ import io.github.egeozdemirr.corebank.audit.application.AuditRecordView;
 import io.github.egeozdemirr.corebank.audit.application.PageQuery;
 import io.github.egeozdemirr.corebank.audit.application.PageResult;
 import io.github.egeozdemirr.corebank.audit.application.ReadAuditRecordsService;
+import io.github.egeozdemirr.corebank.audit.application.SubjectIndexNotBuiltException;
 import io.github.egeozdemirr.corebank.audit.application.VerifyAuditChainService;
 import io.github.egeozdemirr.corebank.audit.application.VerifySubjectIndexService;
 import io.github.egeozdemirr.corebank.audit.domain.subject.Deviation;
+import io.github.egeozdemirr.corebank.audit.domain.subject.Subject;
 import io.github.egeozdemirr.corebank.audit.domain.subject.SubjectIndexVerification;
+import io.github.egeozdemirr.corebank.audit.domain.subject.SubjectType;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecord;
 import io.github.egeozdemirr.corebank.audit.domain.trail.ChainHead;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EncryptedPayload;
@@ -57,6 +60,7 @@ import org.springframework.web.context.request.ServletWebRequest;
 class AuditControllerTest {
 
     private static final String VERIFY = "/audit/verify";
+    private static final UUID CASE_ID = UUID.fromString("5d0c8f1a-0000-4000-8000-0000000000ca");
     private static final String RECORDS = "/audit/records";
     private static final String SAMPLING = "?reason=AUDIT_SAMPLING";
 
@@ -208,14 +212,17 @@ class AuditControllerTest {
     void records_areListedWithTheMaskedMessageAsJson() {
         AuditRecord record = auditRecord();
         given(readAuditRecordsService.read(
-                new AuditRecordQuery(new AuditRecordFilter("corr-1", "TransferPosted"), new PageQuery(1, 5),
+                new AuditRecordQuery(new AuditRecordFilter("corr-1", "TransferPosted",
+                        new Subject(SubjectType.CASE, CASE_ID)), new PageQuery(1, 5),
                         OptionalLong.of(9)),
                 new AuditReader(TestTokens.AUDITOR_USER, ReadReason.INVESTIGATION, "corr-of-the-read")))
                 .willReturn(new AuditRecordList(new PageResult<>(List.of(new AuditRecordView(record,
-                        "{\"payload\":{\"sourceIban\":\"TR** **** **** **** **** ** 1234\"}}")), 1, 5, 6), 9));
+                        "{\"payload\":{\"sourceIban\":\"TR** **** **** **** **** ** 1234\"}}")), 1, 5, 6), 9,
+                        OptionalLong.of(2)));
 
         MvcTestResult result = mvc.get().uri(RECORDS
-                        + "?reason=INVESTIGATION&correlationId=corr-1&eventType=TransferPosted&upTo=9&page=1&size=5")
+                        + "?reason=INVESTIGATION&correlationId=corr-1&eventType=TransferPosted"
+                        + "&subjectType=CASE&subjectId=" + CASE_ID + "&upTo=9&page=1&size=5")
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(TestTokens.auditor()))
                 .header("X-Correlation-Id", "corr-of-the-read").exchange();
 
@@ -229,12 +236,14 @@ class AuditControllerTest {
                 .isEqualTo("TR** **** **** **** **** ** 1234");
         assertThat(result).bodyJson().extractingPath("$.totalRecords").isEqualTo(6);
         assertThat(result).bodyJson().extractingPath("$.upTo").isEqualTo(9);
+        assertThat(result).bodyJson().extractingPath("$.unindexedRecords").isEqualTo(2);
     }
 
     @Test
     void unreadableMessage_isNull() {
         given(readAuditRecordsService.read(any(), any())).willReturn(new AuditRecordList(
-                new PageResult<>(List.of(new AuditRecordView(auditRecord(), null)), 0, 20, 1), 3));
+                new PageResult<>(List.of(new AuditRecordView(auditRecord(), null)), 0, 20, 1), 3,
+                OptionalLong.empty()));
 
         MvcTestResult result = recordsAs(TestTokens.auditor(), SAMPLING);
 
@@ -246,11 +255,22 @@ class AuditControllerTest {
     @Test
     void invalidFilterOrPaging_isAnInvalidRequest() {
         List.of("&correlationId=bad%20value%3C", "&eventType=Transfer_Posted", "&page=-1", "&size=0", "&size=101",
-                        "&upTo=-1")
+                        "&upTo=-1", "&subjectType=CASE", "&subjectId=" + CASE_ID,
+                        "&subjectType=LOGIN&subjectId=" + CASE_ID, "&subjectType=CASE&subjectId=1-1-1-1-1",
+                        "&subjectType=CASE&subjectId=")
                 .forEach(query -> assertThat(recordsAs(TestTokens.auditor(), SAMPLING + query))
                         .as(query).hasStatus(HttpStatus.BAD_REQUEST)
                         .bodyJson().extractingPath("$.errorCode").isEqualTo(GlobalExceptionHandler.INVALID_REQUEST));
         verifyNoInteractions(readAuditRecordsService);
+    }
+
+    @Test
+    void aSearchBeforeItsIndexIsBuilt_isUnavailable_notEmpty() {
+        given(readAuditRecordsService.read(any(), any())).willThrow(new SubjectIndexNotBuiltException());
+
+        assertThat(recordsAs(TestTokens.auditor(), SAMPLING + "&subjectType=CASE&subjectId=" + CASE_ID))
+                .hasStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                .bodyJson().extractingPath("$.errorCode").isEqualTo("SUBJECT_INDEX_NOT_BUILT");
     }
 
     /** Nothing is listed without a reason of the list; free text could name a person. */
@@ -267,7 +287,7 @@ class AuditControllerTest {
     @Test
     void readWithoutAUsableCorrelationId_getsOne() {
         given(readAuditRecordsService.read(any(), any()))
-                .willReturn(new AuditRecordList(new PageResult<>(List.of(), 0, 20, 0), 0));
+                .willReturn(new AuditRecordList(new PageResult<>(List.of(), 0, 20, 0), 0, OptionalLong.empty()));
 
         assertThat(recordsAs(TestTokens.auditor(), SAMPLING)).hasStatusOk();
         assertThat(mvc.get().uri(RECORDS + SAMPLING).header("X-Correlation-Id", "not valid!")

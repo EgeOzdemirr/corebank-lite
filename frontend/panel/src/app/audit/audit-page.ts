@@ -22,20 +22,24 @@ import {
   auditFilterFrom,
   AuditRecordPage,
   auditRecordPageRequest,
+  auditSubjectFrom,
   ChainVerification,
+  describeAuditLoadError,
   EVENT_TYPES,
   formatMessage,
   isCorrelationId,
   READ_REASONS,
   ReadReason,
+  SUBJECT_TYPES,
+  TypedAuditFilter,
 } from './audit-record';
 
 /** Characters of the record hash shown in the list; the full hash is in the title. */
 const SHORT_HASH_LENGTH = 12;
 
 /**
- * The audit trail for auditors (ADR-0011, ADR-0021): newest first, filtered by correlation id or event type, each
- * message as audit-service masks it. Nothing is listed before a reason is chosen, once per visit to the page: every page
+ * The audit trail for auditors (ADR-0011, ADR-0021): newest first, filtered by correlation id, event type or what the
+ * records are about (ADR-0039), each message as audit-service masks it. Nothing is listed before a reason is chosen, once per visit to the page: every page
  * of the list is a record of the trail itself, with the reader and the reason. The panel keeps nothing.
  */
 @Component({
@@ -68,7 +72,15 @@ const SHORT_HASH_LENGTH = 12;
 
     <form
       class="filters"
-      (submit)="$event.preventDefault(); showFilter(correlationInput.value, typeSelect.value)"
+      (submit)="
+        $event.preventDefault();
+        showFilter({
+          correlationId: correlationInput.value.trim(),
+          eventType: typeSelect.value,
+          subjectType: subjectTypeSelect.value,
+          subjectId: subjectInput.value.trim(),
+        })
+      "
     >
       <label>
         Correlation id
@@ -83,12 +95,29 @@ const SHORT_HASH_LENGTH = 12;
           }
         </select>
       </label>
+      <label>
+        About
+        <select #subjectTypeSelect name="subjectType">
+          <option value="" [selected]="filter().subject === undefined">Anything</option>
+          @for (type of subjectTypes; track type) {
+            <option [value]="type" [selected]="type === filter().subject?.type">{{ type }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Its id
+        <input
+          #subjectInput
+          name="subjectId"
+          [value]="filter().subject?.id ?? ''"
+          maxlength="36"
+          size="36"
+        />
+      </label>
       <button type="submit">Filter</button>
       <a routerLink="." [queryParams]="{}">Clear</a>
-      @if (filterError()) {
-        <span role="alert"
-          >A correlation id has 1 to 64 letters, digits, '.', '_', ':' or '-'.</span
-        >
+      @if (filterError(); as error) {
+        <span role="alert">{{ error }}</span>
       }
     </form>
 
@@ -105,6 +134,12 @@ const SHORT_HASH_LENGTH = 12;
     } @else if (records.error(); as error) {
       <p role="alert">{{ loadError(error) }}</p>
     } @else if (records.value(); as list) {
+      @if (list.unindexedRecords) {
+        <p role="status">
+          What {{ list.unindexedRecords }} records are about is not fully known, so this search may
+          have missed them.
+        </p>
+      }
       @if (list.records.length === 0) {
         <p>No audit records on this page.</p>
       } @else {
@@ -133,6 +168,8 @@ const SHORT_HASH_LENGTH = 12;
                       [queryParams]="{
                         correlationId: record.correlationId,
                         eventType: null,
+                        subjectType: null,
+                        subjectId: null,
                         page: null,
                       }"
                     >
@@ -176,17 +213,25 @@ export class AuditPage {
   readonly page = input<string>();
   readonly correlationId = input<string>();
   readonly eventType = input<string>();
+  readonly subjectType = input<string>();
+  readonly subjectId = input<string>();
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly http = inject(HttpClient);
 
   protected readonly eventTypes = EVENT_TYPES;
+  protected readonly subjectTypes = SUBJECT_TYPES;
   protected readonly shortHash = SHORT_HASH_LENGTH;
   protected readonly formatMessage = formatMessage;
-  protected readonly loadError = describeLoadError;
+  protected readonly loadError = describeAuditLoadError;
   protected readonly filter = computed(() =>
-    auditFilterFrom(this.correlationId(), this.eventType()),
+    auditFilterFrom({
+      correlationId: this.correlationId(),
+      eventType: this.eventType(),
+      subjectType: this.subjectType(),
+      subjectId: this.subjectId(),
+    }),
   );
   private readonly pageNumber = computed(() => pageNumberFrom(this.page()));
   protected readonly readReasons = READ_REASONS;
@@ -200,7 +245,7 @@ export class AuditPage {
       : auditRecordPageRequest(this.pageNumber(), this.filter(), reason, this.upToOfList());
   });
   protected readonly opened = signal<number | undefined>(undefined);
-  protected readonly filterError = signal(false);
+  protected readonly filterError = signal<string | undefined>(undefined);
   protected readonly verifying = signal(false);
   protected readonly verification = signal<ChainVerification | undefined>(undefined);
   protected readonly verificationError = signal<string | undefined>(undefined);
@@ -228,17 +273,17 @@ export class AuditPage {
     this.opened.update((current) => (current === sequenceNumber ? undefined : sequenceNumber));
   }
 
-  protected showFilter(correlationId: string, eventType: string): Promise<boolean> | undefined {
-    const trimmed = correlationId.trim();
-    if (trimmed !== '' && !isCorrelationId(trimmed)) {
-      this.filterError.set(true);
+  protected showFilter(typed: TypedAuditFilter): Promise<boolean> | undefined {
+    this.filterError.set(mistakeIn(typed));
+    if (this.filterError() !== undefined) {
       return undefined;
     }
-    this.filterError.set(false);
-    const chosen = auditFilterFrom(trimmed || undefined, eventType);
+    const chosen = auditFilterFrom(typed);
     return restartListWith(this.router, this.route, {
       correlationId: chosen.correlationId ?? null,
       eventType: chosen.eventType ?? null,
+      subjectType: chosen.subject?.type ?? null,
+      subjectId: chosen.subject?.id ?? null,
     });
   }
 
@@ -257,4 +302,15 @@ export class AuditPage {
       this.verifying.set(false);
     }
   }
+}
+
+/** What has to be put right before the list can be filtered; left out quietly, it would look like a filter that holds. */
+function mistakeIn(typed: TypedAuditFilter): string | undefined {
+  if (typed.correlationId && !isCorrelationId(typed.correlationId)) {
+    return "A correlation id has 1 to 64 letters, digits, '.', '_', ':' or '-'.";
+  }
+  const namesSubject = Boolean(typed.subjectType) || Boolean(typed.subjectId);
+  return namesSubject && auditSubjectFrom(typed.subjectType, typed.subjectId) === undefined
+    ? 'Choose what the records are about, and give its full id (a UUID).'
+    : undefined;
 }

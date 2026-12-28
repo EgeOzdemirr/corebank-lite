@@ -78,6 +78,11 @@ public final class InMemorySubjectIndex implements SubjectIndex, IndexGeneration
     }
 
     @Override
+    public Optional<IndexGeneration> holdActive() {
+        return active();
+    }
+
+    @Override
     public IndexGeneration start(GenerationReason reason, IndexRequirements requirements, long backfillUpTo,
                                  Instant at) {
         inUse.values().removeIf(generation -> !generation.active() || !keys.get(generation.number()).equals(key));
@@ -110,8 +115,8 @@ public final class InMemorySubjectIndex implements SubjectIndex, IndexGeneration
     }
 
     @Override
-    public long unindexedRecords(IndexGeneration generation) {
-        return unindexed.get(generation.number()).size();
+    public long unindexedRecords(IndexGeneration generation, long upTo) {
+        return unindexed.get(generation.number()).stream().filter(number -> number <= upTo).count();
     }
 
     @Override

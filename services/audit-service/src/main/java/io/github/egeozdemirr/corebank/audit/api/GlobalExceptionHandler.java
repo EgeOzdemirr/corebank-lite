@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.audit.api;
 
+import io.github.egeozdemirr.corebank.audit.application.SubjectIndexNotBuiltException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +16,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 /**
  * The single place where exceptions become HTTP responses (RFC 9457 problem details), each with a stable
- * {@code errorCode}. The audit API has no business errors of its own: a broken chain is a normal answer.
+ * {@code errorCode}. The audit API has one error of its own, a search before its index is built; a broken chain is a
+ * normal answer.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -23,8 +25,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     static final String ERROR_CODE_PROPERTY = "errorCode";
     static final String INVALID_REQUEST = "INVALID_REQUEST";
     static final String INTERNAL_ERROR = "INTERNAL_ERROR";
+    static final String SUBJECT_INDEX_NOT_BUILT = "SUBJECT_INDEX_NOT_BUILT";
 
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /** It passes by itself: a job builds the index (ADR-0039). */
+    @ExceptionHandler(SubjectIndexNotBuiltException.class)
+    ProblemDetail handleIndexNotBuilt(SubjectIndexNotBuiltException exception) {
+        LOG.warn("A search by subject was not answered: {}", exception.getMessage());
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "The index by subject is being built; try again in a few minutes.");
+        problemDetail.setProperty(ERROR_CODE_PROPERTY, SUBJECT_INDEX_NOT_BUILT);
+        return problemDetail;
+    }
 
     /** Last resort: details stay in the log, the client only learns that something went wrong. */
     @ExceptionHandler(Exception.class)

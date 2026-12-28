@@ -15,6 +15,9 @@ public interface IndexGenerations {
 
     Optional<IndexGeneration> active();
 
+    /** The active generation, which stays active and complete until the caller's transaction ends. */
+    Optional<IndexGeneration> holdActive();
+
     /**
      * Starts a generation for the records up to {@code backfillUpTo}. It retires one that is still being filled, and
      * one with another key: that one answers nothing and lacks the records since, so it must not return with its key.
@@ -29,7 +32,12 @@ public interface IndexGenerations {
     IndexDifference difference(IndexGeneration generation, IndexGeneration before);
 
     /** How many records' subjects are not, or not all, known. */
-    long unindexedRecords(IndexGeneration generation);
+    default long unindexedRecords(IndexGeneration generation) {
+        return unindexedRecords(generation, Long.MAX_VALUE);
+    }
+
+    /** The same, up to this sequence number. */
+    long unindexedRecords(IndexGeneration generation, long upTo);
 
     /** Removes what retired generations indexed; returns how many rows that were. */
     int removeRetired();

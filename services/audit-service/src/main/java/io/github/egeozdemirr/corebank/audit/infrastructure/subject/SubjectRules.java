@@ -22,7 +22,7 @@ import java.util.Optional;
  */
 final class SubjectRules {
 
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     private static final String ACCOUNT_ID = "accountId";
     private static final String ACCOUNT_IDS = "accountIds";
@@ -84,7 +84,9 @@ final class SubjectRules {
             entry("IdentityUserEvent", NONE),
             entry("IdentityAdministrationEvent", NONE),
             entry("IdentityEventsMissing", NONE),
-            entry("AuditRecordsRead", NONE),
+            entry("AuditRecordsRead", Map.of("filterAccountId", ACCOUNT, "filterTransferId", TRANSFER,
+                    "filterCustomerId", CUSTOMER, "filterAlertId", ALERT, "filterCaseId", CASE,
+                    "filterWhitelistEntryId", WHITELIST_ENTRY)),
             entry("AuditPayloadKeyDestroyed", NONE),
             entry("AuditSubjectIndexBuilt", NONE));
 

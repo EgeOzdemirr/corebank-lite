@@ -525,7 +525,9 @@ Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
   TRUNCATE'i reddeder ve `GET /audit/verify` ilk değişmiş, eksik ya da kesilmiş denetim kaydını bildirir. Geçersiz olaylar bir
   ERROR satırıyla (olay id'si, topic, hata türü) `banking.dlt.audit-service`'e gider. Dead-letter topic, işlenemeyen
   olayların bekletildiği ayrı bir topic'tir. Veritabanı hataları sınırsız yeniden denenir, yani hiçbir şey sessizce
-  atlanmaz.
+  atlanmaz. Denetçiler izde hesap, transfer, müşteri, uyarı, vaka ya da beyaz liste girişine göre arama yapabilir,
+  örneğin bir vakaya kimin baktığını bulabilir; bunun için kullanılan dizin yalnız anahtarlı hash tutar ve zincire
+  karşı denetlenir (ADR-0039).
 - **Gece mutabakatı (ADR-0023):** İstanbul saatiyle 02:00'de, ShedLock altında tek bir örnekte, account-service her
   müşteri hesabının saklı bakiyesini defter satırlarının toplamıyla karşılaştırır ve defteri para birimi ve muhasebe kaydı
   başına toplar; hepsi tek bir repeatable-read anlık görüntüsünde, böylece o sırada yapılan muhasebe kayıtları asla fark olarak

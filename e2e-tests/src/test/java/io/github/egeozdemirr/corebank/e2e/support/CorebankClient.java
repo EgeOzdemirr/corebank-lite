@@ -577,6 +577,12 @@ public final class CorebankClient {
                 bearer(AUDITOR));
     }
 
+    /** The audit records about one thing (ADR-0039), newest first; 503 until the index by subject is built. */
+    public Response auditRecordsAbout(String subjectType, String subjectId) {
+        return get(CorebankEnvironment.AUDIT_SERVICE, AUDIT_RECORDS + "&size=100&subjectType=" + subjectType
+                + "&subjectId=" + subjectId, bearer(AUDITOR));
+    }
+
     /** The latest reads of the audit trail, which are records of it themselves (ADR-0021). */
     public Response readsOfTheAuditTrail() {
         return get(CorebankEnvironment.AUDIT_SERVICE, AUDIT_RECORDS + "&eventType=AuditRecordsRead", bearer(AUDITOR));

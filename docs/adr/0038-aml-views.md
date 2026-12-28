@@ -71,9 +71,8 @@ the panel asks only if aml-monitor does.
   (ADR-0032). The takeover is a step of the case and an event of its own, `AmlCaseChanged`, so the trail shows that they
   took the case and when.
 - **The reason is what staff say,** as in ADR-0037, and nobody is alarmed about somebody who looks at a lot.
-- **The trail cannot be searched by a case yet.** The records hold the case's id, but audit-service filters by event type
-  and correlation id only. Until it can search by subject, "who looked at this case" means reading the `AmlViewed`
-  records and filtering them.
+- **"Who looked at this case" is one search** since 2026-12-28: `GET /audit/records` with `subjectType=CASE`,
+  `subjectId` and `eventType=AmlViewed` (ADR-0039). Until then it meant reading every `AmlViewed` record.
 - **The trail outlives the case.** A case's record is deleted after 8 years (ADR-0034); its id and the customer's stay in
   the chain, here as in the other AML events.
 - **Decisions are no views.** The answer to a step shows the case, and the step's own event names who took it

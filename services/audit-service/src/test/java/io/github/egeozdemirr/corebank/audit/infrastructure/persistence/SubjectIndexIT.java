@@ -23,6 +23,7 @@ import io.github.egeozdemirr.corebank.audit.application.port.SubjectIndexMessage
 import io.github.egeozdemirr.corebank.audit.application.port.SubjectReader;
 import io.github.egeozdemirr.corebank.audit.domain.subject.Deviation;
 import io.github.egeozdemirr.corebank.audit.domain.subject.GenerationReason;
+import io.github.egeozdemirr.corebank.audit.domain.subject.IndexGeneration;
 import io.github.egeozdemirr.corebank.audit.domain.subject.IndexRequirements;
 import io.github.egeozdemirr.corebank.audit.domain.subject.Subject;
 import io.github.egeozdemirr.corebank.audit.domain.subject.SubjectType;
@@ -36,11 +37,14 @@ import io.github.egeozdemirr.corebank.audit.support.TestEvents;
 import io.github.egeozdemirr.corebank.audit.support.TestKeys;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,7 +64,6 @@ class SubjectIndexIT {
 
     private static final int SUBJECTS_OF_A_TRANSFER = 3;
     private static final int PAGE_SIZE = 3;
-    private static final int RULES = 1;
 
     @Autowired
     private JdbcClient jdbcClient;
@@ -97,6 +100,10 @@ class SubjectIndexIT {
 
     @Autowired
     private Clock clock;
+
+    /** What the service itself requires of an index. */
+    @Autowired
+    private IndexRequirements required;
 
     @Autowired
     private ErasedMessages erasedMessages;
@@ -152,7 +159,7 @@ class SubjectIndexIT {
         bypassingTriggers("DELETE FROM audit_record_subject WHERE sequence_number = " + hidden);
         assertThat(recordsAbout(SubjectType.TRANSFER, transfer)).isEmpty();
 
-        build(new IndexRequirements(RULES, 1), TestKeys.SUBJECT_INDEX_KEY);
+        build(withRebuild(1), TestKeys.SUBJECT_INDEX_KEY);
 
         assertThat(recordsAbout(SubjectType.TRANSFER, transfer)).containsExactly(hidden);
         assertThat(lastMessage()).contains("\"reason\":\"REBUILD_REQUESTED\"",
@@ -167,7 +174,7 @@ class SubjectIndexIT {
         buildSubjectIndexService.build();
         String otherKey = TestKeys.newKey();
 
-        build(new IndexRequirements(RULES, 0), otherKey);
+        build(withRebuild(0), otherKey);
 
         assertThat(recordsAbout(SubjectType.TRANSFER, transfer, otherKey)).containsExactly(record);
         assertThat(recordsAbout(SubjectType.TRANSFER, transfer)).as("by the old key").isEmpty();
@@ -181,7 +188,7 @@ class SubjectIndexIT {
         JdbcIndexGenerations withOtherKey = new JdbcIndexGenerations(jdbcClient,
                 CryptoFixtures.subjectTags(TestKeys.newKey()));
 
-        withOtherKey.start(GenerationReason.KEY_CHANGED, new IndexRequirements(RULES, 0), 0, clock.instant());
+        withOtherKey.start(GenerationReason.KEY_CHANGED, withRebuild(0), 0, clock.instant());
 
         JdbcIndexGenerations withFirstKey = new JdbcIndexGenerations(jdbcClient,
                 CryptoFixtures.subjectTags(TestKeys.SUBJECT_INDEX_KEY));
@@ -190,6 +197,34 @@ class SubjectIndexIT {
             assertThat(newest.number()).isEqualTo(2);
             assertThat(newest.currentKey()).isFalse();
         });
+    }
+
+    /** Otherwise the index could be replaced and emptied between two queries of one search. */
+    @Test
+    void anIndexThatIsBeingSearched_isReplacedAfterwards_andRecordsAreAppendedMeanwhile() {
+        UUID transfer = UUID.randomUUID();
+        long record = recordTransfer(transfer, UUID.randomUUID());
+        buildSubjectIndexService.build();
+        JdbcIndexGenerations generations = new JdbcIndexGenerations(jdbcClient,
+                CryptoFixtures.subjectTags(TestKeys.SUBJECT_INDEX_KEY));
+
+        IndexGeneration next = transactionTemplate.execute(status -> generations.start(
+                GenerationReason.REBUILD_REQUESTED, withRebuild(1), 0, clock.instant()));
+
+        CompletableFuture<Void> replacing = transactionTemplate.execute(status -> {
+            assertThat(generations.holdActive()).isPresent();
+            CompletableFuture<Void> started = CompletableFuture.runAsync(() -> transactionTemplate
+                    .executeWithoutResult(other -> generations.activate(next, clock.instant())));
+            CompletableFuture.runAsync(() -> recordTransfer(UUID.randomUUID(), UUID.randomUUID()))
+                    .orTimeout(5, TimeUnit.SECONDS).join();
+            assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            assertThat(recordsAbout(SubjectType.TRANSFER, transfer)).containsExactly(record);
+            return started;
+        });
+
+        assertThat(replacing).succeedsWithin(Duration.ofSeconds(5));
+        assertThat(generations.active()).hasValueSatisfying(active ->
+                assertThat(active.number()).isEqualTo(next.number()));
     }
 
     @Test
@@ -271,6 +306,11 @@ class SubjectIndexIT {
         assertRefused("UPDATE audit_subject_generation SET reason = 'KEY_CHANGED'", "only moves forward");
         assertRefused("UPDATE audit_subject_generation SET filled_up_to = 0", "only moves forward");
         assertRefused("UPDATE audit_subject_generation SET activated_at = NULL", "only moves forward");
+    }
+
+    /** What the service requires once somebody asked for this rebuild. */
+    private IndexRequirements withRebuild(int rebuildRequest) {
+        return new IndexRequirements(required.rulesVersion(), rebuildRequest);
     }
 
     /** A build as the service would do it with these settings and this key. */
