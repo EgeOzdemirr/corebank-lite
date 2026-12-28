@@ -51,6 +51,8 @@ class MetricsE2EIT {
     private static final String ALARM_RULES = "infra/prometheus/rules";
     /** The application's own metrics; the JVM's and Spring's are there whatever the rules say. */
     private static final Pattern COREBANK_METRIC = Pattern.compile("\\b(?:corebank|aml)_[a-z_]+");
+    /** Comments and the texts for people, which name tables, too. */
+    private static final Pattern PROSE = Pattern.compile("\\s*(?:#|summary:|description:)");
     private static final List<String> SERVICES = List.of(CorebankEnvironment.ACCOUNT_SERVICE,
             CorebankEnvironment.TRANSFER_SERVICE, CorebankEnvironment.AUDIT_SERVICE,
             CorebankEnvironment.NOTIFICATION_SERVICE, CorebankEnvironment.OPEN_BANKING_SERVICE,
@@ -158,7 +160,8 @@ class MetricsE2EIT {
 
     private static Stream<String> metricNamesIn(Path rules) {
         try {
-            return COREBANK_METRIC.matcher(Files.readString(rules)).results().map(MatchResult::group);
+            return Files.readAllLines(rules).stream().filter(line -> !PROSE.matcher(line).lookingAt())
+                    .flatMap(line -> COREBANK_METRIC.matcher(line).results().map(MatchResult::group));
         } catch (IOException exception) {
             throw new UncheckedIOException("Cannot read " + rules, exception);
         }
