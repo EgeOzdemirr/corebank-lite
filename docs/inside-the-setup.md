@@ -91,7 +91,7 @@ or not succeeding within its limit, an outbox event
 waiting more than 5 minutes for Kafka, the gateway's rate limiter failing open, an event sent to a dead-letter topic,
 a review queue growing, a reversal request waiting more than a day for a checker, a certificate expiring within 14
 days, the controls' token for GitHub expiring within 14 days (ADR-0033), a control with an open finding that nobody
-accepted (ADR-0033), detection more than 10 minutes behind (ADR-0028), a failing TLS handshake with Redis, a nightly reconciliation that found the balances and the ledger apart
+accepted (ADR-0033), detection or the alert store more than 10 minutes behind (ADR-0028), a failing TLS handshake with Redis, a nightly reconciliation that found the balances and the ledger apart
 (ADR-0023), or at the gateway more than 5% server errors, a p95 above one second, or a surge of refused requests (401
 and 403, a security alarm). Grafana's dashboard "corebank-lite
 overview" shows the services, the firing alerts, HTTP traffic, latency and errors, memory, database connections, Kafka

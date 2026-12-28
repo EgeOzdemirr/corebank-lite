@@ -327,8 +327,10 @@ infrastructure (implements application ports)
 - Kafka Streams (aml-monitor only): `application.id` starts with the service's group prefix, so its internal topics
   and transactional ids fall under the service's prefixed ACLs; its state stores and changelog topics hold
   identifiers, amounts and keyed hashes, never a name (ADR-0028). Whatever stops or restarts Kafka stops aml-monitor
-  first (`docker compose stop aml-monitor kafka`), or a transaction can hang and detection wait for it for good. The job
-  `aml-detection-progress` measures what detection has committed (alarm `CorebankAmlDetectionBehind`, 10 minutes).
+  first (`docker compose stop aml-monitor kafka`), or a transaction can hang and detection wait for it for good. The jobs
+  `aml-detection-progress` and `aml-alert-store-progress` measure what detection and the alert store have finished
+  (alarms `CorebankAmlDetectionBehind` and `CorebankAmlAlertStoreBehind`, 10 minutes); the second skips the markers of
+  detection's transactions, which take offsets but are no alerts.
 
 ## Code rules (SOLID and Clean Code are binding)
 
