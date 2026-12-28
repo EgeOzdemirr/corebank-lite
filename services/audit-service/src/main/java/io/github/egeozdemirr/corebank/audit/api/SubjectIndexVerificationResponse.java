@@ -20,13 +20,13 @@ public record SubjectIndexVerificationResponse(
         @Schema(description = "Records erased with a key whose destruction is on record")
         List<Erased> erased) {
 
-    public SubjectIndexVerificationResponse {
-        erased = List.copyOf(erased);
-    }
-
     static final String MATCHES = "MATCHES";
     static final String DIFFERS = "DIFFERS";
     static final String NOT_BUILT = "NOT_BUILT";
+
+    public SubjectIndexVerificationResponse {
+        erased = List.copyOf(erased);
+    }
 
     /** @param firstSequenceNumber the first record it is about; null if the count is 0 */
     public record Count(long count, @Schema(nullable = true) Long firstSequenceNumber) {
