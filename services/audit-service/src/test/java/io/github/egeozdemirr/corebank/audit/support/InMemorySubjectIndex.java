@@ -59,7 +59,7 @@ public final class InMemorySubjectIndex implements SubjectIndex, IndexGeneration
     @Override
     public IndexGeneration start(GenerationReason reason, IndexRequirements requirements, long backfillUpTo,
                                  Instant at) {
-        inUse.values().removeIf(generation -> !generation.active());
+        inUse.values().removeIf(generation -> !generation.active() || !keys.get(generation.number()).equals(key));
         started++;
         keys.put(started, key);
         entries.put(started, new HashSet<>());

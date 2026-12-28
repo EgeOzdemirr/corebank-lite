@@ -15,7 +15,10 @@ public interface IndexGenerations {
 
     Optional<IndexGeneration> active();
 
-    /** Starts a generation for the records up to {@code backfillUpTo}, instead of one that is still being filled. */
+    /**
+     * Starts a generation for the records up to {@code backfillUpTo}. It retires one that is still being filled, and one
+     * with another key: that one answers nothing and lacks the records since, so it must not return with its key.
+     */
     IndexGeneration start(GenerationReason reason, IndexRequirements requirements, long backfillUpTo, Instant at);
 
     IndexGeneration filledUpTo(IndexGeneration generation, long sequenceNumber);

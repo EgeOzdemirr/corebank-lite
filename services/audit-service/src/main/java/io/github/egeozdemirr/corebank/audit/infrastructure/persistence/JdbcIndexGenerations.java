@@ -36,8 +36,9 @@ class JdbcIndexGenerations implements IndexGenerations {
             WHERE activated_at IS NOT NULL AND retired_at IS NULL
             """;
 
-    private static final String RETIRE_UNFINISHED = """
-            UPDATE audit_subject_generation SET retired_at = :at WHERE activated_at IS NULL AND retired_at IS NULL
+    private static final String RETIRE_UNUSABLE = """
+            UPDATE audit_subject_generation SET retired_at = :at
+            WHERE retired_at IS NULL AND (activated_at IS NULL OR key_check <> :keyCheck)
             """;
 
     private static final String START = """
@@ -105,7 +106,7 @@ class JdbcIndexGenerations implements IndexGenerations {
     @Override
     public IndexGeneration start(GenerationReason reason, IndexRequirements requirements, long backfillUpTo,
                                  Instant at) {
-        jdbcClient.sql(RETIRE_UNFINISHED).param("at", utc(at)).update();
+        jdbcClient.sql(RETIRE_UNUSABLE).param("at", utc(at)).param(KEY_CHECK, tags.keyCheck()).update();
         return jdbcClient.sql(START)
                 .param("reason", reason.name())
                 .param("rulesVersion", requirements.rulesVersion())

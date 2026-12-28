@@ -154,6 +154,25 @@ class BuildSubjectIndexServiceTest {
                 .satisfies(build -> assertThat(build.generation().reason()).isEqualTo(GenerationReason.KEY_CHANGED));
     }
 
+    /** The first generation lacks what was recorded under the other key; that must not look as if it had been hidden. */
+    @Test
+    void aKeyChangedByMistakeAndBack_losesNoRecord_andReportsNoDifference() {
+        long before = appendAbout(A_CASE);
+        build(RULES, 0);
+        index.changeKey("wrong key");
+        long meanwhile = appendAbout(A_CASE);
+        assertThatThrownBy(() -> service(RULES, 0, new FailingOnce(before)).build())
+                .isInstanceOf(IllegalStateException.class);
+        index.changeKey("first key");
+        assertThat(index.active()).as("incomplete, so it answers nothing").isEmpty();
+
+        build(RULES, 0);
+
+        assertThat(index.recordsAbout(A_CASE)).containsExactly(before, meanwhile);
+        assertThat(builds.getLast().generation().reason()).isEqualTo(GenerationReason.KEY_CHANGED);
+        assertThat(builds.getLast().difference()).isEmpty();
+    }
+
     @Test
     void recordsWhoseSubjectsAreUnknown_areCounted() {
         UUID unreadable = UUID.randomUUID();

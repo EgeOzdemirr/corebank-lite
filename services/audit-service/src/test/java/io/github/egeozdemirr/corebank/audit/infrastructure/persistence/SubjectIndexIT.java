@@ -13,6 +13,7 @@ import io.github.egeozdemirr.corebank.audit.application.port.AuditChainHead;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReader;
 import io.github.egeozdemirr.corebank.audit.application.port.SubjectIndexMessages;
 import io.github.egeozdemirr.corebank.audit.application.port.SubjectReader;
+import io.github.egeozdemirr.corebank.audit.domain.subject.GenerationReason;
 import io.github.egeozdemirr.corebank.audit.domain.subject.IndexRequirements;
 import io.github.egeozdemirr.corebank.audit.domain.subject.Subject;
 import io.github.egeozdemirr.corebank.audit.domain.subject.SubjectType;
@@ -147,6 +148,24 @@ class SubjectIndexIT {
         assertThat(recordsAbout(SubjectType.TRANSFER, transfer, otherKey)).containsExactly(record);
         assertThat(recordsAbout(SubjectType.TRANSFER, transfer)).as("by the old key").isEmpty();
         assertThat(lastMessage()).contains("\"generation\":2", "\"reason\":\"KEY_CHANGED\"", "\"missingBefore\":null");
+    }
+
+    /** With its own key back, the first generation would answer again without the records in between. */
+    @Test
+    void aGenerationWithAnotherKey_isRetiredAsSoonAsTheNewOneStarts() {
+        buildSubjectIndexService.build();
+        JdbcIndexGenerations withOtherKey = new JdbcIndexGenerations(jdbcClient,
+                CryptoFixtures.subjectTags(TestKeys.newKey()));
+
+        withOtherKey.start(GenerationReason.KEY_CHANGED, new IndexRequirements(RULES, 0), 0, clock.instant());
+
+        JdbcIndexGenerations withFirstKey = new JdbcIndexGenerations(jdbcClient,
+                CryptoFixtures.subjectTags(TestKeys.SUBJECT_INDEX_KEY));
+        assertThat(withFirstKey.active()).isEmpty();
+        assertThat(withFirstKey.newest()).hasValueSatisfying(newest -> {
+            assertThat(newest.number()).isEqualTo(2);
+            assertThat(newest.currentKey()).isFalse();
+        });
     }
 
     /** A search has to be able to say how many records it may have missed. */

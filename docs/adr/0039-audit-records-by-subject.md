@@ -60,16 +60,19 @@ one with what the service needs and starts another if they differ:
 1. The generation starts under the lock of the chain's head and remembers the last record. Records up to it are filled in
    by the job; later ones are indexed when they are appended. No record falls between the two.
 2. It is filled a page at a time. Each page is a transaction, so a build that stops goes on where it was.
-3. It becomes the active one, the one before it is retired, and **the chain gets a record of it**
-   (`AuditSubjectIndexBuilt`, by `system:audit-subject-index`): the generation, the reason, the version of the rules, up
-   to which record it was filled, and how many records are not fully indexed. All in one transaction.
+3. It becomes the active one, the one before it is retired (after a changed key it already is, see below), and **the
+   chain gets a record of it** (`AuditSubjectIndexBuilt`, by `system:audit-subject-index`): the generation, the reason,
+   the version of the rules, up to which record it was filled, and how many records are not fully indexed. All in one
+   transaction.
 4. The retired generation's rows are removed. Its line in `audit_subject_generation` stays.
 
 **A changed key.** `AUDIT_SUBJECT_INDEX_KEY` can be replaced at any time; nothing is lost, since the ids are in the chain.
 A generation stores the hash of a fixed text, so the service sees at once that its key is another one. It starts a new
 generation, and the record in the chain gives `KEY_CHANGED` as the reason. A key that was changed by mistake does the
 same: it costs a rebuild and is on record, and no search quietly finds nothing. Until the new generation is complete,
-nothing can be found by subject, because the old hashes cannot be computed any more.
+nothing can be found by subject, because the old hashes cannot be computed any more. The old generation is therefore
+retired as soon as the new one starts, not when it is complete: if the first key comes back, a generation that lacks the
+records since would otherwise answer again, and what it lacks would look hidden.
 
 ### The index can lie, so it is checked, and never repaired by itself
 
@@ -112,6 +115,8 @@ The check comes before the search, so nobody searches an index that nobody check
   (ADR-0011).
 - Two instances with different keys would each build the index for themselves, in turn. Every instance needs the same
   key, as for the payload keys.
+- A service that runs with another key for only a few seconds, before its job has started the new generation, leaves the
+  records of those seconds out of the older one if the first key then comes back. The check finds them.
 - Who acted is not a subject; it is a column of the record already.
 
 ## Options
