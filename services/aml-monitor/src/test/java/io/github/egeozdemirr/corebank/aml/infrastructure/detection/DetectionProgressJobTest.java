@@ -35,13 +35,13 @@ class DetectionProgressJobTest {
                 List.of(new PartitionProgress(FIRST, 5, 6), new PartitionProgress(SECOND, 7, 7)));
 
         job.run();
-        assertThat(value(DetectionProgressJob.PROCESSED, FIRST)).isEqualTo(3);
-        assertThat(value(DetectionProgressJob.END, FIRST)).isEqualTo(5);
+        assertThat(value(DetectionProgressJob.PROCESSED_OFFSET, FIRST)).isEqualTo(3);
+        assertThat(value(DetectionProgressJob.END_OFFSET, FIRST)).isEqualTo(5);
 
         job.run();
-        assertThat(value(DetectionProgressJob.PROCESSED, FIRST)).isEqualTo(5);
-        assertThat(value(DetectionProgressJob.END, FIRST)).isEqualTo(6);
-        assertThat(value(DetectionProgressJob.END, SECOND)).isEqualTo(7);
+        assertThat(value(DetectionProgressJob.PROCESSED_OFFSET, FIRST)).isEqualTo(5);
+        assertThat(value(DetectionProgressJob.END_OFFSET, FIRST)).isEqualTo(6);
+        assertThat(value(DetectionProgressJob.END_OFFSET, SECOND)).isEqualTo(7);
     }
 
     /** Old numbers would say that detection keeps up; the job's own alarms report the failure. */
@@ -53,8 +53,8 @@ class DetectionProgressJobTest {
 
         assertThatThrownBy(job::run).isInstanceOf(IllegalStateException.class);
 
-        assertThat(meters.find(DetectionProgressJob.PROCESSED).gauges()).isEmpty();
-        assertThat(meters.find(DetectionProgressJob.END).gauges()).isEmpty();
+        assertThat(meters.find(DetectionProgressJob.PROCESSED_OFFSET).gauges()).isEmpty();
+        assertThat(meters.find(DetectionProgressJob.END_OFFSET).gauges()).isEmpty();
     }
 
     private long value(String meter, TopicPartition partition) {

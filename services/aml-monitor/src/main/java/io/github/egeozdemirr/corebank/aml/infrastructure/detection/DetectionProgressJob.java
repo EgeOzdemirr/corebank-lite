@@ -21,8 +21,8 @@ import org.springframework.stereotype.Component;
 class DetectionProgressJob {
 
     static final String JOB = "aml-detection-progress";
-    static final String PROCESSED = "aml.detection.processed.offset";
-    static final String END = "aml.detection.end.offset";
+    static final String PROCESSED_OFFSET = "aml.detection.processed.offset";
+    static final String END_OFFSET = "aml.detection.end.offset";
     private static final String TOPIC_TAG = "topic";
     private static final String PARTITION_TAG = "partition";
 
@@ -34,10 +34,10 @@ class DetectionProgressJob {
     DetectionProgressJob(DetectionOffsets offsets, ScheduledJobMetrics jobMetrics, MeterRegistry meters) {
         this.offsets = offsets;
         this.jobMetrics = jobMetrics;
-        this.processed = MultiGauge.builder(PROCESSED)
+        this.processed = MultiGauge.builder(PROCESSED_OFFSET)
                 .description("Offset of the first event of the partition that detection has not finished")
                 .register(meters);
-        this.ends = MultiGauge.builder(END)
+        this.ends = MultiGauge.builder(END_OFFSET)
                 .description("Offset the next event of the partition will get")
                 .register(meters);
         jobMetrics.requireMonitored(JOB);

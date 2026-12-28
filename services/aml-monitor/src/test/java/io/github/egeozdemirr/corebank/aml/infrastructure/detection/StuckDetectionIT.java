@@ -58,7 +58,7 @@ class StuckDetectionIT {
         await().dontCatchUncaughtExceptions().atMost(WAIT).until(() -> !isConsuming());
         await().dontCatchUncaughtExceptions().atMost(WAIT).until(this::isConsuming);
         progress.run();
-        assertThat(sumOf(DetectionProgressJob.END) - sumOf(DetectionProgressJob.PROCESSED)).isOne();
+        assertThat(sumOf(DetectionProgressJob.END_OFFSET) - sumOf(DetectionProgressJob.PROCESSED_OFFSET)).isOne();
     }
 
     private boolean isConsuming() {

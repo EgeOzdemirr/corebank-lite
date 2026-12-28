@@ -151,7 +151,7 @@ class DetectionIT {
 
     private long waiting(String topic) {
         progress.run();
-        return sumOf(DetectionProgressJob.END, topic) - sumOf(DetectionProgressJob.PROCESSED, topic);
+        return sumOf(DetectionProgressJob.END_OFFSET, topic) - sumOf(DetectionProgressJob.PROCESSED_OFFSET, topic);
     }
 
     private long sumOf(String meter, String topic) {
