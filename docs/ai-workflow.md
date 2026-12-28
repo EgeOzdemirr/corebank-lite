@@ -1934,3 +1934,7 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   two minutes. **Caught by** the end-to-end tests' limit, which had been kept on purpose and failed a pull request that
   had nothing to do with Kafka. One process does all of it now. Comparing Kafka's metadata log before and after also
   showed something nobody had noticed: every start had written all passwords again.
+- **A test that read faster than the broker (P4, 2026-12-28).** The AI's test of that set-up read the grants right after
+  writing them. Kafka confirms a change before it shows it to a reader, usually milliseconds later. Every run had passed,
+  the pull request's too. **Caught by** the build on `main`, one merge later. On a broker with less than half a CPU the
+  old test failed 6 times in 40; the corrected one, which waits until the broker shows what was written, never did.
