@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
@@ -112,8 +113,11 @@ public final class Databases {
     public record IndexLine(int generation, String subjectTag, long sequenceNumber) {
     }
 
-    /** Takes the oldest record's line out of the index in use, as somebody would who wants a record not to be found. */
-    public IndexLine hideFirstLineOfAuditIndex() {
+    /**
+     * Takes the oldest record's line out of the index in use, as somebody would who wants a record not to be found.
+     * Empty if no record is about anything yet.
+     */
+    public Optional<IndexLine> hideFirstLineOfAuditIndex() {
         AtomicReference<IndexLine> hidden = new AtomicReference<>();
         execute(CorebankEnvironment.AUDIT_DATABASE, connection -> {
             try (Statement statement = connection.createStatement()) {
@@ -126,14 +130,13 @@ public final class Databases {
                             WHERE activated_at IS NOT NULL AND retired_at IS NULL
                             ORDER BY sequence_number LIMIT 1)
                         RETURNING generation, encode(subject_tag, 'hex'), sequence_number""")) {
-                    if (!line.next()) {
-                        throw new IllegalStateException("The audit index has no line");
+                    if (line.next()) {
+                        hidden.set(new IndexLine(line.getInt(1), line.getString(2), line.getLong(3)));
                     }
-                    hidden.set(new IndexLine(line.getInt(1), line.getString(2), line.getLong(3)));
                 }
             }
         });
-        return hidden.get();
+        return Optional.ofNullable(hidden.get());
     }
 
     public void putBack(IndexLine line) {

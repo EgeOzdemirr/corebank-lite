@@ -26,10 +26,10 @@ import java.util.stream.Stream;
 public record AuditIndexCheck(long checkedRecords, Deviation missing, Deviation unfounded, Deviation unreadable,
                               Map<Integer, Long> erased) {
 
-    static final String INCOMPLETE = "AUDIT_INDEX_INCOMPLETE";
-    static final String UNFOUNDED = "AUDIT_INDEX_UNFOUNDED";
-    static final String UNREADABLE = "AUDIT_MESSAGE_UNREADABLE";
-    static final String ERASED = "ERASED_AUDIT_MESSAGES";
+    static final String INDEX_INCOMPLETE = "AUDIT_INDEX_INCOMPLETE";
+    static final String INDEX_UNFOUNDED = "AUDIT_INDEX_UNFOUNDED";
+    static final String MESSAGE_UNREADABLE = "AUDIT_MESSAGE_UNREADABLE";
+    static final String MESSAGES_ERASED = "ERASED_AUDIT_MESSAGES";
     static final Subject INDEX = new Subject("audit-index", "index by subject of the audit trail");
 
     public AuditIndexCheck {
@@ -41,7 +41,8 @@ public record AuditIndexCheck(long checkedRecords, Deviation missing, Deviation 
 
     /** The tests of the index without an answer, for this reason. */
     public static List<UnavailableTest> unanswered(UnavailableReason reason) {
-        return Stream.of(INCOMPLETE, UNFOUNDED, UNREADABLE).map(test -> new UnavailableTest(test, reason)).toList();
+        return Stream.of(INDEX_INCOMPLETE, INDEX_UNFOUNDED, MESSAGE_UNREADABLE)
+                .map(test -> new UnavailableTest(test, reason)).toList();
     }
 
     /** The examination of the chain with that of its index. */
@@ -59,14 +60,14 @@ public record AuditIndexCheck(long checkedRecords, Deviation missing, Deviation 
     }
 
     private Stream<Finding> findings() {
-        return Stream.of(missing.asFinding(INCOMPLETE), unfounded.asFinding(UNFOUNDED),
-                unreadable.asFinding(UNREADABLE)).flatMap(List::stream);
+        return Stream.of(missing.asFinding(INDEX_INCOMPLETE), unfounded.asFinding(INDEX_UNFOUNDED),
+                unreadable.asFinding(MESSAGE_UNREADABLE)).flatMap(List::stream);
     }
 
     /** No finding: that they cannot be read is explained. Whether their time was up is for the reader to judge. */
     private List<EvidenceLine> erasedMessages() {
         return erased.entrySet().stream().sorted(Map.Entry.comparingByKey())
-                .map(key -> new EvidenceLine(ERASED, new ExaminedItem(
+                .map(key -> new EvidenceLine(MESSAGES_ERASED, new ExaminedItem(
                         new Subject("payload-key:" + key.getKey(), "destroyed payload key " + key.getKey()),
                         Map.of("records", Long.toString(key.getValue()))))).toList();
     }

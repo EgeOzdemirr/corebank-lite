@@ -12,11 +12,14 @@ import io.github.egeozdemirr.corebank.e2e.support.ItgcClient.RealmResponse;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcViolations;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcViolations.ExpectedFinding;
 import io.github.egeozdemirr.corebank.e2e.support.MachineClient;
+import io.github.egeozdemirr.corebank.e2e.support.SyntheticTckn;
 import io.github.egeozdemirr.corebank.e2e.support.TemporaryPerson;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -402,12 +405,19 @@ class ItgcControlsE2EIT {
                 stateOfFindingAbout(AUDIT_TRAIL, "hash chain of the audit trail")).isEqualTo("RESOLVED"));
     }
 
-    /** ITGC-OPS-02: a record hidden from the search by subject is a finding until the index has it again (ADR-0039). */
+    /**
+     * ITGC-OPS-02: a record hidden from the search by subject is a finding until the index has it again (ADR-0039). The
+     * account is there because logins and administration are about no subject, and no other test may have run before.
+     */
     @Test
     void aRecordHiddenFromTheIndex_isFoundAndResolved() {
+        Response account = new CorebankClient(ENVIRONMENT).openAccountOfCustomerWithoutLogin(
+                UUID.randomUUID().toString(), "Selin Sentetik Dizin", SyntheticTckn.next());
+        assertThat(account.status()).as(account.body().toString()).isEqualTo(CREATED);
         await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(outcomes(AUDIT_TRAIL)).contains("EFFECTIVE"));
 
-        IndexLine hidden = ENVIRONMENT.databases().hideFirstLineOfAuditIndex();
+        IndexLine hidden = await().atMost(CONTROL_RAN)
+                .until(ENVIRONMENT.databases()::hideFirstLineOfAuditIndex, Optional::isPresent).orElseThrow();
         try {
             await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(findings()).anySatisfy(finding -> {
                 assertThat(finding.path("code").asString()).isEqualTo("AUDIT_INDEX_INCOMPLETE");
