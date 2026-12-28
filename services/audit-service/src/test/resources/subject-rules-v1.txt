@@ -16,6 +16,7 @@ AmlPersonalDataRevealed accountId=ACCOUNT alertId=ALERT caseId=CASE transferId=T
 AmlViewed accountIds=ACCOUNT alertIds=ALERT caseIds=CASE customerIds=CUSTOMER whitelistEntryIds=WHITELIST_ENTRY
 AmlWhitelistEntryChanged accountId=ACCOUNT alertId=ALERT whitelistEntryId=WHITELIST_ENTRY
 AmlWhitelistNoteRevealed whitelistEntryId=WHITELIST_ENTRY
+AuditPayloadKeyDestroyed
 AuditRecordsRead
 AuditSubjectIndexBuilt
 ConsentClosed customerId=CUSTOMER

@@ -85,6 +85,7 @@ final class SubjectRules {
             entry("IdentityAdministrationEvent", NONE),
             entry("IdentityEventsMissing", NONE),
             entry("AuditRecordsRead", NONE),
+            entry("AuditPayloadKeyDestroyed", NONE),
             entry("AuditSubjectIndexBuilt", NONE));
 
     private SubjectRules() {

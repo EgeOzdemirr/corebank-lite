@@ -61,12 +61,18 @@ class JdbcIndexGenerations implements IndexGenerations {
             UPDATE audit_subject_generation SET activated_at = :at WHERE generation = :generation
             """;
 
-    /** The pairs of a subject and a record that one generation has and the other has not. */
+    /**
+     * The pairs of a subject and a record that one generation has and the other has not, without the records the other
+     * could not read: that a message was erased since does not make what was indexed before unfounded.
+     */
     private static final String ONLY_IN_ONE = """
             SELECT COUNT(*) FROM (
                 SELECT subject_tag, sequence_number FROM audit_record_subject WHERE generation = :generation
                 EXCEPT
                 SELECT subject_tag, sequence_number FROM audit_record_subject WHERE generation = :other) AS only_in_one
+            WHERE NOT EXISTS (SELECT 1 FROM audit_record_unindexed AS unread
+                              WHERE unread.generation = :other AND unread.reason = 'UNREADABLE'
+                                AND unread.sequence_number = only_in_one.sequence_number)
             """;
 
     private static final String UNINDEXED =

@@ -4,6 +4,7 @@ import io.github.egeozdemirr.corebank.audit.application.port.IndexGenerations;
 import io.github.egeozdemirr.corebank.audit.application.port.SubjectIndex;
 import io.github.egeozdemirr.corebank.audit.domain.subject.GenerationReason;
 import io.github.egeozdemirr.corebank.audit.domain.subject.IndexDifference;
+import io.github.egeozdemirr.corebank.audit.domain.subject.IndexEntry;
 import io.github.egeozdemirr.corebank.audit.domain.subject.IndexGeneration;
 import io.github.egeozdemirr.corebank.audit.domain.subject.IndexRequirements;
 import io.github.egeozdemirr.corebank.audit.domain.subject.RecordSubjects;
@@ -22,6 +23,8 @@ public final class InMemorySubjectIndex implements SubjectIndex, IndexGeneration
 
     private record Entry(Subject subject, long sequenceNumber) {
     }
+
+    private static final String NOT_ALL_KNOWN = "not all known";
 
     private final TreeMap<Integer, IndexGeneration> inUse = new TreeMap<>();
     private final Map<Integer, String> keys = new HashMap<>();
@@ -44,6 +47,24 @@ public final class InMemorySubjectIndex implements SubjectIndex, IndexGeneration
             }
         });
         subjects.incomplete().ifPresent(reason -> unindexed.get(generation.number()).add(sequenceNumber));
+    }
+
+    @Override
+    public Set<IndexEntry> entriesFor(long sequenceNumber, RecordSubjects subjects) {
+        Set<IndexEntry> expected = new HashSet<>();
+        subjects.subjects().forEach(subject -> expected.add(new IndexEntry(sequenceNumber, subject.toString())));
+        subjects.incomplete().ifPresent(reason -> expected.add(new IndexEntry(sequenceNumber, NOT_ALL_KNOWN)));
+        return expected;
+    }
+
+    @Override
+    public Set<IndexEntry> entries(IndexGeneration generation, long after, long upTo) {
+        Set<IndexEntry> found = new HashSet<>();
+        entries.get(generation.number()).forEach(entry ->
+                found.add(new IndexEntry(entry.sequenceNumber(), entry.subject().toString())));
+        unindexed.get(generation.number()).forEach(number -> found.add(new IndexEntry(number, NOT_ALL_KNOWN)));
+        found.removeIf(entry -> entry.sequenceNumber() <= after || entry.sequenceNumber() > upTo);
+        return found;
     }
 
     @Override
@@ -113,6 +134,11 @@ public final class InMemorySubjectIndex implements SubjectIndex, IndexGeneration
     /** Hides a record from every search, as an intruder would. */
     public void hide(Subject subject, long sequenceNumber) {
         entries.values().forEach(rows -> rows.remove(new Entry(subject, sequenceNumber)));
+    }
+
+    /** Claims that a record is about something, as an intruder could. */
+    public void claim(Subject subject, long sequenceNumber) {
+        entries.values().forEach(rows -> rows.add(new Entry(subject, sequenceNumber)));
     }
 
     public void changeKey(String newKey) {

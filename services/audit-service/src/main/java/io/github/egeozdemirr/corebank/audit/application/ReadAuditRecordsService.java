@@ -21,7 +21,7 @@ public class ReadAuditRecordsService {
 
     static final String EVENT_TYPE = "AuditRecordsRead";
     /** In place of a topic: this service records its own event, which no topic carries. */
-    static final String SOURCE = "local:audit-service";
+    public static final String SOURCE = "local:audit-service";
     private static final int SCHEMA_VERSION = 1;
 
     private final AuditTrailReader trail;

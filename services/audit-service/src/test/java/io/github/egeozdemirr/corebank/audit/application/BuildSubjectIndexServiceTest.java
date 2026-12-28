@@ -15,6 +15,7 @@ import io.github.egeozdemirr.corebank.audit.domain.subject.UnindexedReason;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecord;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
 import io.github.egeozdemirr.corebank.audit.support.FakePayloadEncryptor;
+import io.github.egeozdemirr.corebank.audit.support.FakePayloadKeys;
 import io.github.egeozdemirr.corebank.audit.support.FakeSubjectReader;
 import io.github.egeozdemirr.corebank.audit.support.InMemoryAuditTrail;
 import io.github.egeozdemirr.corebank.audit.support.InMemorySubjectIndex;
@@ -39,6 +40,7 @@ class BuildSubjectIndexServiceTest {
     private final InMemoryAuditTrail trail = new InMemoryAuditTrail();
     private final InMemorySubjectIndex index = new InMemorySubjectIndex();
     private final FakeSubjectReader reader = new FakeSubjectReader();
+    private final FakePayloadKeys keys = new FakePayloadKeys();
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-28T10:00:00Z"), ZoneOffset.UTC);
     private final AuditChainRecorder chain =
             new AuditChainRecorder(trail, trail, new FakePayloadEncryptor(), reader, index, clock);
@@ -184,6 +186,32 @@ class BuildSubjectIndexServiceTest {
         assertThat(builds.getLast().unindexedRecords()).isEqualTo(1);
     }
 
+    /** The records are read once to fill it and once to compare it; what differs must not answer searches. */
+    @Test
+    void anIndexThatDoesNotSayWhatTheChainSays_isNotActivated_untilARebuildDoes() {
+        long record = appendAbout(A_CASE);
+        SubjectReader mistaken = new SubjectReader() {
+            @Override
+            public RecordSubjects subjectsOf(AuditedEvent event) {
+                return reader.subjectsOf(event);
+            }
+
+            @Override
+            public RecordSubjects subjectsOf(AuditRecord read) {
+                return RecordSubjects.all(Set.of());
+            }
+        };
+
+        assertThatThrownBy(() -> service(RULES, 0, mistaken).build())
+                .isInstanceOf(SubjectIndexMismatchException.class);
+        assertThatThrownBy(() -> build(RULES, 0)).as("the same generation again")
+                .isInstanceOf(SubjectIndexMismatchException.class);
+        assertThat(index.active()).isEmpty();
+        build(RULES, 1);
+
+        assertThat(index.recordsAbout(A_CASE)).containsExactly(record);
+    }
+
     /** That a record is gone is for the chain's own check to say; the build must not wait for it for ever. */
     @Test
     void recordsCutFromTheEndOfTheChain_doNotStopTheBuild() {
@@ -206,7 +234,8 @@ class BuildSubjectIndexServiceTest {
                     return "{}";
                 }, clock);
         return new BuildSubjectIndexService(generations,
-                new SubjectIndexFillStep(trail, subjectReader, index, index, PAGE_SIZE));
+                new SubjectIndexFillStep(trail, subjectReader, index, index, PAGE_SIZE),
+                new SubjectIndexComparisonStep(trail, reader, index, new ErasedMessages(keys, keys), PAGE_SIZE));
     }
 
     private long appendAbout(Subject subject) {

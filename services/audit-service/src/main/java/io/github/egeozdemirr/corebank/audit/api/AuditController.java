@@ -6,6 +6,7 @@ import io.github.egeozdemirr.corebank.audit.application.AuditRecordQuery;
 import io.github.egeozdemirr.corebank.audit.application.PageQuery;
 import io.github.egeozdemirr.corebank.audit.application.ReadAuditRecordsService;
 import io.github.egeozdemirr.corebank.audit.application.VerifyAuditChainService;
+import io.github.egeozdemirr.corebank.audit.application.VerifySubjectIndexService;
 import io.github.egeozdemirr.corebank.audit.domain.viewing.ReadReason;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -25,9 +26,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Audit trail endpoints, for {@code AUDIT_READ} only. A broken chain is a finding, not a failed request: verification
- * answers 200 either way and the body says which (ADR-0011). Records are listed with their messages masked, for a
- * reason, and every list is itself recorded in the chain (ADR-0021).
+ * Audit trail endpoints, for {@code AUDIT_READ}; itgc-controls may call the two checks. A broken chain is a finding,
+ * not a failed request: verification answers 200 either way and the body says which (ADR-0011), and so does the check
+ * of the index by subject (ADR-0039). Records are listed with their messages masked, for a reason, and every list is
+ * itself recorded in the chain (ADR-0021).
  */
 @RestController
 @SecurityScheme(name = AuditController.BEARER_TOKEN, type = SecuritySchemeType.HTTP, scheme = "bearer",
@@ -45,11 +47,14 @@ public class AuditController {
     private static final String EVENT_TYPE_FORMAT = "^[A-Za-z]{1,64}$";
 
     private final VerifyAuditChainService verifyAuditChainService;
+    private final VerifySubjectIndexService verifySubjectIndexService;
     private final ReadAuditRecordsService readAuditRecordsService;
 
     public AuditController(VerifyAuditChainService verifyAuditChainService,
+                           VerifySubjectIndexService verifySubjectIndexService,
                            ReadAuditRecordsService readAuditRecordsService) {
         this.verifyAuditChainService = verifyAuditChainService;
+        this.verifySubjectIndexService = verifySubjectIndexService;
         this.readAuditRecordsService = readAuditRecordsService;
     }
 
@@ -58,6 +63,14 @@ public class AuditController {
     @GetMapping("/verify")
     public ChainVerificationResponse verify() {
         return ChainVerificationResponse.from(verifyAuditChainService.verify());
+    }
+
+    @Operation(summary = "Compare the index by subject with the whole chain, in both directions (role AUDIT_READ, or "
+            + "itgc-controls)")
+    @GetMapping("/subjects/verify")
+    public SubjectIndexVerificationResponse verifySubjectIndex() {
+        return verifySubjectIndexService.verify().map(SubjectIndexVerificationResponse::from)
+                .orElseGet(SubjectIndexVerificationResponse::notBuilt);
     }
 
     @Operation(summary = "List audit records newest first, with IBANs and names masked (role AUDIT_READ); the read "

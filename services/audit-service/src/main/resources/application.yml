@@ -105,6 +105,10 @@ corebank:
       max-backoff: 30s
     verification:
       page-size: 500
+    # Ids of payload keys that were destroyed, separated by commas. Each is put on record in the chain once, so that the
+    # messages it encrypted count as erased and not as unreadable (ADR-0039). A key the service still has stops the start.
+    payload-keys:
+      destroyed: ${AUDIT_DESTROYED_KEY_IDS:}
     # The index by subject (ADR-0039): built from the chain when there is none, when its rules or its key changed, or
     # when rebuild is raised by one.
     subject-index:

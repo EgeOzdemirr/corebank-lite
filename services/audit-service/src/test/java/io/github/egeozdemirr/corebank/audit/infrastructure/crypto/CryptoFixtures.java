@@ -1,5 +1,6 @@
 package io.github.egeozdemirr.corebank.audit.infrastructure.crypto;
 
+import io.github.egeozdemirr.corebank.audit.application.port.PayloadEncryptor;
 import io.github.egeozdemirr.corebank.audit.support.TestKeys;
 import io.github.egeozdemirr.corebank.crypto.FieldCipher;
 
@@ -15,6 +16,10 @@ public final class CryptoFixtures {
 
     public static StoredMessages storedMessages(String payloadKeys) {
         return new StoredMessages(cipher(payloadKeys));
+    }
+
+    public static PayloadEncryptor payloadEncryptor(String payloadKeys) {
+        return new FieldCipherPayloadEncryptor(cipher(payloadKeys));
     }
 
     /** The tags of a service with this index key. */
