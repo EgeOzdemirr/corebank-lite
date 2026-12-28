@@ -37,6 +37,7 @@
         <module>services/aml-monitor</module>
         <module>services/itgc-controls</module>
         <module>tools/synthetic-generator</module>
+        <module>infra/kafka/setup</module>
         <module>frontend/panel</module>
     </modules>
 

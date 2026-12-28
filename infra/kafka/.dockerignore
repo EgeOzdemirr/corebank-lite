@@ -1,7 +1,8 @@
-# Only the files the image copies.
+# Only the files the image copies, and the Dockerfile itself, which Testcontainers does not send otherwise.
 *
+!Dockerfile
 !start-kafka.sh
 !init-kafka.sh
 !acls.sh
-!kafka-calls.sh
 !change-admin-password.sh
+!setup/src/main/java

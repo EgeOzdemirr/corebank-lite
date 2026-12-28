@@ -10,6 +10,8 @@
 !services/
 # The panel is a module of the reactor; Maven needs its pom, not its sources.
 !frontend/panel/pom.xml
+# So is what kafka-init runs; infra/kafka/Dockerfile builds it.
+!infra/kafka/setup/pom.xml
 # The synthetic generator, which the standalone P4 project runs (ADR-0028).
 !tools/synthetic-generator/
 **/target/

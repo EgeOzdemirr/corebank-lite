@@ -242,7 +242,7 @@ as admin, whose client settings Kafka's container keeps:
 **Kafka's admin password** is stored in Kafka's volume with the other users, so a new `KAFKA_ADMIN_PASSWORD` in `.env`
 alone would lock Kafka out of itself. Tell the running Kafka first, then `.env`, then recreate the containers with
 `scripts/update-stack.sh`, which stops aml-monitor before Kafka (the services' passwords need none of this:
-`kafka-init` sets them on every start):
+`kafka-init` gives Kafka a changed one on the next start):
 
 ```bash
 new_password=$(openssl rand -hex 24)
