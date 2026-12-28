@@ -24,6 +24,7 @@ export const EVENT_TYPES = [
   'AmlViewed',
   'AuditRecordsRead',
   'AuditSubjectIndexBuilt',
+  'AuditPayloadKeyDestroyed',
   'IdentityUserEvent',
   'IdentityAdministrationEvent',
   'IdentityEventsMissing',
