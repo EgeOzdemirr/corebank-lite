@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Map;
 
-/** Result of comparing the index by subject with the chain; everything but the status is null until there is one. */
+/** Result of comparing the index by subject with the chain; until there is an index it holds a status only. */
 public record SubjectIndexVerificationResponse(
         @Schema(description = "MATCHES, DIFFERS or NOT_BUILT; about the index only, not about unreadable messages")
         String status,
@@ -17,8 +17,12 @@ public record SubjectIndexVerificationResponse(
         @Schema(description = "Entries of the index the chain gives no reason for", nullable = true) Count unfounded,
         @Schema(description = "Records whose message cannot be read, and nothing on record says why", nullable = true)
         Count unreadable,
-        @Schema(description = "Records erased with a key whose destruction is on record", nullable = true)
+        @Schema(description = "Records erased with a key whose destruction is on record")
         List<Erased> erased) {
+
+    public SubjectIndexVerificationResponse {
+        erased = List.copyOf(erased);
+    }
 
     static final String MATCHES = "MATCHES";
     static final String DIFFERS = "DIFFERS";
@@ -38,7 +42,7 @@ public record SubjectIndexVerificationResponse(
     }
 
     static SubjectIndexVerificationResponse notBuilt() {
-        return new SubjectIndexVerificationResponse(NOT_BUILT, null, null, null, null, null, null);
+        return new SubjectIndexVerificationResponse(NOT_BUILT, null, null, null, null, null, List.of());
     }
 
     static SubjectIndexVerificationResponse from(SubjectIndexVerification verification) {
