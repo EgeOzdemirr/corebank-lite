@@ -7,7 +7,6 @@ import io.github.egeozdemirr.corebank.audit.domain.trail.ChainHash;
 import io.github.egeozdemirr.corebank.audit.domain.verification.BreakReason;
 import io.github.egeozdemirr.corebank.audit.domain.verification.ChainBreak;
 import io.github.egeozdemirr.corebank.audit.domain.verification.ChainVerification;
-import io.github.egeozdemirr.corebank.audit.support.FakePayloadEncryptor;
 import io.github.egeozdemirr.corebank.audit.support.InMemoryAuditTrail;
 import io.github.egeozdemirr.corebank.audit.support.TestEvents;
 import java.time.Clock;
@@ -24,7 +23,7 @@ class VerifyAuditChainServiceTest {
     private final InMemoryAuditTrail trail = new InMemoryAuditTrail();
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-04T10:00:00Z"), ZoneOffset.UTC);
     private final RecordAuditEventService recorder = new RecordAuditEventService(trail,
-            new AuditChainRecorder(trail, trail, new FakePayloadEncryptor(), clock), clock);
+            TestChain.recorder(trail, clock), clock);
     private final VerifyAuditChainService service = new VerifyAuditChainService(trail, PAGE_SIZE);
 
     @Test

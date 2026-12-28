@@ -15,6 +15,7 @@ public class TestSecretsEnvironmentPostProcessor implements EnvironmentPostProce
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
         environment.getPropertySources().addFirst(new MapPropertySource("testSecrets",
-                Map.of("corebank.crypto.payload-keys", TestKeys.PAYLOAD_KEYS)));
+                Map.of("corebank.crypto.payload-keys", TestKeys.PAYLOAD_KEYS,
+                        "corebank.crypto.subject-index-key", TestKeys.SUBJECT_INDEX_KEY)));
     }
 }

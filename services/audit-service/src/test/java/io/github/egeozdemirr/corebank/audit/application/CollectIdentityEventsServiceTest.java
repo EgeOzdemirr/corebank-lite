@@ -14,7 +14,6 @@ import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecord;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
 import io.github.egeozdemirr.corebank.audit.application.port.IdentityEventMessages;
 import io.github.egeozdemirr.corebank.audit.support.FakeIdentityProvider;
-import io.github.egeozdemirr.corebank.audit.support.FakePayloadEncryptor;
 import io.github.egeozdemirr.corebank.audit.support.InMemoryAuditTrail;
 import java.time.Clock;
 import java.time.Duration;
@@ -45,7 +44,7 @@ class CollectIdentityEventsServiceTest {
     private final Messages messages = new Messages();
     private final MovingClock clock = new MovingClock();
     private final CollectIdentityEventsService service = new CollectIdentityEventsService(keycloak, positions,
-            new IdentityEventRecorder(trail, new AuditChainRecorder(trail, trail, new FakePayloadEncryptor(), clock),
+            new IdentityEventRecorder(trail, TestChain.recorder(trail, clock),
                     positions, messages, clock),
             new IdentityEventRules(PAGE_SIZE, OVERLAP, KEPT_FOR), clock);
 

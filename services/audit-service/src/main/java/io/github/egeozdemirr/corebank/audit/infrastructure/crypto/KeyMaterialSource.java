@@ -11,4 +11,7 @@ public interface KeyMaterialSource {
 
     /** AES-256-GCM keys for the messages of audit records; the primary key encrypts, every key decrypts. */
     KeysetHandle payloadEncryptionKeys();
+
+    /** HMAC-SHA256 key of the subjects' keyed hashes (ADR-0039). */
+    KeysetHandle subjectIndexKey();
 }

@@ -76,10 +76,13 @@ corebank:
     monitoring:
       stale-after:
         identity-events: 10m    # every minute
+        audit-subject-index: 30m # every minute; longer while a long chain is indexed anew
   # Personal data at rest (ADR-0014): the keys that encrypt every audit record's message. Empty default so the service
   # reports the missing setting by name.
   crypto:
     payload-keys: ${AUDIT_PII_KEYS:}
+    # The key of the subjects' hashes in the index by subject (ADR-0039). Another key builds the index again.
+    subject-index-key: ${AUDIT_SUBJECT_INDEX_KEY:}
   security:
     # Access tokens from the corebank realm (ADR-0012); keys are fetched from jwk-set-uri, which may name another host
     # than the issuer inside a container network.
@@ -102,6 +105,14 @@ corebank:
       max-backoff: 30s
     verification:
       page-size: 500
+    # The index by subject (ADR-0039): built from the chain when there is none, when its rules or its key changed, or
+    # when rebuild is raised by one.
+    subject-index:
+      page-size: 500
+      rebuild: ${AUDIT_SUBJECT_INDEX_REBUILD:0}
+      interval: 1m
+      initial-delay: 10s
+      lock-at-most-for: 30m
     # Keycloak's login and administration events (ADR-0035).
     identity-events:
       admin-uri: ${KEYCLOAK_ADMIN_URI:http://localhost:8180/admin/realms/corebank}

@@ -2,11 +2,8 @@ package io.github.egeozdemirr.corebank.audit.infrastructure.viewing;
 
 import io.github.egeozdemirr.corebank.audit.application.port.MaskedMessageReader;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecord;
-import io.github.egeozdemirr.corebank.audit.domain.trail.EncryptedPayload;
-import io.github.egeozdemirr.corebank.audit.domain.trail.PlaintextPayload;
 import io.github.egeozdemirr.corebank.audit.domain.viewing.PersonalDataMask;
-import io.github.egeozdemirr.corebank.audit.infrastructure.crypto.ProtectedColumn;
-import io.github.egeozdemirr.corebank.crypto.FieldCipher;
+import io.github.egeozdemirr.corebank.audit.infrastructure.crypto.StoredMessages;
 import io.github.egeozdemirr.corebank.crypto.FieldProtectionException;
 import java.util.Map;
 import java.util.Optional;
@@ -29,32 +26,24 @@ class MaskingMessageReader implements MaskedMessageReader {
 
     private static final Logger LOG = LoggerFactory.getLogger(MaskingMessageReader.class);
 
-    private final FieldCipher cipher;
+    private final StoredMessages messages;
     private final JsonMapper jsonMapper;
 
-    MaskingMessageReader(FieldCipher cipher, JsonMapper jsonMapper) {
-        this.cipher = cipher;
+    MaskingMessageReader(StoredMessages messages, JsonMapper jsonMapper) {
+        this.messages = messages;
         this.jsonMapper = jsonMapper;
     }
 
     @Override
     public Optional<String> maskedMessageOf(AuditRecord record) {
         try {
-            JsonNode message = jsonMapper.readTree(plaintextOf(record));
+            JsonNode message = jsonMapper.readTree(messages.plaintextOf(record));
             return Optional.of(jsonMapper.writeValueAsString(masked(null, message)));
         } catch (FieldProtectionException | JacksonException unreadable) {
             LOG.warn("Audit record {} has no readable message ({})", record.sequenceNumber(),
                     unreadable.getClass().getSimpleName());
             return Optional.empty();
         }
-    }
-
-    private String plaintextOf(AuditRecord record) {
-        return switch (record.payload()) {
-            case PlaintextPayload plaintext -> plaintext.text();
-            case EncryptedPayload encrypted -> cipher.decrypt(encrypted.ciphertext(),
-                    ProtectedColumn.AUDIT_RECORD_PAYLOAD, record.envelope().eventId());
-        };
     }
 
     /** A masked copy; {@code fieldName} names the field (or array) holding {@code node}. */

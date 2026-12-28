@@ -17,6 +17,8 @@ class CryptoConfigTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withUserConfiguration(CryptoConfig.class, FieldCipherPayloadEncryptor.class);
 
+    private static final String INDEX_KEY = "corebank.crypto.subject-index-key=" + TestKeys.SUBJECT_INDEX_KEY;
+
     @Test
     void withoutKeys_theContextDoesNotStart() {
         context.run(started -> assertThat(started).hasFailed()
@@ -26,15 +28,24 @@ class CryptoConfigTest {
 
     @Test
     void withAShortKey_theContextDoesNotStart() {
-        context.withPropertyValues("corebank.crypto.payload-keys=1:c2hvcnQ=")
+        context.withPropertyValues("corebank.crypto.payload-keys=1:c2hvcnQ=", INDEX_KEY)
                 .run(started -> assertThat(started).hasFailed()
                         .getFailure().rootCause().isInstanceOf(KeyConfigurationException.class)
                         .hasMessageContaining("AUDIT_PII_KEYS) entry 1 must be 32 bytes"));
     }
 
+    /** Without it nothing could be found by subject, and nobody would notice (ADR-0039). */
+    @Test
+    void withoutTheSubjectIndexKey_theContextDoesNotStart() {
+        context.withPropertyValues("corebank.crypto.payload-keys=" + TestKeys.PAYLOAD_KEYS)
+                .run(started -> assertThat(started).hasFailed()
+                        .getFailure().rootCause().isInstanceOf(KeyConfigurationException.class)
+                        .hasMessageContaining("AUDIT_SUBJECT_INDEX_KEY) is not set"));
+    }
+
     @Test
     void withValidKeys_theEncryptorWorks() {
-        context.withPropertyValues("corebank.crypto.payload-keys=" + TestKeys.PAYLOAD_KEYS)
+        context.withPropertyValues("corebank.crypto.payload-keys=" + TestKeys.PAYLOAD_KEYS, INDEX_KEY)
                 .run(started -> {
                     UUID eventId = UUID.randomUUID();
                     EncryptedPayload payload = started.getBean(PayloadEncryptor.class).encrypt(eventId, "{}");
