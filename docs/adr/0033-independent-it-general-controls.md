@@ -157,8 +157,14 @@ A control says what it is and tests its source; everything else is the same for 
 - **Each run enters the audit chain** as `ItgcControlRunCompleted` on `banking.itgc.control-run.v1`, in the transaction
   that stores it, by the actor `system:itgc-<control>`. It holds the outcome and counts and nobody's id.
 - **Each control is a job** of its own name (`itgc-sod-01`), every six hours, under a lock and the job metrics of
-  ADR-0018. A run without its source counts as failed, so a control that gives no verdict for 13 hours raises
-  `CorebankJobStale`.
+  ADR-0018. A run without its source counts as failed, so a control without a verdict raises `CorebankJobFailing`
+  within a minute, and `CorebankJobStale` (critical) after 13 hours.
+- **An open finding raises an alarm.** `CorebankItgcControlNotEffective` (warning) fires for a control while
+  `corebank_itgc_open_findings` is above zero: findings of the audit period that are still there and that nobody
+  accepted, counted from the database every five minutes. It does not follow the latest outcome, which stays
+  `NOT_EFFECTIVE` while a risk is accepted and is never `EFFECTIVE` for ITGC-CM-01; that alarm would ring for good. An
+  acceptance that ends brings it back without a new run. A test nobody can answer (`NEEDS_WRITE_ACCESS`,
+  `OBSERVED_TOO_SHORT`, `NOT_PUBLISHED_YET`) raises none, as before.
 
 The reviewer and auditors read runs under `/api/v1/itgc/control-runs` and findings under `/api/v1/itgc/findings`. Nobody
 starts a run, changes one or dismisses a finding there.

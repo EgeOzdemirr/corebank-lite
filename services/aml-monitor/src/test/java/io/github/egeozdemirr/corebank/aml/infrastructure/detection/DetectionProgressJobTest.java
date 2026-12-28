@@ -57,8 +57,8 @@ class DetectionProgressJobTest {
         assertThat(meters.find(DetectionProgressJob.END).gauges()).isEmpty();
     }
 
-    private double value(String meter, TopicPartition partition) {
-        return meters.get(meter).tags("topic", partition.topic(), "partition",
-                String.valueOf(partition.partition())).gauge().value();
+    private long value(String meter, TopicPartition partition) {
+        return Math.round(meters.get(meter).tags("topic", partition.topic(), "partition",
+                String.valueOf(partition.partition())).gauge().value());
     }
 }

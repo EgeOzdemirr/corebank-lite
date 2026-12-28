@@ -40,8 +40,8 @@ class DetectionOffsets {
         try (Consumer<?, ?> consumer = consumer()) {
             Set<TopicPartition> partitions = MonitoredTopics.names().stream()
                     .flatMap(topic -> partitionsOf(topic, consumer).stream()).collect(Collectors.toSet());
-            // Committed before the ends: an event processed in between can only make detection look behind for a moment,
-            // never ahead.
+            // Committed before the ends: an event processed in between can only make detection look behind for a
+            // moment, never ahead.
             Map<TopicPartition, OffsetAndMetadata> committed = consumer.committed(partitions, ANSWER_TIMEOUT);
             Map<TopicPartition, Long> beginnings = consumer.beginningOffsets(partitions, ANSWER_TIMEOUT);
             Map<TopicPartition, Long> ends = consumer.endOffsets(partitions, ANSWER_TIMEOUT);

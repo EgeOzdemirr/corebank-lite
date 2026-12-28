@@ -149,13 +149,14 @@ class DetectionIT {
         await().atMost(STARTUP).untilAsserted(() -> assertThat(waiting(OPENED)).isZero());
     }
 
-    private double waiting(String topic) {
+    private long waiting(String topic) {
         progress.run();
         return sumOf(DetectionProgressJob.END, topic) - sumOf(DetectionProgressJob.PROCESSED, topic);
     }
 
-    private double sumOf(String meter, String topic) {
-        return meters.get(meter).tag("topic", topic).gauges().stream().mapToDouble(Gauge::value).sum();
+    private long sumOf(String meter, String topic) {
+        return meters.get(meter).tag("topic", topic).gauges().stream().mapToLong(gauge -> Math.round(gauge.value()))
+                .sum();
     }
 
     private static boolean isAbout(ConsumerRecord<byte[], byte[]> message, UUID accountId) {

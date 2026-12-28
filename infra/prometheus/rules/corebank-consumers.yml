@@ -37,12 +37,11 @@ groups:
   - name: corebank-detection
     rules:
       # An event that was on its topic 10 minutes ago is still not processed: detection is too slow, or stuck on an event
-      # it fails on again and again. CorebankConsumerNotConsuming does not see either, since each new thread runs for a
-      # moment before it fails, and the consumers' own lag metric counts a failing event as read. Time decides, not the
-      # number of events: one waiting event is enough, and a burst that is processed in time is none. Processing takes
-      # well under a second as a rule, and a restart with its state about a minute. A topic that ends earlier than it did
-      # 10 minutes ago was created again, and its old end says nothing. If the measurement fails, its series are gone
-      # and CorebankJobFailing names aml-detection-progress.
+      # it fails on again and again. CorebankConsumerNotConsuming cannot see the first and may miss the second: each new
+      # thread runs for a moment before it fails, and a scrape in that moment starts its 5 minutes again. Time decides,
+      # not the number of events: one waiting event is enough, and a burst that is processed in time is none. A topic
+      # that ends earlier than it did 10 minutes ago was created again, and its old end says nothing. If the
+      # measurement fails, its series are gone and CorebankJobFailing names aml-detection-progress.
       - alert: CorebankAmlDetectionBehind
         expr: |
           sum by (service, topic) (

@@ -63,8 +63,9 @@ class OpenFindingsJobTest {
         assertThat(meters.find(OpenFindingsJob.METER).gauges()).isEmpty();
     }
 
-    private double openFindings(ControlId control) {
-        return meters.get(OpenFindingsJob.METER).tag(OpenFindingsJob.CONTROL_TAG, control.value()).gauge().value();
+    private long openFindings(ControlId control) {
+        return Math.round(meters.get(OpenFindingsJob.METER).tag(OpenFindingsJob.CONTROL_TAG, control.value())
+                .gauge().value());
     }
 
     private static TrackedFinding finding(ControlId control, int account, FindingState state, boolean beforePeriod) {

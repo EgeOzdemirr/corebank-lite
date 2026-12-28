@@ -218,7 +218,8 @@ Context for AI assistants (and humans) working in this repository.
   ruleset's required checks, or a renamed CI job, changes it in the same pull request, with the time the ruleset began
   to require it). It reads GitHub with `GITHUB_ITGC_TOKEN` (optional, given to itgc-controls only): every answer must
   show that the token counted (`x-ratelimit-limit` above 60), since the repository is public and a 200 proves nothing,
-  and names its expiry (warning and `CorebankItgcTokenExpiring` from 14 days). itgc-controls alone is also on the
+  and names its expiry (warning and `CorebankItgcTokenExpiring` from 14 days). `CorebankItgcControlNotEffective` follows
+  the open findings nobody accepted (`corebank_itgc_open_findings`, job `itgc-open-findings`), never the latest outcome. itgc-controls alone is also on the
   network `itgc-sources`, its way out; nothing else joins it. Broken changes are made up in `github/violations.json`,
   never on `main`. P1 is read through the gateway only (`GATEWAY_URI`, `GatewayReader`; ITGC-OPS-01 the reconciliation's
   runs, ITGC-OPS-02 the audit chain and its index), with a token of its own registration, without `kc-admin-api`; every
@@ -326,7 +327,8 @@ infrastructure (implements application ports)
 - Kafka Streams (aml-monitor only): `application.id` starts with the service's group prefix, so its internal topics
   and transactional ids fall under the service's prefixed ACLs; its state stores and changelog topics hold
   identifiers, amounts and keyed hashes, never a name (ADR-0028). Whatever stops or restarts Kafka stops aml-monitor
-  first (`docker compose stop aml-monitor kafka`), or a transaction can hang and detection wait for it for good.
+  first (`docker compose stop aml-monitor kafka`), or a transaction can hang and detection wait for it for good. The job
+  `aml-detection-progress` measures what detection has committed (alarm `CorebankAmlDetectionBehind`, 10 minutes).
 
 ## Code rules (SOLID and Clean Code are binding)
 
