@@ -15,11 +15,11 @@ public class BuildSubjectIndexService {
     private static final Logger LOG = LoggerFactory.getLogger(BuildSubjectIndexService.class);
 
     private final IndexGenerationRecorder generations;
-    private final SubjectIndexFillStep filler;
+    private final SubjectIndexFillStep fillStep;
 
-    public BuildSubjectIndexService(IndexGenerationRecorder generations, SubjectIndexFillStep filler) {
+    public BuildSubjectIndexService(IndexGenerationRecorder generations, SubjectIndexFillStep fillStep) {
         this.generations = generations;
-        this.filler = filler;
+        this.fillStep = fillStep;
     }
 
     public void build() {
@@ -35,7 +35,7 @@ public class BuildSubjectIndexService {
                 started.number(), started.reason(), started.filledUpTo() + 1, started.backfillUpTo());
         IndexGeneration generation = started;
         while (!generation.isFilled()) {
-            generation = filler.fillNextPage(generation);
+            generation = fillStep.fillNextPage(generation);
         }
         SubjectIndexBuild build = generations.activate(generation);
         LOG.info("The audit trail's subject index was built: generation={}, reason={}, unindexedRecords={}, "

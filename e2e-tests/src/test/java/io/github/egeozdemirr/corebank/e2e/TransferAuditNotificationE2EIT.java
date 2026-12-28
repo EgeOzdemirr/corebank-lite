@@ -180,6 +180,17 @@ class TransferAuditNotificationE2EIT {
         assertThat(balanceOf(source)).isEqualTo("300.00");
     }
 
+    /** The job of the running service builds the index, and the chain says when and why (ADR-0039). */
+    @Test
+    @Order(6)
+    void theIndexBySubject_isBuiltOnce_andOnRecord() {
+        await().atMost(EVENTUAL).untilAsserted(() -> assertThat(client.auditRecordsOfType("AuditSubjectIndexBuilt")
+                .body().path("records").valueStream()).singleElement().satisfies(record -> {
+                    assertThat(record.path("actorUserId").asString()).isEqualTo("system:audit-subject-index");
+                    assertThat(record.path("message").path("payload").path("reason").asString()).isEqualTo("INITIAL");
+                }));
+    }
+
     @Test
     @Order(LAST)
     void noServiceOrGatewayLogsPersonalData() {

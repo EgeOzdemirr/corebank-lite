@@ -20,7 +20,7 @@ class SubjectIndexConfig {
     }
 
     @Bean
-    SubjectIndexFillStep subjectIndexFiller(AuditTrailReader trail, SubjectReader subjectReader, SubjectIndex index,
+    SubjectIndexFillStep subjectIndexFillStep(AuditTrailReader trail, SubjectReader subjectReader, SubjectIndex index,
                                           IndexGenerations generations, SubjectIndexProperties properties) {
         return new SubjectIndexFillStep(trail, subjectReader, index, generations, properties.pageSize());
     }

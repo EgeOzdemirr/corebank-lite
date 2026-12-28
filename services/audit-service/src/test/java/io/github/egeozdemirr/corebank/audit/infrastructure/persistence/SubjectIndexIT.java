@@ -181,10 +181,10 @@ class SubjectIndexIT {
     private void build(IndexRequirements requirements, String key) {
         SubjectTags tags = CryptoFixtures.subjectTags(key);
         JdbcIndexGenerations generations = new JdbcIndexGenerations(jdbcClient, tags);
-        SubjectIndexFillStep filler = new SubjectIndexFillStep(trail, subjectReader,
+        SubjectIndexFillStep fillStep = new SubjectIndexFillStep(trail, subjectReader,
                 new JdbcSubjectIndex(jdbcClient, tags), generations, PAGE_SIZE);
         BuildSubjectIndexService service = new BuildSubjectIndexService(new IndexGenerationRecorder(chainHead,
-                generations, requirements, chain, messages, clock), filler);
+                generations, requirements, chain, messages, clock), fillStep);
         transactionTemplate.executeWithoutResult(status -> service.build());
     }
 
