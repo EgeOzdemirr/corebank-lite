@@ -24,15 +24,24 @@ final class SubjectRules {
 
     static final int VERSION = 1;
 
+    private static final String ACCOUNT_ID = "accountId";
+    private static final String ACCOUNT_IDS = "accountIds";
+    private static final String CUSTOMER_ID = "customerId";
+    private static final String TRANSFER_ID = "transferId";
+    private static final String TRANSFER_IDS = "transferIds";
+    private static final String ALERT_ID = "alertId";
+    private static final String CASE_ID = "caseId";
+    private static final String WHITELIST_ENTRY_ID = "whitelistEntryId";
+
     private static final Map<String, SubjectType> NONE = Map.of();
     private static final Map<String, SubjectType> TRANSFER_AND_ACCOUNTS = Map.of(
-            "transferId", TRANSFER, "sourceAccountId", ACCOUNT, "targetAccountId", ACCOUNT);
-    private static final Map<String, SubjectType> CONSENT = Map.of("customerId", CUSTOMER);
-    private static final Map<String, SubjectType> CASE_AND_ACCOUNT = Map.of("caseId", CASE, "accountId", ACCOUNT);
+            TRANSFER_ID, TRANSFER, "sourceAccountId", ACCOUNT, "targetAccountId", ACCOUNT);
+    private static final Map<String, SubjectType> CONSENT = Map.of(CUSTOMER_ID, CUSTOMER);
+    private static final Map<String, SubjectType> CASE_AND_ACCOUNT = Map.of(CASE_ID, CASE, ACCOUNT_ID, ACCOUNT);
 
     static final Map<String, Map<String, SubjectType>> FIELDS_BY_EVENT_TYPE = Map.ofEntries(
-            entry("AccountOpened", Map.of("accountId", ACCOUNT, "customerId", CUSTOMER)),
-            entry("AccountViewed", Map.of("accountIds", ACCOUNT)),
+            entry("AccountOpened", Map.of(ACCOUNT_ID, ACCOUNT, CUSTOMER_ID, CUSTOMER)),
+            entry("AccountViewed", Map.of(ACCOUNT_IDS, ACCOUNT)),
             entry("TransferRequested", TRANSFER_AND_ACCOUNTS),
             entry("TransferApproved", TRANSFER_AND_ACCOUNTS),
             entry("TransferPosted", TRANSFER_AND_ACCOUNTS),
@@ -41,31 +50,31 @@ final class SubjectRules {
             entry("TransferReversalApproved", TRANSFER_AND_ACCOUNTS),
             entry("TransferReversalRejected", TRANSFER_AND_ACCOUNTS),
             entry("TransferReversed", TRANSFER_AND_ACCOUNTS),
-            entry("TransferViewed", Map.of("transferIds", TRANSFER)),
-            entry("ConsentGranted", Map.of("customerId", CUSTOMER, "accountIds", ACCOUNT)),
+            entry("TransferViewed", Map.of(TRANSFER_IDS, TRANSFER)),
+            entry("ConsentGranted", Map.of(CUSTOMER_ID, CUSTOMER, ACCOUNT_IDS, ACCOUNT)),
             entry("ConsentClosed", CONSENT),
-            entry("AccountInformationRead", Map.of("customerId", CUSTOMER, "accountIds", ACCOUNT)),
+            entry("AccountInformationRead", Map.of(CUSTOMER_ID, CUSTOMER, ACCOUNT_IDS, ACCOUNT)),
             entry("PaymentInitiated",
-                    Map.of("customerId", CUSTOMER, "debtorAccountId", ACCOUNT, "transferId", TRANSFER)),
-            entry("PaymentClosed", Map.of("customerId", CUSTOMER, "debtorAccountId", ACCOUNT)),
-            entry("AmlAlertRaised", Map.of("alertId", ALERT, "accountId", ACCOUNT, "transferIds", TRANSFER)),
-            entry("AmlMatchSuppressed", Map.of("alertId", ALERT, "accountId", ACCOUNT, "transferIds", TRANSFER,
-                    "whitelistEntryId", WHITELIST_ENTRY)),
-            entry("AmlAlertTriaged", Map.of("alertId", ALERT, "accountId", ACCOUNT)),
+                    Map.of(CUSTOMER_ID, CUSTOMER, "debtorAccountId", ACCOUNT, TRANSFER_ID, TRANSFER)),
+            entry("PaymentClosed", Map.of(CUSTOMER_ID, CUSTOMER, "debtorAccountId", ACCOUNT)),
+            entry("AmlAlertRaised", Map.of(ALERT_ID, ALERT, ACCOUNT_ID, ACCOUNT, TRANSFER_IDS, TRANSFER)),
+            entry("AmlMatchSuppressed", Map.of(ALERT_ID, ALERT, ACCOUNT_ID, ACCOUNT, TRANSFER_IDS, TRANSFER,
+                    WHITELIST_ENTRY_ID, WHITELIST_ENTRY)),
+            entry("AmlAlertTriaged", Map.of(ALERT_ID, ALERT, ACCOUNT_ID, ACCOUNT)),
             entry("AmlCaseChanged",
-                    Map.of("caseId", CASE, "accountId", ACCOUNT, "customerId", CUSTOMER, "alertIds", ALERT)),
-            entry("AmlCaseRecordDeleted", Map.of("caseId", CASE, "alertId", ALERT, "accountId", ACCOUNT)),
+                    Map.of(CASE_ID, CASE, ACCOUNT_ID, ACCOUNT, CUSTOMER_ID, CUSTOMER, "alertIds", ALERT)),
+            entry("AmlCaseRecordDeleted", Map.of(CASE_ID, CASE, ALERT_ID, ALERT, ACCOUNT_ID, ACCOUNT)),
             entry("AmlEvidencePackGenerated", CASE_AND_ACCOUNT),
             entry("AmlEvidenceKeyRevealed", CASE_AND_ACCOUNT),
             entry("AmlEvidenceKeyDestroyed", CASE_AND_ACCOUNT),
-            entry("AmlPartyNameRefused", Map.of("alertId", ALERT, "caseId", CASE)),
+            entry("AmlPartyNameRefused", Map.of(ALERT_ID, ALERT, CASE_ID, CASE)),
             entry("AmlPersonalDataRevealed",
-                    Map.of("caseId", CASE, "alertId", ALERT, "transferId", TRANSFER, "accountId", ACCOUNT)),
-            entry("AmlViewed", Map.of("alertIds", ALERT, "caseIds", CASE, "accountIds", ACCOUNT,
+                    Map.of(CASE_ID, CASE, ALERT_ID, ALERT, TRANSFER_ID, TRANSFER, ACCOUNT_ID, ACCOUNT)),
+            entry("AmlViewed", Map.of("alertIds", ALERT, "caseIds", CASE, ACCOUNT_IDS, ACCOUNT,
                     "customerIds", CUSTOMER, "whitelistEntryIds", WHITELIST_ENTRY)),
             entry("AmlWhitelistEntryChanged",
-                    Map.of("whitelistEntryId", WHITELIST_ENTRY, "accountId", ACCOUNT, "alertId", ALERT)),
-            entry("AmlWhitelistNoteRevealed", Map.of("whitelistEntryId", WHITELIST_ENTRY)),
+                    Map.of(WHITELIST_ENTRY_ID, WHITELIST_ENTRY, ACCOUNT_ID, ACCOUNT, ALERT_ID, ALERT)),
+            entry("AmlWhitelistNoteRevealed", Map.of(WHITELIST_ENTRY_ID, WHITELIST_ENTRY)),
             entry("AccessRefused", NONE),
             entry("AccessReviewChanged", NONE),
             entry("ItgcControlRunCompleted", NONE),
