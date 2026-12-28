@@ -2,6 +2,7 @@ package io.github.egeozdemirr.corebank.kafkasetup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.awaitility.Awaitility.await;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -9,6 +10,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,6 +40,7 @@ class KafkaSetupIT {
 
     private static final String KAFKA_IMAGE = "apache/kafka:4.3.1";
     private static final int PARTITIONS = 3;
+    private static final Duration BROKER_CATCHES_UP = Duration.ofSeconds(30);
 
     @Container
     private static final KafkaContainer KAFKA = new KafkaContainer(KAFKA_IMAGE)
@@ -144,7 +147,25 @@ class KafkaSetupIT {
     private List<Summary> apply(SetupPlan plan) {
         List<Summary> summaries = new ArrayList<>();
         new KafkaSetup(admin, user -> !refusedUsers.contains(user.name())).apply(plan, summaries::add);
+        await().atMost(BROKER_CATCHES_UP).ignoreExceptions().untilAsserted(() -> assertThatBrokerShows(plan));
         return summaries;
+    }
+
+    /**
+     * The controller confirms a change before the broker shows it to a reader, usually some milliseconds later. A test
+     * that reads at once, or runs the set-up again at once, would meet the state before the change.
+     */
+    private void assertThatBrokerShows(SetupPlan plan) throws Exception {
+        for (TopicSettings topic : plan.topics()) {
+            for (Map.Entry<String, String> expected : topic.settings().entrySet()) {
+                assertThat(setting(topic.name(), expected.getKey())).isEqualTo(expected.getValue());
+            }
+        }
+        assertThat(admin.listTopics().names().get())
+                .containsAll(plan.topics().stream().map(TopicSettings::name).toList());
+        assertThat(admin.describeUserScramCredentials().all().get())
+                .containsKeys(plan.users().stream().map(ServiceUser::name).toArray(String[]::new));
+        assertThat(admin.describeAcls(AclBindingFilter.ANY).values().get()).containsAll(plan.grants());
     }
 
     private static SetupPlan plan(String prefix, String retention) {
