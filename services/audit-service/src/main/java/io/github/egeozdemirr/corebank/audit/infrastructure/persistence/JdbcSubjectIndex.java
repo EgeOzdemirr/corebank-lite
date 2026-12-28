@@ -32,6 +32,11 @@ class JdbcSubjectIndex implements SubjectIndex {
             SELECT generation, :sequenceNumber, :reason
             """;
 
+    private static final Statements INTO_EVERY_GENERATION_IN_USE =
+            new Statements(ADD_SUBJECTS + EVERY_GENERATION_IN_USE, ADD_UNINDEXED + EVERY_GENERATION_IN_USE);
+    private static final Statements INTO_THIS_GENERATION =
+            new Statements(ADD_SUBJECTS + THIS_GENERATION, ADD_UNINDEXED + THIS_GENERATION);
+
     private final JdbcClient jdbcClient;
     private final SubjectTags tags;
 
@@ -42,21 +47,26 @@ class JdbcSubjectIndex implements SubjectIndex {
 
     @Override
     public void add(long sequenceNumber, RecordSubjects subjects) {
-        insert(EVERY_GENERATION_IN_USE, "keyCheck", tags.keyCheck(), sequenceNumber, subjects);
+        insert(INTO_EVERY_GENERATION_IN_USE, "keyCheck", tags.keyCheck(), sequenceNumber, subjects);
     }
 
     @Override
     public void fill(IndexGeneration generation, long sequenceNumber, RecordSubjects subjects) {
-        insert(THIS_GENERATION, "generation", generation.number(), sequenceNumber, subjects);
+        insert(INTO_THIS_GENERATION, "generation", generation.number(), sequenceNumber, subjects);
     }
 
-    private void insert(String generations, String name, Object value, long sequenceNumber, RecordSubjects subjects) {
+    private void insert(Statements statements, String name, Object value, long sequenceNumber,
+                        RecordSubjects subjects) {
         if (!subjects.subjects().isEmpty()) {
-            jdbcClient.sql(ADD_SUBJECTS + generations).param(name, value).param("sequenceNumber", sequenceNumber)
+            jdbcClient.sql(statements.addSubjects()).param(name, value).param("sequenceNumber", sequenceNumber)
                     .param("tags", subjects.subjects().stream().map(tags::of).toArray(byte[][]::new))
                     .update();
         }
-        subjects.incomplete().ifPresent(reason -> jdbcClient.sql(ADD_UNINDEXED + generations).param(name, value)
+        subjects.incomplete().ifPresent(reason -> jdbcClient.sql(statements.addUnindexed()).param(name, value)
                 .param("sequenceNumber", sequenceNumber).param("reason", reason.name()).update());
+    }
+
+    /** Whole statements, put together from constants only. */
+    private record Statements(String addSubjects, String addUnindexed) {
     }
 }
