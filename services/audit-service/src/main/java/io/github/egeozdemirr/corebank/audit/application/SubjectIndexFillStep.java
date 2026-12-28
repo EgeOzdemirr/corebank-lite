@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Fills a generation of the subject index with the records the chain already had (ADR-0039), a page at a time. The rows
  * and how far they reach are one transaction, so a build that stops goes on where it was.
  */
-public class SubjectIndexFiller {
+public class SubjectIndexFillStep {
 
     private final AuditTrailReader trail;
     private final SubjectReader subjectReader;
@@ -22,7 +22,7 @@ public class SubjectIndexFiller {
     private final int pageSize;
 
     /** {@code pageSize} is positive; the configuration checks it at startup. */
-    public SubjectIndexFiller(AuditTrailReader trail, SubjectReader subjectReader, SubjectIndex index,
+    public SubjectIndexFillStep(AuditTrailReader trail, SubjectReader subjectReader, SubjectIndex index,
                               IndexGenerations generations, int pageSize) {
         this.trail = trail;
         this.subjectReader = subjectReader;

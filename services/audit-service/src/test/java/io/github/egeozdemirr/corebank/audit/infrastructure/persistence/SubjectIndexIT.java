@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.egeozdemirr.corebank.audit.application.AuditChainRecorder;
 import io.github.egeozdemirr.corebank.audit.application.BuildSubjectIndexService;
 import io.github.egeozdemirr.corebank.audit.application.RecordAuditEventService;
-import io.github.egeozdemirr.corebank.audit.application.SubjectIndexFiller;
-import io.github.egeozdemirr.corebank.audit.application.SubjectIndexGenerations;
+import io.github.egeozdemirr.corebank.audit.application.SubjectIndexFillStep;
+import io.github.egeozdemirr.corebank.audit.application.IndexGenerationRecorder;
 import io.github.egeozdemirr.corebank.audit.application.VerifyAuditChainService;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditChainHead;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReader;
@@ -181,9 +181,9 @@ class SubjectIndexIT {
     private void build(IndexRequirements requirements, String key) {
         SubjectTags tags = CryptoFixtures.subjectTags(key);
         JdbcIndexGenerations generations = new JdbcIndexGenerations(jdbcClient, tags);
-        SubjectIndexFiller filler = new SubjectIndexFiller(trail, subjectReader,
+        SubjectIndexFillStep filler = new SubjectIndexFillStep(trail, subjectReader,
                 new JdbcSubjectIndex(jdbcClient, tags), generations, PAGE_SIZE);
-        BuildSubjectIndexService service = new BuildSubjectIndexService(new SubjectIndexGenerations(chainHead,
+        BuildSubjectIndexService service = new BuildSubjectIndexService(new IndexGenerationRecorder(chainHead,
                 generations, requirements, chain, messages, clock), filler);
         transactionTemplate.executeWithoutResult(status -> service.build());
     }

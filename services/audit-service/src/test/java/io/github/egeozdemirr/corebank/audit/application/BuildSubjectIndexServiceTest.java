@@ -181,13 +181,13 @@ class BuildSubjectIndexServiceTest {
     }
 
     private BuildSubjectIndexService service(int rulesVersion, int rebuildRequest, SubjectReader subjectReader) {
-        SubjectIndexGenerations generations = new SubjectIndexGenerations(trail, index,
+        IndexGenerationRecorder generations = new IndexGenerationRecorder(trail, index,
                 new IndexRequirements(rulesVersion, rebuildRequest), chain, (envelope, build) -> {
                     builds.add(build);
                     return "{}";
                 }, clock);
         return new BuildSubjectIndexService(generations,
-                new SubjectIndexFiller(trail, subjectReader, index, index, PAGE_SIZE));
+                new SubjectIndexFillStep(trail, subjectReader, index, index, PAGE_SIZE));
     }
 
     private long appendAbout(Subject subject) {

@@ -1,6 +1,6 @@
 package io.github.egeozdemirr.corebank.audit.infrastructure.subject;
 
-import io.github.egeozdemirr.corebank.audit.application.SubjectIndexFiller;
+import io.github.egeozdemirr.corebank.audit.application.SubjectIndexFillStep;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReader;
 import io.github.egeozdemirr.corebank.audit.application.port.IndexGenerations;
 import io.github.egeozdemirr.corebank.audit.application.port.SubjectIndex;
@@ -20,8 +20,8 @@ class SubjectIndexConfig {
     }
 
     @Bean
-    SubjectIndexFiller subjectIndexFiller(AuditTrailReader trail, SubjectReader subjectReader, SubjectIndex index,
+    SubjectIndexFillStep subjectIndexFiller(AuditTrailReader trail, SubjectReader subjectReader, SubjectIndex index,
                                           IndexGenerations generations, SubjectIndexProperties properties) {
-        return new SubjectIndexFiller(trail, subjectReader, index, generations, properties.pageSize());
+        return new SubjectIndexFillStep(trail, subjectReader, index, generations, properties.pageSize());
     }
 }

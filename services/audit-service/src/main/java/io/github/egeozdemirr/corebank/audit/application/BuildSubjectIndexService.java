@@ -14,10 +14,10 @@ public class BuildSubjectIndexService {
 
     private static final Logger LOG = LoggerFactory.getLogger(BuildSubjectIndexService.class);
 
-    private final SubjectIndexGenerations generations;
-    private final SubjectIndexFiller filler;
+    private final IndexGenerationRecorder generations;
+    private final SubjectIndexFillStep filler;
 
-    public BuildSubjectIndexService(SubjectIndexGenerations generations, SubjectIndexFiller filler) {
+    public BuildSubjectIndexService(IndexGenerationRecorder generations, SubjectIndexFillStep filler) {
         this.generations = generations;
         this.filler = filler;
     }

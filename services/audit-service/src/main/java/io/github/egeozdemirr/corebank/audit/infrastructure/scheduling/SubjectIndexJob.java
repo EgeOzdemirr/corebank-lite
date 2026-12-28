@@ -1,7 +1,7 @@
 package io.github.egeozdemirr.corebank.audit.infrastructure.scheduling;
 
 import io.github.egeozdemirr.corebank.audit.application.BuildSubjectIndexService;
-import io.github.egeozdemirr.corebank.audit.application.SubjectIndexGenerations;
+import io.github.egeozdemirr.corebank.audit.application.IndexGenerationRecorder;
 import io.github.egeozdemirr.corebank.jobs.ScheduledJobMetrics;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,14 +21,14 @@ class SubjectIndexJob {
     SubjectIndexJob(BuildSubjectIndexService service, ScheduledJobMetrics jobMetrics) {
         this.service = service;
         this.jobMetrics = jobMetrics;
-        jobMetrics.requireMonitored(SubjectIndexGenerations.JOB);
+        jobMetrics.requireMonitored(IndexGenerationRecorder.JOB);
     }
 
     @Scheduled(fixedDelayString = "${corebank.audit.subject-index.interval}",
             initialDelayString = "${corebank.audit.subject-index.initial-delay}")
-    @SchedulerLock(name = SubjectIndexGenerations.JOB,
+    @SchedulerLock(name = IndexGenerationRecorder.JOB,
             lockAtMostFor = "${corebank.audit.subject-index.lock-at-most-for}")
     void build() {
-        jobMetrics.run(SubjectIndexGenerations.JOB, service::build);
+        jobMetrics.run(IndexGenerationRecorder.JOB, service::build);
     }
 }

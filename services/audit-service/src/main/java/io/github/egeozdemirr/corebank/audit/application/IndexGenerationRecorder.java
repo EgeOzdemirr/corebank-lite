@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * its reason: an index that was replaced without a word could have hidden a record until then.
  */
 @Component
-public class SubjectIndexGenerations {
+public class IndexGenerationRecorder {
 
     /** Who records what no user asked for (ADR-0008); also the job's name. */
     public static final String JOB = "audit-subject-index";
@@ -36,7 +36,7 @@ public class SubjectIndexGenerations {
     private final SubjectIndexMessages messages;
     private final Clock clock;
 
-    public SubjectIndexGenerations(AuditChainHead chainHead, IndexGenerations generations,
+    public IndexGenerationRecorder(AuditChainHead chainHead, IndexGenerations generations,
                                    IndexRequirements requirements, AuditChainRecorder chain,
                                    SubjectIndexMessages messages, Clock clock) {
         this.chainHead = chainHead;
