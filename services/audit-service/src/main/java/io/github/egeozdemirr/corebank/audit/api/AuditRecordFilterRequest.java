@@ -19,9 +19,9 @@ public record AuditRecordFilterRequest(
 
     /** The correlation ids the gateway lets through (ADR-0015), so a filter value is safe to store. */
     static final String CORRELATION_ID_FORMAT = "^[A-Za-z0-9._:-]{1,64}$";
-    private static final String EVENT_TYPE_FORMAT = "^[A-Za-z]{1,64}$";
+    static final String EVENT_TYPE_FORMAT = "^[A-Za-z]{1,64}$";
     /** Written out: {@link UUID#fromString} takes shorter texts too and would search for another id. */
-    private static final String UUID_FORMAT = "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$";
+    static final String UUID_FORMAT = "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$";
 
     @Hidden
     @AssertTrue(message = "subjectType and subjectId belong together")
