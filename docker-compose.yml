@@ -482,6 +482,7 @@ services:
       AUDIT_PII_KEYS: ${AUDIT_PII_KEYS:?set AUDIT_PII_KEYS in .env}
       AUDIT_SUBJECT_INDEX_KEY: ${AUDIT_SUBJECT_INDEX_KEY:?set AUDIT_SUBJECT_INDEX_KEY in .env}
       AUDIT_SUBJECT_INDEX_REBUILD: ${AUDIT_SUBJECT_INDEX_REBUILD:-0}
+      AUDIT_DESTROYED_KEY_IDS: ${AUDIT_DESTROYED_KEY_IDS:-}
       AUDIT_SERVICE_CLIENT_SECRET: ${AUDIT_SERVICE_CLIENT_SECRET:?set AUDIT_SERVICE_CLIENT_SECRET in .env}
       # Keycloak's login and administration events, read with this service's own client (ADR-0035).
       KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/corebank/protocol/openid-connect/token

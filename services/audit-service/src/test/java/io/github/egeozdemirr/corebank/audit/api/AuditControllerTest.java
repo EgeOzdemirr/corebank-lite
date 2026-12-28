@@ -16,6 +16,9 @@ import io.github.egeozdemirr.corebank.audit.application.PageQuery;
 import io.github.egeozdemirr.corebank.audit.application.PageResult;
 import io.github.egeozdemirr.corebank.audit.application.ReadAuditRecordsService;
 import io.github.egeozdemirr.corebank.audit.application.VerifyAuditChainService;
+import io.github.egeozdemirr.corebank.audit.application.VerifySubjectIndexService;
+import io.github.egeozdemirr.corebank.audit.domain.subject.Deviation;
+import io.github.egeozdemirr.corebank.audit.domain.subject.SubjectIndexVerification;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecord;
 import io.github.egeozdemirr.corebank.audit.domain.trail.ChainHead;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EncryptedPayload;
@@ -28,6 +31,8 @@ import io.github.egeozdemirr.corebank.audit.support.TestTokens;
 import io.github.egeozdemirr.corebank.audit.support.WebSecurityTestConfiguration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -60,6 +65,9 @@ class AuditControllerTest {
 
     @MockitoBean
     private VerifyAuditChainService verifyAuditChainService;
+
+    @MockitoBean
+    private VerifySubjectIndexService verifySubjectIndexService;
 
     @MockitoBean
     private ReadAuditRecordsService readAuditRecordsService;
@@ -143,13 +151,42 @@ class AuditControllerTest {
 
     /** itgc-controls checks the chain (ADR-0033); what the records say is for auditors. */
     @Test
-    void theCollectorVerifiesTheChain_butReadsNoRecord() {
+    void theCollectorVerifiesTheChainAndItsIndex_butReadsNoRecord() {
         given(verifyAuditChainService.verify()).willReturn(ChainVerification.valid(0));
         String collector = TestTokens.forUser("itgc-collector").roles("ITGC_COLLECTOR").sign();
 
         assertThat(verifyAs(collector)).hasStatus(HttpStatus.OK);
+        assertThat(verifySubjectsAs(collector)).hasStatus(HttpStatus.OK);
         assertThat(recordsAs(collector, "")).hasStatus(HttpStatus.FORBIDDEN);
         verifyNoInteractions(readAuditRecordsService);
+    }
+
+    @Test
+    void anIndexThatDiffers_isReportedWithStatusOk_andErasedMessagesApart() {
+        given(verifySubjectIndexService.verify()).willReturn(Optional.of(new SubjectIndexVerification(2, 40,
+                new Deviation(3, OptionalLong.of(7)), Deviation.NONE, new Deviation(1, OptionalLong.of(9)),
+                Map.of(5, 4L, 1, 10L))));
+
+        assertThat(verifySubjectsAs(TestTokens.auditor())).hasStatusOk().bodyJson().isStrictlyEqualTo("""
+                {"status":"DIFFERS","generation":2,"checkedRecords":40,
+                 "missing":{"count":3,"firstSequenceNumber":7},"unfounded":{"count":0,"firstSequenceNumber":null},
+                 "unreadable":{"count":1,"firstSequenceNumber":9},
+                 "erased":[{"keyId":1,"records":10},{"keyId":5,"records":4}]}""");
+    }
+
+    @Test
+    void anIndexThatIsNotBuiltYet_isNeitherRightNorWrong() {
+        given(verifySubjectIndexService.verify()).willReturn(Optional.empty());
+
+        assertThat(verifySubjectsAs(TestTokens.auditor())).hasStatusOk().bodyJson()
+                .extractingPath("$.status").isEqualTo("NOT_BUILT");
+    }
+
+    @Test
+    void theIndexCheck_isForAuditorsAndTheCollectorOnly() {
+        assertThat(verifySubjectsAs(TestTokens.forUser(TestTokens.ACCOUNT_ADMIN_USER).roles("ACCOUNT_ADMIN").sign()))
+                .hasStatus(HttpStatus.FORBIDDEN);
+        verifyNoInteractions(verifySubjectIndexService);
     }
 
     @Test
@@ -262,6 +299,11 @@ class AuditControllerTest {
     private static AuditRecord auditRecord() {
         return new AuditRecord(3, TestEvents.envelope(UUID.randomUUID()), new EncryptedPayload(new byte[] {1}),
                 Instant.parse("2026-12-08T10:00:00Z"), ChainHead.GENESIS.hash(), ChainHead.GENESIS.hash());
+    }
+
+    private MvcTestResult verifySubjectsAs(String token) {
+        return mvc.get().uri("/audit/subjects/verify")
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(token)).exchange();
     }
 
     private MvcTestResult verifyAs(String token) {

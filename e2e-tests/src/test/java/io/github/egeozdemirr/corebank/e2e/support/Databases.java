@@ -11,6 +11,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 /** Plain JDBC into the services' databases, for what the services deliberately offer no API for. */
@@ -105,6 +107,49 @@ public final class Databases {
     public List<Map<String, Object>> testedCaseSteps(String caseId) {
         return query(CorebankEnvironment.ITGC_DATABASE, """
                 SELECT action, actor FROM tested_case_step WHERE case_id = ?::uuid ORDER BY step_number""", caseId);
+    }
+
+    /** A line of the audit trail's index by subject, its hash in hexadecimal digits. */
+    public record IndexLine(int generation, String subjectTag, long sequenceNumber) {
+    }
+
+    /**
+     * Takes the oldest record's line out of the index in use, as somebody would who wants a record not to be found.
+     * Empty if no record is about anything yet.
+     */
+    public Optional<IndexLine> hideFirstLineOfAuditIndex() {
+        AtomicReference<IndexLine> hidden = new AtomicReference<>();
+        execute(CorebankEnvironment.AUDIT_DATABASE, connection -> {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("SET session_replication_role = replica");
+                try (ResultSet line = statement.executeQuery("""
+                        DELETE FROM audit_record_subject
+                        WHERE (generation, subject_tag, sequence_number) IN (
+                            SELECT generation, subject_tag, sequence_number
+                            FROM audit_record_subject JOIN audit_subject_generation USING (generation)
+                            WHERE activated_at IS NOT NULL AND retired_at IS NULL
+                            ORDER BY sequence_number LIMIT 1)
+                        RETURNING generation, encode(subject_tag, 'hex'), sequence_number""")) {
+                    if (line.next()) {
+                        hidden.set(new IndexLine(line.getInt(1), line.getString(2), line.getLong(3)));
+                    }
+                }
+            }
+        });
+        return Optional.ofNullable(hidden.get());
+    }
+
+    public void putBack(IndexLine line) {
+        execute(CorebankEnvironment.AUDIT_DATABASE, connection -> {
+            try (PreparedStatement insert = connection.prepareStatement("""
+                    INSERT INTO audit_record_subject (generation, subject_tag, sequence_number)
+                    VALUES (?, decode(?, 'hex'), ?)""")) {
+                insert.setInt(1, line.generation());
+                insert.setString(2, line.subjectTag());
+                insert.setLong(3, line.sequenceNumber());
+                insert.executeUpdate();
+            }
+        });
     }
 
     /**

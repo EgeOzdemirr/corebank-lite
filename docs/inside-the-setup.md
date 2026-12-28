@@ -350,6 +350,15 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
 - See when and why the index by subject was built (ADR-0039): `eventType=AuditSubjectIndexBuilt`. The first build runs
   seconds after audit-service starts. Another `AUDIT_SUBJECT_INDEX_KEY` in `.env`, or `AUDIT_SUBJECT_INDEX_REBUILD` raised
   by one, builds it again once `docker compose up -d audit-service` has recreated the service.
+- Check that index against the chain (ADR-0039), as ITGC-OPS-02 does every six hours:
+  `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/audit/subjects/verify` answers `MATCHES`, or
+  `DIFFERS` with the first record that is missing or has no reason to be there. It repairs nothing. After looking into a
+  difference, raise `AUDIT_SUBJECT_INDEX_REBUILD`.
+- Erase old audit messages by destroying their key (ADR-0014, ADR-0039), in this order: put a new key first in
+  `AUDIT_PII_KEYS` and recreate audit-service; much later, when the newest message of the old key is past its retention,
+  take the old key out, add its id to `AUDIT_DESTROYED_KEY_IDS` and recreate the service again. The trail records it
+  (`eventType=AuditPayloadKeyDestroyed`). **Nothing brings those messages back.** A key that is taken out without that is
+  a finding of ITGC-OPS-02.
 - See what was refused with 401 or 403 (ADR-0036): `eventType=AccessRefused` in the same list. A request with a valid token
   is a record of its own with the user; requests without one are a count for each path template (`kind` `SUMMARY`),
   within about a minute.

@@ -69,7 +69,9 @@ Context for AI assistants (and humans) working in this repository.
   of it: subjects only as keyed hashes (`AUDIT_SUBJECT_INDEX_KEY`), fields only from `SubjectRules`. A new event type
   gets its entry there (an id that is no subject goes into `SubjectRulesTest`); a changed entry is a new version. The job
   `audit-subject-index` builds a new generation when the key, the rules or `AUDIT_SUBJECT_INDEX_REBUILD` changed, each a
-  record (`AuditSubjectIndexBuilt`). A difference from the chain is a finding, never repaired by itself.
+  record (`AuditSubjectIndexBuilt`), and activates it only if it matches the chain. A difference from the chain is a
+  finding of ITGC-OPS-02 (`/audit/subjects/verify`), never repaired by itself. A payload key taken out for good is
+  declared in `AUDIT_DESTROYED_KEY_IDS`, which records its destruction; any other unreadable message is a finding.
 - `services/notification-service/`: consumes the posted, failed and reversed transfer topics and notifies the holders
   through simulated e-mail and SMS senders; masked IBANs only, never a reversal's reason or staff, no address or text
   stored; JDBC only, no HTTP API.
@@ -191,8 +193,8 @@ Context for AI assistants (and humans) working in this repository.
 - itgc-controls (ADR-0033) is independent of the systems it tests: it writes to its own database only, held by
   `IndependenceRules` (ArchUnit: HTTP calls only read; no Kafka producer or administration client, no gRPC API) and
   `ItgcControlsE2EIT`. Never give it a right to change anything it tests. Its Keycloak client `itgc-controls` holds
-  `ITGC_COLLECTOR` (only `/audit/verify` and `/ops/reconciliation-runs`; never `AUDIT_READ`, which is for people and
-  opens notes), `view-users`, `view-events` and a look at the client `realm-management` (without it Keycloak hides who
+  `ITGC_COLLECTOR` (only `/audit/verify`, `/audit/subjects/verify` and `/ops/reconciliation-runs`; never `AUDIT_READ`,
+  which is for people and opens notes), `view-users`, `view-events` and a look at the client `realm-management` (without it Keycloak hides who
   administers the realm behind an empty answer); the admin API needs a token asked for with the scope `kc-admin-api`,
   which only audit-service's client may ask for too (ADR-0035: whoever tests the trail does not write it). A credential goes into its container only with the control that uses it, a new right
   with the test that pins it. API: gateway `/api/v1/itgc/**`, roles `ITGC_REVIEWER` (`itgcreviewer1` and `itgcreviewer2`,
@@ -216,7 +218,8 @@ Context for AI assistants (and humans) working in this repository.
   and names its expiry (warning and `CorebankItgcTokenExpiring` from 14 days). itgc-controls alone is also on the
   network `itgc-sources`, its way out; nothing else joins it. Broken changes are made up in `github/violations.json`,
   never on `main`. P1 is read through the gateway only (`GATEWAY_URI`, `GatewayReader`; ITGC-OPS-01 the reconciliation's
-  runs, ITGC-OPS-02 the audit chain), with a token of its own registration, without `kc-admin-api`; every HTTP source is
+  runs, ITGC-OPS-02 the audit chain and its index), with a token of its own registration, without `kc-admin-api`; every
+  HTTP source is
   a `SourceReader`, for which whatever is not understood is no verdict. A control over events reads this service's own
   append-only record of them: an `EvidenceReader` per event type (group `corebank.itgc-controls.evidence`) keeps ids and
   codes only, `EventReading` refuses a verdict while the topic is not read to its end, and what cannot be read is an

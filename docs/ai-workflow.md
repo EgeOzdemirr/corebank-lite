@@ -1924,3 +1924,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   before writing the reader: with an unknown client, Keycloak puts the typed text into that field, and a person's name
   would have gone into a trail nobody can delete from. The field is withheld then, and the end-to-end test types a name
   there and looks for it in the records and in every service's log.
+- **A key changed by mistake and changed back (P4, 2026-12-28).** The index of the audit trail by subject was kept when
+  the service ran with another key for a while. With the first key back, it would have become active again without the
+  records written in between, and a search would have missed them. **Found by** the AI reading its own code again before
+  the pull request; every test had passed. An index with another key is now retired as soon as the new one starts, with a
+  unit and an integration test, and what is left of the gap is a limit in ADR-0039 that ITGC-OPS-02 finds.

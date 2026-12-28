@@ -14,7 +14,7 @@ the ADRs it names; where this note and an ADR differ, the ADR wins.
   it tests, the monitoring included, and holds the Keycloak and GitHub read rights apart from personal data
   (ADR-0028). It writes to its own database only (ADR-0033). So far it runs ITGC-SOD-01, conflicting roles,
   ITGC-AR-01, access against the human resources list, ITGC-AR-02, privileged accounts, ITGC-CM-01, the changes on
-  `main`, ITGC-OPS-01, the nightly reconciliation, ITGC-OPS-02, the audit chain, ITGC-APP-01, transfers and
+  `main`, ITGC-OPS-01, the nightly reconciliation, ITGC-OPS-02, the audit chain and its index, ITGC-APP-01, transfers and
   reversals, ITGC-APP-02, closures of cases, and ITGC-DAT-01, deletions when due, every six hours. The OPS controls
   read P1 through the gateway (`GATEWAY_URI`). The APP controls and ITGC-DAT-01 read events in the group
   `corebank.itgc-controls.evidence` and keep user ids, ids, times and codes of them, nothing else. ITGC-CM-01 reads
@@ -215,18 +215,19 @@ its own role `itgc_controls` (`ITGC_DB_USERNAME`, `ITGC_DB_PASSWORD`) and databa
 (`corebank`) is for administration only and no service uses it: ITGC-AR-02 lists it as a privileged account with that
 owner and justification, and every service role with its one database.
 
-**HTTP, through the gateway** (ADR-0015). People need the realm role `AUDIT_READ` for all three endpoints:
+**HTTP, through the gateway** (ADR-0015). People need the realm role `AUDIT_READ` for all four endpoints:
 
 | Endpoint | Service | What it gives |
 | --- | --- | --- |
 | `GET /audit/verify` | audit-service | `VALID`, or the first changed, removed or cut record of the hash chain (ADR-0011) |
+| `GET /audit/subjects/verify` | audit-service | Whether the index by subject says what the chain says, and which messages are unreadable or were erased (ADR-0039) |
 | `GET /audit/records` | audit-service | The trail, paged, IBANs and names masked; needs a `reason`, and every read is a record of the trail itself (ADR-0021) |
 | `GET /ops/reconciliation-runs` | account-service | Every nightly balance-to-ledger run and its imbalances, as differences without balances (ADR-0023) |
 
 The automated IT general controls read them with the confidential client `itgc-controls`
 (`ITGC_CONTROLS_CLIENT_SECRET`), whose service account holds `ITGC_COLLECTOR` and, in Keycloak, `view-users` and
 `view-events` and may look at the client `realm-management`, which shows who administers the realm (ADR-0033).
-`ITGC_COLLECTOR` opens the first and the last of them, not the records. Its token names only the gateway, audit-service and account-service; for Keycloak's admin API
+`ITGC_COLLECTOR` opens all of them but the records. Its token names only the gateway, audit-service and account-service; for Keycloak's admin API
 it asks for a token with the scope `kc-admin-api`. The only other client that may is `audit-service`
 (`AUDIT_SERVICE_CLIENT_SECRET`), which holds `view-events` and brings Keycloak's events into the audit trail: the service
 that tests the trail does not write it (ADR-0035).

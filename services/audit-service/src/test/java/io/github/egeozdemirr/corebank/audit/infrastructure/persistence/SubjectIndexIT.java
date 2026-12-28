@@ -5,20 +5,30 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.audit.application.AuditChainRecorder;
 import io.github.egeozdemirr.corebank.audit.application.BuildSubjectIndexService;
-import io.github.egeozdemirr.corebank.audit.application.RecordAuditEventService;
-import io.github.egeozdemirr.corebank.audit.application.SubjectIndexFillStep;
+import io.github.egeozdemirr.corebank.audit.application.ErasedMessages;
 import io.github.egeozdemirr.corebank.audit.application.IndexGenerationRecorder;
+import io.github.egeozdemirr.corebank.audit.application.RecordAuditEventService;
+import io.github.egeozdemirr.corebank.audit.application.RecordDestroyedKeysService;
+import io.github.egeozdemirr.corebank.audit.application.SubjectIndexComparisonStep;
+import io.github.egeozdemirr.corebank.audit.application.SubjectIndexFillStep;
 import io.github.egeozdemirr.corebank.audit.application.VerifyAuditChainService;
+import io.github.egeozdemirr.corebank.audit.application.VerifySubjectIndexService;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditChainHead;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReader;
+import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailWriter;
+import io.github.egeozdemirr.corebank.audit.application.port.DestroyedKeyMessages;
+import io.github.egeozdemirr.corebank.audit.application.port.PayloadEncryptor;
+import io.github.egeozdemirr.corebank.audit.application.port.PayloadKeys;
 import io.github.egeozdemirr.corebank.audit.application.port.SubjectIndexMessages;
 import io.github.egeozdemirr.corebank.audit.application.port.SubjectReader;
+import io.github.egeozdemirr.corebank.audit.domain.subject.Deviation;
 import io.github.egeozdemirr.corebank.audit.domain.subject.GenerationReason;
 import io.github.egeozdemirr.corebank.audit.domain.subject.IndexRequirements;
 import io.github.egeozdemirr.corebank.audit.domain.subject.Subject;
 import io.github.egeozdemirr.corebank.audit.domain.subject.SubjectType;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
 import io.github.egeozdemirr.corebank.audit.infrastructure.crypto.CryptoFixtures;
+import io.github.egeozdemirr.corebank.audit.infrastructure.crypto.KeysetPayloadKeys;
 import io.github.egeozdemirr.corebank.audit.infrastructure.crypto.SubjectTags;
 import io.github.egeozdemirr.corebank.audit.support.KafkaContainerConfiguration;
 import io.github.egeozdemirr.corebank.audit.support.PostgresContainerConfiguration;
@@ -27,6 +37,8 @@ import io.github.egeozdemirr.corebank.audit.support.TestKeys;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
@@ -72,6 +84,9 @@ class SubjectIndexIT {
     private AuditTrailReader trail;
 
     @Autowired
+    private AuditTrailWriter trailWriter;
+
+    @Autowired
     private SubjectReader subjectReader;
 
     @Autowired
@@ -82,6 +97,15 @@ class SubjectIndexIT {
 
     @Autowired
     private Clock clock;
+
+    @Autowired
+    private ErasedMessages erasedMessages;
+
+    @Autowired
+    private VerifySubjectIndexService verifySubjectIndexService;
+
+    @Autowired
+    private DestroyedKeyMessages destroyedKeyMessages;
 
     @BeforeEach
     void forgetTheIndex() {
@@ -168,6 +192,59 @@ class SubjectIndexIT {
         });
     }
 
+    @Test
+    void aHiddenRecord_andAnAddedOne_areFoundByTheCheck() {
+        long hidden = recordTransfer(UUID.randomUUID(), UUID.randomUUID());
+        IntStream.range(0, 2 * PAGE_SIZE).forEach(other -> recordTransfer(UUID.randomUUID(), UUID.randomUUID()));
+        buildSubjectIndexService.build();
+        assertThat(verifySubjectIndexService.verify()).hasValueSatisfying(verification -> {
+            assertThat(verification.indexMatches()).isTrue();
+            assertThat(verification.checkedRecords()).isEqualTo(trail.readHead().sequenceNumber());
+        });
+
+        long beyondTheChain = trail.readHead().sequenceNumber() + 1;
+        bypassingTriggers("DELETE FROM audit_record_subject WHERE sequence_number = " + hidden);
+        bypassingTriggers("INSERT INTO audit_record_subject SELECT generation, sha256('claim'), " + beyondTheChain
+                + " FROM audit_subject_generation");
+
+        assertThat(verifySubjectIndexService.verify()).hasValueSatisfying(verification -> {
+            assertThat(verification.missing())
+                    .isEqualTo(new Deviation(SUBJECTS_OF_A_TRANSFER, OptionalLong.of(hidden)));
+            assertThat(verification.unfounded()).isEqualTo(new Deviation(1, OptionalLong.of(beyondTheChain)));
+        });
+    }
+
+    /** Key 1 of the tests never encrypted; key 9 did, and is gone. */
+    @Test
+    void messagesOfALostKey_areUnreadable_untilItsDestructionIsOnRecord() {
+        int lostKey = 9;
+        UUID eventId = UUID.randomUUID();
+        AuditedEvent event = new AuditedEvent(TestEvents.envelope(eventId, EventCatalog.TRANSFER_POSTED_V1), "{}");
+        PayloadEncryptor withLostKey = CryptoFixtures.payloadEncryptor(lostKey + ":" + TestKeys.newKey());
+        transactionTemplate.executeWithoutResult(status -> new AuditChainRecorder(chainHead, trailWriter, withLostKey,
+                subjectReader, new JdbcSubjectIndex(jdbcClient, CryptoFixtures.subjectTags(TestKeys.SUBJECT_INDEX_KEY)),
+                clock).append(event));
+        long lost = sequenceNumberOf(eventId);
+        buildSubjectIndexService.build();
+        assertThat(verifySubjectIndexService.verify()).hasValueSatisfying(verification ->
+                assertThat(verification.unreadable()).isEqualTo(new Deviation(1, OptionalLong.of(lost))));
+
+        PayloadKeys payloadKeys = new KeysetPayloadKeys(CryptoFixtures.keys(TestKeys.PAYLOAD_KEYS));
+        RecordDestroyedKeysService service = new RecordDestroyedKeysService(chainHead, payloadKeys,
+                new JdbcDestroyedKeys(jdbcClient), chain, destroyedKeyMessages, clock);
+        transactionTemplate.executeWithoutResult(status -> service.record(List.of(lostKey)));
+        transactionTemplate.executeWithoutResult(status -> service.record(List.of(lostKey)));
+
+        assertThat(lastMessage()).contains("\"keyId\":9", "\"records\":1", "\"newestRecordAt\":\"");
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM audit_record WHERE correlation_id = 'payload-key:9'")
+                .query(Integer.class).single()).as("once, however often it is declared").isOne();
+        assertThat(verifySubjectIndexService.verify()).hasValueSatisfying(verification -> {
+            assertThat(verification.unreadable()).isEqualTo(Deviation.NONE);
+            assertThat(verification.erased()).containsExactly(Map.entry(lostKey, 1L));
+        });
+        assertThat(verifyAuditChainService.verify().isValid()).as("the chain needs no key").isTrue();
+    }
+
     /** A search has to be able to say how many records it may have missed. */
     @Test
     void aRecordWithAnUnknownSubject_isListedWithItsReason() {
@@ -203,7 +280,9 @@ class SubjectIndexIT {
         SubjectIndexFillStep fillStep = new SubjectIndexFillStep(trail, subjectReader,
                 new JdbcSubjectIndex(jdbcClient, tags), generations, PAGE_SIZE);
         BuildSubjectIndexService service = new BuildSubjectIndexService(new IndexGenerationRecorder(chainHead,
-                generations, requirements, chain, messages, clock), fillStep);
+                generations, requirements, chain, messages, clock), fillStep,
+                new SubjectIndexComparisonStep(trail, subjectReader, new JdbcSubjectIndex(jdbcClient, tags),
+                        erasedMessages, PAGE_SIZE));
         transactionTemplate.executeWithoutResult(status -> service.build());
     }
 

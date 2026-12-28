@@ -51,8 +51,8 @@ read goes to its own dead-letter topic (ADR-0010).
   who administers the realm, and does so behind an empty answer. The realm therefore has a fine-grained permission
   that lets this service's account view the client `realm-management`: its roles and who holds them. `view-clients`
   would have done the same and shown every client's settings, their secrets included.
-- **`ITGC_COLLECTOR` and nothing else** of the realm roles, not even the default ones. It opens `GET /audit/verify` and
-  `GET /ops/reconciliation-runs`, not `/audit/records`; a control that needs another read adds it in its own change.
+- **`ITGC_COLLECTOR` and nothing else** of the realm roles, not even the default ones. It opens `GET /audit/verify`,
+  `GET /audit/subjects/verify` (ADR-0039) and `GET /ops/reconciliation-runs`, not `/audit/records`; a control that needs another read adds it in its own change.
 - **Audiences:** `gateway`, `audit-service` and `account-service`; every other service refuses the token.
 - **The admin API's token is asked for separately.** Since 26.8 Keycloak's admin API accepts only tokens with the
   scope `kc-admin-api`. It is an optional scope of this client, so the token sent to the services does not open the user
@@ -416,6 +416,8 @@ asked for without `kc-admin-api`, apart from the one for Keycloak.
 | ITGC-OPS-01 | `NO_RECENT_RECONCILIATION` | Balances and ledger (ADR-0023) were not compared in the last 26 hours, or never |
 | ITGC-OPS-01 | `LEDGER_NOT_BALANCED` | The latest comparison found a difference |
 | ITGC-OPS-02 | `AUDIT_CHAIN_BROKEN` | The hash chain (ADR-0011) does not hold, with the reason and the first record |
+| ITGC-OPS-02 | `AUDIT_INDEX_INCOMPLETE`, `AUDIT_INDEX_UNFOUNDED` | The index that finds records by subject (ADR-0039) hides one, or claims one, since version 2 |
+| ITGC-OPS-02 | `AUDIT_MESSAGE_UNREADABLE` | A message cannot be read and no destroyed key on record explains it (ADR-0039), since version 2 |
 
 - **Both judge today.** A difference that a later comparison no longer sees was put right, which is what comparing is for.
   Its run stays in the report (`UNBALANCED_RECONCILIATION`), and the finding of that night is `RESOLVED`, not gone.

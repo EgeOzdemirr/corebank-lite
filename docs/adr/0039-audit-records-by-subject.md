@@ -1,7 +1,7 @@
 # ADR-0039: Audit records are found by what they are about, through an index that can be built again
 
-- **Status:** Accepted. Built: the index, filling it from the chain, building it again. Not yet: the check against the
-  chain with ITGC-OPS-02, and the search itself (see Steps)
+- **Status:** Accepted. Built: the index, filling it from the chain, building it again, the check against the chain with
+  ITGC-OPS-02. Not yet: the search itself (see Steps)
 - **Date:** 2026-12-28
 - **Builds on:** ADR-0011 (hash chain), ADR-0014 (encryption, keyed hashes), ADR-0021 (audit records for viewers),
   ADR-0033 (independent controls), ADR-0037 and ADR-0038 (who looked at what)
@@ -60,11 +60,13 @@ one with what the service needs and starts another if they differ:
 1. The generation starts under the lock of the chain's head and remembers the last record. Records up to it are filled in
    by the job; later ones are indexed when they are appended. No record falls between the two.
 2. It is filled a page at a time. Each page is a transaction, so a build that stops goes on where it was.
-3. It becomes the active one, the one before it is retired (after a changed key it already is, see below), and **the
+3. It is compared with the chain, record by record (see below). If it differs, it does not become active: the job fails,
+   its alarm goes off, and the index before it goes on answering. A raised `AUDIT_SUBJECT_INDEX_REBUILD` starts another.
+4. It becomes the active one, the one before it is retired (after a changed key it already is, see below), and **the
    chain gets a record of it** (`AuditSubjectIndexBuilt`, by `system:audit-subject-index`): the generation, the reason,
    the version of the rules, up to which record it was filled, and how many records are not fully indexed. All in one
    transaction.
-4. The retired generation's rows are removed. Its line in `audit_subject_generation` stays.
+5. The retired generation's rows are removed. Its line in `audit_subject_generation` stays.
 
 **A changed key.** `AUDIT_SUBJECT_INDEX_KEY` can be replaced at any time; nothing is lost, since the ids are in the chain.
 A generation stores the hash of a fixed text, so the service sees at once that its key is another one. It starts a new
@@ -80,6 +82,23 @@ A row that is deleted hides a view from every search; a row that is added claims
 both while a generation is in use (triggers), but the service's role owns its tables and could switch them off
 (ADR-0029). So the index is checked against the chain, in both directions, and a difference is a finding.
 
+`GET /audit/subjects/verify` reads every record, works out its subjects again and compares them with the index, both in
+one snapshot of the database. It answers `MATCHES`, `DIFFERS` or, before the first build is complete, `NOT_BUILT`, with
+how many entries are missing and how many have no reason, and the first record of each; ids of subjects are not in the
+answer. `AUDIT_READ` and `ITGC_COLLECTOR` may call it. It is an endpoint of its own, because `/audit/verify` needs no key
+and has to stay that way (ADR-0014).
+
+**ITGC-OPS-02 reads both, from version 2 on.** If the chain does not hold, it leaves the index's tests without a verdict:
+to agree with a broken chain proves nothing. If only the index gives no answer, what the chain's check found stands.
+
+| Finding | What it says |
+| --- | --- |
+| `AUDIT_INDEX_INCOMPLETE` | The index lacks an entry the chain gives a reason for |
+| `AUDIT_INDEX_UNFOUNDED` | The index has an entry the chain gives no reason for |
+| `AUDIT_MESSAGE_UNREADABLE` | A message cannot be read, and nothing on record says why |
+
+Each names the first record only. With the count in it, the same fault would be a new finding whenever the count grew.
+
 Nothing repairs it by itself: that would remove the evidence. Somebody raises `AUDIT_SUBJECT_INDEX_REBUILD` after the
 finding was looked into, and the record of that rebuild says how many rows were missing (`missingBefore`) and how many
 had no reason to be there (`unfoundedBefore`). After a change of the key or the rules both are null: the two generations
@@ -91,18 +110,30 @@ Destroying a payload key is how audit messages are erased at the end of their ti
 cannot be read from the chain, so neither built nor checked. That is not the same as a message that is unreadable for no
 known reason:
 
-- **Explained:** the key that encrypted the message is on record in the chain as destroyed. Reported separately, and no
-  finding.
-- **Unexplained:** everything else, such as a lost key or a changed message. A finding.
+- **Explained:** the key that encrypted the message is on record in the chain as destroyed, the record of that is later
+  than the message, and the service has not got the key. Reported separately, by key (`erased`; `ERASED_AUDIT_MESSAGES` in
+  the control's report), and no finding.
+- **Unexplained:** everything else, such as a lost key, a changed message, or one encrypted after its key was destroyed.
+  A finding.
 
-Nothing records the destruction of a payload key today. The check against the chain brings that record.
+**The record of a destroyed key** is `AuditPayloadKeyDestroyed`, by `system:audit-payload-keys`. Whoever takes a key out
+of `AUDIT_PII_KEYS` for good adds its id to `AUDIT_DESTROYED_KEY_IDS`; the service records each id once when it starts,
+with how many messages the key encrypted and when the newest was recorded, so that everybody can see whether their time
+was up. An id the service still has a key for stops the start.
+
+The id is in the record's correlation id (`payload-key:1`), not only in its message. The message is encrypted with the
+next key, and destroying that one would otherwise take the explanation of the first with it. The correlation id is
+plaintext and under the chain's hash.
+
+What the index says about an erased record stays, but cannot be checked any more. An index that is built again has no
+entry for it: the record is then found by no subject, which is what erasing means. Such records do not count as
+`unfoundedBefore`.
 
 ## Steps
 
-1. This one: the index, filling it, generations, their record in the chain.
-2. `GET /audit/subjects/verify`, the record of a destroyed payload key, and ITGC-OPS-02 reading both checks. An endpoint
-   of its own, because `/audit/verify` needs no key and has to stay that way (ADR-0014), and this check decrypts every
-   message. From then on a new generation becomes active only once it was compared with the chain.
+1. Done: the index, filling it, generations, their record in the chain.
+2. Done: `GET /audit/subjects/verify`, the record of a destroyed payload key, ITGC-OPS-02 reading both checks, and no new
+   generation becomes active before it was compared with the chain.
 3. The search by subject in `GET /audit/records` and in the panel.
 
 The check comes before the search, so nobody searches an index that nobody checks.
@@ -111,8 +142,11 @@ The check comes before the search, so nobody searches an index that nobody check
 
 - audit-service checks its own index, as it does its chain. Whoever controls the service and its database is not found
   by either.
-- Building the index again reads and decrypts every record. It takes longer as the chain grows, like `/audit/verify`
-  (ADR-0011).
+- Building and checking the index read and decrypt every record, so both take longer as the chain grows, like
+  `/audit/verify` (ADR-0011). Measured on 2026-12-28 with PostgreSQL in a container and 100,000 short messages: 16 s to
+  build, 1 s to check. ITGC-OPS-02 waits 60 s for each of the two checks.
+- The record of a destroyed key says what an operator declared. That no copy of the key is left, nobody can prove, and a
+  lost key could be declared as destroyed. That is on record too, with the time of the newest message it took along.
 - Two instances with different keys would each build the index for themselves, in turn. Every instance needs the same
   key, as for the payload keys.
 - A service that runs with another key for only a few seconds, before its job has started the new generation, leaves the
@@ -134,4 +168,8 @@ The check comes before the search, so nobody searches an index that nobody check
 `BuildSubjectIndexServiceTest` (every reason, a build that stops, records appended meanwhile), `SubjectRulesTest` (against
 the published schemas), `JsonSubjectReaderTest`, `JsonSubjectIndexMessagesTest`, `IndexRequirementsTest`, `CryptoConfigTest`
 and `EnvironmentKeyMaterialSourceTest` (the key), and `SubjectIndexIT` with PostgreSQL: old and new records, appends
-during a build, a hidden row brought back and counted, another key, and what the triggers refuse.
+during a build, a hidden row brought back and counted, another key, what the triggers refuse, hidden and added rows found
+by the check, and a lost key before and after its destruction is on record. The check: `SubjectIndexVerifierTest`,
+`VerifySubjectIndexServiceTest`, `RecordDestroyedKeysServiceTest`, `DestroyedKeysAtStartupTest`, in itgc-controls
+`AuditIndexCheckTest`, `OperationsControlsTest` and `GatewayOperationsTest`, and `ItgcControlsE2EIT` for the whole way
+from a hidden row to a finding and its end.

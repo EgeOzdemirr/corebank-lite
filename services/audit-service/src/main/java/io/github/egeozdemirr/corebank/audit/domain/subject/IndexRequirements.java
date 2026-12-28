@@ -19,6 +19,11 @@ public record IndexRequirements(int rulesVersion, int rebuildRequest) {
         }
     }
 
+    /** Whether the generation can be compared with the chain: only its own key and rules give the same entries. */
+    public boolean canCheck(IndexGeneration generation) {
+        return generation.currentKey() && generation.rulesVersion() == rulesVersion;
+    }
+
     /**
      * Why this generation has to be replaced; empty if it is as required. The key comes first: without it nothing can
      * be found, whatever else changed.

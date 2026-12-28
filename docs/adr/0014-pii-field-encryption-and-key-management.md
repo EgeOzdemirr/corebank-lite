@@ -88,6 +88,8 @@ have equal tags; that is what makes the index work, and the only thing it reveal
   dropped afterwards.
 - **Crypto-shredding:** destroying a key makes everything it encrypted permanently unreadable. It is the intended way
   to erase data at the end of its retention period, and the reason keys need their own backup and access control.
+  For audit messages the destruction is on record since 2026-12-28: `AUDIT_DESTROYED_KEY_IDS` names the key, and the
+  chain gets an `AuditPayloadKeyDestroyed` (ADR-0039). Without it their being unreadable is a finding.
 - KMS integration is not implemented: there is no KMS in this stack.
 
 ### Audit trail: the hash covers the ciphertext

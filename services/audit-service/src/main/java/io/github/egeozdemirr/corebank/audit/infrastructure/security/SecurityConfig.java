@@ -12,14 +12,16 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Who may call which HTTP endpoint (ADR-0012). Verifying the audit chain and listing its records (ADR-0021) need
- * {@code AUDIT_READ}; itgc-controls' service account may verify it too, but reads no record (ADR-0033). Anything not
- * listed is denied. The Kafka consumer is not an HTTP endpoint and is unaffected.
+ * Who may call which HTTP endpoint (ADR-0012). Verifying the audit chain and its index by subject (ADR-0039) and
+ * listing its records (ADR-0021) need {@code AUDIT_READ}; itgc-controls' service account may run the two checks too,
+ * but reads no record (ADR-0033). Anything not listed is denied. The Kafka consumer is not an HTTP endpoint and is
+ * unaffected.
  */
 @Configuration
 public class SecurityConfig {
 
     static final String VERIFY = "/audit/verify";
+    static final String VERIFY_SUBJECTS = "/audit/subjects/verify";
     static final String RECORDS = "/audit/records";
     private static final String[] API_DOCUMENTATION = {"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"};
 
@@ -35,7 +37,7 @@ public class SecurityConfig {
                     if (publicApiDocumentation) {
                         requests.requestMatchers(API_DOCUMENTATION).permitAll();
                     }
-                    requests.requestMatchers(HttpMethod.GET, VERIFY)
+                    requests.requestMatchers(HttpMethod.GET, VERIFY, VERIFY_SUBJECTS)
                             .hasAnyAuthority(Roles.AUDIT_READ, Roles.ITGC_COLLECTOR)
                             .requestMatchers(HttpMethod.GET, RECORDS).hasAuthority(Roles.AUDIT_READ)
                             .anyRequest().denyAll();
