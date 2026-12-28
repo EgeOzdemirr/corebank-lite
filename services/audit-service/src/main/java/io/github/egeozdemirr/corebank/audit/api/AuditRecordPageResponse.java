@@ -14,7 +14,10 @@ public record AuditRecordPageResponse(
         long totalRecords,
         @Schema(description = "The highest sequence number of this list. Send it with the next pages: every read "
                 + "adds a record, which would shift them.")
-        long upTo) {
+        long upTo,
+        @Schema(description = "For a search by subject: how many records up to upTo it may have missed, because what "
+                + "they are about is not, or not all, known. Null for any other list", nullable = true)
+        Long unindexedRecords) {
 
     public AuditRecordPageResponse {
         records = List.copyOf(records);
@@ -23,6 +26,7 @@ public record AuditRecordPageResponse(
     static AuditRecordPageResponse from(AuditRecordList list) {
         PageResult<AuditRecordView> result = list.page();
         return new AuditRecordPageResponse(result.items().stream().map(AuditRecordResponse::from).toList(),
-                result.page(), result.size(), result.totalItems(), list.upTo());
+                result.page(), result.size(), result.totalItems(), list.upTo(),
+                list.unindexedRecords().isPresent() ? list.unindexedRecords().getAsLong() : null);
     }
 }

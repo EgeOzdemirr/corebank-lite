@@ -72,6 +72,9 @@ Context for AI assistants (and humans) working in this repository.
   record (`AuditSubjectIndexBuilt`), and activates it only if it matches the chain. A difference from the chain is a
   finding of ITGC-OPS-02 (`/audit/subjects/verify`), never repaired by itself. A payload key taken out for good is
   declared in `AUDIT_DESTROYED_KEY_IDS`, which records its destruction; any other unreadable message is a finding.
+  `/audit/records` searches by `subjectType` and `subjectId` (UUID only) through an index with the service's own key and
+  rules, or answers 503, never an empty list; every such answer counts `unindexedRecords`, and the search itself is
+  indexed under its subject.
 - `services/notification-service/`: consumes the posted, failed and reversed transfer topics and notifies the holders
   through simulated e-mail and SMS senders; masked IBANs only, never a reversal's reason or staff, no address or text
   stored; JDBC only, no HTTP API.

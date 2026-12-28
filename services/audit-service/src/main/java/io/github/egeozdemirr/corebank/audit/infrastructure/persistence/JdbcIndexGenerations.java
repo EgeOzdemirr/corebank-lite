@@ -36,6 +36,9 @@ class JdbcIndexGenerations implements IndexGenerations {
             WHERE activated_at IS NOT NULL AND retired_at IS NULL
             """;
 
+    /** Whoever retires it waits; a record that is appended meanwhile does not, its foreign key asks for less. */
+    private static final String HOLD_ACTIVE = ACTIVE + "FOR SHARE";
+
     private static final String RETIRE_UNUSABLE = """
             UPDATE audit_subject_generation SET retired_at = :at
             WHERE retired_at IS NULL AND (activated_at IS NULL OR key_check <> :keyCheck)
@@ -75,8 +78,9 @@ class JdbcIndexGenerations implements IndexGenerations {
                                 AND unread.sequence_number = only_in_one.sequence_number)
             """;
 
-    private static final String UNINDEXED =
-            "SELECT COUNT(*) FROM audit_record_unindexed WHERE generation = :generation";
+    private static final String UNINDEXED = """
+            SELECT COUNT(*) FROM audit_record_unindexed WHERE generation = :generation AND sequence_number <= :upTo
+            """;
 
     private static final String REMOVE_RETIRED_SUBJECTS = """
             DELETE FROM audit_record_subject
@@ -107,6 +111,11 @@ class JdbcIndexGenerations implements IndexGenerations {
     @Override
     public Optional<IndexGeneration> active() {
         return find(ACTIVE);
+    }
+
+    @Override
+    public Optional<IndexGeneration> holdActive() {
+        return find(HOLD_ACTIVE);
     }
 
     @Override
@@ -144,8 +153,9 @@ class JdbcIndexGenerations implements IndexGenerations {
     }
 
     @Override
-    public long unindexedRecords(IndexGeneration generation) {
-        return jdbcClient.sql(UNINDEXED).param(GENERATION, generation.number()).query(Long.class).single();
+    public long unindexedRecords(IndexGeneration generation, long upTo) {
+        return jdbcClient.sql(UNINDEXED).param(GENERATION, generation.number()).param("upTo", upTo)
+                .query(Long.class).single();
     }
 
     @Override

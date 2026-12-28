@@ -1,9 +1,15 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { AuditPage } from './audit-page';
-import { AuditRecord, AuditRecordPage, auditFilterFrom, formatMessage } from './audit-record';
+import {
+  AuditRecord,
+  AuditRecordPage,
+  auditFilterFrom,
+  describeAuditLoadError,
+  formatMessage,
+} from './audit-record';
 
 const POSTED: AuditRecord = {
   sequenceNumber: 42,
@@ -33,7 +39,9 @@ const PAGE: AuditRecordPage = {
   size: 20,
   totalRecords: 42,
   upTo: 42,
+  unindexedRecords: null,
 };
+const CASE_ID = '5d0c8f1a-0000-4000-8000-0000000000ca';
 
 describe('AuditPage', () => {
   let fixture: ComponentFixture<AuditPage>;
@@ -62,7 +70,11 @@ describe('AuditPage', () => {
     return read.request.params;
   }
 
-  async function open(inputs: Record<string, string> = {}, reason = 'AUDIT_SAMPLING') {
+  async function open(
+    inputs: Record<string, string> = {},
+    reason = 'AUDIT_SAMPLING',
+    page: AuditRecordPage = PAGE,
+  ) {
     await visit(inputs);
     button('List the records…').click();
     await fixture.whenStable();
@@ -73,7 +85,12 @@ describe('AuditPage', () => {
     view
       .querySelector('panel-reason-form form')
       ?.dispatchEvent(new Event('submit', { cancelable: true }));
-    return answerRead();
+    return answerRead(page);
+  }
+
+  async function submitFilter() {
+    view.querySelector('form')?.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
   }
 
   function button(label: string): HTMLButtonElement {
@@ -94,7 +111,7 @@ describe('AuditPage', () => {
     expect(params.get('correlationId')).toBe('corr-123');
     expect(params.get('eventType')).toBe('TransferPosted');
     expect(params.get('page')).toBe('2');
-    expect(auditFilterFrom('a b', 'transferposted')).toEqual({
+    expect(auditFilterFrom({ correlationId: 'a b', eventType: 'transferposted' })).toEqual({
       correlationId: undefined,
       eventType: undefined,
     });
@@ -191,9 +208,59 @@ describe('AuditPage', () => {
     expect(navigate).toHaveBeenCalledWith(
       [],
       expect.objectContaining({
-        queryParams: { correlationId: 'corr-9', eventType: 'TransferFailed', page: null },
+        queryParams: {
+          correlationId: 'corr-9',
+          eventType: 'TransferFailed',
+          subjectType: null,
+          subjectId: null,
+          page: null,
+        },
       }),
     );
+  });
+
+  it('searches for what the records are about, and says what the search may have missed', async () => {
+    const params = await open({ subjectType: 'CASE', subjectId: CASE_ID }, 'INVESTIGATION', {
+      ...PAGE,
+      unindexedRecords: 3,
+    });
+
+    expect(params.get('subjectType')).toBe('CASE');
+    expect(params.get('subjectId')).toBe(CASE_ID);
+    expect(view.querySelector('p[role=status]')?.textContent).toContain('3 records');
+  });
+
+  it('puts a subject into the address only as a whole', async () => {
+    await open();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const type = view.querySelector('[name=subjectType]') as HTMLSelectElement;
+    const id = view.querySelector('[name=subjectId]') as HTMLInputElement;
+
+    type.value = 'CASE';
+    await submitFilter();
+    expect(view.querySelector('form [role=alert]')?.textContent).toContain('full id');
+    id.value = 'Ayşe Sentetik';
+    await submitFilter();
+    expect(navigate).not.toHaveBeenCalled();
+    id.value = ` ${CASE_ID} `;
+    await submitFilter();
+
+    expect(view.querySelector('form [role=alert]')).toBeNull();
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ subjectType: 'CASE', subjectId: CASE_ID }),
+      }),
+    );
+  });
+
+  it('says that the index is being built, and not that nothing was found', () => {
+    const answer = (error: unknown) => new HttpErrorResponse({ status: 503, error });
+
+    expect(describeAuditLoadError(answer({ errorCode: 'SUBJECT_INDEX_NOT_BUILT' }))).toContain(
+      'being built',
+    );
+    expect(describeAuditLoadError(answer(null))).toContain('HTTP 503');
   });
 
   it('verifies the chain only on request and reports a break', async () => {

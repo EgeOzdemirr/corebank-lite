@@ -49,7 +49,7 @@ class AuditReaderResolver implements HandlerMethodArgumentResolver {
 
     /** The gateway's id; a request that came without a usable one is recorded under a new one. */
     private static String correlationIdOf(String requested) {
-        return requested != null && requested.matches(AuditController.CORRELATION_ID_FORMAT) ? requested
+        return requested != null && requested.matches(AuditRecordFilterRequest.CORRELATION_ID_FORMAT) ? requested
                 : UUID.randomUUID().toString();
     }
 }

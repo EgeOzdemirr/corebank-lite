@@ -1,7 +1,7 @@
 # ADR-0039: Audit records are found by what they are about, through an index that can be built again
 
 - **Status:** Accepted. Built: the index, filling it from the chain, building it again, the check against the chain with
-  ITGC-OPS-02. Not yet: the search itself (see Steps)
+  ITGC-OPS-02, and the search
 - **Date:** 2026-12-28
 - **Builds on:** ADR-0011 (hash chain), ADR-0014 (encryption, keyed hashes), ADR-0021 (audit records for viewers),
   ADR-0033 (independent controls), ADR-0037 and ADR-0038 (who looked at what)
@@ -61,7 +61,7 @@ one with what the service needs and starts another if they differ:
    by the job; later ones are indexed when they are appended. No record falls between the two.
 2. It is filled a page at a time. Each page is a transaction, so a build that stops goes on where it was.
 3. It is compared with the chain, record by record (see below). If it differs, it does not become active: the job fails,
-   its alarm goes off, and the index before it goes on answering. A raised `AUDIT_SUBJECT_INDEX_REBUILD` starts another.
+   its alarm goes off, and the index before it goes on answering if it has the same key and rules. A raised `AUDIT_SUBJECT_INDEX_REBUILD` starts another.
 4. It becomes the active one, the one before it is retired (after a changed key it already is, see below), and **the
    chain gets a record of it** (`AuditSubjectIndexBuilt`, by `system:audit-subject-index`): the generation, the reason,
    the version of the rules, up to which record it was filled, and how many records are not fully indexed. All in one
@@ -129,14 +129,30 @@ What the index says about an erased record stays, but cannot be checked any more
 entry for it: the record is then found by no subject, which is what erasing means. Such records do not count as
 `unfoundedBefore`.
 
+### The search
+
+`GET /audit/records?subjectType=CASE&subjectId=<uuid>` lists what is about the case, newest first, masked, for a reason,
+like any other list (ADR-0021). It can be combined with `eventType` and `correlationId`. "Who looked at this case?" is
+one request, with `eventType=AmlViewed`. Type and id are needed together, and the id is a UUID only: a name, an IBAN or a
+TCKN is refused, so none gets into an address or an access log.
+
+- **It never answers with an empty list when it cannot know.** Without an active index with the service's key and rules
+  the answer is 503 `SUBJECT_INDEX_NOT_BUILT`; the job is on it. An index with older rules is not searched either: it may
+  find less than there is. What is searched is therefore exactly what `/audit/subjects/verify` checks.
+- **It says what it may have missed.** `unindexedRecords` in every answer of a search is the number of records, up to the
+  list's `upTo`, whose subjects are not, or not all, known. Erased records are among them once the index is built again.
+- **The search is itself found by its subject.** The record of the read (`AuditRecordsRead`, schema version 2) names what
+  was searched for in a field of its type, such as `filterCaseId`, and that is a rule like any other. So the next one to
+  ask about the case also sees who asked before. This is version 2 of the rules: the index is built again once.
+- A search holds the index until it is answered, so that a new generation cannot take it away between two queries.
+  Records are appended meanwhile.
+
+The panel's audit page has the same filter, and shows `unindexedRecords` if there are any.
+
 ## Steps
 
-1. Done: the index, filling it, generations, their record in the chain.
-2. Done: `GET /audit/subjects/verify`, the record of a destroyed payload key, ITGC-OPS-02 reading both checks, and no new
-   generation becomes active before it was compared with the chain.
-3. The search by subject in `GET /audit/records` and in the panel.
-
-The check comes before the search, so nobody searches an index that nobody checks.
+Built in three steps, each a change of its own: the index with its generations; the check with ITGC-OPS-02 and the record
+of a destroyed key; the search. The check came before the search, so nobody searched an index that nobody checked.
 
 ## Limits
 
@@ -151,6 +167,10 @@ The check comes before the search, so nobody searches an index that nobody check
   key, as for the payload keys.
 - A service that runs with another key for only a few seconds, before its job has started the new generation, leaves the
   records of those seconds out of the older one if the first key then comes back. The check finds them.
+- After an update that changes the rules, a search by subject answers 503 until the index is built again: seconds here,
+  longer with a long chain. Lists without a subject are not affected.
+- Between two runs of ITGC-OPS-02 a hidden entry is missing from a search without notice. Whoever has to rely on one answer
+  runs `/audit/subjects/verify` first.
 - Who acted is not a subject; it is a column of the record already.
 
 ## Options
@@ -172,4 +192,6 @@ during a build, a hidden row brought back and counted, another key, what the tri
 by the check, and a lost key before and after its destruction is on record. The check: `SubjectIndexVerifierTest`,
 `VerifySubjectIndexServiceTest`, `RecordDestroyedKeysServiceTest`, `DestroyedKeysAtStartupTest`, in itgc-controls
 `AuditIndexCheckTest`, `OperationsControlsTest` and `GatewayOperationsTest`, and `ItgcControlsE2EIT` for the whole way
-from a hidden row to a finding and its end.
+from a hidden row to a finding and its end. The search: `ReadAuditRecordsServiceTest`, `AuditControllerTest`,
+`JsonAuditTrailReadMessagesTest`, `AuditRecordsIT`, `SubjectIndexIT` (a rebuild waits for a search), the panel's
+`audit-page.spec.ts`, and `AmlCaseFlowE2EIT`, which asks who looked at a case.

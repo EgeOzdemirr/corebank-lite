@@ -19,8 +19,11 @@ public record IndexRequirements(int rulesVersion, int rebuildRequest) {
         }
     }
 
-    /** Whether the generation can be compared with the chain: only its own key and rules give the same entries. */
-    public boolean canCheck(IndexGeneration generation) {
+    /**
+     * Whether the generation can be compared with the chain, and so be searched. Only its own key and rules give the
+     * same entries, and with other rules it may find less than there is.
+     */
+    public boolean fits(IndexGeneration generation) {
         return generation.currentKey() && generation.rulesVersion() == rulesVersion;
     }
 

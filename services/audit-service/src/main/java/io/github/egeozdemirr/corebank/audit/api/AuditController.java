@@ -1,7 +1,6 @@
 package io.github.egeozdemirr.corebank.audit.api;
 
 import io.github.egeozdemirr.corebank.audit.application.AuditReader;
-import io.github.egeozdemirr.corebank.audit.application.AuditRecordFilter;
 import io.github.egeozdemirr.corebank.audit.application.AuditRecordQuery;
 import io.github.egeozdemirr.corebank.audit.application.PageQuery;
 import io.github.egeozdemirr.corebank.audit.application.ReadAuditRecordsService;
@@ -15,11 +14,12 @@ import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.util.OptionalLong;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -42,9 +42,6 @@ public class AuditController {
     static final String BEARER_TOKEN = "bearerToken";
     static final int MAX_PAGE_SIZE = 100;
     private static final String DEFAULT_PAGE_SIZE = "20";
-    /** The correlation ids the gateway lets through (ADR-0015), so a filter value is safe to store. */
-    static final String CORRELATION_ID_FORMAT = "^[A-Za-z0-9._:-]{1,64}$";
-    private static final String EVENT_TYPE_FORMAT = "^[A-Za-z]{1,64}$";
 
     private final VerifyAuditChainService verifyAuditChainService;
     private final VerifySubjectIndexService verifySubjectIndexService;
@@ -74,19 +71,18 @@ public class AuditController {
     }
 
     @Operation(summary = "List audit records newest first, with IBANs and names masked (role AUDIT_READ); the read "
-            + "itself is recorded with its reason")
+            + "itself is recorded with its reason. A search by subject answers 503 while its index is being built")
     @Parameter(name = AuditReaderResolver.REASON, in = ParameterIn.QUERY, required = true,
             schema = @Schema(implementation = ReadReason.class))
     @GetMapping("/records")
     public AuditRecordPageResponse listRecords(
             @Parameter(hidden = true) AuditReader reader,
-            @RequestParam(required = false) @Pattern(regexp = CORRELATION_ID_FORMAT) String correlationId,
-            @RequestParam(required = false) @Pattern(regexp = EVENT_TYPE_FORMAT) String eventType,
+            @ParameterObject @Valid AuditRecordFilterRequest filter,
             @RequestParam(required = false) @PositiveOrZero Long upTo,
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
             @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int size) {
-        AuditRecordQuery query = new AuditRecordQuery(new AuditRecordFilter(correlationId, eventType),
-                new PageQuery(page, size), upTo == null ? OptionalLong.empty() : OptionalLong.of(upTo));
+        AuditRecordQuery query = new AuditRecordQuery(filter.toFilter(), new PageQuery(page, size),
+                upTo == null ? OptionalLong.empty() : OptionalLong.of(upTo));
         return AuditRecordPageResponse.from(readAuditRecordsService.read(query, reader));
     }
 }

@@ -514,7 +514,9 @@ Further decisions in code, each enforced by a test:
   is verified without any key (ADR-0014). Appends take turns on one locked chain head, triggers refuse UPDATE, DELETE and
   TRUNCATE, and `GET /audit/verify` reports the first changed, missing or cut-off record. Invalid events go to
   `banking.dlt.audit-service` with an ERROR line (event id, topic, error type); database errors are retried without
-  limit, so nothing is skipped silently.
+  limit, so nothing is skipped silently. Auditors can search the trail by account, transfer, customer, alert, case or
+  whitelist entry, for example for who looked at a case; the index behind it holds keyed hashes only and is checked
+  against the chain (ADR-0039).
 - **Nightly reconciliation (ADR-0023):** at 02:00 Istanbul time, on one instance under ShedLock, account-service
   compares every customer account's stored balance with the sum of its ledger lines and adds up the ledger per
   currency and per posting, all in one repeatable-read snapshot, so postings running meanwhile are never reported.

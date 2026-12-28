@@ -17,7 +17,7 @@ AmlViewed accountIds=ACCOUNT alertIds=ALERT caseIds=CASE customerIds=CUSTOMER wh
 AmlWhitelistEntryChanged accountId=ACCOUNT alertId=ALERT whitelistEntryId=WHITELIST_ENTRY
 AmlWhitelistNoteRevealed whitelistEntryId=WHITELIST_ENTRY
 AuditPayloadKeyDestroyed
-AuditRecordsRead
+AuditRecordsRead filterAccountId=ACCOUNT filterAlertId=ALERT filterCaseId=CASE filterCustomerId=CUSTOMER filterTransferId=TRANSFER filterWhitelistEntryId=WHITELIST_ENTRY
 AuditSubjectIndexBuilt
 ConsentClosed customerId=CUSTOMER
 ConsentGranted accountIds=ACCOUNT customerId=CUSTOMER

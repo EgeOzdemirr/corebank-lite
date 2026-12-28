@@ -5,13 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReadMessages;
 import io.github.egeozdemirr.corebank.audit.application.port.MaskedMessageReader;
+import io.github.egeozdemirr.corebank.audit.domain.subject.GenerationReason;
+import io.github.egeozdemirr.corebank.audit.domain.subject.IndexRequirements;
+import io.github.egeozdemirr.corebank.audit.domain.subject.RecordSubjects;
+import io.github.egeozdemirr.corebank.audit.domain.subject.Subject;
+import io.github.egeozdemirr.corebank.audit.domain.subject.SubjectType;
+import io.github.egeozdemirr.corebank.audit.domain.subject.UnindexedReason;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditRecord;
 import io.github.egeozdemirr.corebank.audit.domain.trail.AuditedEvent;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EncryptedPayload;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
 import io.github.egeozdemirr.corebank.audit.domain.viewing.ReadReason;
 import io.github.egeozdemirr.corebank.audit.support.FakePayloadEncryptor;
+import io.github.egeozdemirr.corebank.audit.support.FakeSubjectReader;
 import io.github.egeozdemirr.corebank.audit.support.InMemoryAuditTrail;
+import io.github.egeozdemirr.corebank.audit.support.InMemorySubjectIndex;
 import io.github.egeozdemirr.corebank.audit.support.TestEvents;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
 import java.time.Clock;
@@ -19,6 +27,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -28,12 +37,18 @@ class ReadAuditRecordsServiceTest {
     private static final AuditReader READER = new AuditReader("a1000000-0000-4000-8000-000000000008",
             ReadReason.AUDIT_SAMPLING, "corr-of-the-read");
     private static final PageQuery FIRST_PAGE = new PageQuery(0, 10);
+    private static final IndexRequirements REQUIREMENTS = new IndexRequirements(2, 0);
+    private static final Subject A_CASE = new Subject(SubjectType.CASE, UUID.randomUUID());
+    private static final AuditRecordFilter ABOUT_THE_CASE = new AuditRecordFilter(null, null, A_CASE);
     /** Stands in for the masking reader: marks what it read, and cannot read a record listed as unreadable. */
     private static final String MASKED = "{\"masked\":true}";
 
     private final InMemoryAuditTrail trail = new InMemoryAuditTrail();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-    private final AuditChainRecorder chain = TestChain.recorder(trail, clock);
+    private final InMemorySubjectIndex index = new InMemorySubjectIndex();
+    private final FakeSubjectReader subjects = new FakeSubjectReader();
+    private final AuditChainRecorder chain =
+            new AuditChainRecorder(trail, trail, new FakePayloadEncryptor(), subjects, index, clock);
     private final RecordAuditEventService recorder = new RecordAuditEventService(trail, chain, clock);
     private long unreadableSequenceNumber = -1;
     private final MaskedMessageReader messageReader = record ->
@@ -60,10 +75,11 @@ class ReadAuditRecordsServiceTest {
         record(EventCatalog.TRANSFER_REQUESTED_V1, "corr-b");
 
         PageResult<AuditRecordView> page = read(
-                new AuditRecordFilter("corr-a", EventCatalog.TRANSFER_REQUESTED_V1.eventType()), FIRST_PAGE).page();
+                new AuditRecordFilter("corr-a", EventCatalog.TRANSFER_REQUESTED_V1.eventType(), null), FIRST_PAGE)
+                .page();
 
         assertThat(page.items()).extracting(view -> view.record().envelope().eventId()).containsExactly(requested);
-        assertThat(read(new AuditRecordFilter("corr-a", null), FIRST_PAGE).page().totalItems()).isEqualTo(2);
+        assertThat(read(new AuditRecordFilter("corr-a", null, null), FIRST_PAGE).page().totalItems()).isEqualTo(2);
     }
 
     @Test
@@ -111,7 +127,7 @@ class ReadAuditRecordsServiceTest {
     void everyRead_isARecordOfTheChain() {
         record(EventCatalog.TRANSFER_REQUESTED_V1, "corr-read");
 
-        read(new AuditRecordFilter("corr-read", null), new PageQuery(0, 5));
+        read(new AuditRecordFilter("corr-read", null, null), new PageQuery(0, 5));
 
         AuditRecord recorded = trail.records().getLast();
         EventEnvelope envelope = recorded.envelope();
@@ -123,7 +139,7 @@ class ReadAuditRecordsServiceTest {
         assertThat(envelope.correlationId()).isEqualTo("corr-of-the-read");
         assertThat(envelope.occurredAt()).isEqualTo(NOW);
         assertThat(FakePayloadEncryptor.decrypt(envelope.eventId(), (EncryptedPayload) recorded.payload()))
-                .isEqualTo(new AuditTrailRead(ReadReason.AUDIT_SAMPLING, new AuditRecordFilter("corr-read", null),
+                .isEqualTo(new AuditTrailRead(ReadReason.AUDIT_SAMPLING, new AuditRecordFilter("corr-read", null, null),
                         new PageQuery(0, 5), 1, 1, 1).toString());
     }
 
@@ -140,8 +156,66 @@ class ReadAuditRecordsServiceTest {
         assertThatThrownBy(() -> failing.read(query, READER)).isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    void aSearchBySubject_findsWhatIsAboutIt_togetherWithTheOtherFilters() {
+        buildIndex(REQUIREMENTS);
+        UUID requested = recordAbout(EventCatalog.TRANSFER_REQUESTED_V1, RecordSubjects.all(Set.of(A_CASE)));
+        UUID posted = recordAbout(EventCatalog.TRANSFER_POSTED_V1, RecordSubjects.all(Set.of(A_CASE)));
+        record(EventCatalog.TRANSFER_POSTED_V1, "corr-other");
+
+        assertThat(read(ABOUT_THE_CASE, FIRST_PAGE).page().items())
+                .extracting(view -> view.record().envelope().eventId()).containsExactly(posted, requested);
+        assertThat(read(new AuditRecordFilter(null, EventCatalog.TRANSFER_REQUESTED_V1.eventType(), A_CASE),
+                FIRST_PAGE).page().items())
+                .extracting(view -> view.record().envelope().eventId()).containsExactly(requested);
+    }
+
+    /** What a search may have missed, up to the end of its list; any other list misses nothing. */
+    @Test
+    void aSearchBySubject_saysHowManyRecordsAreNotFullyIndexed() {
+        buildIndex(REQUIREMENTS);
+        recordAbout(EventCatalog.TRANSFER_POSTED_V1, RecordSubjects.unknown(UnindexedReason.UNREADABLE));
+        AuditRecordList first = read(ABOUT_THE_CASE, FIRST_PAGE);
+        recordAbout(EventCatalog.TRANSFER_POSTED_V1, RecordSubjects.unknown(UnindexedReason.UNREADABLE));
+
+        AuditRecordList sameList = service.read(new AuditRecordQuery(ABOUT_THE_CASE, FIRST_PAGE,
+                OptionalLong.of(first.upTo())), READER);
+
+        assertThat(first.unindexedRecords()).hasValue(1);
+        assertThat(sameList.unindexedRecords()).hasValue(1);
+        assertThat(read(ABOUT_THE_CASE, FIRST_PAGE).unindexedRecords()).hasValue(2);
+        assertThat(read(AuditRecordFilter.EVERY_RECORD, FIRST_PAGE).unindexedRecords()).isEmpty();
+    }
+
+    /** An empty list would say that nobody looked at the case. */
+    @Test
+    void withoutAUsableIndex_aSearchBySubjectIsRefused_andAnyOtherListIsNot() {
+        record(EventCatalog.TRANSFER_POSTED_V1, "corr-1");
+        assertSearchIsRefused();
+
+        buildIndex(new IndexRequirements(1, 0));
+        assertSearchIsRefused();
+
+        buildIndex(REQUIREMENTS);
+        index.changeKey("another key");
+        assertSearchIsRefused();
+        assertThat(trail.records()).as("nothing was shown, so nothing is recorded").hasSize(1);
+        assertThat(read(AuditRecordFilter.EVERY_RECORD, FIRST_PAGE).page().items()).hasSize(1);
+    }
+
+    private void assertSearchIsRefused() {
+        assertThatThrownBy(() -> read(ABOUT_THE_CASE, FIRST_PAGE))
+                .isInstanceOf(SubjectIndexNotBuiltException.class);
+    }
+
+    private void buildIndex(IndexRequirements requirements) {
+        trail.searchThrough(index);
+        index.activate(index.start(GenerationReason.INITIAL, requirements, 0, NOW), NOW);
+    }
+
     private ReadAuditRecordsService serviceWriting(AuditTrailReadMessages messages) {
-        return new ReadAuditRecordsService(trail, trail, messageReader, messages, chain, clock);
+        return new ReadAuditRecordsService(new ListAuditRecordsStep(trail, trail, index, REQUIREMENTS),
+                messageReader, messages, chain, clock);
     }
 
     private AuditRecordList read(AuditRecordFilter filter, PageQuery page) {
@@ -149,7 +223,16 @@ class ReadAuditRecordsServiceTest {
     }
 
     private UUID record(EventCatalog definition, String correlationId) {
+        return record(UUID.randomUUID(), definition, correlationId);
+    }
+
+    private UUID recordAbout(EventCatalog definition, RecordSubjects about) {
         UUID eventId = UUID.randomUUID();
+        subjects.put(eventId, about);
+        return record(eventId, definition, "corr-about");
+    }
+
+    private UUID record(UUID eventId, EventCatalog definition, String correlationId) {
         EventEnvelope envelope = new EventEnvelope(eventId, definition.eventType(), definition.schemaVersion(),
                 definition.topic(), TestEvents.OCCURRED_AT, correlationId, TestEvents.ACTOR);
         recorder.record(new AuditedEvent(envelope, TestEvents.message(eventId, definition)));

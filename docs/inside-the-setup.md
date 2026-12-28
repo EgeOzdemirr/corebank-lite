@@ -337,12 +337,17 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
 - Check the audit trail: every event above is recorded once in a hash chain, and
   `curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/audit/verify` answers `{"status":"VALID","verifiedRecords":...}` (or `BROKEN` with the first broken record, ADR-0011).
 - Read the audit records (ADR-0021): `GET /audit/records` lists them newest first for `AUDIT_READ`, optionally of
-  one `correlationId` or `eventType`, in pages like the other lists. Each message is decrypted and shown with every
+  one `correlationId`, `eventType` or subject (below), in pages like the other lists. Each message is decrypted and shown with every
   IBAN cut to its last four digits and every name to the first letter of each part. A `reason` is mandatory
   (`AUDIT_SAMPLING`, `INVESTIGATION` or `EVIDENCE_VERIFICATION`), and each read is itself a record of the chain
   (`eventType=AuditRecordsRead`: who, why, which filter and page, how many; never content). Send the first answer's
   `upTo` with the next pages, or those reads shift them:
   `curl -s -H "Authorization: Bearer $(token auditor1)" "localhost:8083/audit/records?reason=AUDIT_SAMPLING&correlationId=<id>"`.
+- Ask what happened to one thing, or who looked at it (ADR-0039): `subjectType` (`ACCOUNT`, `TRANSFER`, `CUSTOMER`, `ALERT`,
+  `CASE` or `WHITELIST_ENTRY`) with `subjectId`, its UUID. Who looked at a case:
+  `curl -s -H "Authorization: Bearer $(token auditor1)" "localhost:8083/audit/records?reason=INVESTIGATION&subjectType=CASE&subjectId=<id>&eventType=AmlViewed"`.
+  `unindexedRecords` says how many records the search may have missed; 503 `SUBJECT_INDEX_NOT_BUILT` means that the index
+  is still being built.
 - See who logged in, who was refused and who changed a right (ADR-0035): audit-service brings Keycloak's events into the
   same list within a minute, as `eventType=IdentityUserEvent` and `eventType=IdentityAdministrationEvent`, with ids and
   codes only. When Keycloak's container is recreated it loses its events, and the trail says so
@@ -467,6 +472,6 @@ pages the person's roles open:
 
 Every decision asks once more. Those on transfers and reversals send an `Idempotency-Key`, which is reused when the
 outcome is unknown. Lists are
-paged and filtered through the address bar (`?page=`, `?status=`, `?correlationId=`, `?eventType=`), so a link opens
+paged and filtered through the address bar (`?page=`, `?status=`, `?correlationId=`, `?eventType=`, `?subjectType=` with `?subjectId=`), so a link opens
 the same view. The panel's nginx forwards `/api/` and `/audit/` to the gateway, so the browser talks to one origin;
 see [frontend/panel/README.md](../frontend/panel/README.md) for development with live reload.

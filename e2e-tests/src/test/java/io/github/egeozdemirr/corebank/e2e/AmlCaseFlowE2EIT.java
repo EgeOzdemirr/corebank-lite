@@ -150,6 +150,22 @@ class AmlCaseFlowE2EIT {
         assertThat(colleague.at("/payload/alertIds/0").asString()).isEqualTo(alertId);
         assertThat(colleague.at("/payload/customerIds/0").asString()).isEqualTo(payee.customerId());
         assertThat(colleague.toString()).doesNotContain(personalDataValues());
+        assertWhoLookedIsFoundByTheCase(caseId);
+    }
+
+    /** "Who looked at this case?" is one search, and that somebody asked is found by the next one (ADR-0039). */
+    private void assertWhoLookedIsFoundByTheCase(String caseId) {
+        Response search = await().atMost(EVENTUAL)
+                .until(() -> client.auditRecordsAbout("CASE", caseId), answer -> answer.status() == OK);
+
+        assertThat(search.body().path("records").valueStream()
+                .filter(record -> "AmlViewed".equals(record.path("eventType").asString()))
+                .map(record -> record.path("actorUserId").asString()))
+                .contains(aml.staffId(ANALYST), aml.staffId(OTHER_ANALYST));
+        assertThat(search.body().path("records").valueStream().map(record -> record.path("message").toString()))
+                .as("nothing about anything else").allSatisfy(message -> assertThat(message).contains(caseId));
+        assertThat(client.auditRecordsAbout("CASE", caseId).body().at("/records/0/eventType").asString())
+                .isEqualTo("AuditRecordsRead");
     }
 
     private JsonNode viewOf(Response answer) {

@@ -64,6 +64,13 @@ class SubjectRulesTest {
                 .containsExactlyElementsOf(linesOf(file));
     }
 
+    /** Or a search for one of them would leave no trace in the next search for it. */
+    @Test
+    void whoeverSearchedForASubject_isFoundByIt_whateverItsType() {
+        assertThat(SubjectRules.FIELDS_BY_EVENT_TYPE.get("AuditRecordsRead").values())
+                .containsExactlyInAnyOrder(SubjectType.values());
+    }
+
     private static List<String> rulesAsText() {
         return SubjectRules.FIELDS_BY_EVENT_TYPE.entrySet().stream()
                 .map(rule -> (rule.getKey() + " " + rule.getValue().entrySet().stream()

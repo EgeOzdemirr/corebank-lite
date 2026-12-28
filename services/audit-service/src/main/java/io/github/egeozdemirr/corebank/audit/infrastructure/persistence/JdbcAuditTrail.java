@@ -14,6 +14,7 @@ import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
 import io.github.egeozdemirr.corebank.audit.domain.trail.HashFormat;
 import io.github.egeozdemirr.corebank.audit.domain.trail.PlaintextPayload;
 import io.github.egeozdemirr.corebank.audit.domain.trail.StoredPayload;
+import io.github.egeozdemirr.corebank.audit.infrastructure.crypto.SubjectTags;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -57,6 +58,10 @@ class JdbcAuditTrail implements AuditTrailWriter, AuditTrailReader, AuditRecordL
             WHERE sequence_number <= :upTo
               AND (CAST(:correlationId AS TEXT) IS NULL OR correlation_id = :correlationId)
               AND (CAST(:eventType AS TEXT) IS NULL OR event_type = :eventType)
+              AND (CAST(:subjectTag AS BYTEA) IS NULL OR sequence_number IN (
+                  SELECT sequence_number
+                  FROM audit_record_subject JOIN audit_subject_generation USING (generation)
+                  WHERE activated_at IS NOT NULL AND retired_at IS NULL AND subject_tag = :subjectTag))
             """;
 
     private static final String LIST_NEWEST_FIRST = """
@@ -70,9 +75,11 @@ class JdbcAuditTrail implements AuditTrailWriter, AuditTrailReader, AuditRecordL
     private static final String COUNT = "SELECT COUNT(*) " + MATCHING;
 
     private final JdbcClient jdbcClient;
+    private final SubjectTags tags;
 
-    JdbcAuditTrail(JdbcClient jdbcClient) {
+    JdbcAuditTrail(JdbcClient jdbcClient, SubjectTags tags) {
         this.jdbcClient = jdbcClient;
+        this.tags = tags;
     }
 
     @Override
@@ -124,11 +131,12 @@ class JdbcAuditTrail implements AuditTrailWriter, AuditTrailReader, AuditRecordL
         return new PageResult<>(records, pageQuery.page(), pageQuery.size(), total);
     }
 
-    private static JdbcClient.StatementSpec filtered(JdbcClient.StatementSpec statement, AuditRecordFilter filter,
-                                                     long upTo) {
+    private JdbcClient.StatementSpec filtered(JdbcClient.StatementSpec statement, AuditRecordFilter filter,
+                                              long upTo) {
         return statement.param("upTo", upTo)
                 .param("correlationId", filter.correlationId(), Types.VARCHAR)
-                .param("eventType", filter.eventType(), Types.VARCHAR);
+                .param("eventType", filter.eventType(), Types.VARCHAR)
+                .param("subjectTag", filter.subjectIfRestricted().map(tags::of).orElse(null), Types.BINARY);
     }
 
     private static AuditRecord toRecord(ResultSet row) throws SQLException {
