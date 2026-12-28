@@ -101,9 +101,10 @@ now makes fewer calls and runs independent ones side by side, with the same resu
   grants sharing all of these are one call: audit-service's three topic prefixes, notification-service's three
   topics, and the idempotent-write right of all five users. 10 calls instead of 18; the grants are unchanged
   (compared ACL by ACL before and after).
-- **In parallel:** `infra/kafka/kafka-calls.sh` runs at most `KAFKA_PARALLEL_CALLS` (4) calls at a time (each tool
-  may take 256 MB of heap) and keeps each call's output; once all have ended it reports every failed call with its
-  error line, and a broker without an authorizer still gets the command that recreates it.
+- **In parallel:** `infra/kafka/kafka-calls.sh` ran at most four calls at a time (each tool
+  may take 256 MB of heap) and kept each call's output; once all had ended it reported every failed call with its
+  error line, and a broker without an authorizer still got the command that recreates it (one process since
+  2026-12-28, below).
 
 Measured on the same machine with four CPUs for `kafka-init`: 55.0 s before, 18.0 s after on a fresh broker, 11.3 s
 when everything exists; in CI's end-to-end job 40.8 s, after 77 to 115 s before. The end-to-end tests keep their
@@ -165,3 +166,31 @@ Exactly the three tests about them failed, each naming its right.
 
 On the same machine the tests themselves took 126 seconds before and 36 seconds after, without the environment's
 start. The test tries what it lists: a right too many that no test tries is still not found.
+
+## Amendment: the set-up is one process (2026-12-28)
+
+The faster set-up of 2026-12-10 still started one JVM per topic, user and grant line, and P4 brought more topics and grants. In CI
+`kafka-init` was back at 69 to 117 seconds against the end-to-end tests' limit of two minutes, and on 2026-12-28 one job
+failed at the limit before its first test. More calls side by side would only have moved the day it happened again.
+
+- **One client does all of it.** `KafkaSetup` (`infra/kafka/setup`, Java, the JDK and Kafka's client only) asks Kafka's
+  admin API for everything that is missing in a few requests. Kafka's own tools cannot: each takes one topic or one user a
+  call. The image has no compiler, so `infra/kafka/Dockerfile` compiles the sources in a stage of its own, against the
+  client of the same image. The Maven module checks and tests them like any other code.
+- **The scripts stay the place to read.** `init-kafka.sh` has the users and settings; `acls.sh` lists the grants, one a
+  line, in the words of `kafka-acls.sh`. A line that is not understood stops the set-up.
+- **A second run changes nothing.** Until now every start wrote every password again, with a new salt: eight records in
+  Kafka's metadata for nothing. `KafkaSetup` first logs in as the user, and writes the password only if Kafka refuses it.
+  After a changed password, Kafka's log therefore shows one failed login of that user.
+- **As before:** a setting that differs is corrected, other settings stay, partitions are never changed, and a grant that
+  is no longer listed is not taken away. Every failure of a step is named, and the next step does not start.
+- **Passwords** no longer stand on the command line of a process in the container.
+
+Checked on two fresh brokers, one per version, with `docker-compose.yml`'s settings and again with
+`docker-compose.p4.yml`'s: topics, partitions, every effective setting of every topic, users and grants are the same (39
+topics with 117 partitions, 9 users, 63 grants; P4 alone 16, 3 and 66). The new version on the broker the old one had set
+up, and a second run of it, added no record to Kafka's metadata log.
+
+Measured on the same machine: 23.3 s before and 0.7 s after on a fresh broker, 11.4 s and 0.9 s when everything exists.
+The end-to-end tests' limit is one minute now, so that a set-up that grows slow again fails long before it is a problem.
+`KafkaSetupIT` covers creating, correcting and failing, `KafkaSetupE2EIT` the second run over SASL_SSL.

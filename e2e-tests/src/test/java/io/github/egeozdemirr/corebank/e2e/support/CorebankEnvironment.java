@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.testcontainers.containers.ContainerLaunchException;
+import org.testcontainers.containers.Container;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.output.ToStringConsumer;
@@ -118,12 +119,18 @@ public final class CorebankEnvironment {
     private static final String TOPIC_RETENTION_MS = "604800000";
     private static final String DEAD_LETTER_RETENTION_MS = "1209600000";
     /**
-     * Several times what kafka-init needs since its calls run in parallel (ADR-0025, 2026-12-10), so a slow runner
-     * passes; kept, not raised, so that a set-up that grows slow again fails instead of hiding behind the limit.
+     * Many times what kafka-init needs since one process does all of it (ADR-0025, 2026-12-28), so a slow runner
+     * passes, and a set-up that grows slow again fails instead of hiding behind the limit.
      */
-    private static final Duration KAFKA_INIT_TIMEOUT = Duration.ofMinutes(2);
+    private static final Duration KAFKA_INIT_TIMEOUT = Duration.ofMinutes(1);
     /** The log the Kafka image's own configuration sends refused requests to. */
     private static final String KAFKA_REFUSALS = "/opt/kafka/logs/kafka-authorizer.log";
+    /** Reads the log in which the broker keeps topics, settings, users and ACLs. */
+    private static final String KAFKA_METADATA_RECORDS = "KAFKA_HEAP_OPTS=-Xmx128m "
+            + "/opt/kafka/bin/kafka-dump-log.sh --cluster-metadata-decoder "
+            + "--files \"$(ls /var/lib/kafka/data/__cluster_metadata-0/*.log | paste -sd,)\"";
+    private static final List<String> KAFKA_SECURITY_RECORDS =
+            List.of("USER_SCRAM_CREDENTIAL_RECORD", "ACCESS_CONTROL_ENTRY_RECORD");
     private static final String PROBE_CLASSES = "/opt/probe/";
     private static final String PROBE_PACKAGE = AccessProbe.class.getPackageName().replace('.', '/');
     private static final Duration KAFKA_CLIENT_LIFETIME = Duration.ofMinutes(10);
@@ -283,6 +290,8 @@ public final class CorebankEnvironment {
     private final GenericContainer<?> redis;
     private final GenericContainer<?> redisSmallLimits;
     private final GenericContainer<?> kafka;
+    private final ImageFromDockerfile kafkaInitImage = new ImageFromDockerfile("corebank-e2e/kafka-init")
+            .withDockerfile(repository.resolve("infra/kafka/Dockerfile"));
     private final GenericContainer<?> kafkaInit;
     private final GenericContainer<?> keycloak;
     private final GenericContainer<?> jaeger;
@@ -863,7 +872,7 @@ public final class CorebankEnvironment {
                         .withStartupTimeout(SERVICE_STARTUP_TIMEOUT));
     }
 
-    /** As kafka-init in docker-compose.yml: the topics, the services' users and their ACLs (infra/kafka). */
+    /** As kafka-init in docker-compose.yml, and from the same image: topics, users and ACLs (infra/kafka). */
     private GenericContainer<?> kafkaInit() {
         Map<String, String> environment = new HashMap<>(Map.of(
                 "KAFKA_ADMIN_PASSWORD", kafkaAdminPassword,
@@ -875,14 +884,8 @@ public final class CorebankEnvironment {
                 "RETENTION_MS", TOPIC_RETENTION_MS,
                 "DEAD_LETTER_RETENTION_MS", DEAD_LETTER_RETENTION_MS));
         kafkaPasswords.forEach((service, password) -> environment.put(KAFKA_PASSWORD_VARIABLES.get(service), password));
-        return kafkaTools()
+        return onTheNetwork(new GenericContainer<>(kafkaInitImage))
                 .withEnv(environment)
-                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/kafka/init-kafka.sh")),
-                        KAFKA_SCRIPTS_DIRECTORY + "init-kafka.sh")
-                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/kafka/acls.sh")),
-                        KAFKA_SCRIPTS_DIRECTORY + "acls.sh")
-                .withCopyFileToContainer(MountableFile.forHostPath(repository.resolve("infra/kafka/kafka-calls.sh")),
-                        KAFKA_SCRIPTS_DIRECTORY + "kafka-calls.sh")
                 .withCreateContainerCmdModifier(command -> command.withEntrypoint("bash",
                         KAFKA_SCRIPTS_DIRECTORY + "init-kafka.sh"))
                 .withStartupCheckStrategy(new OneShotStartupCheckStrategy().withTimeout(KAFKA_INIT_TIMEOUT))
@@ -910,10 +913,41 @@ public final class CorebankEnvironment {
                 .withExposedPorts(AccessProbe.PORT);
     }
 
-    /** The Kafka image on the network with the development CA, for the set-up and the tests' clients. */
+    /** Runs kafka-init once more, as every start of the stack does, and returns what it printed. */
+    public String runKafkaInitAgain() {
+        try (GenericContainer<?> again = kafkaInit()) {
+            again.start();
+            return again.getLogs();
+        }
+    }
+
+    /**
+     * The users and access control lists as the broker recorded them, one record a line. Every write is a record, also
+     * one that sets what was there: a password that is written again gets a new salt.
+     */
+    public List<String> kafkaSecurityRecords() {
+        try {
+            Container.ExecResult result = kafka.execInContainer("bash", "-c", KAFKA_METADATA_RECORDS);
+            if (result.getExitCode() != 0) {
+                throw new IllegalStateException("Kafka's metadata cannot be read: " + result.getStderr());
+            }
+            return result.getStdout().lines().filter(line -> KAFKA_SECURITY_RECORDS.stream().anyMatch(line::contains))
+                    .toList();
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while reading Kafka's metadata", exception);
+        }
+    }
+
+    /** The Kafka image on the network with the development CA, for the tests' clients. */
     private GenericContainer<?> kafkaTools() {
-        return new GenericContainer<>(DockerImageName.parse(KAFKA_IMAGE))
-                .withNetwork(network)
+        return onTheNetwork(new GenericContainer<>(DockerImageName.parse(KAFKA_IMAGE)));
+    }
+
+    private GenericContainer<?> onTheNetwork(GenericContainer<?> kafkaImage) {
+        return kafkaImage.withNetwork(network)
                 .withCopyToContainer(kafkaTlsFile(DevelopmentCertificates.CA_CERTIFICATE),
                         KAFKA_TLS_DIRECTORY + DevelopmentCertificates.CA_CERTIFICATE);
     }
