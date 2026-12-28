@@ -15,6 +15,7 @@ cp .env.example .env
   echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)"
   echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)"
   echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)"
+  echo "AUDIT_SUBJECT_INDEX_KEY=$(openssl rand -base64 32)"
   echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)"
   echo "AML_PII_KEYS=1:$(openssl rand -base64 32)"
   echo "ITGC_PII_KEYS=1:$(openssl rand -base64 32)"

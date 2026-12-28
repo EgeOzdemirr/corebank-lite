@@ -6,6 +6,7 @@ import io.github.egeozdemirr.corebank.audit.domain.identity.IdentityEvent;
 import io.github.egeozdemirr.corebank.audit.domain.identity.MissingEvents;
 import io.github.egeozdemirr.corebank.audit.domain.identity.UserEvent;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
+import io.github.egeozdemirr.corebank.audit.infrastructure.message.RecordMessage;
 import java.time.Instant;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,7 +25,7 @@ class JsonIdentityEventMessages implements IdentityEventMessages {
 
     @Override
     public String messageOf(EventEnvelope envelope, IdentityEvent event) {
-        ObjectNode message = messageWith(envelope);
+        ObjectNode message = RecordMessage.of(jsonMapper, envelope);
         ObjectNode payload = message.putObject("payload");
         switch (event) {
             case UserEvent user -> payload.put("type", user.type()).put("error", user.error())
@@ -36,7 +37,7 @@ class JsonIdentityEventMessages implements IdentityEventMessages {
 
     @Override
     public String messageOf(EventEnvelope envelope, MissingEvents missing) {
-        ObjectNode message = messageWith(envelope);
+        ObjectNode message = RecordMessage.of(jsonMapper, envelope);
         message.putObject("payload")
                 .put("source", missing.source().name())
                 .put("reason", missing.reason().name())
@@ -52,16 +53,6 @@ class JsonIdentityEventMessages implements IdentityEventMessages {
                 .put("actorRealmId", event.actorRealmId());
         ArrayNode roles = payload.putArray("roles");
         event.roles().forEach(roles::add);
-    }
-
-    private ObjectNode messageWith(EventEnvelope envelope) {
-        return jsonMapper.createObjectNode()
-                .put("eventId", envelope.eventId().toString())
-                .put("eventType", envelope.eventType())
-                .put("schemaVersion", envelope.schemaVersion())
-                .put("occurredAt", envelope.occurredAt().toString())
-                .put("correlationId", envelope.correlationId())
-                .put("actorUserId", envelope.actorUserId());
     }
 
     private static String textOf(Instant time) {

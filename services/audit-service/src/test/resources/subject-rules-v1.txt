@@ -1,0 +1,40 @@
+AccessRefused
+AccessReviewChanged
+AccountInformationRead accountIds=ACCOUNT customerId=CUSTOMER
+AccountOpened accountId=ACCOUNT customerId=CUSTOMER
+AccountViewed accountIds=ACCOUNT
+AmlAlertRaised accountId=ACCOUNT alertId=ALERT transferIds=TRANSFER
+AmlAlertTriaged accountId=ACCOUNT alertId=ALERT
+AmlCaseChanged accountId=ACCOUNT alertIds=ALERT caseId=CASE customerId=CUSTOMER
+AmlCaseRecordDeleted accountId=ACCOUNT alertId=ALERT caseId=CASE
+AmlEvidenceKeyDestroyed accountId=ACCOUNT caseId=CASE
+AmlEvidenceKeyRevealed accountId=ACCOUNT caseId=CASE
+AmlEvidencePackGenerated accountId=ACCOUNT caseId=CASE
+AmlMatchSuppressed accountId=ACCOUNT alertId=ALERT transferIds=TRANSFER whitelistEntryId=WHITELIST_ENTRY
+AmlPartyNameRefused alertId=ALERT caseId=CASE
+AmlPersonalDataRevealed accountId=ACCOUNT alertId=ALERT caseId=CASE transferId=TRANSFER
+AmlViewed accountIds=ACCOUNT alertIds=ALERT caseIds=CASE customerIds=CUSTOMER whitelistEntryIds=WHITELIST_ENTRY
+AmlWhitelistEntryChanged accountId=ACCOUNT alertId=ALERT whitelistEntryId=WHITELIST_ENTRY
+AmlWhitelistNoteRevealed whitelistEntryId=WHITELIST_ENTRY
+AuditRecordsRead
+AuditSubjectIndexBuilt
+ConsentClosed customerId=CUSTOMER
+ConsentGranted accountIds=ACCOUNT customerId=CUSTOMER
+IdentityAdministrationEvent
+IdentityEventsMissing
+IdentityUserEvent
+ItgcControlRunCompleted
+ItgcEvidenceKeyDestroyed
+ItgcEvidenceKeyRevealed
+ItgcEvidencePackGenerated
+PaymentClosed customerId=CUSTOMER debtorAccountId=ACCOUNT
+PaymentInitiated customerId=CUSTOMER debtorAccountId=ACCOUNT transferId=TRANSFER
+TransferApproved sourceAccountId=ACCOUNT targetAccountId=ACCOUNT transferId=TRANSFER
+TransferFailed sourceAccountId=ACCOUNT targetAccountId=ACCOUNT transferId=TRANSFER
+TransferPosted sourceAccountId=ACCOUNT targetAccountId=ACCOUNT transferId=TRANSFER
+TransferRequested sourceAccountId=ACCOUNT targetAccountId=ACCOUNT transferId=TRANSFER
+TransferReversalApproved sourceAccountId=ACCOUNT targetAccountId=ACCOUNT transferId=TRANSFER
+TransferReversalRejected sourceAccountId=ACCOUNT targetAccountId=ACCOUNT transferId=TRANSFER
+TransferReversalRequested sourceAccountId=ACCOUNT targetAccountId=ACCOUNT transferId=TRANSFER
+TransferReversed sourceAccountId=ACCOUNT targetAccountId=ACCOUNT transferId=TRANSFER
+TransferViewed transferIds=TRANSFER

@@ -33,7 +33,7 @@ class ReadAuditRecordsServiceTest {
 
     private final InMemoryAuditTrail trail = new InMemoryAuditTrail();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-    private final AuditChainRecorder chain = new AuditChainRecorder(trail, trail, new FakePayloadEncryptor(), clock);
+    private final AuditChainRecorder chain = TestChain.recorder(trail, clock);
     private final RecordAuditEventService recorder = new RecordAuditEventService(trail, chain, clock);
     private long unreadableSequenceNumber = -1;
     private final MaskedMessageReader messageReader = record ->

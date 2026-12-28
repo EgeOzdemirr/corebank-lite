@@ -333,4 +333,4 @@ P1's compose stack can feed `aml-monitor` too: `docker compose --profile demo ru
 - **Names and IBANs in Kafka are not encrypted at rest** (ADR-0014).
 - **Transfers flagged for review** (`POSTING_ID_CONFLICT`, `RECOVERY_EXHAUSTED`, `POSTING_ALREADY_REVERSED`) have a
   table row, a log line and an alarm, but no API and no event.
-- The rest are in the README's [Known limitations](../README.md#known-limitations).
+- The rest are in the README's [Known limitations and next steps](../README.md#known-limitations-and-next-steps).

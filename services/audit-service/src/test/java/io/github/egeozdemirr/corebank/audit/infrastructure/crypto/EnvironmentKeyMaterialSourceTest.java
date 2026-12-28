@@ -41,9 +41,20 @@ class EnvironmentKeyMaterialSourceTest {
         assertRefused("1:" + SHORT_KEY, "AUDIT_PII_KEYS) entry 1 must be 32 bytes");
     }
 
+    /** One key for both purposes would tie the index to the messages. */
+    @Test
+    void indexKeyThatIsAlsoAPayloadKey_stopsTheService() {
+        CryptoProperties sameKeyTwice = new CryptoProperties("1:" + KEY, KEY);
+
+        assertThatThrownBy(() -> new EnvironmentKeyMaterialSource(sameKeyTwice))
+                .isInstanceOf(KeyConfigurationException.class)
+                .hasMessageContaining("AUDIT_SUBJECT_INDEX_KEY) must differ")
+                .hasMessageNotContaining(KEY);
+    }
+
     @Test
     void properties_neverPrintTheKeys() {
-        assertThat(new CryptoProperties("1:" + KEY + ",2:" + OTHER_KEY).toString()).doesNotContain(KEY, OTHER_KEY);
+        assertThat(new CryptoProperties("1:" + KEY, OTHER_KEY).toString()).doesNotContain(KEY, OTHER_KEY);
     }
 
     private static void assertRefused(String payloadKeys, String expectedMessage) {

@@ -36,7 +36,8 @@ class MaskingMessageReaderTest {
 
     private final FieldCipher cipher = CryptoFixtures.cipher(TestKeys.PAYLOAD_KEYS);
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
-    private final MaskingMessageReader reader = new MaskingMessageReader(cipher, jsonMapper);
+    private final MaskingMessageReader reader = new MaskingMessageReader(
+            CryptoFixtures.storedMessages(TestKeys.PAYLOAD_KEYS), jsonMapper);
 
     @Test
     void encryptedMessage_isDecryptedAndEveryIbanAndNameMasked() {

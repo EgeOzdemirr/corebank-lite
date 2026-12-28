@@ -14,6 +14,8 @@ public final class TestKeys {
 
     public static final String PAYLOAD_KEYS = "2:" + newKey() + ",1:" + newKey();
 
+    public static final String SUBJECT_INDEX_KEY = newKey();
+
     private TestKeys() {
     }
 

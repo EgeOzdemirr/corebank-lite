@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.audit.infrastructure.viewing;
 import io.github.egeozdemirr.corebank.audit.application.AuditTrailRead;
 import io.github.egeozdemirr.corebank.audit.application.port.AuditTrailReadMessages;
 import io.github.egeozdemirr.corebank.audit.domain.trail.EventEnvelope;
+import io.github.egeozdemirr.corebank.audit.infrastructure.message.RecordMessage;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -22,13 +23,7 @@ class JsonAuditTrailReadMessages implements AuditTrailReadMessages {
 
     @Override
     public String messageOf(EventEnvelope envelope, AuditTrailRead read) {
-        ObjectNode message = jsonMapper.createObjectNode()
-                .put("eventId", envelope.eventId().toString())
-                .put("eventType", envelope.eventType())
-                .put("schemaVersion", envelope.schemaVersion())
-                .put("occurredAt", envelope.occurredAt().toString())
-                .put("correlationId", envelope.correlationId())
-                .put("actorUserId", envelope.actorUserId());
+        ObjectNode message = RecordMessage.of(jsonMapper, envelope);
         message.putObject("payload")
                 .put("reason", read.reason().name())
                 .put("filterCorrelationId", read.filter().correlationId())

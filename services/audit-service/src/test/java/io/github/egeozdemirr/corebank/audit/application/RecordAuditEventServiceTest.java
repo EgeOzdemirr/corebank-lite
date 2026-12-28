@@ -25,7 +25,7 @@ class RecordAuditEventServiceTest {
     private final InMemoryAuditTrail trail = new InMemoryAuditTrail();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final RecordAuditEventService service = new RecordAuditEventService(trail,
-            new AuditChainRecorder(trail, trail, new FakePayloadEncryptor(), clock), clock);
+            TestChain.recorder(trail, clock), clock);
 
     @Test
     void record_appendsTheEventLinkedToTheChainHead() {

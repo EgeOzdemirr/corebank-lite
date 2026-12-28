@@ -262,6 +262,7 @@ public final class CorebankEnvironment {
     /** transfer-service's field encryption and idempotency HMAC keys, and its Redis password, new every run. */
     private final String transferPiiKeys = "1:" + newKey();
     private final String auditPiiKeys = "1:" + newKey();
+    private final String auditSubjectIndexKey = newKey();
     private final String openBankingPiiKeys = "1:" + newKey();
     /** aml-monitor's field encryption and IBAN index keys (ADR-0030), new every run. */
     private final String amlPiiKeys = "1:" + newKey();
@@ -396,6 +397,7 @@ public final class CorebankEnvironment {
                 "KEYCLOAK_ADMIN_URI", KEYCLOAK_IN_NETWORK + "/admin/realms/corebank",
                 "AUDIT_SERVICE_CLIENT_SECRET", auditServiceClientSecret,
                 "AUDIT_PII_KEYS", auditPiiKeys,
+                "AUDIT_SUBJECT_INDEX_KEY", auditSubjectIndexKey,
                 "SPRING_APPLICATION_JSON", FAST_IDENTITY_EVENTS));
         notificationService = service(NOTIFICATION_SERVICE, 0, Map.of(
                 "NOTIFICATION_DB_URL", jdbcUrlInNetwork(NOTIFICATION_DATABASE),
