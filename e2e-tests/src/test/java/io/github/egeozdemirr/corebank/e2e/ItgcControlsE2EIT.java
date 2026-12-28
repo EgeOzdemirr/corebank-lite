@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankClient.Response;
 import io.github.egeozdemirr.corebank.e2e.support.CorebankEnvironment;
+import io.github.egeozdemirr.corebank.e2e.support.Databases.IndexLine;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcClient;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcClient.RealmResponse;
 import io.github.egeozdemirr.corebank.e2e.support.ItgcViolations;
@@ -100,7 +101,7 @@ class ItgcControlsE2EIT {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/audit/verify", "/ops/reconciliation-runs"})
+    @ValueSource(strings = {"/audit/verify", "/audit/subjects/verify", "/ops/reconciliation-runs"})
     void itsClientReadsTheAuditTrailsCheckAndTheReconciliationRuns(String path) {
         assertThat(CLIENT.readAsItgcControls(path).status()).isEqualTo(OK);
     }
@@ -399,6 +400,26 @@ class ItgcControlsE2EIT {
         }
         await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(
                 stateOfFindingAbout(AUDIT_TRAIL, "hash chain of the audit trail")).isEqualTo("RESOLVED"));
+    }
+
+    /** ITGC-OPS-02: a record hidden from the search by subject is a finding until the index has it again (ADR-0039). */
+    @Test
+    void aRecordHiddenFromTheIndex_isFoundAndResolved() {
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(outcomes(AUDIT_TRAIL)).contains("EFFECTIVE"));
+
+        IndexLine hidden = ENVIRONMENT.databases().hideFirstLineOfAuditIndex();
+        try {
+            await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(findings()).anySatisfy(finding -> {
+                assertThat(finding.path("code").asString()).isEqualTo("AUDIT_INDEX_INCOMPLETE");
+                assertThat(finding.path("state").asString()).isEqualTo("OPEN");
+                assertThat(finding.path("matter").asString())
+                        .isEqualTo("first at record " + hidden.sequenceNumber());
+            }));
+        } finally {
+            ENVIRONMENT.databases().putBack(hidden);
+        }
+        await().atMost(CONTROL_RAN).untilAsserted(() -> assertThat(
+                stateOfFindingAbout(AUDIT_TRAIL, "index by subject of the audit trail")).isEqualTo("RESOLVED"));
     }
 
     private static List<String> outcomes(String controlId) {

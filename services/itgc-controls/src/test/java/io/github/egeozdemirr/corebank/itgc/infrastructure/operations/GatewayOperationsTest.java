@@ -11,11 +11,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.domain.operations.AuditChainCheck;
+import io.github.egeozdemirr.corebank.itgc.domain.operations.AuditIndexCheck.Deviation;
+import io.github.egeozdemirr.corebank.itgc.domain.operations.AuditIndexCheck;
 import io.github.egeozdemirr.corebank.itgc.domain.operations.ReconciliationRun;
 import io.github.egeozdemirr.corebank.itgc.infrastructure.source.SourceReader;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -31,6 +34,7 @@ import org.springframework.web.client.RestClient;
 class GatewayOperationsTest {
 
     private static final String GATEWAY = "http://gateway.test";
+    private static final String INDEX = "/audit/subjects/verify";
     private static final int PAGE_SIZE = 2;
     private static final UUID FIRST = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID SECOND = UUID.fromString("00000000-0000-0000-0000-000000000002");
@@ -41,6 +45,7 @@ class GatewayOperationsTest {
     private final GatewayReader gateway = new GatewayReader(new SourceReader(builder, () -> "the-token"));
     private final GatewayReconciliationRuns runs = new GatewayReconciliationRuns(gateway, properties(PAGE_SIZE));
     private final GatewayAuditChain chain = new GatewayAuditChain(gateway);
+    private final GatewayAuditSubjectIndex index = new GatewayAuditSubjectIndex(gateway);
 
     /** A run that finished between two requests moves the others back, so one of them is seen twice. */
     @Test
@@ -105,6 +110,41 @@ class GatewayOperationsTest {
         answer("/audit/verify", json);
 
         assertUnavailable(chain::verify, UnavailableReason.UNEXPECTED_ANSWER);
+    }
+
+    @Test
+    void readsHowTheIndexDiffers_andWhatWasErased() {
+        answer(INDEX, """
+                {"status": "DIFFERS", "generation": 2, "checkedRecords": 40,
+                 "missing": {"count": 3, "firstSequenceNumber": 7},
+                 "unfounded": {"count": 0, "firstSequenceNumber": null},
+                 "unreadable": {"count": 1, "firstSequenceNumber": 9},
+                 "erased": [{"keyId": 1, "records": 10}]}""");
+
+        assertThat(index.verify()).isEqualTo(new AuditIndexCheck(40, new Deviation(3, 7), Deviation.NONE,
+                new Deviation(1, 9), Map.of(1, 10L)));
+    }
+
+    @Test
+    void anIndexThatIsNotBuiltYet_isNoVerdict() {
+        answer(INDEX, "{\"status\": \"NOT_BUILT\"}");
+
+        assertUnavailable(index::verify, UnavailableReason.NOT_RECORDED);
+    }
+
+    /** Also an answer that calls itself a match and counts differences. */
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"status\": \"MATCHES\"}",
+            "{\"status\": \"MATCHES\", \"checkedRecords\": 4, \"missing\": {\"count\": 1, \"firstSequenceNumber\": 2},"
+                    + " \"unfounded\": {\"count\": 0}, \"unreadable\": {\"count\": 0}, \"erased\": []}",
+            "{\"status\": \"DIFFERS\", \"checkedRecords\": 4, \"missing\": {\"count\": 1},"
+                    + " \"unfounded\": {\"count\": 0}, \"unreadable\": {\"count\": 0}, \"erased\": []}",
+            "{\"status\": \"MATCHES\", \"checkedRecords\": 4, \"missing\": {\"count\": 0},"
+                    + " \"unfounded\": {\"count\": 0}, \"unreadable\": {\"count\": 0}}"})
+    void anUnknownAnswerAboutTheIndex_isNoVerdict(String json) {
+        answer(INDEX, json);
+
+        assertUnavailable(index::verify, UnavailableReason.UNEXPECTED_ANSWER);
     }
 
     @Test
