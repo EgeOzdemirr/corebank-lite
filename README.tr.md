@@ -263,6 +263,7 @@ grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(opens
 grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^AUDIT_SUBJECT_INDEX_KEY=." .env || echo "AUDIT_SUBJECT_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^OPEN_BANKING_PII_KEYS=." .env || echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^AML_PII_KEYS=." .env || echo "AML_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^ITGC_PII_KEYS=." .env || echo "ITGC_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
@@ -333,8 +334,8 @@ scripts/update-stack.sh --with-env
 `--with-env` ile betik önce, tek başına da çalıştırılabilen `scripts/update-env.sh`'ı çalıştırır. O, bütün servislerin
 PostgreSQL'in tek kullanıcısını kullandığı ADR-0029 öncesi bir `.env`'i servis başına role taşır: yönetici anahtarları
 o kullanıcının adını ve parolasını, her `*_DB_USERNAME` ve `*_DB_PASSWORD` de servisin rolünü ve yeni bir rastgele
-parolayı alır. Değeri olmayan `AML_PII_KEYS`, `AML_IBAN_INDEX_KEY` (ADR-0030) ve `ITGC_PII_KEYS`
-(ADR-0034) anahtarlarına rastgele anahtar,
+parolayı alır. Değeri olmayan `AML_PII_KEYS`, `AML_IBAN_INDEX_KEY` (ADR-0030), `ITGC_PII_KEYS`
+(ADR-0034) ve `AUDIT_SUBJECT_INDEX_KEY` (ADR-0039) anahtarlarına rastgele anahtar,
 `COREBANK_AML_USER_PASSWORD` (ADR-0028), `COREBANK_ITGC_USER_PASSWORD`, `COREBANK_INFOSEC_USER_PASSWORD`, `ITGC_CONTROLS_CLIENT_SECRET`,
 `KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033), `AUDIT_SERVICE_CLIENT_SECRET` (ADR-0035) ve `KAFKA_GATEWAY_PASSWORD` (ADR-0036) anahtarlarına rastgele parola verir, değeri olan bir anahtarı asla değiştirmez. `.env`'i
 yerinde değiştirir (deponun dışında bir kopyasını saklayın), hiçbir parolayı ya da anahtarı yazmaz ve `.env`
@@ -452,6 +453,7 @@ Mimari karar kayıtları (ADR) İngilizcedir; başlıklar burada Türkçe verilm
 - [ADR-0036: 401 ya da 403 ile reddedilen istekler denetim izinde, hiçbir yanıt kaydını beklemez](docs/adr/0036-refused-requests-in-the-audit-trail.md)
 - [ADR-0037: Personelin baktığı her şey gerekçesiyle kayıtlı, kaydı olmayan hiçbir şey gösterilmez](docs/adr/0037-staff-views-of-customer-data.md)
 - [ADR-0038: Bir AML vakasına kimin baktığı kayıtlı, vaka kendisine atanmış analiste nedeni sorulmaz](docs/adr/0038-aml-views.md)
+- [ADR-0039: Denetim kayıtları, yeniden kurulabilen bir dizinle neyle ilgili olduklarına göre bulunur](docs/adr/0039-audit-records-by-subject.md)
 
 Kodda verilen, her biri bir testle güvence altına alınan diğer kararlar:
 
@@ -730,7 +732,7 @@ programı ve tedbirler yönetmelikleri; 5549, 6415 ve 7262 bunların dayandığ�
 [6415]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.6415.pdf
 [7262]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.7262.pdf
 
-## Bilinen sınırlar
+## Bilinen sınırlar ve sonraki adımlar
 
 - account-service, transfer-service, audit-service, notification-service, open-banking-service ve gateway
   uygulandı; customer-service bir iskelettir ve kurulmaz (P1 dışında bırakıldı, bkz.
@@ -787,3 +789,17 @@ programı ve tedbirler yönetmelikleri; 5549, 6415 ve 7262 bunların dayandığ�
 - `auditor1`, AML personeli, kontrol gözden geçirenleri ve bilgi güvenliği görevlileri dışındaki bütün demo kullanıcılarının paylaştığı demo parolasıyla girer. Bu yalnız demo
   içindir: bu rol yaptırım beyaz listesi kayıtlarının notlarını açabildiğinden, gerçek bir kurulumda denetçilerin
   kendi hesapları ve ikinci bir doğrulama adımı olur.
+
+### Sonraki adımlar
+
+P4 kapandıktan sonraya bırakılanlar:
+
+- **Kontrollerin kendi kayıtları henüz silinmiyor.** Koşular, bulgular ve erişim gözden geçirmeleri sekiz yıl sonra
+  silinecek (ADR-0033); ilklerinin vadesi Aralık 2034.
+- **Denetim döneminin kanıt paketinin panelde sayfası yok.** Paket API üzerinden üretilip indirilir (Demo).
+- **İşlem izleme ve kontroller kind üzerinde çalıştırılmadı.** Manifestleri var ve CI onları denetliyor, ama iki servisle
+  birlikte bütün sistemin kind üzerinde bir koşusu kayıtlı değil.
+- **Yük altında bir alarmın ne kadar hızlı üretildiği ölçülmedi.** Yük testi yalnız havaleleri ve denetim izini kapsıyor.
+- **Serbest bırakılmamış bir bellek alanı uyarısı** (Netty, `LEAK`) gateway'in entegrasyon testlerinde ara sıra çıkıyor.
+  Nedeninin gateway mi yoksa yalnız testler mi olduğu bilinmiyor.
+- **Kafka 4.3.3**, yayımlandığında, açık kalan işlemler için (KAFKA-20734, yukarıda).

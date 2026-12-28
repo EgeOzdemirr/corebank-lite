@@ -65,7 +65,11 @@ Context for AI assistants (and humans) working in this repository.
   Its job `identity-events` brings Keycloak's login and administration events into the chain every minute (ADR-0035):
   codes and ids only (`SafeText`; never an IP address, a typed user name or an admin event's representation), every
   refusal, no successful token request; a gap is a record (`IdentityEventsMissing`). Its client `audit-service` holds
-  `view-events` only.
+  `view-events` only. The index by subject (ADR-0039) is written with each record and derived from the chain, never part
+  of it: subjects only as keyed hashes (`AUDIT_SUBJECT_INDEX_KEY`), fields only from `SubjectRules`. A new event type
+  gets its entry there (an id that is no subject goes into `SubjectRulesTest`); a changed entry is a new version. The job
+  `audit-subject-index` builds a new generation when the key, the rules or `AUDIT_SUBJECT_INDEX_REBUILD` changed, each a
+  record (`AuditSubjectIndexBuilt`). A difference from the chain is a finding, never repaired by itself.
 - `services/notification-service/`: consumes the posted, failed and reversed transfer topics and notifies the holders
   through simulated e-mail and SMS senders; masked IBANs only, never a reversal's reason or staff, no address or text
   stored; JDBC only, no HTTP API.

@@ -347,6 +347,9 @@ and the staff ids are never shown to the customer, who sees only the transfer's 
   same list within a minute, as `eventType=IdentityUserEvent` and `eventType=IdentityAdministrationEvent`, with ids and
   codes only. When Keycloak's container is recreated it loses its events, and the trail says so
   (`eventType=IdentityEventsMissing`); locally that is normal.
+- See when and why the index by subject was built (ADR-0039): `eventType=AuditSubjectIndexBuilt`. The first build runs
+  seconds after audit-service starts. Another `AUDIT_SUBJECT_INDEX_KEY` in `.env`, or `AUDIT_SUBJECT_INDEX_REBUILD` raised
+  by one, builds it again once `docker compose up -d audit-service` has recreated the service.
 - See what was refused with 401 or 403 (ADR-0036): `eventType=AccessRefused` in the same list. A request with a valid token
   is a record of its own with the user; requests without one are a count for each path template (`kind` `SUMMARY`),
   within about a minute.

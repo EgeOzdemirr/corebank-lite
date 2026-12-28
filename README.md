@@ -258,6 +258,7 @@ grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(opens
 grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
+grep -q "^AUDIT_SUBJECT_INDEX_KEY=." .env || echo "AUDIT_SUBJECT_INDEX_KEY=$(openssl rand -base64 32)" >> .env
 grep -q "^OPEN_BANKING_PII_KEYS=." .env || echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^AML_PII_KEYS=." .env || echo "AML_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
 grep -q "^ITGC_PII_KEYS=." .env || echo "ITGC_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
@@ -328,8 +329,8 @@ scripts/update-stack.sh --with-env
 With `--with-env` the script first runs `scripts/update-env.sh`, which can also run on its own. That one moves a
 `.env` from before ADR-0029, when every service used PostgreSQL's one user, to a role per service: the administrator
 keys get that user's name and password, and every `*_DB_USERNAME` and `*_DB_PASSWORD` gets the service's role and a
-new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030) and
-`ITGC_PII_KEYS` (ADR-0034) random keys, and
+new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030),
+`ITGC_PII_KEYS` (ADR-0034) and `AUDIT_SUBJECT_INDEX_KEY` (ADR-0039) random keys, and
 `COREBANK_AML_USER_PASSWORD` (ADR-0028), `COREBANK_ITGC_USER_PASSWORD`, `COREBANK_INFOSEC_USER_PASSWORD`,
 `ITGC_CONTROLS_CLIENT_SECRET` and `KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033), `AUDIT_SERVICE_CLIENT_SECRET`
 (ADR-0035) and `KAFKA_GATEWAY_PASSWORD` (ADR-0036) random passwords, if they have no value, and never replaces a key that has one. It changes `.env` in place (keep a copy outside the repository), prints no password or key, and does nothing when
@@ -443,6 +444,7 @@ tracing: [docs/inside-the-setup.md](docs/inside-the-setup.md).
 - [ADR-0036: Requests refused with 401 or 403 are in the audit trail, and no answer waits for their record](docs/adr/0036-refused-requests-in-the-audit-trail.md)
 - [ADR-0037: What staff look at is on record with a reason, and nothing is shown without the record](docs/adr/0037-staff-views-of-customer-data.md)
 - [ADR-0038: Who looked at an AML case is on record, and the assigned analyst is not asked why](docs/adr/0038-aml-views.md)
+- [ADR-0039: Audit records are found by what they are about, through an index that can be built again](docs/adr/0039-audit-records-by-subject.md)
 
 Further decisions in code, each enforced by a test:
 
@@ -719,7 +721,7 @@ MASAK's regulations on the compliance programme and on measures, 5549, 6415 and 
 [6415]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.6415.pdf
 [7262]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.7262.pdf
 
-## Known limitations
+## Known limitations and next steps
 
 - account-service, transfer-service, audit-service, notification-service, open-banking-service and the gateway are
   implemented; customer-service is a skeleton and is not deployed (left out of P1, see the
@@ -772,3 +774,17 @@ MASAK's regulations on the compliance programme and on measures, 5549, 6415 and 
 - `auditor1` signs in with the demo password, which every demo user but the AML staff, the control reviewers and the information security officers shares. That is for the demo
   only: the role can open the notes of sanctions whitelist entries, so a real deployment gives auditors their own
   logins with a second factor.
+
+### Next steps
+
+Left for after P4 is closed:
+
+- **The controls' own records are not deleted yet.** Runs, findings and access reviews are to go after eight years
+  (ADR-0033); the first are due in December 2034.
+- **The evidence pack of the audit period has no page in the panel.** It is made and downloaded through the API (Demo).
+- **Transaction monitoring and the controls were not run on kind.** Their manifests are there and CI checks them, but no
+  run of the whole system on kind with both services is on record.
+- **How fast an alert is raised under load is not measured.** The load test covers transfers and the audit trail only.
+- **A warning about a buffer that was not released** (Netty, `LEAK`) sometimes appears in the gateway's integration tests.
+  Whether the gateway or only the tests cause it is not known.
+- **Kafka 4.3.3**, once it is released, for the transactions left open (KAFKA-20734, above).

@@ -68,6 +68,8 @@ have equal tags; that is what makes the index work, and the only thing it reveal
 - `TRANSFER_PII_KEYS`, `TRANSFER_IDEMPOTENCY_HMAC_KEY`: the same for transfer-service. Its keys are its own; no key is
   shared between services.
 - `AUDIT_PII_KEYS`: the same `id:base64` list for audit-service, which encrypts the audit records' messages.
+- `AUDIT_SUBJECT_INDEX_KEY` (since 2026-12-28): the HMAC-SHA256 key of audit-service's index by subject. Unlike the other
+  hash keys it can be replaced at any time: the index is built again from the audit trail (ADR-0039).
 - Generate keys with `openssl rand -base64 32`. `.env.example` leaves the values empty and documents the command.
 - The service does not start with a missing, malformed or short key, a duplicate id, or an index key reused as an
   encryption key. The message names the setting and never contains key material.
