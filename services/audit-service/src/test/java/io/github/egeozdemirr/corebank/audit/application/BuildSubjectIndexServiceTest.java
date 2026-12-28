@@ -154,7 +154,7 @@ class BuildSubjectIndexServiceTest {
                 .satisfies(build -> assertThat(build.generation().reason()).isEqualTo(GenerationReason.KEY_CHANGED));
     }
 
-    /** The first generation lacks what was recorded under the other key; that must not look as if it had been hidden. */
+    /** The first generation lacks the records made under the other key; they must not look hidden. */
     @Test
     void aKeyChangedByMistakeAndBack_losesNoRecord_andReportsNoDifference() {
         long before = appendAbout(A_CASE);
