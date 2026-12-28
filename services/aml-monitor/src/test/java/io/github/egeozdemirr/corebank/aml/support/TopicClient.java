@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,14 +33,34 @@ public final class TopicClient {
     }
 
     public void publish(String topic, String key, String message, UUID eventId) {
+        try (KafkaProducer<String, String> producer = producer(Map.of())) {
+            producer.send(event(topic, key, message, eventId));
+        }
+    }
+
+    /** Publishes in a transaction, as detection does; Kafka puts its marker behind the message. */
+    public void publishInTransaction(String topic, String key, String message, UUID eventId) {
+        try (KafkaProducer<String, String> producer = producer(Map.of(
+                ProducerConfig.TRANSACTIONAL_ID_CONFIG, "aml-monitor-test-" + eventId))) {
+            producer.initTransactions();
+            producer.beginTransaction();
+            producer.send(event(topic, key, message, eventId));
+            producer.commitTransaction();
+        }
+    }
+
+    private static ProducerRecord<String, String> event(String topic, String key, String message, UUID eventId) {
         ProducerRecord<String, String> record = new ProducerRecord<>(topic, key, message);
         record.headers().add(EVENT_ID_HEADER, eventId.toString().getBytes(StandardCharsets.UTF_8));
-        try (KafkaProducer<String, String> producer = new KafkaProducer<>(Map.of(
-                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers,
-                ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
-                ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class))) {
-            producer.send(record);
-        }
+        return record;
+    }
+
+    private KafkaProducer<String, String> producer(Map<String, Object> furtherSettings) {
+        Map<String, Object> settings = new HashMap<>(furtherSettings);
+        settings.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+        settings.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        settings.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        return new KafkaProducer<>(settings);
     }
 
     /**

@@ -32,8 +32,8 @@ groups:
           summary: "{{ $labels.service }}'s Kafka consumer {{ $labels.consumer }} is not consuming"
           description: "{{ $labels.consumer }} of {{ $labels.service }} ({{ $labels.instance }}) has consumed nothing for 5 minutes: Kafka refuses its user or its access, or it stopped. Its WARN log line says which. Check the service's Kafka user and ACLs (infra/kafka); restart the service if the consumer stopped. If the log repeats 'Restoration in progress' with the same position, a transaction hangs and no restart helps (ADR-0028): in the Kafka container, kafka-transactions.sh --bootstrap-server kafka:19093 --command-config /tmp/kafka/admin.properties find-hanging --broker-id 1 --max-transaction-timeout 1 lists it; run the same command with abort --topic <topic> --partition <partition> --start-offset <start offset> for every line (docs/inside-the-setup.md, A transaction that hangs)."
 
-  # How far detection has come (ADR-0028). aml-monitor asks Kafka every minute what detection has committed and where its
-  # topics end.
+  # How far detection and the alert store have come (ADR-0028). aml-monitor asks Kafka every minute what each of them has
+  # committed and where its topics end.
   - name: corebank-detection
     rules:
       # An event that was on its topic 10 minutes ago is still not processed: detection is too slow, or stuck on an event
@@ -59,6 +59,31 @@ groups:
         annotations:
           summary: "{{ $labels.service }}'s detection is more than 10 minutes behind on {{ $labels.topic }}"
           description: "Events on {{ $labels.topic }} that have waited more than 10 minutes: {{ $value }}. They are not screened: no rule and no sanctions list has seen them, and no alert is raised for them. They are not lost. If the log of {{ $labels.service }} repeats 'A thread of the Streams application ... failed', it is stuck on one event and the line names the error; otherwise it is too slow for the traffic (ADR-0028)."
+
+      # An alert that was on its topic 10 minutes ago is still not stored. Detection looks healthy then, but the alert is
+      # in no analyst's queue: for AML the same as no detection at all. The rule is CorebankAmlDetectionBehind's.
+      # Detection writes alerts in transactions, whose markers take offsets too; aml-monitor's measurement skips them, so
+      # a partition whose last alert is stored has nothing waiting. The value counts partitions, because a number of
+      # offsets would count the markers. An alert in the dead-letter topic does not wait either: that is
+      # CorebankEventDeadLettered's. If the measurement fails, its series are gone and CorebankJobFailing names
+      # aml-alert-store-progress.
+      - alert: CorebankAmlAlertStoreBehind
+        expr: |
+          sum by (service) (
+            (
+                max by (service, topic, partition) (aml_alert_store_end_offset offset 10m)
+              -
+                max by (service, topic, partition) (aml_alert_store_processed_offset)
+            ) > bool 0
+            unless
+              max by (service, topic, partition) (aml_alert_store_end_offset)
+                < max by (service, topic, partition) (aml_alert_store_end_offset offset 10m)
+          ) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} has raised alerts that no analyst sees"
+          description: "Alerts have waited on banking.aml.alerts.v1 for more than 10 minutes (partitions with one: {{ $value }}) and are not stored: they are in no analyst's queue and in no risk score. They are not lost. If the log of {{ $labels.service }} repeats a WARN line for the same alert, the store is stuck on it and the line names the error (the database, or a rule version this instance does not know); every later alert of its partition waits behind it. Otherwise look at the consumer alert-store (ADR-0028)."
 
   # The sanctions whitelist's topic against the database (ADR-0031). aml-monitor compares them every five minutes and
   # announces again what the topic lost; the gauges keep what its last comparison found. One run puts a loss right, so a

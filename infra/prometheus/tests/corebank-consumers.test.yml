@@ -291,3 +291,74 @@ tests:
       - eval_time: 20m
         alertname: CorebankAmlDetectionBehind
         exp_alerts: []
+
+  - name: an alert the store is stuck on alerts once it has waited for 10 minutes, and no longer once it is stored
+    interval: 1m
+    input_series:
+      # An alert and its transaction's marker arrive at 5 minutes and are stored at 20; more follow behind it from 8.
+      - series: 'aml_alert_store_end_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="0"}'
+        values: "40x4 42x2 46x20"
+      - series: 'aml_alert_store_processed_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="0"}'
+        values: "40x19 46x7"
+      # Another partition goes on.
+      - series: 'aml_alert_store_end_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="1"}'
+        values: "10+2x26"
+      - series: 'aml_alert_store_processed_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="1"}'
+        values: "10+2x26"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: CorebankAmlAlertStoreBehind
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: CorebankAmlAlertStoreBehind
+        exp_alerts: &alerts_not_stored
+          - exp_labels:
+              severity: critical
+              service: aml-monitor
+            exp_annotations:
+              summary: "aml-monitor has raised alerts that no analyst sees"
+              description: "Alerts have waited on banking.aml.alerts.v1 for more than 10 minutes (partitions with one: 1) and are not stored: they are in no analyst's queue and in no risk score. They are not lost. If the log of aml-monitor repeats a WARN line for the same alert, the store is stuck on it and the line names the error (the database, or a rule version this instance does not know); every later alert of its partition waits behind it. Otherwise look at the consumer alert-store (ADR-0028)."
+      - eval_time: 19m
+        alertname: CorebankAmlAlertStoreBehind
+        exp_alerts: *alerts_not_stored
+      - eval_time: 20m
+        alertname: CorebankAmlAlertStoreBehind
+        exp_alerts: []
+      # Detection keeps up, and its alarm says nothing.
+      - eval_time: 15m
+        alertname: CorebankAmlDetectionBehind
+        exp_alerts: []
+
+  - name: neither alerts stored in time, nor a restart, a topic created again or a failed measurement alerts
+    interval: 1m
+    input_series:
+      # Five minutes behind all along.
+      - series: 'aml_alert_store_end_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="0"}'
+        values: "50+10x30"
+      - series: 'aml_alert_store_processed_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="0"}'
+        values: "0+10x30"
+      # Stopped for 5 minutes, then caught up in a minute.
+      - series: 'aml_alert_store_end_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="1"}'
+        values: "100x9 _x5 150x20"
+      - series: 'aml_alert_store_processed_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="1"}'
+        values: "100x9 _x5 120 150x19"
+      # Created again at 10 minutes: its offsets start at 0.
+      - series: 'aml_alert_store_end_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="2"}'
+        values: "500x9 0x5 3x20"
+      - series: 'aml_alert_store_processed_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="2"}'
+        values: "500x9 0x5 3x20"
+      # The measurement fails from 10 minutes on.
+      - series: 'aml_alert_store_end_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="3"}'
+        values: "40x4 45x5 _x20"
+      - series: 'aml_alert_store_processed_offset{service="aml-monitor", instance="a", topic="banking.aml.alerts.v1", partition="3"}'
+        values: "40x9 _x20"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: CorebankAmlAlertStoreBehind
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: CorebankAmlAlertStoreBehind
+        exp_alerts: []
+      - eval_time: 26m
+        alertname: CorebankAmlAlertStoreBehind
+        exp_alerts: []

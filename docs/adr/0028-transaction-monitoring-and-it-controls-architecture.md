@@ -657,5 +657,30 @@ it.
 | Reading the waiting event's timestamp | An age in seconds | Fetches messages with names and IBANs for a number |
 | An exporter for all consumer groups | Every consumer at once | One more container with a Kafka user that sees every group |
 
-Open limit: the alarm covers detection's own topics. The alert store and the other consumers have none for lag; a
-consumer that Kafka refuses or that stopped is still `CorebankConsumerNotConsuming`'s.
+Open limit: the alarm covers detection's own topics. The alert store has one of its own (next amendment); the other
+consumers have none for lag. A consumer that Kafka refuses or that stopped is still `CorebankConsumerNotConsuming`'s.
+
+## Amendment: the same alarm for the alert store (2026-12-29)
+
+While detection runs, an alert that is raised but not stored reaches no analyst's queue, and everything looks healthy.
+For AML that is the same as no detection. `CorebankAmlAlertStoreBehind` (critical) fires when an alert has been on
+`banking.aml.alerts.v1` for more than 10 minutes and the alert store has not finished it, for example because the
+database refuses it or its rule version is unknown to the instance. Every later alert of the partition waits behind it.
+
+- **The same method.** The job `aml-alert-store-progress` measures `aml_alert_store_processed_offset` and
+  `aml_alert_store_end_offset` every minute, with the store's own rights, and the rule compares them in the same way.
+- **One difference: transaction markers.** Detection writes alerts exactly once, and Kafka puts a marker behind each
+  transaction, which takes an offset. The store commits the offset after its last alert, so by offsets alone a finished
+  partition stays one short of its end until the next alert, and the alarm would ring on every quiet day. Where
+  something seems to wait, the job reads on from the committed offset to the first alert, or to the end if there is
+  none. An alert carries ids only, so the reason against reading messages for detection does not apply here.
+- **The value counts partitions**, not alerts: offsets would count the markers too.
+- **An alert in the dead-letter topic does not wait**; `CorebankEventDeadLettered` reports it.
+- **Tried** with an alert of a rule version that is not registered (`AlertStoreProgressIT`): it waits, with the one
+  behind it, until the version is registered. A stored alert whose marker follows does not.
+
+| Option | For | Against |
+| --- | --- | --- |
+| **Read on past the markers (chosen)** | Right after a restart and after an aborted transaction | A second short read a minute |
+| Spring Kafka's `fixTxOffsets` | One setting | Corrects only what the running consumer committed itself; after a restart the marker stays, and with it a false alarm |
+| Compare the topic with the table `aml_alert` | Counts alerts, not offsets | Reads a week of alerts each time; an alert deleted after 8 years or dead-lettered needs exceptions |

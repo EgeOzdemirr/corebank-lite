@@ -5,7 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
-import io.github.egeozdemirr.corebank.aml.infrastructure.detection.DetectionOffsets.PartitionProgress;
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.GroupProgress;
+import io.github.egeozdemirr.corebank.aml.infrastructure.messaging.PartitionProgress;
 import io.github.egeozdemirr.corebank.jobs.ScheduledJobMetrics;
 import io.github.egeozdemirr.corebank.jobs.ScheduledJobMonitoringProperties;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -19,18 +20,19 @@ import org.junit.jupiter.api.Test;
 
 class DetectionProgressJobTest {
 
+    private static final String GROUP = "corebank.aml-monitor.detection";
     private static final TopicPartition FIRST = new TopicPartition("banking.transfers.posted.v1", 0);
     private static final TopicPartition SECOND = new TopicPartition("banking.transfers.posted.v1", 1);
 
     private final MeterRegistry meters = new SimpleMeterRegistry();
-    private final DetectionOffsets offsets = mock(DetectionOffsets.class);
-    private final DetectionProgressJob job = new DetectionProgressJob(offsets, new ScheduledJobMetrics(meters,
-            Clock.systemUTC(), new ScheduledJobMonitoringProperties(
+    private final GroupProgress groupProgress = mock(GroupProgress.class);
+    private final DetectionProgressJob job = new DetectionProgressJob(groupProgress, GROUP,
+            new ScheduledJobMetrics(meters, Clock.systemUTC(), new ScheduledJobMonitoringProperties(
                     Map.of(DetectionProgressJob.JOB, Duration.ofMinutes(10)))), meters);
 
     @Test
     void everyPartitionShowsItsLatestMeasurement() {
-        given(offsets.read()).willReturn(
+        given(groupProgress.read(GROUP, MonitoredTopics.names())).willReturn(
                 List.of(new PartitionProgress(FIRST, 3, 5), new PartitionProgress(SECOND, 7, 7)),
                 List.of(new PartitionProgress(FIRST, 5, 6), new PartitionProgress(SECOND, 7, 7)));
 
@@ -47,7 +49,8 @@ class DetectionProgressJobTest {
     /** Old numbers would say that detection keeps up; the job's own alarms report the failure. */
     @Test
     void aMeasurementThatFails_leavesNoOldNumbers() {
-        given(offsets.read()).willReturn(List.of(new PartitionProgress(FIRST, 5, 5)))
+        given(groupProgress.read(GROUP, MonitoredTopics.names()))
+                .willReturn(List.of(new PartitionProgress(FIRST, 5, 5)))
                 .willThrow(new IllegalStateException("Kafka does not answer"));
         job.run();
 

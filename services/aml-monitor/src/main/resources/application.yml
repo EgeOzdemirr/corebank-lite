@@ -111,6 +111,11 @@ corebank:
       initial-backoff: 1s
       backoff-multiplier: 2
       max-backoff: 30s
+    # How far the alert store has come, asked of Kafka: the alarm CorebankAmlAlertStoreBehind fires when an alert has
+    # waited for more than 10 minutes (ADR-0028).
+    alert-store-progress:
+      interval: 1m
+      initial-delay: 10s
     detection:
       dead-letter-topic: banking.dlt.aml-monitor
       # Longer than the topics keep events (7 days), so a duplicate within a topic's retention is always recognised.
@@ -208,6 +213,7 @@ corebank:
         aml-rescreening: 1h     # every 10 minutes
         aml-whitelist-restatement: 30m # every 5 minutes
         aml-detection-progress: 10m # every minute
+        aml-alert-store-progress: 10m # every minute
         outbox-relay: 5m        # runs every 500 ms
         outbox-cleanup: 3h      # hourly
   # The events of the whitelist, triage and cases, from the outbox to Kafka (ADR-0007, ADR-0031, ADR-0032).
