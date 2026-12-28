@@ -6,9 +6,9 @@ import io.github.egeozdemirr.corebank.audit.application.port.DestroyedKeys;
 import io.github.egeozdemirr.corebank.audit.domain.subject.KeyUsage;
 import io.github.egeozdemirr.corebank.crypto.EncryptionKeyIds;
 import java.time.OffsetDateTime;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -39,14 +39,12 @@ class JdbcDestroyedKeys implements DestroyedKeys {
 
     @Override
     public Map<Integer, Long> recordedDestructions() {
-        Map<Integer, Long> destructions = new HashMap<>();
-        jdbcClient.sql(RECORDED)
+        return jdbcClient.sql(RECORDED)
                 .param("eventType", RecordDestroyedKeysService.EVENT_TYPE)
                 .param("topic", ReadAuditRecordsService.SOURCE)
-                .query((row, number) -> destructions.put(keyIdIn(row.getString("correlation_id")),
+                .query((row, number) -> Map.entry(keyIdIn(row.getString("correlation_id")),
                         row.getLong("sequence_number")))
-                .list();
-        return destructions;
+                .list().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     @Override

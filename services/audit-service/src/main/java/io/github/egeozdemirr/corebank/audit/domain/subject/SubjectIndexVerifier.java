@@ -1,10 +1,10 @@
 package io.github.egeozdemirr.corebank.audit.domain.subject;
 
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 /** Compares the subject index with the chain, a page of records at a time, so neither has to fit in memory. */
@@ -14,7 +14,7 @@ public final class SubjectIndexVerifier {
             Comparator.comparingLong(IndexEntry::sequenceNumber).thenComparing(IndexEntry::content);
 
     private final int generation;
-    private final Map<Integer, Long> erased = new HashMap<>();
+    private final SortedMap<Integer, Long> erased = new TreeMap<>();
     private final Set<Long> unreadableOnPage = new HashSet<>();
     private final Set<IndexEntry> expectedOnPage = new HashSet<>();
     private long checkedRecords;
@@ -53,8 +53,8 @@ public final class SubjectIndexVerifier {
         Set<IndexEntry> extra = inChainOrder(actual);
         extra.removeAll(expectedOnPage);
         extra.removeIf(entry -> unreadableOnPage.contains(entry.sequenceNumber()));
-        absent.forEach(entry -> missing = missing.andAt(entry.sequenceNumber()));
-        extra.forEach(entry -> unfounded = unfounded.andAt(entry.sequenceNumber()));
+        missing = missing.andAtEach(absent);
+        unfounded = unfounded.andAtEach(extra);
         expectedOnPage.clear();
         unreadableOnPage.clear();
     }
