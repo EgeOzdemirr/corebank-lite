@@ -88,6 +88,11 @@ corebank:
       interval: 6h
       initial-delay: 1m
       lock-at-most-for: 30m
+    # Counting every control's open findings for the alarm CorebankItgcControlNotEffective (ADR-0033). An acceptance that
+    # ends opens its finding again without a run, so this has its own schedule.
+    open-findings:
+      interval: 5m
+      initial-delay: 30s
     # ITGC-AR-01: the synthetic human resources list, and how long an account may go without a login. The realm keeps
     # logins for 90 days, so a longer period would never have an answer.
     access:
@@ -172,6 +177,7 @@ corebank:
         itgc-app-02: 13h        # every 6 hours
         itgc-dat-01: 13h        # every 6 hours
         itgc-pack-retention: 26h # daily
+        itgc-open-findings: 30m # every 5 minutes
   # Encrypts the evidence packs' keys (ADR-0014). No default: without a key the service does not start.
   crypto:
     field-keys: ${ITGC_PII_KEYS:}

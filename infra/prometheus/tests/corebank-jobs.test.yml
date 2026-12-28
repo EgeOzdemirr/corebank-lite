@@ -120,7 +120,7 @@ tests:
               task: posting-recovery
             exp_annotations:
               summary: "posting-recovery in transfer-service has not succeeded for too long"
-              description: "No instance of transfer-service has finished posting-recovery successfully within its limit. Postings, events or expiries it handles are piling up."
+              description: "No instance of transfer-service has finished posting-recovery successfully within its limit. The work it does is piling up; a control of itgc-controls has given no verdict since then."
 
   # The three restart cases (ADR-0018). A restart is the same series starting again: last success zero, watched since
   # the restart. The limit is 30 minutes.
@@ -154,7 +154,7 @@ tests:
               task: approval-expiry
             exp_annotations:
               summary: "approval-expiry in transfer-service has not succeeded for too long"
-              description: "No instance of transfer-service has finished approval-expiry successfully within its limit. Postings, events or expiries it handles are piling up."
+              description: "No instance of transfer-service has finished approval-expiry successfully within its limit. The work it does is piling up; a control of itgc-controls has given no verdict since then."
 
   - name: a job that never succeeds is stale its limit after the first start, however often the service restarts
     interval: 1m
@@ -250,4 +250,49 @@ tests:
               description: "The oldest unpublished outbox event of account-service is 7m 0s old. Check the outbox relay and Kafka."
       - eval_time: 10m
         alertname: CorebankOutboxBacklogOld
+        exp_alerts: []
+
+  # The job of an IT general control fails when the control gives no verdict (SOURCE_UNAVAILABLE, ADR-0033), so a source
+  # that stays away needs no alarm of its own. It runs every 6 hours and may go 13 hours without a verdict.
+  - name: a control whose source stays unavailable alerts at once, and is critical after 13 hours
+    interval: 1h
+    input_series:
+      # A verdict at 1 h; no source at 7, 13 and 19 h; a verdict again at 25 h.
+      - series: 'corebank_jobs_last_success_seconds{service="itgc-controls", instance="a", task="itgc-cm-01"}'
+        values: "0 3600x23 90000x3"
+      - series: 'corebank_jobs_last_failure_seconds{service="itgc-controls", instance="a", task="itgc-cm-01"}'
+        values: "0x6 25200x5 46800x5 68400x9"
+      - series: 'corebank_jobs_monitored_since_seconds{service="itgc-controls", instance="a", task="itgc-cm-01"}'
+        values: "0x27"
+      - series: 'corebank_jobs_stale_after_seconds{service="itgc-controls", instance="a", task="itgc-cm-01"}'
+        values: "46800x27"
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: CorebankJobFailing
+        exp_alerts: []
+      - eval_time: 7h2m
+        alertname: CorebankJobFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: itgc-controls
+              task: itgc-cm-01
+            exp_annotations:
+              summary: "itgc-cm-01 in itgc-controls keeps failing"
+              description: "The last run of itgc-cm-01 failed and none has succeeded since. Its work waits; check the service's log for the error."
+      - eval_time: 14h
+        alertname: CorebankJobStale
+        exp_alerts: []
+      - eval_time: 15h
+        alertname: CorebankJobStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: itgc-controls
+              task: itgc-cm-01
+            exp_annotations:
+              summary: "itgc-cm-01 in itgc-controls has not succeeded for too long"
+              description: "No instance of itgc-controls has finished itgc-cm-01 successfully within its limit. The work it does is piling up; a control of itgc-controls has given no verdict since then."
+      - eval_time: 25h
+        alertname: CorebankJobStale
         exp_alerts: []

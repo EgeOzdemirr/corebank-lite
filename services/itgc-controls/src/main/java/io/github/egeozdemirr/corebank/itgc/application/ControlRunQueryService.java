@@ -6,7 +6,9 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,5 +38,15 @@ public class ControlRunQueryService {
 
     public List<TrackedFinding> trackedFindings() {
         return runs.trackedFindings(acceptances.idsInForceOn(LocalDate.now(clock)));
+    }
+
+    /**
+     * How many findings of the audit period are open and accepted by nobody, by control; a control without any is
+     * missing here.
+     */
+    public Map<ControlId, Long> countOpenFindings() {
+        return trackedFindings().stream()
+                .filter(finding -> finding.state() == FindingState.OPEN && !finding.beforePeriod())
+                .collect(Collectors.groupingBy(TrackedFinding::control, Collectors.counting()));
     }
 }
