@@ -22,7 +22,7 @@ import java.util.stream.Stream;
 final class PartyNameRefusalMetrics implements PartyNameRefusalWatch {
 
     static final String MOST_BY_ONE_PERSON = "aml.party.name.refusals.most.by.one.person";
-    static final String REFUSALS = "aml.party.name.refusals";
+    static final String REFUSALS_METER = "aml.party.name.refusals";
     static final String ALERT_FROM = "aml.party.name.refusals.alert.from";
 
     private final PartyNameRefusalProperties properties;
@@ -33,7 +33,7 @@ final class PartyNameRefusalMetrics implements PartyNameRefusalWatch {
     PartyNameRefusalMetrics(PartyNameRefusalProperties properties, Clock clock, MeterRegistry meters) {
         this.properties = properties;
         this.clock = clock;
-        this.refusals = Counter.builder(REFUSALS).description("Notes refused because they name a party")
+        this.refusals = Counter.builder(REFUSALS_METER).description("Notes refused because they name a party")
                 .register(meters);
         Gauge.builder(MOST_BY_ONE_PERSON, this, PartyNameRefusalMetrics::mostByOnePerson)
                 .description("The most notes of one person refused within the window because they name a party")

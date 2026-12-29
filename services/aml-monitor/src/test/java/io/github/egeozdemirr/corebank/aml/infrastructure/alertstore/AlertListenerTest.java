@@ -44,7 +44,7 @@ class AlertListenerTest {
     void everyRuleInForceIsThereAtZeroFromTheStart() {
         assertThat(stored(STRUCTURING)).isZero();
         assertThat(stored(SCREENING)).isZero();
-        assertThat(meters.find(StoredAlertMetrics.STORED).counters()).hasSize(2);
+        assertThat(meters.find(StoredAlertMetrics.STORED_METER).counters()).hasSize(2);
     }
 
     @Test
@@ -88,7 +88,7 @@ class AlertListenerTest {
     }
 
     private long stored(RuleDefinition rule) {
-        return Math.round(meters.get(StoredAlertMetrics.STORED).tag(StoredAlertMetrics.RULE_TAG, rule.ruleId().value())
-                .counter().count());
+        return Math.round(meters.get(StoredAlertMetrics.STORED_METER)
+                .tag(StoredAlertMetrics.RULE_TAG, rule.ruleId().value()).counter().count());
     }
 }

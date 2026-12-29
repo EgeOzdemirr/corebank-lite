@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 class StoredAlertMetrics {
 
-    static final String STORED = "aml.alerts.stored";
+    static final String STORED_METER = "aml.alerts.stored";
     static final String RULE_TAG = "rule";
 
     private final MeterRegistry meters;
@@ -30,7 +30,7 @@ class StoredAlertMetrics {
 
     /** The registry keeps one counter per rule. An alert may still come of a rule that is no longer in force. */
     private Counter counter(RuleId rule) {
-        return Counter.builder(STORED).description("New alerts stored for the analysts")
+        return Counter.builder(STORED_METER).description("New alerts stored for the analysts")
                 .tag(RULE_TAG, rule.value())
                 .register(meters);
     }

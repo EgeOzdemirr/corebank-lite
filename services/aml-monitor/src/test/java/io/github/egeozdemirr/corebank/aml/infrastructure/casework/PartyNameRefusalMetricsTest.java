@@ -61,7 +61,7 @@ class PartyNameRefusalMetricsTest {
     }
 
     private long total() {
-        return Math.round(meters.get(PartyNameRefusalMetrics.REFUSALS).counter().count());
+        return Math.round(meters.get(PartyNameRefusalMetrics.REFUSALS_METER).counter().count());
     }
 
     private int mostByOnePerson() {

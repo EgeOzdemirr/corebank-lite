@@ -28,7 +28,7 @@ class RevealMetricsTest {
 
     @Test
     void everyKindAndReasonIsThereAtZeroFromTheStart() {
-        assertThat(meters.find(RevealMetrics.REVEALED).counters())
+        assertThat(meters.find(RevealMetrics.REVEALED_METER).counters())
                 .hasSize(RevealedData.values().length * RevealReason.values().length)
                 .allSatisfy(counter -> assertThat(Math.round(counter.count())).isZero());
     }
@@ -52,7 +52,7 @@ class RevealMetricsTest {
     }
 
     private long revealed(RevealedData data, RevealReason reason) {
-        return Math.round(meters.get(RevealMetrics.REVEALED).tags(RevealMetrics.DATA_TAG, data.name(),
+        return Math.round(meters.get(RevealMetrics.REVEALED_METER).tags(RevealMetrics.DATA_TAG, data.name(),
                 RevealMetrics.REASON_TAG, reason.name()).counter().count());
     }
 }

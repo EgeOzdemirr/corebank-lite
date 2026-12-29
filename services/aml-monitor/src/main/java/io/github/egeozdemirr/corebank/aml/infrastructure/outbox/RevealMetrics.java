@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 class RevealMetrics {
 
-    static final String REVEALED = "aml.personal.data.revealed";
+    static final String REVEALED_METER = "aml.personal.data.revealed";
     static final String DATA_TAG = "data";
     static final String REASON_TAG = "reason";
 
@@ -43,7 +43,7 @@ class RevealMetrics {
 
     /** The registry keeps one counter per pair. */
     private Counter counter(RevealedData data, RevealReason reason) {
-        return Counter.builder(REVEALED).description("Openings of notes and parties, or of the key to them")
+        return Counter.builder(REVEALED_METER).description("Openings of notes and parties, or of the key to them")
                 .tag(DATA_TAG, data.name())
                 .tag(REASON_TAG, reason.name())
                 .register(meters);
