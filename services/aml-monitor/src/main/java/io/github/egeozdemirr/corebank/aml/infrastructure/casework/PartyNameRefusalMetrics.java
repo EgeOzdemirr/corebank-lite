@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.aml.infrastructure.casework;
 import io.github.egeozdemirr.corebank.aml.application.PartyNameRefusalWatch;
 import io.github.egeozdemirr.corebank.aml.domain.casework.PartyNameRefusal;
 import io.github.egeozdemirr.corebank.aml.domain.staff.ActorId;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -14,22 +15,26 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /**
- * How many notes of one person were refused lately because they name a party, next to the number that fires the alarm
- * CorebankAmlPartyNamesTried (ADR-0034). Only the highest count is shown, never whose it is: the audit trail says that.
- * Counted in memory, so a restart starts again from zero; the trail keeps every refusal.
+ * How many notes were refused because they name a party: all of them, and how many of one person lately, next to the
+ * number that fires the alarm CorebankAmlPartyNamesTried (ADR-0034). Only the highest count is shown, never whose it
+ * is: the audit trail says that. Counted in memory, so a restart starts again from zero; the trail keeps every refusal.
  */
 final class PartyNameRefusalMetrics implements PartyNameRefusalWatch {
 
     static final String MOST_BY_ONE_PERSON = "aml.party.name.refusals.most.by.one.person";
+    static final String REFUSALS = "aml.party.name.refusals";
     static final String ALERT_FROM = "aml.party.name.refusals.alert.from";
 
     private final PartyNameRefusalProperties properties;
     private final Clock clock;
+    private final Counter refusals;
     private final Map<ActorId, List<Instant>> recent = new ConcurrentHashMap<>();
 
     PartyNameRefusalMetrics(PartyNameRefusalProperties properties, Clock clock, MeterRegistry meters) {
         this.properties = properties;
         this.clock = clock;
+        this.refusals = Counter.builder(REFUSALS).description("Notes refused because they name a party")
+                .register(meters);
         Gauge.builder(MOST_BY_ONE_PERSON, this, PartyNameRefusalMetrics::mostByOnePerson)
                 .description("The most notes of one person refused within the window because they name a party")
                 .register(meters);
@@ -40,6 +45,7 @@ final class PartyNameRefusalMetrics implements PartyNameRefusalWatch {
 
     @Override
     public void noticed(PartyNameRefusal refusal) {
+        refusals.increment();
         forgetOld();
         recent.merge(refusal.writer(), List.of(refusal.at()),
                 (earlier, latest) -> Stream.of(earlier, latest).flatMap(Collection::stream).toList());

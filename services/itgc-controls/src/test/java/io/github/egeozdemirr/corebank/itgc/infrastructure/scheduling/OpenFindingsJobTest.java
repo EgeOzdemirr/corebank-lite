@@ -36,9 +36,9 @@ class OpenFindingsJobTest {
             new ScheduledJobMetrics(meters, Clock.systemUTC(), new ScheduledJobMonitoringProperties(
                     Map.of(OpenFindingsJob.JOB, Duration.ofMinutes(30)))), meters);
 
-    /** Accepted, resolved and earlier findings call nobody; a control without an open one says zero. */
+    /** Resolved and earlier findings call nobody, accepted ones count apart; a control without any says zero. */
     @Test
-    void onlyOpenFindingsOfThePeriodCount() {
+    void openAndAcceptedFindingsOfThePeriodCount_eachForItself() {
         given(runs.trackedFindings(anySet())).willReturn(List.of(
                 finding(TestRuns.SOD, 1, FindingState.OPEN, false), finding(TestRuns.SOD, 2, FindingState.OPEN, false),
                 finding(TestRuns.SOD, 3, FindingState.RESOLVED, false),
@@ -49,6 +49,8 @@ class OpenFindingsJobTest {
 
         assertThat(openFindings(TestRuns.SOD)).isEqualTo(2);
         assertThat(openFindings(CHANGES)).isZero();
+        assertThat(findings(OpenFindingsJob.ACCEPTED_METER, TestRuns.SOD)).isZero();
+        assertThat(findings(OpenFindingsJob.ACCEPTED_METER, CHANGES)).isOne();
     }
 
     /** Zero would say that nothing is open; the job's own alarms report the failure. */
@@ -61,10 +63,15 @@ class OpenFindingsJobTest {
         assertThatThrownBy(job::run).isInstanceOf(IllegalStateException.class);
 
         assertThat(meters.find(OpenFindingsJob.METER).gauges()).isEmpty();
+        assertThat(meters.find(OpenFindingsJob.ACCEPTED_METER).gauges()).isEmpty();
     }
 
     private long openFindings(ControlId control) {
-        return Math.round(meters.get(OpenFindingsJob.METER).tag(OpenFindingsJob.CONTROL_TAG, control.value())
+        return findings(OpenFindingsJob.METER, control);
+    }
+
+    private long findings(String meter, ControlId control) {
+        return Math.round(meters.get(meter).tag(OpenFindingsJob.CONTROL_TAG, control.value())
                 .gauge().value());
     }
 

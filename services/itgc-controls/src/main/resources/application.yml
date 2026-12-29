@@ -93,6 +93,10 @@ corebank:
     open-findings:
       interval: 5m
       initial-delay: 30s
+    # How every control's latest run ended, for the dashboard (ADR-0018), read from the database.
+    latest-runs:
+      interval: 1m
+      initial-delay: 10s
     # ITGC-AR-01: the synthetic human resources list, and how long an account may go without a login. The realm keeps
     # logins for 90 days, so a longer period would never have an answer.
     access:
@@ -178,6 +182,7 @@ corebank:
         itgc-dat-01: 13h        # every 6 hours
         itgc-pack-retention: 26h # daily
         itgc-open-findings: 30m # every 5 minutes
+        itgc-latest-runs: 10m   # every minute
   # Encrypts the evidence packs' keys (ADR-0014). No default: without a key the service does not start.
   crypto:
     field-keys: ${ITGC_PII_KEYS:}

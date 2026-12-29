@@ -40,6 +40,8 @@ Context for AI assistants (and humans) working in this repository.
   interval, ADR-0028); knows no service or domain (ArchUnit). Every consuming service depends on it.
 - `libs/jobs/`: metrics of scheduled jobs (`ScheduledJobMetrics`, ADR-0018) as Spring Boot auto-configuration. Knows
   no service or domain (ArchUnit); each service lists its jobs in `corebank.jobs.monitoring.stale-after`.
+- A new counter registers its known label values at zero when the service starts, and a gauge has a series for every
+  value it can have (ADR-0018): an empty answer must always mean a wrong query. No metric says who did something.
 - Shared code is the two contract modules and small technical libraries whose mistakes are security problems or lose
   or reorder events, spoil evidence or hide a stuck job or consumer (today `libs/crypto`, `libs/evidence`,
   `libs/outbox`, `libs/jobs`, `libs/security` and `libs/consumers`);

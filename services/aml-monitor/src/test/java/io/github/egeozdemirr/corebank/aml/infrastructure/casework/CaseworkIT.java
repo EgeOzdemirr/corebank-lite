@@ -80,6 +80,7 @@ import io.github.egeozdemirr.corebank.aml.support.TestWhitelist;
 import io.github.egeozdemirr.corebank.aml.support.TopicClient;
 import io.github.egeozdemirr.corebank.contracts.ContractSchemaValidator;
 import io.github.egeozdemirr.corebank.contracts.EventCatalog;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -148,6 +149,8 @@ class CaseworkIT {
     private ReadEvidencePackService evidence;
     @Autowired
     private ClosureBacklog backlog;
+    @Autowired
+    private MeterRegistry meters;
     @Autowired
     private JdbcPersonalDataKeys keys;
     @Autowired
@@ -250,6 +253,9 @@ class CaseworkIT {
         assertThat(events.getFirst()).contains("TRANSFER_PARTIES", transfer.toString(), ANALYST.value());
         assertThat(events.get(1)).contains("CASE_NOTES");
         assertThat(events.getLast()).contains("DISMISSAL_NOTE", dismissed.toString(), SUPERVISOR.value());
+        assertThat(revealed("TRANSFER_PARTIES", RevealReason.INVESTIGATION)).isOne();
+        assertThat(revealed("CASE_NOTES", RevealReason.INVESTIGATION)).isOne();
+        assertThat(revealed("DISMISSAL_NOTE", RevealReason.AUDIT_SAMPLING)).isOne();
     }
 
     /** Kept, still held or an account's holder: a stored name is found wherever it is, and only this subject's. */
@@ -340,8 +346,7 @@ class CaseworkIT {
         assertThat(draft.reported()).isEqualTo(proposed);
         assertThat(draft.alerts()).extracting(reported -> reported.alert().id()).containsExactlyInAnyOrder(first,
                 repeat);
-        assertThat(backlog.oldestProposal()).hasValueSatisfying(oldest -> assertThat(oldest)
-                .isBeforeOrEqualTo(proposed.proposal().orElseThrow().proposed().at()));
+        assertThat(backlog.proposals()).contains(proposed.proposal().orElseThrow().proposed().at()).isSorted();
     }
 
     /** The digest in the audit trail is that of the pack the database keeps, and neither can be changed afterwards. */
@@ -521,6 +526,11 @@ class CaseworkIT {
         Alert alert = alert(rulesInForce.definitionOf(StructuringParameters.RULE), on);
         assertThat(alertStore.store(new EventId(UUID.randomUUID()), alert)).isTrue();
         return alert.alertId();
+    }
+
+    private long revealed(String data, RevealReason reason) {
+        return Math.round(meters.get("aml.personal.data.revealed").tags("data", data, "reason", reason.name())
+                .counter().count());
     }
 
     private AlertId sanctionsAlert() {

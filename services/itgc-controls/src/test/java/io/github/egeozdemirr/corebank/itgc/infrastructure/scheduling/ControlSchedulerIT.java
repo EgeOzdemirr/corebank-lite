@@ -46,6 +46,9 @@ class ControlSchedulerIT {
     private OpenFindingsJob openFindings;
 
     @Autowired
+    private LatestRunsJob latestRuns;
+
+    @Autowired
     private List<ItgcControl> controls;
 
     @Autowired
@@ -149,6 +152,25 @@ class ControlSchedulerIT {
         openFindings.run();
 
         assertThat(meters.get(OpenFindingsJob.METER).gauges()).hasSameSizeAs(controls);
+        assertThat(meters.get(OpenFindingsJob.ACCEPTED_METER).gauges()).hasSameSizeAs(controls);
+    }
+
+    /** As the database has it, so a restart does not forget it; the dashboard finds a series for every control. */
+    @Test
+    void theLatestRunOfEveryControlIsShown() {
+        given(directory.accounts()).willReturn(List.of());
+        jdbc.sql("UPDATE shedlock SET lock_until = now() AT TIME ZONE 'utc' - INTERVAL '1 hour'").update();
+        scheduler.runLocked(sodControl());
+
+        latestRuns.run();
+
+        assertThat(meters.get(LatestRunsJob.OUTCOME_METER).tag("control", TestRuns.SOD.value())
+                .tag("outcome", ControlOutcome.EFFECTIVE.name()).gauge().value()).isOne();
+        assertThat(Math.round(meters.get(LatestRunsJob.FINISHED_METER).tag("control", TestRuns.SOD.value()).gauge()
+                .value())).isEqualTo(sodRuns().getFirst().finishedAt().getEpochSecond());
+        assertThat(meters.get(LatestRunsJob.OUTCOME_METER).gauges())
+                .hasSize(controls.size() * ControlOutcome.values().length);
+        assertThat(meters.get(LatestRunsJob.AUDIT_TRAIL_METER).gauges()).hasSize(2 * ControlOutcome.values().length);
     }
 
     private BranchProtection asDeclared() {

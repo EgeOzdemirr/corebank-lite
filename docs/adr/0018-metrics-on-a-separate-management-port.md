@@ -233,3 +233,30 @@ every other state: created, rebalancing (state restoration included), shutting d
 so `CorebankConsumerNotConsuming` (5 minutes) fires only for an application that stays refused, failing or restoring;
 its rule and tests are unchanged. One that restores without end waits for a transaction nobody will finish; since
 2026-12-24 the alarm's description has the commands that end it (ADR-0028).
+
+## Amendment: metrics for a dashboard of transaction monitoring and the controls (2026-12-29)
+
+aml-monitor and itgc-controls exported what their alarms need. A dashboard also shows what is no alarm: how the controls
+ended, what was decided and opened. These metrics are new:
+
+| Metric | What it says |
+| --- | --- |
+| `aml_alerts_stored_total{rule}` | New alerts that reached the analysts; one raised twice counts once |
+| `aml_cases_awaiting_approval{waiting}` | Proposed closures that wait for a supervisor, `within_limit` or `over_limit` (the alarm's limit, one day) |
+| `aml_personal_data_revealed_total{data,reason}` | Openings of notes, parties and evidence keys, counted once their transaction has committed |
+| `aml_party_name_refusals_total` | Notes refused because they name a party |
+| `corebank_itgc_latest_outcome{control,outcome}` | 1 for the outcome of the control's latest run, 0 for the other two |
+| `corebank_itgc_latest_run_timestamp_seconds{control}` | When that run ended |
+| `corebank_itgc_accepted_findings{control}` | Findings of the audit period whose risk is accepted, beside the open ones |
+| `corebank_itgc_audit_trail_outcome{part,outcome}` | What ITGC-OPS-02 last said about the `chain` and about the `index` |
+
+- **Nothing happened is zero, not nothing.** Every counter registers its known label values at the start, and every gauge
+  has a series for each control and outcome. An empty answer to a query then always means that the query or a label is
+  wrong. The gateway's `corebank_gateway_refused_requests_total` had only its 401 series at the start and has its 403
+  ones now, too. A control that never ran has all three outcomes at 0 and a time that is not a number.
+- **By whom is not in a metric.** Metrics have no access control of their own and are kept without a reason to look at
+  them; who opened or wrote what is in the audit trail.
+- **The controls' numbers come from the database** (job `itgc-latest-runs`, every minute), so a restart does not forget
+  the last run. The counters start again at zero with the service; Prometheus's `increase()` counts across that.
+- **The audit trail does not vouch for itself.** Its state is what itgc-controls found in its latest run, up to six hours
+  ago. audit-service could walk its chain more often, but it would be the audited that reports.

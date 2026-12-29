@@ -20,17 +20,25 @@ class AlertListener {
 
     private final AlertReader reader;
     private final StoreAlertService storeAlertService;
+    private final StoredAlertMetrics metrics;
 
-    AlertListener(AlertReader reader, StoreAlertService storeAlertService) {
+    AlertListener(AlertReader reader, StoreAlertService storeAlertService, StoredAlertMetrics metrics) {
         this.reader = reader;
         this.storeAlertService = storeAlertService;
+        this.metrics = metrics;
     }
 
     @KafkaListener(id = LISTENER_ID, idIsGroup = false, topics = TOPIC)
     void onAlert(ConsumerRecord<String, String> message) {
         RaisedAlert raised = reader.read(message.value());
-        raised.sanctionsMatch().ifPresentOrElse(
-                match -> storeAlertService.store(raised.eventId(), new SanctionsAlert(raised.alert(), match)),
-                () -> storeAlertService.store(raised.eventId(), raised.alert()));
+        if (store(raised)) {
+            metrics.stored(raised.alert().rule().ruleId());
+        }
+    }
+
+    private boolean store(RaisedAlert raised) {
+        return raised.sanctionsMatch()
+                .map(match -> storeAlertService.store(raised.eventId(), new SanctionsAlert(raised.alert(), match)))
+                .orElseGet(() -> storeAlertService.store(raised.eventId(), raised.alert()));
     }
 }
