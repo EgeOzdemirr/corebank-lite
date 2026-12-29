@@ -4,8 +4,9 @@
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
 # gateway, account-service and Redis at new addresses and checks that the panel, the gateway, transfer-service's gRPC
 # channel and its Redis client find them again, replaces Kafka's container and checks that nothing it held is lost
-# (kafka-continuity.sh), and loads the demo data and alerts (README, Demo), closes a case, checks its evidence pack (ADR-0034) and that no transaction hangs in Kafka (ADR-0028). Needs a
-# complete .env and curl, jq and unzip on the host; it leaves the containers running with two accounts and a few
+# (kafka-continuity.sh), and loads the demo data and alerts (README, Demo), closes a case, checks its evidence pack
+# (ADR-0034), that every query of the monitoring and controls dashboard has an answer (ADR-0018) and that no transaction
+# hangs in Kafka (ADR-0028). Needs a complete .env and curl, jq and unzip on the host; it leaves the containers running with two accounts and a few
 # transfers of its own and the demo's (CI removes everything with docker compose down -v). On Docker Engine for Linux,
 # holding an old address needs configured subnets: add compose.ci.yml, as CI does (Docker Desktop needs nothing).
 #
@@ -408,6 +409,11 @@ done
 [[ "$opened" == *"$pack_id"* && "$opened" == *'"accessReviews"'* ]] \
   || fail "the encrypted file of the audit period's evidence pack is not the one about people"
 passed "the audit period's evidence pack matches the audit trail and opens for the auditor"
+
+# The dashboard of transaction monitoring and the controls, against the metrics of the services as they run here.
+queries=$(scripts/check-dashboard-queries.sh infra/grafana/dashboards/corebank-p4.json \
+  "http://localhost:$(env_value PROMETHEUS_HOST_PORT 9095)" 2>&1) || fail "$queries"
+passed "$queries"
 
 # No transaction may hang (ADR-0028): detection would wait for it for ever after its next start, and raise nothing. The
 # tool only lists one whose last record is older than a minute, so this waits until Kafka's stop above is.

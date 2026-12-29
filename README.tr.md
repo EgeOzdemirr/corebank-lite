@@ -74,7 +74,8 @@ muhasebe kaydına, oradan outbox ve Kafka üzerinden audit-service ve notificati
 
 **7. Grafana'ya bakın (ADR-0018).** <http://localhost:3000> adresinde (kullanıcı `admin`, `GRAFANA_ADMIN_PASSWORD`)
 "corebank-lite overview" panosu yukarıdaki adımların trafiğini, gecikmeyi, outbox'ı, inceleme kuyruklarını ve çalan
-alarmları gösterir; <http://localhost:9095> adresindeki Prometheus alarm kurallarını listeler.
+alarmları gösterir. "corebank-lite monitoring and controls" panosunda AML uyarıları ve vakaları, her BT kontrolünün son
+sonucu ve denetim izinin durumu vardır. <http://localhost:9095> adresindeki Prometheus alarm kurallarını listeler.
 
 **8. Mutabakatı çalıştırın (ADR-0023).** Mutabakat her bakiyeyi saat 02:00'de defterle karşılaştırır. Bir koşuyu hemen
 görmek için beş dakikada bir çalışmasını sağlayın ve account-service'i yeniden oluşturun:
