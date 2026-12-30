@@ -27,8 +27,9 @@ class PartyNameRefusalMetricsTest {
             "corebank.aml.party-name-refusals", PartyNameRefusalProperties.class), clock, meters);
 
     @Test
-    void theMostOfOnePerson_withinTheHour_isShown_andNotThoseOfAllTogether() {
+    void theMostOfOnePerson_withinTheHour_isShown_andTheTotalApart() {
         assertThat(mostByOnePerson()).isZero();
+        assertThat(total()).isZero();
         refuse(ANALYST);
         clock.advance(Duration.ofMinutes(40));
         refuse(ANALYST);
@@ -41,6 +42,7 @@ class PartyNameRefusalMetricsTest {
         assertThat(mostByOnePerson()).as("the first is older than an hour").isEqualTo(2);
         clock.advance(Duration.ofHours(1));
         assertThat(mostByOnePerson()).isZero();
+        assertThat(total()).isEqualTo(4);
     }
 
     @Test
@@ -56,6 +58,10 @@ class PartyNameRefusalMetricsTest {
     private void refuse(ActorId writer) {
         metrics.noticed(new PartyNameRefusal(new NoteSubject.OfCase(new CaseId(UUID.randomUUID()),
                 new AccountId(UUID.randomUUID())), writer, clock.instant()));
+    }
+
+    private long total() {
+        return Math.round(meters.get(PartyNameRefusalMetrics.REFUSALS_METER).counter().count());
     }
 
     private int mostByOnePerson() {

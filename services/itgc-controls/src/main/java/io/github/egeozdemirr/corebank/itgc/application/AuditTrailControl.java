@@ -15,8 +15,9 @@ import org.springframework.stereotype.Service;
 @Service
 class AuditTrailControl implements ItgcControl {
 
+    static final ControlId ID = new ControlId("ITGC-OPS-02");
     private static final ControlDefinition DEFINITION =
-            new ControlDefinition(new ControlId("ITGC-OPS-02"), 2, "audit hash chain and its index by subject");
+            new ControlDefinition(ID, 2, "audit hash chain and its index by subject");
 
     private final AuditChain chain;
     private final AuditSubjectIndex index;

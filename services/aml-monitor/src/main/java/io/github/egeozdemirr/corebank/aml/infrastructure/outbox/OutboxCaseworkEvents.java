@@ -39,11 +39,14 @@ class OutboxCaseworkEvents implements CaseworkEvents {
     private final OutboxWriter writer;
     private final JsonMapper jsonMapper;
     private final RequestContext requestContext;
+    private final RevealMetrics revealMetrics;
 
-    OutboxCaseworkEvents(OutboxWriter writer, JsonMapper jsonMapper, RequestContext requestContext) {
+    OutboxCaseworkEvents(OutboxWriter writer, JsonMapper jsonMapper, RequestContext requestContext,
+                         RevealMetrics revealMetrics) {
         this.writer = writer;
         this.jsonMapper = jsonMapper;
         this.requestContext = requestContext;
+        this.revealMetrics = revealMetrics;
     }
 
     @Override
@@ -102,6 +105,7 @@ class OutboxCaseworkEvents implements CaseworkEvents {
         writer.append(new OutboxMessage(eventId, definition.eventType(), definition.schemaVersion(),
                 definition.topic(), reveal.account().toString(), ofAlert ? ALERT : CASE, aggregateId(reveal.subject()),
                 jsonMapper.writeValueAsString(event), opened.at()));
+        revealMetrics.revealed(RevealedData.of(reveal.subject()), reveal.reason());
     }
 
     private static UUID aggregateId(RevealSubject subject) {

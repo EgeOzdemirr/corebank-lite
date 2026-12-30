@@ -33,7 +33,10 @@ final class RefusalMetrics {
         this.lost = Counter.builder(LOST_METER)
                 .description("Refused requests that will never be in the audit trail")
                 .register(meters);
-        PathTemplates.all().forEach(template -> refused(template, HttpStatus.UNAUTHORIZED.value(), NO_VALID_TOKEN));
+        PathTemplates.all().forEach(template -> {
+            refused(template, HttpStatus.UNAUTHORIZED.value(), NO_VALID_TOKEN);
+            refused(template, HttpStatus.FORBIDDEN.value(), VALID_TOKEN);
+        });
     }
 
     void refused(RefusedRequest request) {

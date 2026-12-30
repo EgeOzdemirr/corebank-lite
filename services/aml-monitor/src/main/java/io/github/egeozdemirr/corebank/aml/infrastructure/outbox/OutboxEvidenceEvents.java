@@ -38,11 +38,14 @@ class OutboxEvidenceEvents implements EvidenceEvents {
     private final OutboxWriter writer;
     private final JsonMapper jsonMapper;
     private final RequestContext requestContext;
+    private final RevealMetrics revealMetrics;
 
-    OutboxEvidenceEvents(OutboxWriter writer, JsonMapper jsonMapper, RequestContext requestContext) {
+    OutboxEvidenceEvents(OutboxWriter writer, JsonMapper jsonMapper, RequestContext requestContext,
+                         RevealMetrics revealMetrics) {
         this.writer = writer;
         this.jsonMapper = jsonMapper;
         this.requestContext = requestContext;
+        this.revealMetrics = revealMetrics;
     }
 
     @Override
@@ -86,6 +89,7 @@ class OutboxEvidenceEvents implements EvidenceEvents {
                         .withPart(AmlEvidenceKeyRevealedPayloadV1.Part.valueOf(reveal.part().name()))
                         .withReasonCode(AmlEvidenceKeyRevealedPayloadV1.ReasonCode.valueOf(reveal.reason().name()))
                         .withRevealedAt(opened.at())), opened.at());
+        revealMetrics.revealed(RevealedData.keyOf(reveal.part()), reveal.reason());
     }
 
     @Override

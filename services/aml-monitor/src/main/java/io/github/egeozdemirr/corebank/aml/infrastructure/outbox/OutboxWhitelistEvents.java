@@ -40,11 +40,14 @@ class OutboxWhitelistEvents implements WhitelistEvents {
     private final OutboxWriter writer;
     private final JsonMapper jsonMapper;
     private final RequestContext requestContext;
+    private final RevealMetrics revealMetrics;
 
-    OutboxWhitelistEvents(OutboxWriter writer, JsonMapper jsonMapper, RequestContext requestContext) {
+    OutboxWhitelistEvents(OutboxWriter writer, JsonMapper jsonMapper, RequestContext requestContext,
+                          RevealMetrics revealMetrics) {
         this.writer = writer;
         this.jsonMapper = jsonMapper;
         this.requestContext = requestContext;
+        this.revealMetrics = revealMetrics;
     }
 
     @Override
@@ -78,6 +81,7 @@ class OutboxWhitelistEvents implements WhitelistEvents {
                         .withGroupingKey(reveal.match().toString())
                         .withReasonCode(AmlWhitelistNoteRevealedPayloadV1.ReasonCode.valueOf(reveal.reason().name()))
                         .withRevealedAt(reveal.opened().at())));
+        revealMetrics.revealed(RevealedData.WHITELIST_NOTE, reveal.reason());
     }
 
     private void announce(WhitelistEntry entry, String actor, Instant at) {
