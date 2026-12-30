@@ -70,7 +70,8 @@ account-service, then through the outbox and Kafka to audit-service and notifica
 
 **7. Look at Grafana (ADR-0018).** At <http://localhost:3000> (user `admin`, `GRAFANA_ADMIN_PASSWORD`), the dashboard
 "corebank-lite overview" shows the traffic of the steps above, latency, the outbox, the review queues and the firing
-alerts; Prometheus at <http://localhost:9095> lists the alert rules.
+alerts. "corebank-lite monitoring and controls" shows AML alerts and cases, the latest result of every IT control and
+the state of the audit trail. Prometheus at <http://localhost:9095> lists the alert rules.
 
 **8. Run the reconciliation (ADR-0023).** It compares every balance with the ledger at 02:00. To see a run now, let it
 run every five minutes and recreate account-service:

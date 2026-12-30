@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -33,7 +34,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * Every service's management port (ADR-0018) answers health and Prometheus metrics without a token, after a transfer
  * has passed through all of them, and none of the metrics carries the personal data that transfer sent. Every
- * application metric an alarm rule reads is among them. The gateway does not route the management endpoints.
+ * application metric an alarm rule or a dashboard reads is among them. The gateway does not route the management
+ * endpoints.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class MetricsE2EIT {
@@ -49,10 +51,13 @@ class MetricsE2EIT {
     /** Part of every synthetic name this class sends. */
     private static final String SYNTHETIC_NAME_PART = "Sentetik";
     private static final String ALARM_RULES = "infra/prometheus/rules";
+    private static final String DASHBOARDS = "infra/grafana/dashboards";
     /** The application's own metrics; the JVM's and Spring's are there whatever the rules say. */
     private static final Pattern COREBANK_METRIC = Pattern.compile("\\b(?:corebank|aml)_[a-z_]+");
     /** Comments and the texts for people, which name tables, too. */
     private static final Pattern PROSE = Pattern.compile("\\s*(?:#|summary:|description:)");
+    /** A dashboard's queries, each on a line of its own; its texts name metrics, too. */
+    private static final Pattern DASHBOARD_QUERY = Pattern.compile("\\s*\"expr\":");
     private static final List<String> SERVICES = List.of(CorebankEnvironment.ACCOUNT_SERVICE,
             CorebankEnvironment.TRANSFER_SERVICE, CorebankEnvironment.AUDIT_SERVICE,
             CorebankEnvironment.NOTIFICATION_SERVICE, CorebankEnvironment.OPEN_BANKING_SERVICE,
@@ -117,8 +122,17 @@ class MetricsE2EIT {
     @Test
     @Order(2)
     void everyMetricTheAlarmRulesRead_isExportedByAService() {
-        Set<String> read = metricsReadByAlarmRules();
+        assertExported(metricsReadIn(ALARM_RULES, ".yml", line -> !PROSE.matcher(line).lookingAt()));
+    }
 
+    /** A panel without data looks like a quiet system, so it must never mean a metric that does not exist. */
+    @Test
+    @Order(2)
+    void everyMetricTheDashboardsRead_isExportedByAService() {
+        assertExported(metricsReadIn(DASHBOARDS, ".json", line -> DASHBOARD_QUERY.matcher(line).lookingAt()));
+    }
+
+    private void assertExported(Set<String> read) {
         await().atMost(EVENTUAL).untilAsserted(() -> {
             String exported = metricsOfEveryService();
             assertThat(read).isNotEmpty().allSatisfy(metric -> assertThat(exported).as(metric)
@@ -148,22 +162,23 @@ class MetricsE2EIT {
                 .collect(Collectors.joining("\n"));
     }
 
-    private Set<String> metricsReadByAlarmRules() {
-        try (Stream<Path> rules = Files.list(environment.repositoryPath(ALARM_RULES))) {
-            return rules.filter(file -> file.getFileName().toString().endsWith(".yml"))
-                    .flatMap(MetricsE2EIT::metricNamesIn)
+    private Set<String> metricsReadIn(String directory, String fileType, Predicate<String> isQuery) {
+        try (Stream<Path> files = Files.list(environment.repositoryPath(directory))) {
+            return files.filter(file -> file.getFileName().toString().endsWith(fileType))
+                    .flatMap(file -> linesOf(file).stream())
+                    .filter(isQuery)
+                    .flatMap(line -> COREBANK_METRIC.matcher(line).results().map(MatchResult::group))
                     .collect(Collectors.toSet());
         } catch (IOException exception) {
-            throw new UncheckedIOException("Cannot read the alarm rules", exception);
+            throw new UncheckedIOException("Cannot read " + directory, exception);
         }
     }
 
-    private static Stream<String> metricNamesIn(Path rules) {
+    private static List<String> linesOf(Path file) {
         try {
-            return Files.readAllLines(rules).stream().filter(line -> !PROSE.matcher(line).lookingAt())
-                    .flatMap(line -> COREBANK_METRIC.matcher(line).results().map(MatchResult::group));
+            return Files.readAllLines(file);
         } catch (IOException exception) {
-            throw new UncheckedIOException("Cannot read " + rules, exception);
+            throw new UncheckedIOException("Cannot read " + file, exception);
         }
     }
 

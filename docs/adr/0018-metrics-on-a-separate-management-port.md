@@ -260,3 +260,12 @@ ended, what was decided and opened. These metrics are new:
   the last run. The counters start again at zero with the service; Prometheus's `increase()` counts across that.
 - **The audit trail does not vouch for itself.** Its state is what itgc-controls found in its latest run, up to six hours
   ago. audit-service could walk its chain more often, but it would be the audited that reports.
+
+The dashboard "corebank-lite monitoring and controls" (`infra/grafana/dashboards/corebank-p4.json`) shows them in three
+sections, provisioned like the overview. A panel whose query is wrong looks like a quiet system, so two tests hold it:
+
+- `MetricsE2EIT` checks that every application metric a dashboard reads is exported by a service, as it does for the
+  alarm rules.
+- `scripts/check-dashboard-queries.sh`, run by the compose smoke test, sends every query of this dashboard to the
+  Prometheus that scrapes the running services and fails on an empty answer. The queries that look back ten minutes
+  look back 30 seconds there, because the system has just started; their metrics and labels are the same.

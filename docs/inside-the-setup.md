@@ -96,8 +96,12 @@ accepted (ADR-0033), detection or the alert store more than 10 minutes behind (A
 and 403, a security alarm). Grafana's dashboard "corebank-lite
 overview" shows the services, the firing alerts, HTTP traffic, latency and errors, memory, database connections, Kafka
 consumer lag, the scheduled jobs, the outbox backlog, the rate limiter, dead letters, the review queues, the
-oldest pending reversal, the certificates, the latest reconciliation and the gateway's refused requests per minute. Locally no alert is delivered; in
-production Alertmanager would route them.
+oldest pending reversal, the certificates, the latest reconciliation and the gateway's refused requests per minute.
+"corebank-lite monitoring and controls" shows transaction monitoring (alerts by rule, the backlogs of detection and the
+alert store, cases awaiting approval, what was opened and suppressed), every IT control's latest result with its findings,
+and the audit trail (the independent check of its chain and index, refused requests). In it a 0 means that nothing
+happened; "No data" means a wrong query or a service that is down. The panels "waiting longer than 10 minutes" need ten
+minutes of measurements first. Locally no alert is delivered; in production Alertmanager would route them.
 
 **A transaction that hangs (ADR-0028).** Never stop or restart Kafka alone while aml-monitor runs, and do not use
 `docker compose restart` for the whole stack: it restarts Kafka first. A commit Kafka is finishing at that moment can
