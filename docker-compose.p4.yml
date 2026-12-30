@@ -1,11 +1,12 @@
-# P4 without P1 (ADR-0028): PostgreSQL, Kafka, aml-monitor and the synthetic generator in a compose project of their
-# own, corebank-p4, beside or instead of P1's stack. scripts/p4-standalone.sh runs it:
-#   docker compose -f docker-compose.p4.yml up -d --build --wait   # database, Kafka, users and topics, aml-monitor
+# P4 without P1 (ADR-0028): PostgreSQL, Kafka, aml-monitor, itgc-controls and the synthetic generator in a compose
+# project of their own, corebank-p4, beside or instead of P1's stack. scripts/p4-standalone.sh runs it:
+#   docker compose -f docker-compose.p4.yml up -d --build --wait   # databases, Kafka, users and topics, both services
 #   docker compose -f docker-compose.p4.yml run --rm synthetic-generator
 # The generator's Kafka user exists only here: P1's stack never creates it, so synthetic transfers cannot reach P1's
 # consumers or its audit trail. Nothing is published to the host. Values come from the same .env as P1's stack; only
-# KAFKA_SYNTHETIC_GENERATOR_PASSWORD is new. The services P4 adds later join this project when they arrive (Keycloak,
-# the gateway and the panel with the API).
+# KAFKA_SYNTHETIC_GENERATOR_PASSWORD is new. Keycloak, the gateway and the panel are left out on purpose: they run and
+# are tested in P1's stack, and here they would only cost memory and time (ADR-0028). So nobody can log in here, and a
+# control whose source is one of them says so.
 name: corebank-p4
 
 # Kafka and kafka-init run the repository's Kafka image (infra/kafka/Dockerfile), built on every "up" as in P1's stack.
@@ -40,8 +41,8 @@ services:
       - kafka-tls:/kafka-tls
     restart: "no"
 
-  # aml-monitor's database, the only one here: rule versions now, alerts and cases as they arrive (ADR-0028). No port
-  # on the host. The administrator is used by no service (ADR-0029).
+  # The databases of aml-monitor and itgc-controls. No port on the host. The administrator is used by no service
+  # (ADR-0029).
   postgres:
     image: postgres:18-alpine
     networks: [p4]
@@ -57,7 +58,8 @@ services:
       timeout: 3s
       retries: 20
 
-  # aml-monitor's database and role, as postgres-databases does in P1's stack (infra/postgres/create-databases.sh).
+  # Both services' databases, each with a role of its own, as postgres-databases does in P1's stack
+  # (infra/postgres/create-databases.sh).
   postgres-databases:
     build: ./infra/postgres
     image: corebank-p4/postgres-databases:local
@@ -72,9 +74,13 @@ services:
       POSTGRES_DB: postgres
       POSTGRES_USER: ${POSTGRES_ADMIN_USERNAME}
       PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD}
-      SERVICE_DATABASES: ${AML_DB_NAME:?set AML_DB_NAME in .env}:AML_DB_USERNAME:AML_DB_PASSWORD
+      SERVICE_DATABASES: >-
+        ${AML_DB_NAME:?set AML_DB_NAME in .env}:AML_DB_USERNAME:AML_DB_PASSWORD
+        ${ITGC_DB_NAME:?set ITGC_DB_NAME in .env}:ITGC_DB_USERNAME:ITGC_DB_PASSWORD
       AML_DB_USERNAME: ${AML_DB_USERNAME:?set AML_DB_USERNAME in .env}
       AML_DB_PASSWORD: ${AML_DB_PASSWORD:?set AML_DB_PASSWORD in .env}
+      ITGC_DB_USERNAME: ${ITGC_DB_USERNAME:?set ITGC_DB_USERNAME in .env}
+      ITGC_DB_PASSWORD: ${ITGC_DB_PASSWORD:?set ITGC_DB_PASSWORD in .env}
     restart: "no"
 
   # Single-node KRaft broker, SASL_SSL with SCRAM users only, as in P1's stack (ADR-0025); no port on the host.
@@ -99,8 +105,9 @@ services:
       timeout: 10s
       retries: 20
 
-  # The topics the generator fills and aml-monitor reads, the alerts, aml-monitor's dead-letter topic, and two users:
-  # aml-monitor and the generator, with the rights of infra/kafka/acls.sh. Retention as in P1's stack.
+  # The topics the generator fills, everything aml-monitor and itgc-controls read and write with their dead-letter
+  # topics, and three users: the two services and the generator, with the rights of infra/kafka/acls.sh. Nobody writes
+  # the reversals here, but ITGC-APP-01 reads them. Retention as in P1's stack.
   kafka-init:
     <<: *kafka-image
     image: corebank-p4/kafka-init:local
@@ -111,7 +118,8 @@ services:
     entrypoint: ["bash", "/opt/corebank/init-kafka.sh"]
     environment:
       TOPICS: >-
-        banking.accounts.opened.v1 banking.transfers.posted.v1 banking.aml.alerts.v1 banking.aml.suppressions.v1
+        banking.accounts.opened.v1 banking.transfers.posted.v1 banking.transfers.reversed.v1 banking.aml.alerts.v1
+        banking.aml.suppressions.v1
         banking.aml.whitelist-note-revealed.v1 banking.aml.alert-triage.v1 banking.aml.cases.v1
         banking.aml.personal-data-revealed.v1
         banking.aml.evidence-pack-generated.v1
@@ -120,14 +128,23 @@ services:
         banking.aml.case-record-deleted.v1
         banking.aml.party-name-refused.v1
         banking.aml.viewed.v1
+        banking.itgc.control-run.v1
+        banking.itgc.access-review.v1
+        banking.itgc.evidence-pack-generated.v1
+        banking.itgc.evidence-key-revealed.v1
+        banking.itgc.evidence-key-destroyed.v1
       COMPACTED_TOPICS: banking.aml.whitelist.v1
-      DEAD_LETTER_TOPICS: banking.dlt.aml-monitor
+      DEAD_LETTER_TOPICS: banking.dlt.aml-monitor banking.dlt.itgc-controls
       PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
       RETENTION_MS: ${KAFKA_TOPIC_RETENTION_MS:-604800000}
       DEAD_LETTER_RETENTION_MS: "1209600000"
-      KAFKA_USERS: aml-monitor:KAFKA_AML_MONITOR_PASSWORD synthetic-generator:KAFKA_SYNTHETIC_GENERATOR_PASSWORD
+      KAFKA_USERS: >-
+        aml-monitor:KAFKA_AML_MONITOR_PASSWORD
+        itgc-controls:KAFKA_ITGC_CONTROLS_PASSWORD
+        synthetic-generator:KAFKA_SYNTHETIC_GENERATOR_PASSWORD
       KAFKA_ADMIN_PASSWORD: ${KAFKA_ADMIN_PASSWORD:?set KAFKA_ADMIN_PASSWORD in .env}
       KAFKA_AML_MONITOR_PASSWORD: ${KAFKA_AML_MONITOR_PASSWORD:?set KAFKA_AML_MONITOR_PASSWORD in .env}
+      KAFKA_ITGC_CONTROLS_PASSWORD: ${KAFKA_ITGC_CONTROLS_PASSWORD:?set KAFKA_ITGC_CONTROLS_PASSWORD in .env}
       KAFKA_SYNTHETIC_GENERATOR_PASSWORD: ${KAFKA_SYNTHETIC_GENERATOR_PASSWORD:?set KAFKA_SYNTHETIC_GENERATOR_PASSWORD in .env}
     volumes:
       - service-ca:/etc/kafka/tls:ro
@@ -164,6 +181,48 @@ services:
       - service-ca:/etc/corebank/tls:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8096/actuator/health/readiness"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+
+  # The IT general controls (ADR-0033). Only what Kafka holds can be tested here: ITGC-APP-01 judges the synthetic
+  # transfers, ITGC-APP-02 and ITGC-DAT-01 have nothing to test while nobody decides on a case, and the other six have no
+  # source and give no verdict. No Keycloak address, secret or GitHub token is given, so none can be used by mistake;
+  # the empty secret only stands for "no Keycloak here".
+  itgc-controls:
+    build:
+      context: .
+      target: itgc-controls
+    image: corebank-p4/itgc-controls:local
+    networks: [p4]
+    depends_on:
+      postgres-databases:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      ITGC_DB_URL: jdbc:postgresql://postgres:5432/${ITGC_DB_NAME}
+      ITGC_DB_USERNAME: ${ITGC_DB_USERNAME}
+      ITGC_DB_PASSWORD: ${ITGC_DB_PASSWORD}
+      ITGC_PII_KEYS: ${ITGC_PII_KEYS:?set ITGC_PII_KEYS in .env}
+      ITGC_CONTROLS_CLIENT_SECRET: ""
+      COREBANK_REVISION: ${COREBANK_REVISION:-unknown}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19093
+      KAFKA_TLS_CA: /etc/corebank/tls/ca.crt
+      KAFKA_ITGC_CONTROLS_PASSWORD: ${KAFKA_ITGC_CONTROLS_PASSWORD:?set KAFKA_ITGC_CONTROLS_PASSWORD in .env}
+      TRACING_SAMPLING_PROBABILITY: "0.0"
+      # The audit period of this project alone: P1's (audit-period.yml) begins after the synthetic traffic has ended, so
+      # every synthetic transfer would be from before it. The everyday transfers begin on this day, 30 days of warm-up
+      # before synthetic-traffic.yml's start; the few older ones, of accounts that then fall silent, stand apart.
+      COREBANK_ITGC_AUDITPERIOD_STARTSON: "2026-08-02"
+      COREBANK_ITGC_AUDITPERIOD_RATIONALE: >-
+        The first day of the everyday synthetic transfers. This period holds in the standalone P4 project only.
+      COREBANK_ITGC_CONTROLS_INITIALDELAY: 10s
+    volumes:
+      - service-ca:/etc/corebank/tls:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8097/actuator/health/readiness"]
       interval: 10s
       timeout: 3s
       retries: 30

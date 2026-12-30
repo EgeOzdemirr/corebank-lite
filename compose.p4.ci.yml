@@ -9,5 +9,7 @@ x-maven-seed: &maven-seed
 services:
   aml-monitor:
     build: *maven-seed
+  itgc-controls:
+    build: *maven-seed
   synthetic-generator:
     build: *maven-seed

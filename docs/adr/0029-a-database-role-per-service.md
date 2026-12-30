@@ -89,8 +89,8 @@ changes), at the cost of two passwords per service. It is planned as an optional
   fills every password with `openssl rand -hex 24`, each one different.
 - A new service database is one more entry in `SERVICE_DATABASES` with its two variables, in compose and in kind's
   ConfigMap and Secret (`postgres-databases-env`); `scripts/kind-up.sh` maps each service's own keys.
-- The P4 compose project (`corebank-p4`) creates aml-monitor's role and database the same way, with its own
-  `postgres-databases`.
+- The P4 compose project (`corebank-p4`) creates the roles and databases of aml-monitor and itgc-controls the same way,
+  with its own `postgres-databases`.
 - The end-to-end tests read the services' databases as the administrator (`Databases`), as an operator would; the
   services in the tests use their own roles.
 - ADR-0026's known limit ("a fault in one service's credentials exposes every service's database") is closed; the

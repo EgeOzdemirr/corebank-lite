@@ -265,7 +265,9 @@ Context for AI assistants (and humans) working in this repository.
   `demo-alerts` in its place makes transfers that raise AML alerts (R01, R04, R05) and waits for them; both source
   `scripts/demo-client.sh`. A changed rule parameter or synthetic list may change what `demo-alerts.sh` expects.
   `docker-compose.p4.yml` (project `corebank-p4`) runs P4 without P1, fed by the synthetic generator, whose Kafka user
-  exists only there (`KAFKA_USERS` in kafka-init); `scripts/p4-standalone.sh` runs it and CI checks it. Its images are
+  exists only there (`KAFKA_USERS` in kafka-init); `scripts/p4-standalone.sh` runs it and CI checks it. It holds both P4
+  services, but no Keycloak, gateway or panel (ADR-0028); the script lists what each control must say there, so a new
+  control gets its line in `EXPECTED_CONTROLS`, and a topic it reads joins that project's `TOPICS`. Its images are
   tagged `corebank-p4/*`, never a P1 tag.
 - Ports: account-service HTTP 8080 and gRPC 9090, transfer-service HTTP 8081 and gRPC 9091, audit-service HTTP 8082,
   gateway 8083, open-banking-service HTTP 8084, panel 4200;

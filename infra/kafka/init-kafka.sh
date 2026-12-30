@@ -11,8 +11,8 @@
 # Needs KAFKA_BOOTSTRAP (default kafka:19093), KAFKA_ADMIN_PASSWORD, ca.crt in KAFKA_TLS_DIRECTORY, TOPICS,
 # DEAD_LETTER_TOPICS, PARTITIONS, RETENTION_MS, DEAD_LETTER_RETENTION_MS, and one KAFKA_<SERVICE>_PASSWORD per user.
 # The users are P1's services with the gateway, aml-monitor and itgc-controls, unless KAFKA_USERS lists others as
-# user:PASSWORD_VARIABLE pairs: the standalone P4 project (docker-compose.p4.yml) lists aml-monitor and the synthetic
-# generator, whose user exists nowhere else (ADR-0028).
+# user:PASSWORD_VARIABLE pairs: the standalone P4 project (docker-compose.p4.yml) lists aml-monitor, itgc-controls and the
+# synthetic generator, whose user exists nowhere else (ADR-0028).
 set -euo pipefail
 
 readonly BOOTSTRAP="${KAFKA_BOOTSTRAP:-kafka:19093}"

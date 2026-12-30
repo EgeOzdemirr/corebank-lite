@@ -621,4 +621,5 @@ transfer. No field holds a name, an IBAN or a TCKN; a reviewer's reason is free 
   a control of their own (ITGC-AR-02).
 - `view-users` shows names and e-mail addresses of users. The service reads the user's id, login, state and roles from
   the answer, nothing more, and keeps them only for findings and samples.
-- Without P1 (`corebank-p4`) the service does not run yet; ADR-0028 says how it will report a source that is missing.
+- Without P1 (`corebank-p4`) only ITGC-APP-01 gives a verdict, over synthetic transfers. The others say why they give
+  none, and `scripts/p4-standalone.sh` checks each of the nine (ADR-0028, amendment of 2026-12-31).

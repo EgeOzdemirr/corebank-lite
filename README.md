@@ -679,9 +679,12 @@ the stack above). With the same `.env`:
 scripts/p4-standalone.sh
 ```
 
-It starts Kafka and aml-monitor, publishes one run of the synthetic generator as its own Kafka user, a user P1's
-stack never has, and waits until aml-monitor has read every event. `docker compose -f docker-compose.p4.yml down -v`
-removes it.
+It starts Kafka, aml-monitor and itgc-controls, publishes one run of the synthetic generator as its own Kafka user, a
+user P1's stack never has, and waits until both services have read every event. Then it checks what each of the nine IT
+general controls says without P1: ITGC-APP-01 judges the synthetic transfers; ITGC-APP-02 and ITGC-DAT-01 have nothing
+to test (`NOTHING_TO_TEST`); the other six have no source (`SOURCE_UNAVAILABLE`), which is never a pass. Keycloak, the
+gateway and the panel are left out: they run and are tested in the stack above, and here they would only cost memory and
+time. So there is no login and no page here. `docker compose -f docker-compose.p4.yml down -v` removes it.
 
 ### Controls mapped to COBIT 2019 and BDDK (draft)
 
