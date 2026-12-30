@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 import { describeLoadError } from '../shared/list-page';
 import { BreachTable } from './breach-table';
-import { CONTROL_RUNS_URL, ControlRun, EvidenceLine } from './control';
+import { CONTROL_RUNS_URL, ControlRun, EvidenceLine, NOTHING_TO_TEST } from './control';
 import { ItemTable } from './item-table';
 import { Outcome } from './outcome';
 
@@ -30,7 +30,13 @@ interface EvidenceTable {
       <p><a [routerLink]="['/itgc-controls', found.controlId]">All runs of this control</a></p>
       <dl class="facts">
         <dt>Outcome</dt>
-        <dd><panel-outcome [outcome]="found.outcome" [reason]="found.unavailableReason" /></dd>
+        <dd>
+          <panel-outcome
+            [outcome]="found.outcome"
+            [reason]="found.unavailableReason"
+            [onEmptyPopulation]="found.verdictOnEmptyPopulation"
+          />
+        </dd>
         <dt>Judged by</dt>
         <dd>version {{ found.controlVersion }}, {{ found.basis }}</dd>
         <dt>Audit period</dt>
@@ -51,7 +57,16 @@ interface EvidenceTable {
         <dd>{{ found.id }}</dd>
       </dl>
 
-      @if (found.unavailableTests.length > 0) {
+      @if (found.verdictOnEmptyPopulation) {
+        <p class="reason">
+          This verdict was given on an empty population: nothing was tested, so it proves nothing.
+          The run stays as it was recorded; today such a run gives no verdict.
+        </p>
+      }
+
+      @if (found.unavailableReason === nothingToTest) {
+        <p>The source was read, and held nothing in the audit period to test.</p>
+      } @else if (found.unavailableTests.length > 0) {
         <h2>Tests without an answer</h2>
         <ul>
           @for (test of found.unavailableTests; track test.test) {
@@ -63,7 +78,7 @@ interface EvidenceTable {
       <h2>Findings</h2>
       @if (found.findings.length > 0) {
         <panel-breach-table [breaches]="found.findings" />
-      } @else if (found.outcome === 'EFFECTIVE') {
+      } @else if (found.outcome === 'EFFECTIVE' && !found.verdictOnEmptyPopulation) {
         <p>None.</p>
       } @else {
         <p>None among what could be tested; this is no clean result.</p>
@@ -102,6 +117,7 @@ export class RunPage {
   /** The route's parameter, bound by the router. */
   readonly runId = input.required<string>();
   protected readonly loadError = describeLoadError;
+  protected readonly nothingToTest = NOTHING_TO_TEST;
   protected readonly run = httpResource<ControlRun>(
     () => `${CONTROL_RUNS_URL}/${encodeURIComponent(this.runId())}`,
   );

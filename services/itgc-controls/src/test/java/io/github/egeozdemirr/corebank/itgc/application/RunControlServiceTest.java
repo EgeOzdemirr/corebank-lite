@@ -15,6 +15,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.Finding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Population;
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
+import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableTest;
 import io.github.egeozdemirr.corebank.itgc.support.TestRuns;
 import java.time.Clock;
 import java.time.Instant;
@@ -83,6 +84,35 @@ class RunControlServiceTest {
             assertThat(concluded.beforePeriod()).isEqualTo(
                     new BeforePeriod(1, List.of(TestRuns.conflict(1)), List.of()));
         });
+    }
+
+    /** An empty period proves nothing: no verdict, and what came before it stays on record. */
+    @Test
+    void aPeriodWithNothingToTest_givesNoVerdict() {
+        Population population = new Population(List.of(TestRuns.account(1)),
+                Map.of(TestRuns.account(1).subject(), TestRuns.PERIOD.startsAt().minusSeconds(1)));
+
+        ControlRun run = service.run(control(() -> new Examination(population, List.of(TestRuns.conflict(1)))));
+
+        assertThat(run.outcome()).isEqualTo(ControlOutcome.SOURCE_UNAVAILABLE);
+        assertThat(run.result().unavailableReason()).hasValue(UnavailableReason.NOTHING_TO_TEST);
+        assertThat(run.result()).isInstanceOfSatisfying(ControlResult.Concluded.class, concluded ->
+                assertThat(concluded.beforePeriod().findings()).containsExactly(TestRuns.conflict(1)));
+        assertThat(records.announced).containsExactly(run);
+    }
+
+    /** A run that never happened is a finding about no item; and a test without an answer says why itself. */
+    @Test
+    void findingsAndUnansweredTests_standWithoutAPopulation() {
+        Population empty = new Population(List.of());
+        UnavailableTest unanswered = new UnavailableTest(TestRuns.UNUSED, UnavailableReason.NO_ANSWER);
+
+        ControlRun found = service.run(control(() -> new Examination(empty, List.of(TestRuns.conflict(1)))));
+        ControlRun noAnswer = service.run(control(() ->
+                new Examination(empty, List.of(), List.of(unanswered), List.of())));
+
+        assertThat(found.outcome()).isEqualTo(ControlOutcome.NOT_EFFECTIVE);
+        assertThat(noAnswer.result().unavailableReason()).hasValue(UnavailableReason.NO_ANSWER);
     }
 
     /** No answer is on record as no answer, and never as a control without findings. */

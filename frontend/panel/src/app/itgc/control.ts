@@ -24,10 +24,16 @@ export interface Continuity {
   readonly observedFrom: string;
   readonly runs: number;
   readonly runsWithoutVerdict: number;
+  /** Among those without a verdict. */
+  readonly runsWithNothingToTest: number;
+  readonly verdictsOnEmptyPopulation: number;
   readonly missedRuns: number;
   readonly longestPause: Pause;
   readonly longestWithoutVerdict: Pause;
 }
+
+/** The reason of a run whose source was read and held nothing to test. */
+export const NOTHING_TO_TEST = 'NOTHING_TO_TEST';
 
 export type ControlOutcome = 'EFFECTIVE' | 'NOT_EFFECTIVE' | 'SOURCE_UNAVAILABLE';
 
@@ -45,6 +51,8 @@ export interface ControlRunSummary {
   readonly period: AuditPeriod | null;
   readonly outcome: ControlOutcome;
   readonly unavailableReason: string | null;
+  /** EFFECTIVE although nothing was tested, from before that was no verdict. */
+  readonly verdictOnEmptyPopulation: boolean;
   readonly populationSize: number;
   readonly findingCount: number;
   readonly acceptedFindingCount: number;
@@ -96,6 +104,7 @@ export interface ControlRun {
   readonly period: AuditPeriod | null;
   readonly outcome: ControlOutcome;
   readonly unavailableReason: string | null;
+  readonly verdictOnEmptyPopulation: boolean;
   readonly population: { readonly size: number; readonly sha256: string } | null;
   readonly sample: { readonly seed: string; readonly items: readonly ExaminedItem[] } | null;
   readonly findings: readonly FoundBreach[];

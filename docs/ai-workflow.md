@@ -1938,3 +1938,8 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   writing them. Kafka confirms a change before it shows it to a reader, usually milliseconds later. Every run had passed,
   the pull request's too. **Caught by** the build on `main`, one merge later. On a broker with less than half a CPU the
   old test failed 6 times in 40; the corrected one, which waits until the broker shows what was written, never did.
+- **A clean verdict on nothing (P4, 2026-12-31).** The AI's framework for the controls called a run `EFFECTIVE` whenever it
+  had no finding, also when there had been nothing to test, although "never a clean one" was written for every source that
+  cannot be read. **Found by** the AI asking, for each control, what it would say in a stack without P1: three of nine
+  would have passed over an empty population. No test had asked, and one end-to-end test accepted it. Such a run gives no
+  verdict now, and the test fails on a clean verdict on nothing.

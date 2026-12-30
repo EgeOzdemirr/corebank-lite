@@ -7,6 +7,7 @@ import io.github.egeozdemirr.corebank.itgc.application.ControlRunSummary;
 import io.github.egeozdemirr.corebank.itgc.application.PeriodEvidence;
 import io.github.egeozdemirr.corebank.itgc.application.TrackedFinding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.AuditPeriod;
+import io.github.egeozdemirr.corebank.itgc.domain.control.Conclusion;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Continuity;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlDefinition;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.Concluded;
@@ -40,9 +41,11 @@ final class PeriodTables {
 
     private static PackFile controls(ControlOverview overview) {
         CsvTable table = new CsvTable(CONTROL_ID, "title", "control_version", "judged_by",
-                "expected_interval_seconds", "observed_from", "runs", "runs_without_verdict", "missed_runs",
+                "expected_interval_seconds", "observed_from", "runs", "runs_without_verdict",
+                "runs_with_nothing_to_test", "verdicts_on_empty_population", "missed_runs",
                 "longest_pause_seconds", "longest_pause_from", "longest_pause_to",
-                "longest_without_verdict_seconds", "latest_run_id", "latest_outcome");
+                "longest_without_verdict_seconds", "latest_run_id", "latest_outcome",
+                "latest_unavailable_reason", "latest_verdict_on_empty_population");
         for (ControlOverview.Line line : overview.controls()) {
             ControlDefinition control = line.control().definition();
             table.row(control.id(), line.control().title(), control.version(), control.basis(),
@@ -50,6 +53,8 @@ final class PeriodTables {
                     orNothing(line.continuity().map(Continuity::observedFrom)),
                     orNothing(line.continuity().map(Continuity::runs)),
                     orNothing(line.continuity().map(Continuity::runsWithoutVerdict)),
+                    orNothing(line.continuity().map(Continuity::runsWithNothingToTest)),
+                    orNothing(line.continuity().map(Continuity::verdictsOnNothing)),
                     orNothing(line.continuity().map(Continuity::missedRuns)),
                     orNothing(line.continuity().map(continuity -> continuity.longestPause().length().toSeconds())),
                     orNothing(line.continuity().map(continuity -> continuity.longestPause().from())),
@@ -57,7 +62,9 @@ final class PeriodTables {
                     orNothing(line.continuity().map(continuity ->
                             continuity.longestWithoutVerdict().length().toSeconds())),
                     orNothing(line.latestRun().map(ControlRunSummary::id)),
-                    orNothing(line.latestRun().map(ControlRunSummary::outcome)));
+                    orNothing(line.latestRun().map(ControlRunSummary::outcome)),
+                    orNothing(line.latestRun().map(ControlRunSummary::unavailableReason)),
+                    orNothing(line.latestRun().map(PeriodTables::isVerdictOnNothing)));
         }
         return table.as("controls.csv");
     }
@@ -65,12 +72,13 @@ final class PeriodTables {
     private static PackFile runs(List<ControlRunSummary> runs) {
         CsvTable table = new CsvTable("run_id", CONTROL_ID, "control_version", "judged_by",
                 "audit_period_version", "started_at", "finished_at", "outcome", "unavailable_reason",
-                "population", "findings", "accepted_findings", "population_before_period",
-                "findings_before_period", "accepted_findings_before_period");
+                "verdict_on_empty_population", "population", "findings", "accepted_findings",
+                "population_before_period", "findings_before_period", "accepted_findings_before_period");
         for (ControlRunSummary run : runs) {
             table.row(run.id(), run.control().id(), run.control().version(), run.control().basis(),
                     orNothing(Optional.ofNullable(run.period()).map(AuditPeriod::version)), run.startedAt(),
                     run.finishedAt(), run.outcome(), Objects.requireNonNullElse(run.unavailableReason(), NOTHING),
+                    isVerdictOnNothing(run),
                     run.counts().population(), run.counts().findings(), run.counts().acceptedFindings(),
                     run.beforePeriod().population(), run.beforePeriod().findings(),
                     run.beforePeriod().acceptedFindings());
@@ -122,6 +130,10 @@ final class PeriodTables {
             }
         }
         return table.as("access-decisions.csv");
+    }
+
+    private static boolean isVerdictOnNothing(ControlRunSummary run) {
+        return run.conclusion() == Conclusion.VERDICT_ON_NOTHING;
     }
 
     private static Object orNothing(Optional<?> value) {

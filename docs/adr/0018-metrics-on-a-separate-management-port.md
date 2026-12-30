@@ -245,7 +245,7 @@ ended, what was decided and opened. These metrics are new:
 | `aml_cases_awaiting_approval{waiting}` | Proposed closures that wait for a supervisor, `within_limit` or `over_limit` (the alarm's limit, one day) |
 | `aml_personal_data_revealed_total{data,reason}` | Openings of notes, parties and evidence keys, counted once their transaction has committed |
 | `aml_party_name_refusals_total` | Notes refused because they name a party |
-| `corebank_itgc_latest_outcome{control,outcome}` | 1 for the outcome of the control's latest run, 0 for the other two |
+| `corebank_itgc_latest_outcome{control,outcome}` | 1 for the outcome of the control's latest run, 0 for the others; `NOTHING_TO_TEST` is one of its own (2026-12-31, ADR-0033) |
 | `corebank_itgc_latest_run_timestamp_seconds{control}` | When that run ended |
 | `corebank_itgc_accepted_findings{control}` | Findings of the audit period whose risk is accepted, beside the open ones |
 | `corebank_itgc_audit_trail_outcome{part,outcome}` | What ITGC-OPS-02 last said about the `chain` and about the `index` |
@@ -253,7 +253,7 @@ ended, what was decided and opened. These metrics are new:
 - **Nothing happened is zero, not nothing.** Every counter registers its known label values at the start, and every gauge
   has a series for each control and outcome. An empty answer to a query then always means that the query or a label is
   wrong. The gateway's `corebank_gateway_refused_requests_total` had only its 401 series at the start and has its 403
-  ones now, too. A control that never ran has all three outcomes at 0 and a time that is not a number.
+  ones now, too. A control that never ran has every outcome at 0 and a time that is not a number.
 - **By whom is not in a metric.** Metrics have no access control of their own and are kept without a reason to look at
   them; who opened or wrote what is in the audit trail.
 - **The controls' numbers come from the database** (job `itgc-latest-runs`, every minute), so a restart does not forget

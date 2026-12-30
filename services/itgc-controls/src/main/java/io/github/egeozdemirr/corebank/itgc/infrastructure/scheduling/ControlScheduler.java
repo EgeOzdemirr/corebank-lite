@@ -80,7 +80,8 @@ class ControlScheduler implements SchedulingConfigurer {
     }
 
     /**
-     * A test without an answer fails the job, so somebody is called, unless nobody can do anything about it.
+     * A test without an answer fails the job, so somebody is called, unless nobody can do anything about it. A control
+     * with nothing to test did its work: no alarm.
      */
     private static RunOutcome outcomeOf(Concluded concluded) {
         return concluded.unavailableTests().stream()

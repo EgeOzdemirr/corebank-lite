@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.itgc.api;
 
 import io.github.egeozdemirr.corebank.itgc.domain.control.BeforePeriod;
+import io.github.egeozdemirr.corebank.itgc.domain.control.Conclusion;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.Concluded;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.SourceUnavailable;
@@ -20,10 +21,12 @@ import java.util.UUID;
  * A run with its findings, its sample and what its report shows in full. The population's digest and the sample's seed
  * let an auditor prove the population and draw the sample again; population and sample are {@code null} when the source
  * could not be read at all, which {@code unavailableReason} explains. The outcome, the population, the sample and the
- * findings are the audit period's; what happened before it stands apart.
+ * findings are the audit period's; what happened before it stands apart. {@code verdictOnEmptyPopulation} marks a run
+ * that said EFFECTIVE although it had tested nothing, from before that was no verdict.
  */
 record ControlRunResponse(UUID id, String controlId, int controlVersion, String basis, JudgedPeriod period,
                           ControlOutcome outcome, UnavailableReason unavailableReason,
+                          boolean verdictOnEmptyPopulation,
                           TestedPopulation population, DrawnSample sample,
                           int findingCount, int acceptedFindingCount, List<FoundBreach> findings,
                           EarlierItems beforePeriod, List<TestWithoutAnswer> unavailableTests, List<Line> evidence,
@@ -42,7 +45,8 @@ record ControlRunResponse(UUID id, String controlId, int controlVersion, String 
                                                Breaches breaches, List<Line> evidence) {
         return new ControlRunResponse(run.id(), run.control().id().value(), run.control().version(),
                 run.control().basis(), JudgedPeriod.from(run.period().orElse(null)), run.outcome(),
-                run.result().unavailableReason().orElse(null), population,
+                run.result().unavailableReason().orElse(null), run.conclusion() == Conclusion.VERDICT_ON_NOTHING,
+                population,
                 sample, breaches.findings().size(), breaches.acceptedFindingCount(), breaches.findings(),
                 breaches.beforePeriod(), breaches.unavailableTests(), evidence, run.startedAt(),
                 run.finishedAt());

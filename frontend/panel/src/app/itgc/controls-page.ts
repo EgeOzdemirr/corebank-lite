@@ -24,7 +24,7 @@ import { Outcome } from './outcome';
       <p>
         Runs are counted from the period's start, or from a control's first run if that came later.
         A missed run was due and did not start; a run without a verdict could not read its source or
-        answer one of its tests.
+        answer one of its tests, or had nothing to test.
       </p>
       <div class="table-scroll">
         <table>
@@ -54,7 +54,10 @@ import { Outcome } from './outcome';
                 @if (control.latestRun; as run) {
                   <td>
                     <a [routerLink]="['/itgc-runs', run.id]"
-                      ><panel-outcome [outcome]="run.outcome" [reason]="run.unavailableReason"
+                      ><panel-outcome
+                        [outcome]="run.outcome"
+                        [reason]="run.unavailableReason"
+                        [onEmptyPopulation]="run.verdictOnEmptyPopulation"
                     /></a>
                     <div>{{ run.finishedAt | date: 'yyyy-MM-dd HH:mm' }}</div>
                   </td>
@@ -72,8 +75,20 @@ import { Outcome } from './outcome';
                 @if (control.continuity; as continuity) {
                   <td>{{ continuity.observedFrom | date: 'yyyy-MM-dd HH:mm' }}</td>
                   <td class="amount">{{ control.expectedIntervalSeconds | duration }}</td>
-                  <td class="amount">{{ continuity.runs }}</td>
-                  <td class="amount">{{ continuity.runsWithoutVerdict }}</td>
+                  <td class="amount">
+                    {{ continuity.runs }}
+                    @if (continuity.verdictsOnEmptyPopulation > 0) {
+                      <div class="reason">
+                        {{ continuity.verdictsOnEmptyPopulation }} EFFECTIVE on an empty population
+                      </div>
+                    }
+                  </td>
+                  <td class="amount">
+                    {{ continuity.runsWithoutVerdict }}
+                    @if (continuity.runsWithNothingToTest > 0) {
+                      <div>{{ continuity.runsWithNothingToTest }} with nothing to test</div>
+                    }
+                  </td>
                   <td class="amount" [class.reason]="continuity.missedRuns > 0">
                     {{ continuity.missedRuns }}
                   </td>

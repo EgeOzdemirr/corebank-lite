@@ -28,7 +28,9 @@ public enum UnavailableReason {
     /** The events are from before their publisher said what the test needs. Only a later audit period cures it. */
     NOT_PUBLISHED_YET,
     /** The source shows it only to those who may also change it, which a control may not. */
-    NEEDS_WRITE_ACCESS;
+    NEEDS_WRITE_ACCESS,
+    /** The source was read whole and held nothing in the audit period to test: no breach, and no proof of anything. */
+    NOTHING_TO_TEST;
 
     /** The reason the event gives. */
     public UnavailableReason announcedAs() {
@@ -36,16 +38,17 @@ public enum UnavailableReason {
             case TOKEN_EXPIRED, TOKEN_NOT_COUNTED -> ACCESS_REFUSED;
             case NEEDS_WRITE_ACCESS -> OWN_RIGHTS_NOT_VISIBLE;
             case EVENTS_NOT_READ -> NO_ANSWER;
-            case NOT_PUBLISHED_YET -> NOT_RECORDED;
+            case NOT_PUBLISHED_YET, NOTHING_TO_TEST -> NOT_RECORDED;
             default -> this;
         };
     }
 
     /**
-     * Whether somebody can do something about it. An alarm for what only time cures, or for what must stay as it is,
-     * would ring for good; the runs say so anyway.
+     * Whether somebody can do something about it. An alarm for what only time cures, for what must stay as it is, or
+     * for a source with nothing in it would ring for good; the runs say so anyway.
      */
     public boolean callsForAction() {
-        return this != OBSERVED_TOO_SHORT && this != NEEDS_WRITE_ACCESS && this != NOT_PUBLISHED_YET;
+        return this != OBSERVED_TOO_SHORT && this != NEEDS_WRITE_ACCESS && this != NOT_PUBLISHED_YET
+                && this != NOTHING_TO_TEST;
     }
 }

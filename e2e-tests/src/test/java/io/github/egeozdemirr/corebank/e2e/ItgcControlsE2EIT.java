@@ -378,12 +378,19 @@ class ItgcControlsE2EIT {
         });
     }
 
-    /** The controls over events have read everything their topics hold; whatever they found, they saw it all. */
+    /**
+     * The controls over events have read everything their topics hold: they give a verdict on what they tested, or say
+     * that there was nothing to test. Never a clean verdict on nothing.
+     */
     @ParameterizedTest
     @ValueSource(strings = {"ITGC-APP-01", "ITGC-APP-02", "ITGC-DAT-01"})
-    void theControlsOverEvents_giveAVerdict(String controlId) {
+    void theControlsOverEvents_judgeWhatTheyTested(String controlId) {
         await().atMost(CONTROL_RAN).untilAsserted(() ->
-                assertThat(outcomes(controlId)).containsAnyOf("EFFECTIVE", "NOT_EFFECTIVE"));
+                assertThat(runs(controlId)).anySatisfy(run -> assertThat(isVerdict(run) || hadNothingToTest(run))
+                        .as(run.toString()).isTrue()));
+
+        assertThat(runs(controlId)).noneSatisfy(run ->
+                assertThat(run.path("verdictOnEmptyPopulation").asBoolean()).isTrue());
     }
 
     /** ITGC-OPS-02: a record changed behind audit-service's back is a finding until the chain holds again. */
@@ -433,8 +440,19 @@ class ItgcControlsE2EIT {
     }
 
     private static List<String> outcomes(String controlId) {
-        return CLIENT.controlRunsAs(REVIEWER, controlId).body().path("runs").valueStream()
-                .map(run -> run.path("outcome").asString()).toList();
+        return runs(controlId).stream().map(run -> run.path("outcome").asString()).toList();
+    }
+
+    private static List<JsonNode> runs(String controlId) {
+        return CLIENT.controlRunsAs(REVIEWER, controlId).body().path("runs").valueStream().toList();
+    }
+
+    private static boolean isVerdict(JsonNode run) {
+        return !"SOURCE_UNAVAILABLE".equals(run.path("outcome").asString());
+    }
+
+    private static boolean hadNothingToTest(JsonNode run) {
+        return "NOTHING_TO_TEST".equals(run.path("unavailableReason").asString());
     }
 
     private static JsonNode latestRun(String controlId, String outcome) {

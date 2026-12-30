@@ -33,6 +33,24 @@ class ControlRunTest {
         assertThat(found.result().unavailableReason()).isEmpty();
     }
 
+    /** The record is not rewritten: a run that called nothing EFFECTIVE stays so, and says what that is worth. */
+    @Test
+    void whatAnOutcomeIsWorth_isSaidApart() {
+        assertThat(TestRuns.concluded(TestRuns.SOD, TestRuns.FINISHED_AT).conclusion()).isEqualTo(Conclusion.VERDICT);
+        assertThat(TestRuns.withoutSource(TestRuns.SOD, TestRuns.FINISHED_AT).conclusion())
+                .isEqualTo(Conclusion.NO_ANSWER);
+        assertThat(TestRuns.nothingToTest(TestRuns.SOD, TestRuns.FINISHED_AT)).satisfies(run -> {
+            assertThat(run.outcome()).isEqualTo(ControlOutcome.SOURCE_UNAVAILABLE);
+            assertThat(run.conclusion()).isEqualTo(Conclusion.NOTHING_TO_TEST);
+        });
+        assertThat(TestRuns.effectiveOnNothing(TestRuns.SOD, TestRuns.FINISHED_AT)).satisfies(run -> {
+            assertThat(run.outcome()).isEqualTo(ControlOutcome.EFFECTIVE);
+            assertThat(run.conclusion()).isEqualTo(Conclusion.VERDICT_ON_NOTHING);
+        });
+        assertThat(Conclusion.of(ControlOutcome.NOT_EFFECTIVE, null, 0)).as("a finding stands without a population")
+                .isEqualTo(Conclusion.VERDICT);
+    }
+
     /** An acceptance hides nothing: with nothing but accepted findings the control is still not effective. */
     @Test
     void anAcceptedFinding_isStillAFinding() {

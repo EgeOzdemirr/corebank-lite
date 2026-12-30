@@ -149,6 +149,19 @@ A control says what it is and tests its source; everything else is the same for 
 - **A test without an answer is not clean either.** One source can answer some of a control's tests and not another.
   Then the others' findings stand, the run names the test and the reason, and without any finding the outcome is
   `SOURCE_UNAVAILABLE`, never `EFFECTIVE`. What the test found before stays `OPEN` until a run can run it again.
+- **Nothing to test is no verdict** (2026-12-31, asked for by the owner). A source can be read whole and hold nothing in
+  the audit period: no case yet, or transfers only from before it. Until then such a run was `EFFECTIVE`, which claims
+  that something was seen to work. Now it is `SOURCE_UNAVAILABLE` with the reason `NOTHING_TO_TEST`, on the test
+  `WHOLE_POPULATION`. A finding still stands without a population: a reconciliation that never ran is one.
+  - **Shown apart from a source nobody could read:** as `NOTHING_TO_TEST` in the panel and on the dashboard (a series of its
+    own), by its reason in `runs.csv` and `controls.csv`, and in words in the pack's report. The event keeps its closed
+    list of reasons (`NOT_RECORDED`) and names `NOTHING_TO_TEST` among its unavailable tests.
+  - **No alarm.** Nobody can do anything about it, so the job counts as succeeded. `corebank-nothing-to-test.test.yml`
+    loads every alarm rule and holds that none of them rings, for two and a half days.
+  - **The runs from before stay as they were recorded.** The table is append-only, and a record that is corrected later is
+    worth less than one that is wrong and says so. A run that is `EFFECTIVE` over an empty population is marked wherever it
+    is shown (`verdictOnEmptyPopulation`, `verdict_on_empty_population`), and each control's report counts them. Packs
+    made before the change stay as they are, too; a new pack of the period marks the same runs.
 - **A run names what it judged by:** the control, the version of its test and that of its data, such as `sod-matrix v2`.
 - **Runs, findings and samples are append-only**, by trigger. A finding's state is derived from the runs: `OPEN` if the
   latest run that had an answer to its test has it, `RESOLVED` if a later one no longer does. A run without its source
@@ -164,7 +177,7 @@ A control says what it is and tests its source; everything else is the same for 
   accepted, counted from the database every five minutes. It does not follow the latest outcome, which stays
   `NOT_EFFECTIVE` while a risk is accepted and is never `EFFECTIVE` for ITGC-CM-01; that alarm would ring for good. An
   acceptance that ends brings it back without a new run. A test nobody can answer (`NEEDS_WRITE_ACCESS`,
-  `OBSERVED_TOO_SHORT`, `NOT_PUBLISHED_YET`) raises none, as before.
+  `OBSERVED_TOO_SHORT`, `NOT_PUBLISHED_YET`) raises none, as before, and neither does `NOTHING_TO_TEST`.
 
 The reviewer and auditors read runs under `/api/v1/itgc/control-runs` and findings under `/api/v1/itgc/findings`. Nobody
 starts a run, changes one or dismisses a finding there.
@@ -179,8 +192,8 @@ between two verdicts, and nothing in a clean run shows that the ten before it ar
 - **the missed runs:** a pause of `n` whole intervals between two runs, or since the last one, holds `n - 1` runs that
   were due and did not start. A late run is not a missed one;
 - **the longest pause** without a run, with its start and end;
-- **the runs without a verdict**, and the longest time without one. A control that runs every six hours and never reads
-  its source is regular and still says nothing.
+- **the runs without a verdict**, how many of them had nothing to test, and the longest time without one. A control that
+  runs every six hours and never reads its source is regular and still says nothing.
 
 Counting starts with the audit period, or with a control's first run if that came later, and the report says which.
 The time before a control's first run is no pause: there was no control, and hiding that in a number of missed runs, or

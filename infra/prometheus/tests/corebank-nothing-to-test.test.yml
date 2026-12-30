@@ -1,0 +1,64 @@
+# promtool test rules infra/prometheus/tests/*.yml (CI job "Monitoring rules"). A control whose source held nothing to
+# test gives no verdict (NOTHING_TO_TEST, ADR-0033), and nobody can do anything about it: its job succeeded, and no rule
+# at all may ring for it. Every rule is loaded here, so that one added later is held to the same.
+# ControlSchedulerIT holds the service to these series.
+rule_files:
+  - ../rules/*.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a control with nothing to test for two and a half days raises no alarm of any kind
+    interval: 1m
+    input_series:
+      # Six hours between two runs, each a success; a source nobody could read would be a failure instead.
+      - series: 'corebank_jobs_last_success_seconds{service="itgc-controls", instance="a", task="itgc-app-02"}'
+        values: "0x59 3600x359 25200x359 46800x359 68400x359 90000x359 111600x359 133200x359 154800x359 176400x359 198000x359"
+      - series: 'corebank_jobs_last_failure_seconds{service="itgc-controls", instance="a", task="itgc-app-02"}'
+        values: "0x3660"
+      - series: 'corebank_jobs_monitored_since_seconds{service="itgc-controls", instance="a", task="itgc-app-02"}'
+        values: "0x3660"
+      - series: 'corebank_jobs_stale_after_seconds{service="itgc-controls", instance="a", task="itgc-app-02"}'
+        values: "46800x3660"
+      - series: 'corebank_itgc_latest_outcome{service="itgc-controls", instance="a", control="ITGC-APP-02", outcome="NOTHING_TO_TEST"}'
+        values: "0x59 1x3599"
+      - series: 'corebank_itgc_latest_outcome{service="itgc-controls", instance="a", control="ITGC-APP-02", outcome="SOURCE_UNAVAILABLE"}'
+        values: "0x3660"
+      - series: 'corebank_itgc_latest_outcome{service="itgc-controls", instance="a", control="ITGC-APP-02", outcome="EFFECTIVE"}'
+        values: "0x3660"
+      - series: 'corebank_itgc_latest_outcome{service="itgc-controls", instance="a", control="ITGC-APP-02", outcome="NOT_EFFECTIVE"}'
+        values: "0x3660"
+      - series: 'corebank_itgc_open_findings{service="itgc-controls", instance="a", control="ITGC-APP-02"}'
+        values: "0x3660"
+    promql_expr_test:
+      # ALERTS has every pending and firing alert, whatever its name.
+      - expr: count(ALERTS) or vector(0)
+        eval_time: 2h
+        exp_samples: [{labels: "{}", value: 0}]
+      - expr: count(ALERTS) or vector(0)
+        eval_time: 14h
+        exp_samples: [{labels: "{}", value: 0}]
+      - expr: count(ALERTS) or vector(0)
+        eval_time: 59h
+        exp_samples: [{labels: "{}", value: 0}]
+
+  # The same query sees an alarm if there is one: a source that stays away.
+  - name: a source nobody can read does ring
+    interval: 1m
+    input_series:
+      - series: 'corebank_jobs_last_success_seconds{service="itgc-controls", instance="a", task="itgc-app-02"}'
+        values: "0x1260"
+      - series: 'corebank_jobs_last_failure_seconds{service="itgc-controls", instance="a", task="itgc-app-02"}'
+        values: "0x59 3600x359 25200x359 46800x479"
+      - series: 'corebank_jobs_monitored_since_seconds{service="itgc-controls", instance="a", task="itgc-app-02"}'
+        values: "0x1260"
+      - series: 'corebank_jobs_stale_after_seconds{service="itgc-controls", instance="a", task="itgc-app-02"}'
+        values: "46800x1260"
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 14h
+        exp_samples:
+          - labels: '{alertname="CorebankJobFailing"}'
+            value: 1
+          - labels: '{alertname="CorebankJobStale"}'
+            value: 1

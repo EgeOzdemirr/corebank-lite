@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.egeozdemirr.corebank.evidence.Sha256;
 import io.github.egeozdemirr.corebank.itgc.application.PeriodEvidence;
+import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
 import io.github.egeozdemirr.corebank.itgc.domain.pack.EvidencePack;
 import io.github.egeozdemirr.corebank.itgc.support.PackFiles;
 import io.github.egeozdemirr.corebank.itgc.support.TestPeriods;
@@ -53,8 +54,9 @@ class ZipEvidencePackFormatTest {
     void theTables_sayHowRegularlyEachControlRan_andHowLongAFindingStayedOpen() {
         List<String> controls = PackFiles.text(files, "controls.csv").lines().toList();
         assertThat(controls).hasSize(3);
-        assertThat(controls.get(1)).startsWith("ITGC-SOD-01,").contains(",21600,", ",5,1,3,86400,", "NOT_EFFECTIVE");
-        assertThat(controls.get(2)).startsWith("ITGC-ZZ-01,").endsWith(",21600" + ",".repeat(10));
+        assertThat(controls.get(1)).startsWith("ITGC-SOD-01,").contains(",21600,", ",5,2,1,1,3,86400,")
+                .endsWith(",NOT_EFFECTIVE,,false");
+        assertThat(controls.get(2)).startsWith("ITGC-ZZ-01,").endsWith(",21600" + ",".repeat(14));
 
         assertThat(PackFiles.text(files, "findings.csv").lines().skip(1)).satisfiesExactly(
                 open -> assertThat(open).startsWith("1,ITGC-SOD-01,").contains(",OPEN,").endsWith(",,"),
@@ -71,6 +73,28 @@ class ZipEvidencePackFormatTest {
         assertThat(report()).contains("ITGC-SOD-01: Roles are held apart", "3 missed", "PT24H", "PT6H",
                 "the control has never run", "1 open, 0 accepted, 1 resolved", "1 of 6 accounts decided",
                 TestRuns.PERIOD.rationale());
+    }
+
+    /** Nothing to test, no source and an old clean verdict about nothing are three things to an auditor. */
+    @Test
+    void whatTestedNothing_isMarkedInTheTablesAndTheReport() throws IOException {
+        ControlRun old = TestRuns.effectiveOnNothing(TestRuns.SOD, TestRuns.FINISHED_AT);
+        ControlRun now = TestRuns.nothingToTest(TestRuns.SOD, TestRuns.FINISHED_AT);
+        ControlRun noSource = TestRuns.withoutSource(TestRuns.SOD, TestRuns.FINISHED_AT);
+        Map<String, byte[]> packed = PackFiles.of(new ZipEvidencePackFormat(jsonMapper, "a-revision")
+                .pack(TestPeriods.evidenceOf(old, now, noSource), TestPeriods.KEY));
+
+        assertThat(PackFiles.text(packed, "runs.csv").lines().skip(1)).satisfiesExactly(
+                run -> assertThat(run).contains(",EFFECTIVE,,true,0,"),
+                run -> assertThat(run).contains(",SOURCE_UNAVAILABLE,NOTHING_TO_TEST,false,0,"),
+                run -> assertThat(run).contains(",SOURCE_UNAVAILABLE,NO_ANSWER,false,0,"));
+        assertThat(PackFiles.text(packed, "controls.csv").lines().skip(1)).satisfiesExactly(
+                control -> assertThat(control).endsWith(",EFFECTIVE,,true"),
+                control -> assertThat(control).endsWith(",SOURCE_UNAVAILABLE,NOTHING_TO_TEST,false"),
+                control -> assertThat(control).endsWith(",SOURCE_UNAVAILABLE,NO_ANSWER,false"));
+        assertThat(report(packed)).contains("EFFECTIVE (verdict given on an empty population)",
+                "SOURCE_UNAVAILABLE (no verdict: the source was read and held nothing to test)",
+                "SOURCE_UNAVAILABLE (no verdict: NO_ANSWER)");
     }
 
     /** A login can be a subject's id or stand in a finding's matter, so no readable file holds either. */
@@ -101,7 +125,11 @@ class ZipEvidencePackFormatTest {
     }
 
     private String report() throws IOException {
-        try (PDDocument document = Loader.loadPDF(files.get(REPORT))) {
+        return report(files);
+    }
+
+    private static String report(Map<String, byte[]> pack) throws IOException {
+        try (PDDocument document = Loader.loadPDF(pack.get(REPORT))) {
             return new PDFTextStripper().getText(document).replaceAll("\\s+", " ");
         }
     }

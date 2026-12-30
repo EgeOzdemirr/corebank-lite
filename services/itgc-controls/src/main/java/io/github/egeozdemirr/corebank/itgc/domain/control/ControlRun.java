@@ -26,4 +26,8 @@ public record ControlRun(UUID id, ControlDefinition control, Optional<AuditPerio
     public ControlOutcome outcome() {
         return result.outcome();
     }
+
+    public Conclusion conclusion() {
+        return Conclusion.of(outcome(), result.unavailableReason().orElse(null), result.testedItems());
+    }
 }

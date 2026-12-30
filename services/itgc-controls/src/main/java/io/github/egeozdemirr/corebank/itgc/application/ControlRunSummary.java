@@ -1,6 +1,7 @@
 package io.github.egeozdemirr.corebank.itgc.application;
 
 import io.github.egeozdemirr.corebank.itgc.domain.control.AuditPeriod;
+import io.github.egeozdemirr.corebank.itgc.domain.control.Conclusion;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlDefinition;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
 import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
@@ -18,4 +19,8 @@ import java.util.UUID;
 public record ControlRunSummary(UUID id, ControlDefinition control, AuditPeriod period, ControlOutcome outcome,
                                 UnavailableReason unavailableReason, RunCounts counts, RunCounts beforePeriod,
                                 Instant startedAt, Instant finishedAt) {
+
+    public Conclusion conclusion() {
+        return Conclusion.of(outcome, unavailableReason, counts.population());
+    }
 }

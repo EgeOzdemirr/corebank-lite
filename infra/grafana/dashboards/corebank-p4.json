@@ -826,7 +826,7 @@
       "id": 12,
       "type": "table",
       "title": "Controls",
-      "description": "Each control's latest run, and the findings of the audit period: open ones fire CorebankItgcControlNotEffective, accepted ones have an accepted risk with an end date. A control stays NOT_EFFECTIVE while a risk is accepted. SOURCE_UNAVAILABLE means it could not be tested, never that it is clean (ADR-0033).",
+      "description": "Each control's latest run, and the findings of the audit period: open ones fire CorebankItgcControlNotEffective, accepted ones have an accepted risk with an end date. A control stays NOT_EFFECTIVE while a risk is accepted. SOURCE_UNAVAILABLE means it could not be tested, NOTHING_TO_TEST that its source was read and held nothing in the period; neither says that it is clean (ADR-0033).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -844,7 +844,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (control) (corebank_itgc_latest_outcome{job=\"corebank-services\", outcome=\"EFFECTIVE\"}) + 2 * max by (control) (corebank_itgc_latest_outcome{job=\"corebank-services\", outcome=\"NOT_EFFECTIVE\"}) + 3 * max by (control) (corebank_itgc_latest_outcome{job=\"corebank-services\", outcome=\"SOURCE_UNAVAILABLE\"})",
+          "expr": "max by (control) (corebank_itgc_latest_outcome{job=\"corebank-services\", outcome=\"EFFECTIVE\"}) + 2 * max by (control) (corebank_itgc_latest_outcome{job=\"corebank-services\", outcome=\"NOT_EFFECTIVE\"}) + 3 * max by (control) (corebank_itgc_latest_outcome{job=\"corebank-services\", outcome=\"SOURCE_UNAVAILABLE\"}) + 4 * max by (control) (corebank_itgc_latest_outcome{job=\"corebank-services\", outcome=\"NOTHING_TO_TEST\"})",
           "instant": true,
           "range": false,
           "format": "table"
@@ -956,6 +956,11 @@
                         "text": "SOURCE_UNAVAILABLE",
                         "color": "orange",
                         "index": 3
+                      },
+                      "4": {
+                        "text": "NOTHING_TO_TEST",
+                        "color": "blue",
+                        "index": 4
                       }
                     }
                   }

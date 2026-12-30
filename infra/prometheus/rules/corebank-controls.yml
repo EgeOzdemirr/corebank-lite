@@ -1,6 +1,7 @@
 # Alerts about the IT general controls: what they find and the sources they read (ADR-0033). Tests in ../tests. A control
 # that gives no verdict (SOURCE_UNAVAILABLE), as without its token or once that has expired, is CorebankJobFailing's
-# within a minute and CorebankJobStale's after 13 hours, under the control's own job (itgc-cm-01).
+# within a minute and CorebankJobStale's after 13 hours, under the control's own job (itgc-cm-01). A control with nothing
+# to test (NOTHING_TO_TEST) rings nowhere: tests/corebank-nothing-to-test.test.yml holds every rule to that.
 groups:
   - name: corebank-controls
     rules:

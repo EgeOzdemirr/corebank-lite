@@ -44,10 +44,22 @@ public record Examination(Population population, List<Finding> findings, List<Ac
         return new Examination(population, findings, accepted, unavailableTests, evidence);
     }
 
-    /** What the verdict on the period rests on. A finding about something outside the population is about today. */
+    /**
+     * What the verdict on the period rests on. A finding about something outside the population is about today. With
+     * nothing to test in the period there is no verdict: nobody has seen the control work.
+     */
     public Examination within(AuditPeriod period) {
-        return new Examination(population.since(period.startsAt()), findingsBefore(period, false),
+        Examination judged = new Examination(population.since(period.startsAt()), findingsBefore(period, false),
                 acceptedBefore(period, false), unansweredWithin(period), evidence);
+        return judged.hadNothingToTest() ? judged.withoutAnswer(UnavailableTest.nothingToTest()) : judged;
+    }
+
+    private boolean hadNothingToTest() {
+        return population.size() == 0 && findings.isEmpty() && unavailableTests.isEmpty();
+    }
+
+    private Examination withoutAnswer(UnavailableTest test) {
+        return new Examination(population, findings, acceptedFindings, List.of(test), evidence);
     }
 
     /** A test that only events from before the period leave open does not touch the verdict on it. */

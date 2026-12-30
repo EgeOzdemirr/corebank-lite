@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * The evidence of a period for tests: a control that ran with a pause, one that never ran, an open and a resolved
@@ -52,11 +53,27 @@ public final class TestPeriods {
         ControlOverview overview = new ControlOverview(TestRuns.PERIOD, INTERVAL, List.of(
                 new ControlOverview.Line(new ControlSummary(run.control(), "Roles are held apart"),
                         Optional.of(summary),
-                        Optional.of(new Continuity(run.startedAt(), RUNS, 1, MISSED, pause, pause))),
+                        Optional.of(new Continuity(run.startedAt(), RUNS, 2, 1, 1, MISSED, pause, pause))),
                 new ControlOverview.Line(new ControlSummary(new ControlDefinition(new ControlId("ITGC-ZZ-01"), 1,
                         "a basis"), "Never run"), Optional.empty(), Optional.empty())));
         return new PeriodEvidence(UUID.randomUUID(), CREATED_BY, CREATED_AT, overview, List.of(summary),
                 List.of(open(TestRuns.conflict(1)), resolved()), List.of(run), List.of(review()));
+    }
+
+    /** A period in which these runs are all there is, each the latest of a control of its own. */
+    public static PeriodEvidence evidenceOf(ControlRun... runs) {
+        List<ControlRunSummary> summaries = Stream.of(runs).map(TestPeriods::summaryOf).toList();
+        ControlOverview overview = new ControlOverview(TestRuns.PERIOD, INTERVAL, summaries.stream()
+                .map(run -> new ControlOverview.Line(new ControlSummary(run.control(), "A control for tests"),
+                        Optional.of(run), Optional.empty())).toList());
+        return new PeriodEvidence(UUID.randomUUID(), CREATED_BY, CREATED_AT, overview, summaries, List.of(),
+                List.of(), List.of());
+    }
+
+    private static ControlRunSummary summaryOf(ControlRun run) {
+        return new ControlRunSummary(run.id(), run.control(), TestRuns.PERIOD, run.outcome(),
+                run.result().unavailableReason().orElse(null), new RunCounts(run.result().testedItems(), 0, 0),
+                RunCounts.NONE, run.startedAt(), run.finishedAt());
     }
 
     private static TrackedFinding open(Finding finding) {

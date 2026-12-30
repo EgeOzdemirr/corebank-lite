@@ -129,7 +129,8 @@ Context for AI assistants (and humans) working in this repository.
   database `corebank_itgc`, JDBC only; a control is an `ItgcControl` that names what it judges by and tests its whole
   population, and `RunControlService` does the rest: sample by recorded seed, append-only run and findings, the event
   `ItgcControlRunCompleted`; whatever cannot be read, or might be hidden, is `SOURCE_UNAVAILABLE`, never clean, also
-  for a single test (`UnavailableTest`); a finding's state, its resolution and a control's continuity (missed runs, longest pause) are derived, never stored; a new client with a service account goes into
+  for a single test (`UnavailableTest`), and so is a period with nothing to test (`NOTHING_TO_TEST`: shown apart, no
+  alarm; an old `EFFECTIVE` over nothing stays and is marked, `Conclusion`); a finding's state, its resolution and a control's continuity (missed runs, longest pause) are derived, never stored; a new client with a service account goes into
   `corebank.itgc.keycloak.service-clients`) and `tools/synthetic-generator/` (events that follow `contracts`, with labelled patterns; P4 runs
   without P1 in a compose project of its own, `corebank-p4`, the only place the generator may publish; a run is the
   same for the same seed, and nothing in it reads the clock (ArchUnit)). aml-monitor

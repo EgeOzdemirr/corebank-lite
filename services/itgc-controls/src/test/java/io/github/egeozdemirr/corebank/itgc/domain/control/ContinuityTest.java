@@ -18,14 +18,14 @@ class ContinuityTest {
     void aControlThatRanEveryTime_missedNothing() {
         List<RunSpan> runs = IntStream.range(0, 8).mapToObj(run -> run(run * 6, true)).toList();
 
-        assertThat(of(runs, 43)).isEqualTo(new Continuity(FIRST, 8, 0, 0, pause(0, 6), pause(0, 6)));
+        assertThat(of(runs, 43)).isEqualTo(new Continuity(FIRST, 8, 0, 0, 0, 0, pause(0, 6), pause(0, 6)));
     }
 
     /** Six hours after a run the next one is due: 24 hours without one are three missed and the one that came. */
     @Test
     void aPause_countsTheRunsThatWereDueInIt() {
         assertThat(of(List.of(run(0, true), run(24, true), run(30, true)), 31))
-                .isEqualTo(new Continuity(FIRST, 3, 0, 3, pause(0, 24), pause(0, 24)));
+                .isEqualTo(new Continuity(FIRST, 3, 0, 0, 0, 3, pause(0, 24), pause(0, 24)));
     }
 
     @Test
@@ -37,20 +37,28 @@ class ContinuityTest {
     @Test
     void theTimeSinceTheLastRun_countsToo() {
         assertThat(of(List.of(run(0, true), run(6, true)), 30))
-                .isEqualTo(new Continuity(FIRST, 2, 0, 3, pause(6, 30), pause(6, 30)));
+                .isEqualTo(new Continuity(FIRST, 2, 0, 0, 0, 3, pause(6, 30), pause(6, 30)));
     }
 
     /** It ran, so no run is missed; and nobody knew for eighteen hours whether the control held. */
     @Test
     void aRunWithoutAVerdict_isARunAndNoAnswer() {
         assertThat(of(List.of(run(0, true), run(6, false), run(12, false), run(18, true)), 19))
-                .isEqualTo(new Continuity(FIRST, 4, 2, 0, pause(0, 6), pause(0, 18)));
+                .isEqualTo(new Continuity(FIRST, 4, 2, 0, 0, 0, pause(0, 6), pause(0, 18)));
+    }
+
+    /** Nothing to test is no verdict; an old EFFECTIVE about nothing stays the verdict it was, and is counted. */
+    @Test
+    void runsThatTestedNothing_areCountedApart() {
+        assertThat(of(List.of(run(0, Conclusion.VERDICT_ON_NOTHING), run(6, Conclusion.NOTHING_TO_TEST),
+                run(12, Conclusion.NO_ANSWER), run(18, Conclusion.VERDICT)), 19))
+                .isEqualTo(new Continuity(FIRST, 4, 2, 1, 1, 0, pause(0, 6), pause(0, 18)));
     }
 
     @Test
     void aControlOlderThanThePeriod_isObservedFromItsStart() {
         Instant beforePeriod = PERIOD_START.minus(INTERVAL.multipliedBy(2));
-        RunSpan early = new RunSpan(beforePeriod, beforePeriod, true);
+        RunSpan early = new RunSpan(beforePeriod, beforePeriod, Conclusion.VERDICT);
 
         Continuity continuity = Continuity.of(List.of(early, run(0, true)), PERIOD_START, FIRST, INTERVAL)
                 .orElseThrow();
@@ -71,7 +79,11 @@ class ContinuityTest {
     }
 
     private static RunSpan run(int afterHours, boolean verdict) {
-        return new RunSpan(at(afterHours), at(afterHours), verdict);
+        return run(afterHours, verdict ? Conclusion.VERDICT : Conclusion.NO_ANSWER);
+    }
+
+    private static RunSpan run(int afterHours, Conclusion conclusion) {
+        return new RunSpan(at(afterHours), at(afterHours), conclusion);
     }
 
     private static Pause pause(int fromHours, int toHours) {

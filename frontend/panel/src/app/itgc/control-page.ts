@@ -43,7 +43,11 @@ import { Outcome } from './outcome';
                     }}</a>
                   </td>
                   <td>
-                    <panel-outcome [outcome]="run.outcome" [reason]="run.unavailableReason" />
+                    <panel-outcome
+                      [outcome]="run.outcome"
+                      [reason]="run.unavailableReason"
+                      [onEmptyPopulation]="run.verdictOnEmptyPopulation"
+                    />
                   </td>
                   <td>v{{ run.controlVersion }}, {{ run.basis }}</td>
                   <td class="amount">{{ run.populationSize }}</td>

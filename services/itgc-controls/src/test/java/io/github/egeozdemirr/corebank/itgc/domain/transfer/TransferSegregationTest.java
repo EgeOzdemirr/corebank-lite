@@ -76,7 +76,8 @@ class TransferSegregationTest {
                 "TRANSFER_WITHOUT_REQUIRED_CHECKER", UnavailableReason.NOT_PUBLISHED_YET, Optional.of(NOW)));
         assertThat(examination.within(periodFrom(NOW)).unavailableTests()).hasSize(1);
         assertThat(examination.within(periodFrom(NOW.plus(Duration.ofDays(1)))).unavailableTests())
-                .as("only events from before the period are open").isEmpty();
+                .as("only events from before the period are open, and the period has none")
+                .extracting(UnavailableTest::reason).containsExactly(UnavailableReason.NOTHING_TO_TEST);
     }
 
     /** With a checker there is nothing left to ask. */
