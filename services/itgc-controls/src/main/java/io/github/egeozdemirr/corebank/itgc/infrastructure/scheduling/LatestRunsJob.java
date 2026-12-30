@@ -41,7 +41,7 @@ class LatestRunsJob {
     static final String INDEX = "index";
     static final String NOTHING_TO_TEST = UnavailableReason.NOTHING_TO_TEST.name();
     private static final List<String> VERDICTS = Stream.of(ControlOutcome.values()).map(Enum::name).toList();
-    private static final List<String> OUTCOMES =
+    private static final List<String> ALL_SHOWN =
             Stream.concat(VERDICTS.stream(), Stream.of(NOTHING_TO_TEST)).toList();
 
     private final List<ControlId> controls;
@@ -89,7 +89,7 @@ class LatestRunsJob {
     }
 
     private static Stream<Row<?>> outcomeRows(LatestRun latest) {
-        return rows(CONTROL_TAG, latest.control().value(), OUTCOMES, latest.run().map(LatestRunsJob::shownOutcome));
+        return rows(CONTROL_TAG, latest.control().value(), ALL_SHOWN, latest.run().map(LatestRunsJob::shownOutcome));
     }
 
     private static String shownOutcome(ControlRunSummary run) {
