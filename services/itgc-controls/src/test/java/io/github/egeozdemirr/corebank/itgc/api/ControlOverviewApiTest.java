@@ -59,7 +59,7 @@ class ControlOverviewApiTest {
                         Optional.of(new ControlRunSummary(run.id(), run.control(), TestRuns.PERIOD,
                                 ControlOutcome.EFFECTIVE, null, new RunCounts(3, 0, 0), RunCounts.NONE,
                                 run.startedAt(), run.finishedAt())),
-                        Optional.of(new Continuity(run.startedAt(), 5, 1, 3, pause, pause))),
+                        Optional.of(new Continuity(run.startedAt(), 5, 2, 1, 1, 3, pause, pause))),
                 new ControlOverview.Line(new ControlSummary(run.control(), "Never run"), Optional.empty(),
                         Optional.empty()))));
 
@@ -69,7 +69,8 @@ class ControlOverviewApiTest {
                    {"controlId": "ITGC-SOD-01", "title": "Roles are held apart", "controlVersion": 1,
                     "basis": "sod-matrix v2", "expectedIntervalSeconds": 21600,
                     "latestRun": {"id": "%s", "outcome": "EFFECTIVE", "populationSize": 3},
-                    "continuity": {"observedFrom": "2026-12-24T06:00:00Z", "runs": 5, "runsWithoutVerdict": 1,
+                    "continuity": {"observedFrom": "2026-12-24T06:00:00Z", "runs": 5, "runsWithoutVerdict": 2,
+                      "runsWithNothingToTest": 1, "verdictsOnEmptyPopulation": 1,
                       "missedRuns": 3,
                       "longestPause": {"from": "2026-12-24T06:00:03Z", "to": "2026-12-25T06:00:03Z", "seconds": 86400},
                       "longestWithoutVerdict": {"seconds": 86400}}},

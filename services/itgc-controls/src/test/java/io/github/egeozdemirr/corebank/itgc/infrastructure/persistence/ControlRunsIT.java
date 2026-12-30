@@ -15,6 +15,7 @@ import io.github.egeozdemirr.corebank.itgc.application.FindingState;
 import io.github.egeozdemirr.corebank.itgc.application.RunCounts;
 import io.github.egeozdemirr.corebank.itgc.application.RunHistory;
 import io.github.egeozdemirr.corebank.itgc.application.TrackedFinding;
+import io.github.egeozdemirr.corebank.itgc.domain.control.Conclusion;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlRun;
@@ -174,9 +175,44 @@ class ControlRunsIT {
         recorder.record(TestRuns.concluded(control, TestRuns.FINISHED_AT, TestRuns.conflict(1)));
         recorder.record(TestRuns.withoutLogins(control, second));
 
-        assertThat(history.of(control)).extracting(RunSpan::finishedAt, RunSpan::verdict).containsExactly(
-                tuple(TestRuns.FINISHED_AT, true), tuple(second, false), tuple(third, false));
+        assertThat(history.of(control)).extracting(RunSpan::finishedAt, RunSpan::conclusion).containsExactly(
+                tuple(TestRuns.FINISHED_AT, Conclusion.VERDICT), tuple(second, Conclusion.NO_ANSWER),
+                tuple(third, Conclusion.NO_ANSWER));
         assertThat(history.of(new ControlId("ITGC-TQ-01"))).isEmpty();
+    }
+
+    /** An old clean verdict about nothing is read as it was recorded, and marked; the new runs give none. */
+    @Test
+    void aRunOverNothing_isStoredAsItWasJudged() {
+        ControlId control = new ControlId("ITGC-TS-01");
+        ControlRun old = TestRuns.effectiveOnNothing(control, TestRuns.FINISHED_AT);
+        ControlRun now = TestRuns.nothingToTest(control, TestRuns.FINISHED_AT.plus(SIX_HOURS));
+        recorder.record(old);
+        recorder.record(now);
+
+        assertThat(runs.find(old.id())).hasValue(old);
+        assertThat(runs.find(now.id())).hasValue(now);
+        assertThat(runs.latest(control, 2)).extracting(ControlRunSummary::outcome, ControlRunSummary::conclusion)
+                .containsExactly(tuple(ControlOutcome.SOURCE_UNAVAILABLE, Conclusion.NOTHING_TO_TEST),
+                        tuple(ControlOutcome.EFFECTIVE, Conclusion.VERDICT_ON_NOTHING));
+        assertThat(history.of(control)).extracting(RunSpan::conclusion)
+                .containsExactly(Conclusion.VERDICT_ON_NOTHING, Conclusion.NOTHING_TO_TEST);
+        String event = storedEvent(now);
+        assertThat(new ContractSchemaValidator().validate(EventCatalog.ITGC_CONTROL_RUN_COMPLETED_V1, event))
+                .isEmpty();
+        assertThat(jsonMapper.readTree(event).path("payload").path("unavailableTests").path(0).path("reason")
+                .asString()).isEqualTo(UnavailableReason.NOTHING_TO_TEST.name());
+    }
+
+    /** With nothing to test a run says nothing about what was found before. */
+    @Test
+    void aRunWithNothingToTest_resolvesNoFinding() {
+        ControlId control = new ControlId("ITGC-TU-01");
+        recorder.record(TestRuns.concluded(control, TestRuns.FINISHED_AT, TestRuns.conflict(1)));
+
+        recorder.record(TestRuns.nothingToTest(control, TestRuns.FINISHED_AT.plus(SIX_HOURS)));
+
+        assertThat(findingsOf(control)).extracting(TrackedFinding::state).containsExactly(FindingState.OPEN);
     }
 
     /**

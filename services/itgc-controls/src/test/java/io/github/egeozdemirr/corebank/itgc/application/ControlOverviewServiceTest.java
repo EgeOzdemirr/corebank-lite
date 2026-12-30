@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
+import io.github.egeozdemirr.corebank.itgc.domain.control.Conclusion;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlDefinition;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Examination;
@@ -28,7 +29,8 @@ class ControlOverviewServiceTest {
     void everyControlIsListed_alsoOneThatNeverRan() {
         ControlRuns runs = mock(ControlRuns.class);
         given(runs.latest(any(), anyInt())).willReturn(List.of());
-        RunSpan run = new RunSpan(TestRuns.FINISHED_AT.minusSeconds(3), TestRuns.FINISHED_AT, true);
+        RunSpan run = new RunSpan(TestRuns.FINISHED_AT.minusSeconds(3), TestRuns.FINISHED_AT,
+                Conclusion.VERDICT);
         ControlOverviewService service = new ControlOverviewService(List.of(control(NEVER_RAN), control(TestRuns.SOD)),
                 runs, control -> control.equals(TestRuns.SOD) ? List.of(run) : List.of(), TestRuns.PERIOD,
                 new RunSchedule(INTERVAL), Clock.fixed(TestRuns.FINISHED_AT.plus(INTERVAL), ZoneOffset.UTC));

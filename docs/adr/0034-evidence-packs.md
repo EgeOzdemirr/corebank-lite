@@ -187,7 +187,8 @@ same rules: the ZIP is stored append-only as it was made, its manifest's digest 
   listed and announced, so nobody can make packs until one looks right and show only that one. All of it is read in one
   database snapshot.
 - **What anybody who may read the pack sees.** `controls.csv` (each control in operation, how often it is due, its runs, the
-  missed ones, the longest pause and the longest time without a verdict), `runs.csv` (every run of the period),
+  missed ones, the longest pause and the longest time without a verdict), `runs.csv` (every run of the period; one that
+  had nothing to test, and an old clean verdict on an empty population, are marked in both, ADR-0033),
   `populations.csv` (the digest of each control's latest tested population and the seed of its sample), `findings.csv`
   (every finding that was open in the period, when it was found and resolved, and how long that took),
   `access-decisions.csv` and `report.pdf`.

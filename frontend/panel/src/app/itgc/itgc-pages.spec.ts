@@ -61,6 +61,32 @@ describe('ControlsPage', () => {
     expect(cells(page, 1)[2]).toBe('not known');
   });
 
+  it('tells nothing to test from a missing source, and marks verdicts on nothing', async () => {
+    const page = new PageTest(ControlsPage, REVIEWER, {});
+    const continuity = control().continuity!;
+    await page.answer(
+      CONTROLS,
+      overview(
+        control({
+          latestRun: runSummary({
+            outcome: 'SOURCE_UNAVAILABLE',
+            unavailableReason: 'NOTHING_TO_TEST',
+          }),
+          continuity: { ...continuity, runsWithNothingToTest: 1, verdictsOnEmptyPopulation: 2 },
+        }),
+        control({
+          latestRun: runSummary({ outcome: 'EFFECTIVE', verdictOnEmptyPopulation: true }),
+        }),
+      ),
+    );
+
+    expect(cells(page, 0)[1]).toContain('NOTHING_TO_TEST (no verdict)');
+    expect(cells(page, 0)[1]).not.toContain('SOURCE_UNAVAILABLE');
+    expect(cells(page, 0)[5]).toBe('5 2 EFFECTIVE on an empty population');
+    expect(cells(page, 0)[6]).toBe('1 1 with nothing to test');
+    expect(cells(page, 1)[1]).toContain('EFFECTIVE (given on an empty population)');
+  });
+
   it('says why the controls cannot be shown', async () => {
     const page = new PageTest(ControlsPage, ['AUDIT_READ'], {});
     await page.fail(CONTROLS, 403);
@@ -184,6 +210,33 @@ describe('RunPage', () => {
     expect(page.text).toContain('this is no clean result');
     expect(page.text).toContain('from before there were periods');
     expect(page.text).not.toContain('Sample');
+  });
+
+  it('says what a run that tested nothing is worth', async () => {
+    const page = new PageTest(RunPage, REVIEWER, { runId: RUN_ID });
+    const nothing = run({ population: { size: 0, sha256: 'e3b0' }, findings: [] });
+    await page.answer(
+      url,
+      run({ ...nothing, outcome: 'EFFECTIVE', verdictOnEmptyPopulation: true }),
+    );
+    expect(page.text).toContain('EFFECTIVE (given on an empty population)');
+    expect(page.text).toContain('it proves nothing');
+    expect(page.text).toContain('this is no clean result');
+
+    TestBed.resetTestingModule();
+    const today = new PageTest(RunPage, REVIEWER, { runId: RUN_ID });
+    await today.answer(
+      url,
+      run({
+        ...nothing,
+        outcome: 'SOURCE_UNAVAILABLE',
+        unavailableReason: 'NOTHING_TO_TEST',
+        unavailableTests: [{ test: 'WHOLE_POPULATION', reason: 'NOTHING_TO_TEST' }],
+      }),
+    );
+    expect(today.text).toContain('NOTHING_TO_TEST (no verdict)');
+    expect(today.text).toContain('held nothing in the audit period to test');
+    expect(today.text).not.toContain('SOURCE_UNAVAILABLE');
   });
 
   it('keeps what happened before the period apart', async () => {

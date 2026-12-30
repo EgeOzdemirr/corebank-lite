@@ -76,7 +76,7 @@
         },
         "unavailableTests": {
           "type": "array",
-          "description": "The tests of the control the source could not answer; absent or empty if each one ran. With NOT_EFFECTIVE the other tests' findings stand.",
+          "description": "The tests of the control the source could not answer; absent or empty if each one ran. With NOT_EFFECTIVE the other tests' findings stand. The test WHOLE_POPULATION with the reason NOTHING_TO_TEST: the source was read and held nothing to test.",
           "items": {
             "javaType": "io.github.egeozdemirr.corebank.contracts.events.itgc.UnavailableTestV1",
             "type": "object",
@@ -84,7 +84,7 @@
               "test": {
                 "type": "string",
                 "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
-                "description": "The code of the findings the test makes."
+                "description": "The code of the findings the test makes, or WHOLE_POPULATION for all of them."
               },
               "reason": {
                 "type": "string",

@@ -76,8 +76,8 @@ class ControlRunApiTest {
                   "period": {"version": 99, "startsOn": "2026-12-20", "startsAt": "2026-12-19T21:00:00Z",
                              "rationale": "a period for tests"},
                   "beforePeriod": {"populationSize": 5, "findingCount": 4, "acceptedFindingCount": 3},
-                  "outcome": "SOURCE_UNAVAILABLE", "unavailableReason": "NO_ANSWER", "populationSize": 0,
-                  "findingCount": 0, "acceptedFindingCount": 0,
+                  "outcome": "SOURCE_UNAVAILABLE", "unavailableReason": "NO_ANSWER",
+                  "verdictOnEmptyPopulation": false, "populationSize": 0, "findingCount": 0, "acceptedFindingCount": 0,
                   "startedAt": "2026-12-24T06:00:00Z", "finishedAt": "2026-12-24T06:00:03Z"}]}"""
                 .formatted(withoutSource.id()));
     }
@@ -98,6 +98,22 @@ class ControlRunApiTest {
         assertThat(get(RUNS + "/" + withoutSource.id(), REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
                 {"outcome": "SOURCE_UNAVAILABLE", "unavailableReason": "NO_ANSWER", "population": null,
                  "sample": null, "findings": []}""");
+    }
+
+    /** An old verdict on nothing is marked; a run with nothing to test says so and is no missing source. */
+    @Test
+    void aRunOverNothing_saysWhatItIsWorth() {
+        ControlRun old = TestRuns.effectiveOnNothing(TestRuns.SOD, TestRuns.FINISHED_AT);
+        ControlRun now = TestRuns.nothingToTest(TestRuns.SOD, TestRuns.FINISHED_AT);
+        given(queries.get(old.id())).willReturn(old);
+        given(queries.get(now.id())).willReturn(now);
+
+        assertThat(get(RUNS + "/" + old.id(), REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {"outcome": "EFFECTIVE", "verdictOnEmptyPopulation": true, "population": {"size": 0}}""");
+        assertThat(get(RUNS + "/" + now.id(), REVIEWER)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {"outcome": "SOURCE_UNAVAILABLE", "unavailableReason": "NOTHING_TO_TEST",
+                 "verdictOnEmptyPopulation": false, "population": {"size": 0}, "beforePeriod": {"populationSize": 1},
+                 "unavailableTests": [{"test": "WHOLE_POPULATION", "reason": "NOTHING_TO_TEST"}]}""");
     }
 
     /** What the other tests found stands beside the test nobody could run. */

@@ -12,6 +12,7 @@ import io.github.egeozdemirr.corebank.itgc.application.RunCounts;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlDefinition;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
+import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.domain.operations.AuditTrailState;
 import io.github.egeozdemirr.corebank.itgc.support.TestRuns;
 import io.github.egeozdemirr.corebank.jobs.ScheduledJobMetrics;
@@ -61,6 +62,19 @@ class LatestRunsJobTest {
         assertThat(outcome(TestRuns.SOD, ControlOutcome.SOURCE_UNAVAILABLE)).isOne();
     }
 
+    /** Nothing to test and no source are two things to somebody who looks at the dashboard. */
+    @Test
+    void aRunWithNothingToTest_isNoMissingSource() {
+        given(runs.latestOf(TestRuns.SOD)).willReturn(Optional.of(run(ControlOutcome.SOURCE_UNAVAILABLE,
+                UnavailableReason.NOTHING_TO_TEST)));
+
+        job.run();
+
+        assertThat(outcome(TestRuns.SOD, LatestRunsJob.NOTHING_TO_TEST)).isOne();
+        assertThat(outcome(TestRuns.SOD, ControlOutcome.SOURCE_UNAVAILABLE)).isZero();
+        assertThat(outcome(NEVER_RAN, LatestRunsJob.NOTHING_TO_TEST)).isZero();
+    }
+
     /** Its series exist, so a dashboard that finds none has a wrong query. */
     @Test
     void aControlThatNeverRan_hasNoOutcomeAndNoTime() {
@@ -100,8 +114,12 @@ class LatestRunsJobTest {
     }
 
     private long outcome(ControlId control, ControlOutcome outcome) {
+        return outcome(control, outcome.name());
+    }
+
+    private long outcome(ControlId control, String outcome) {
         return Math.round(meters.get(LatestRunsJob.OUTCOME_METER).tags(LatestRunsJob.CONTROL_TAG, control.value(),
-                LatestRunsJob.OUTCOME_TAG, outcome.name()).gauge().value());
+                LatestRunsJob.OUTCOME_TAG, outcome).gauge().value());
     }
 
     private long auditTrail(String part, ControlOutcome outcome) {
@@ -114,7 +132,11 @@ class LatestRunsJobTest {
     }
 
     private static ControlRunSummary run(ControlOutcome outcome) {
-        return new ControlRunSummary(UUID.randomUUID(), definition(TestRuns.SOD), TestRuns.PERIOD, outcome, null,
+        return run(outcome, null);
+    }
+
+    private static ControlRunSummary run(ControlOutcome outcome, UnavailableReason reason) {
+        return new ControlRunSummary(UUID.randomUUID(), definition(TestRuns.SOD), TestRuns.PERIOD, outcome, reason,
                 new RunCounts(1, 0, 0), new RunCounts(0, 0, 0), TestRuns.FINISHED_AT, TestRuns.FINISHED_AT);
     }
 

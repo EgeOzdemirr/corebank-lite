@@ -3,8 +3,10 @@ package io.github.egeozdemirr.corebank.itgc.infrastructure.scheduling;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRunQueryService;
 import io.github.egeozdemirr.corebank.itgc.application.ControlRunSummary;
 import io.github.egeozdemirr.corebank.itgc.application.ItgcControl;
+import io.github.egeozdemirr.corebank.itgc.domain.control.Conclusion;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
+import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableReason;
 import io.github.egeozdemirr.corebank.itgc.domain.operations.AuditTrailState;
 import io.github.egeozdemirr.corebank.jobs.ScheduledJobMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -19,8 +21,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Shows how every control's latest run ended and when, and what ITGC-OPS-02 last said about the audit trail's chain
- * and index, for the dashboard (ADR-0018, ADR-0033). An outcome is three series, one of them 1; all are 0 for a control
- * that never ran, whose time is not a number, so that nothing to show differs from a query that finds nothing. The
+ * and index, for the dashboard (ADR-0018, ADR-0033). A control has a series for each outcome, one of them 1; all are 0
+ * for a control that never ran, whose time is not a number, so that nothing to show differs from a query that finds
+ * nothing. A run that had nothing to test has a series of its own, apart from a source nobody could read. The
  * numbers come from the database: a restart changes nothing, and every instance has the same and needs no lock. A
  * reading that fails takes the gauges away instead of leaving old ones.
  */
@@ -36,6 +39,10 @@ class LatestRunsJob {
     static final String PART_TAG = "part";
     static final String CHAIN = "chain";
     static final String INDEX = "index";
+    static final String NOTHING_TO_TEST = UnavailableReason.NOTHING_TO_TEST.name();
+    private static final List<String> VERDICTS = Stream.of(ControlOutcome.values()).map(Enum::name).toList();
+    private static final List<String> ALL_SHOWN =
+            Stream.concat(VERDICTS.stream(), Stream.of(NOTHING_TO_TEST)).toList();
 
     private final List<ControlId> controls;
     private final ControlRunQueryService runs;
@@ -82,7 +89,11 @@ class LatestRunsJob {
     }
 
     private static Stream<Row<?>> outcomeRows(LatestRun latest) {
-        return rows(CONTROL_TAG, latest.control().value(), latest.run().map(ControlRunSummary::outcome));
+        return rows(CONTROL_TAG, latest.control().value(), ALL_SHOWN, latest.run().map(LatestRunsJob::shownOutcome));
+    }
+
+    private static String shownOutcome(ControlRunSummary run) {
+        return run.conclusion() == Conclusion.NOTHING_TO_TEST ? NOTHING_TO_TEST : run.outcome().name();
     }
 
     private static Row<?> finishedRow(LatestRun latest) {
@@ -91,13 +102,17 @@ class LatestRunsJob {
     }
 
     private static List<Row<?>> trailRows(Optional<AuditTrailState> trail) {
-        return Stream.concat(rows(PART_TAG, CHAIN, trail.map(AuditTrailState::chain)),
-                rows(PART_TAG, INDEX, trail.map(AuditTrailState::index))).toList();
+        return Stream.concat(partRows(CHAIN, trail.map(AuditTrailState::chain)),
+                partRows(INDEX, trail.map(AuditTrailState::index))).toList();
     }
 
-    private static Stream<Row<?>> rows(String tag, String value, Optional<ControlOutcome> latest) {
-        return Stream.of(ControlOutcome.values()).map(outcome -> Row.of(Tags.of(tag, value, OUTCOME_TAG,
-                outcome.name()), latest.filter(outcome::equals).isPresent() ? 1 : 0));
+    private static Stream<Row<?>> partRows(String part, Optional<ControlOutcome> latest) {
+        return rows(PART_TAG, part, VERDICTS, latest.map(ControlOutcome::name));
+    }
+
+    private static Stream<Row<?>> rows(String tag, String value, List<String> outcomes, Optional<String> latest) {
+        return outcomes.stream().map(outcome -> Row.of(Tags.of(tag, value, OUTCOME_TAG, outcome),
+                latest.filter(outcome::equals).isPresent() ? 1 : 0));
     }
 
     private record LatestRun(ControlId control, Optional<ControlRunSummary> run) {

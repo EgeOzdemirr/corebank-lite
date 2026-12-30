@@ -14,6 +14,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.change.BranchProtection;
 import io.github.egeozdemirr.corebank.itgc.domain.change.BranchRule;
 import io.github.egeozdemirr.corebank.itgc.domain.change.ChangePolicy;
 import io.github.egeozdemirr.corebank.itgc.domain.change.RequiredCheck;
+import io.github.egeozdemirr.corebank.itgc.domain.control.Conclusion;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlOutcome;
 import io.github.egeozdemirr.corebank.itgc.domain.control.SourceUnavailableException;
@@ -38,6 +39,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest
 @Import(PostgresContainerConfiguration.class)
 class ControlSchedulerIT {
+
+    private static final String SOD_JOB = "itgc-sod-01";
 
     @Autowired
     private ControlScheduler scheduler;
@@ -90,7 +93,7 @@ class ControlSchedulerIT {
         given(directory.accounts()).willReturn(List.of());
         scheduler.runLocked(sodControl());
         int recorded = sodRuns().size();
-        assertThat(sodRuns().getFirst().outcome()).isEqualTo(ControlOutcome.EFFECTIVE);
+        assertThat(sodRuns().getFirst().unavailableReason()).isEqualTo(UnavailableReason.NOTHING_TO_TEST);
 
         jdbc.sql("UPDATE shedlock SET lock_until = now() AT TIME ZONE 'utc' + INTERVAL '1 hour'").update();
         scheduler.runLocked(sodControl());
@@ -101,6 +104,21 @@ class ControlSchedulerIT {
         scheduler.runLocked(sodControl());
         assertThat(sodRuns()).hasSize(recorded + 1);
         assertThat(sodRuns().getFirst().unavailableReason()).isEqualTo(UnavailableReason.NO_ANSWER);
+    }
+
+    /** A source with nothing in it is no fault: the job succeeded, so neither CorebankJobFailing nor -Stale rings. */
+    @Test
+    void aControlWithNothingToTest_isNoAlarm() {
+        given(directory.accounts()).willReturn(List.of());
+        jdbc.sql("UPDATE shedlock SET lock_until = now() AT TIME ZONE 'utc' - INTERVAL '1 hour'").update();
+        long succeeded = finished(SOD_JOB, "success");
+        long failed = finished(SOD_JOB, "failure");
+
+        scheduler.runLocked(sodControl());
+
+        assertThat(finished(SOD_JOB, "success")).isEqualTo(succeeded + 1);
+        assertThat(finished(SOD_JOB, "failure")).isEqualTo(failed);
+        assertThat(sodRuns().getFirst().conclusion()).isEqualTo(Conclusion.NOTHING_TO_TEST);
     }
 
     /** Only time cures a record that is too short; an alarm for it would ring for weeks and be switched off. */
@@ -165,11 +183,11 @@ class ControlSchedulerIT {
         latestRuns.run();
 
         assertThat(meters.get(LatestRunsJob.OUTCOME_METER).tag("control", TestRuns.SOD.value())
-                .tag("outcome", ControlOutcome.EFFECTIVE.name()).gauge().value()).isOne();
+                .tag("outcome", LatestRunsJob.NOTHING_TO_TEST).gauge().value()).isOne();
         assertThat(Math.round(meters.get(LatestRunsJob.FINISHED_METER).tag("control", TestRuns.SOD.value()).gauge()
                 .value())).isEqualTo(sodRuns().getFirst().finishedAt().getEpochSecond());
         assertThat(meters.get(LatestRunsJob.OUTCOME_METER).gauges())
-                .hasSize(controls.size() * ControlOutcome.values().length);
+                .hasSize(controls.size() * (ControlOutcome.values().length + 1));
         assertThat(meters.get(LatestRunsJob.AUDIT_TRAIL_METER).gauges()).hasSize(2 * ControlOutcome.values().length);
     }
 

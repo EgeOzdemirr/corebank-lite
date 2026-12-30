@@ -26,6 +26,7 @@ export function runSummary(overrides: Partial<ControlRunSummary> = {}): ControlR
     period: PERIOD,
     outcome: 'NOT_EFFECTIVE',
     unavailableReason: null,
+    verdictOnEmptyPopulation: false,
     populationSize: 21,
     findingCount: 3,
     acceptedFindingCount: 1,
@@ -48,6 +49,8 @@ export function control(overrides: Partial<Control> = {}): Control {
       observedFrom: '2026-12-24T06:00:00Z',
       runs: 5,
       runsWithoutVerdict: 1,
+      runsWithNothingToTest: 0,
+      verdictsOnEmptyPopulation: 0,
       missedRuns: 3,
       longestPause: { from: '2026-12-24T06:00:00Z', to: '2026-12-25T06:00:00Z', seconds: 86400 },
       longestWithoutVerdict: {
@@ -84,6 +87,7 @@ export function run(overrides: Partial<ControlRun> = {}): ControlRun {
     period: PERIOD,
     outcome: 'NOT_EFFECTIVE',
     unavailableReason: null,
+    verdictOnEmptyPopulation: false,
     population: { size: 21, sha256: 'ab12' },
     sample: {
       seed: '5eed',

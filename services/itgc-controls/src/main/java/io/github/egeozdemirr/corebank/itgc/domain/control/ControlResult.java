@@ -12,6 +12,9 @@ public sealed interface ControlResult {
     /** Why there is no verdict; empty if there is one. */
     Optional<UnavailableReason> unavailableReason();
 
+    /** How many items were tested; none without the source. */
+    int testedItems();
+
     /**
      * The control read its source. The outcome follows from the findings and, without any, from whether every test had
      * its answer: what could not be tested is never clean. An accepted finding is a finding like any other here; one
@@ -46,6 +49,11 @@ public sealed interface ControlResult {
             return unavailableTests.isEmpty() ? ControlOutcome.EFFECTIVE : ControlOutcome.SOURCE_UNAVAILABLE;
         }
 
+        @Override
+        public int testedItems() {
+            return populationSize;
+        }
+
         /** The first test without an answer, unless another test's findings already are the verdict. */
         @Override
         public Optional<UnavailableReason> unavailableReason() {
@@ -68,6 +76,11 @@ public sealed interface ControlResult {
         @Override
         public Optional<UnavailableReason> unavailableReason() {
             return Optional.of(reason);
+        }
+
+        @Override
+        public int testedItems() {
+            return 0;
         }
     }
 }

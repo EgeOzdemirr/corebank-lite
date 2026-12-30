@@ -3,6 +3,7 @@ package io.github.egeozdemirr.corebank.itgc.infrastructure.pack;
 import io.github.egeozdemirr.corebank.evidence.PackFile;
 import io.github.egeozdemirr.corebank.evidence.PdfReport;
 import io.github.egeozdemirr.corebank.itgc.application.ControlOverview;
+import io.github.egeozdemirr.corebank.itgc.application.ControlRunSummary;
 import io.github.egeozdemirr.corebank.itgc.application.FindingState;
 import io.github.egeozdemirr.corebank.itgc.application.PeriodEvidence;
 import io.github.egeozdemirr.corebank.itgc.application.TrackedFinding;
@@ -23,7 +24,10 @@ final class PeriodReport {
 
     private static final List<String> GUIDE = List.of(
             "controls.csv: every control in operation and how regularly it ran.",
-            "runs.csv: every run of the period, also those without a verdict.",
+            "runs.csv: every run of the period, also those without a verdict. A run whose unavailable_reason is"
+                    + " NOTHING_TO_TEST read its source and found nothing in the period to test; with any other reason"
+                    + " the source, or a test, gave no answer. verdict_on_empty_population marks a run that said"
+                    + " EFFECTIVE although it had tested nothing; it stays as it was recorded and proves nothing.",
             "populations.csv: the latest concluded run of each control: the digest of its whole population and the"
                     + " seed of its sample.",
             "findings.csv: every finding of the period, numbered, from when it was found to when it was resolved.",
@@ -66,7 +70,7 @@ final class PeriodReport {
         ControlId id = line.control().definition().id();
         report.heading(id + ": " + line.control().title())
                 .fact("Judged by", line.control().definition().basis())
-                .fact("Latest outcome", line.latestRun().map(run -> run.outcome() + " at " + run.finishedAt())
+                .fact("Latest outcome", line.latestRun().map(PeriodReport::describe)
                         .orElse("the control has never run"));
         line.continuity().ifPresent(continuity -> addContinuity(report, continuity, interval));
         report.fact("Findings", "%d open, %d accepted, %d resolved, %d from before the period".formatted(
@@ -76,10 +80,23 @@ final class PeriodReport {
         longestToResolve(findings, id).ifPresent(longest -> report.fact("Longest to resolve", longest));
     }
 
+    private static String describe(ControlRunSummary run) {
+        String meaning = switch (run.conclusion()) {
+            case VERDICT -> "";
+            case VERDICT_ON_NOTHING -> " (verdict given on an empty population)";
+            case NOTHING_TO_TEST -> " (no verdict: the source was read and held nothing to test)";
+            case NO_ANSWER -> " (no verdict: " + run.unavailableReason() + ")";
+        };
+        return run.outcome() + meaning + " at " + run.finishedAt();
+    }
+
     private static void addContinuity(PdfReport report, Continuity continuity, Duration interval) {
         report.fact("Expected", "a run every " + interval)
                 .fact("Runs", "%d since %s, %d without a verdict, %d missed".formatted(continuity.runs(),
                         continuity.observedFrom(), continuity.runsWithoutVerdict(), continuity.missedRuns()))
+                .fact("With nothing to test", "%d of those without a verdict".formatted(
+                        continuity.runsWithNothingToTest()))
+                .fact("Verdicts given on an empty population", continuity.verdictsOnNothing())
                 .fact("Longest pause", describe(continuity.longestPause()))
                 .fact("Without a verdict", describe(continuity.longestWithoutVerdict()));
     }

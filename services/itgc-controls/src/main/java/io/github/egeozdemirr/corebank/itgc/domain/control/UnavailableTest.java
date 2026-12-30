@@ -12,6 +12,9 @@ import java.util.Optional;
  */
 public record UnavailableTest(String test, UnavailableReason reason, Optional<Instant> latest) {
 
+    /** In place of a test's code: none of the control's tests had anything to look at. */
+    public static final String WHOLE_POPULATION = "WHOLE_POPULATION";
+
     public UnavailableTest {
         Objects.requireNonNull(test, "test");
         Objects.requireNonNull(reason, "reason");
@@ -20,6 +23,10 @@ public record UnavailableTest(String test, UnavailableReason reason, Optional<In
 
     public UnavailableTest(String test, UnavailableReason reason) {
         this(test, reason, Optional.empty());
+    }
+
+    static UnavailableTest nothingToTest() {
+        return new UnavailableTest(WHOLE_POPULATION, UnavailableReason.NOTHING_TO_TEST);
     }
 
     boolean isBefore(AuditPeriod period) {

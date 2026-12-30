@@ -74,6 +74,24 @@ public final class TestRuns {
                 new BeforePeriod(2, List.of(open, accepted), List.of(new AcceptedFinding(accepted, ACCEPTANCE)))));
     }
 
+    /** A run whose source held nothing in the period to test, and one item from before it. */
+    public static ControlRun nothingToTest(ControlId control, Instant finishedAt) {
+        return overNothing(control, finishedAt, List.of(
+                new UnavailableTest(UnavailableTest.WHOLE_POPULATION, UnavailableReason.NOTHING_TO_TEST)));
+    }
+
+    /** As runs over nothing were recorded before that was no verdict: EFFECTIVE. */
+    public static ControlRun effectiveOnNothing(ControlId control, Instant finishedAt) {
+        return overNothing(control, finishedAt, List.of());
+    }
+
+    private static ControlRun overNothing(ControlId control, Instant finishedAt, List<UnavailableTest> unanswered) {
+        Population population = new Population(List.of());
+        return run(control, finishedAt, new ControlResult.Concluded(0, population.sha256(),
+                Sample.draw(population, SEED, SAMPLE_SIZE), List.of(), List.of(), unanswered, List.of(),
+                new BeforePeriod(1, List.of(), List.of())));
+    }
+
     /** A run over one account that could not run the test making UNUSED_ACCOUNT, and found what is given. */
     public static ControlRun withoutLogins(ControlId control, Instant finishedAt, Finding... findings) {
         Population population = new Population(List.of(account(1)));

@@ -27,12 +27,16 @@ record ControlOverviewResponse(JudgedPeriod period, List<Control> controls) {
         }
     }
 
-    /** {@code observedFrom}: the period's start, or the control's first run if that came later. */
-    record Regularity(Instant observedFrom, int runs, int runsWithoutVerdict, long missedRuns, Gap longestPause,
-                      Gap longestWithoutVerdict) {
+    /**
+     * {@code observedFrom}: the period's start, or the control's first run if that came later. The runs with nothing to
+     * test are among those without a verdict; the verdicts on an empty population are not.
+     */
+    record Regularity(Instant observedFrom, int runs, int runsWithoutVerdict, int runsWithNothingToTest,
+                      int verdictsOnEmptyPopulation, long missedRuns, Gap longestPause, Gap longestWithoutVerdict) {
 
         static Regularity from(Continuity continuity) {
             return new Regularity(continuity.observedFrom(), continuity.runs(), continuity.runsWithoutVerdict(),
+                    continuity.runsWithNothingToTest(), continuity.verdictsOnNothing(),
                     continuity.missedRuns(), Gap.from(continuity.longestPause()),
                     Gap.from(continuity.longestWithoutVerdict()));
         }

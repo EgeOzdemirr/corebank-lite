@@ -8,6 +8,7 @@ import io.github.egeozdemirr.corebank.itgc.domain.control.ControlId;
 import io.github.egeozdemirr.corebank.itgc.domain.control.ControlResult.Concluded;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Finding;
 import io.github.egeozdemirr.corebank.itgc.domain.control.Subject;
+import io.github.egeozdemirr.corebank.itgc.domain.control.UnavailableTest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -46,7 +47,7 @@ class JdbcFindings {
                       AND f.matter = b.matter
                 WHERE f.run_id IS NOT NULL
                    OR NOT EXISTS (SELECT 1 FROM itgc_unavailable_test u
-                                  WHERE u.run_id = r.id AND u.test = b.code)),
+                                  WHERE u.run_id = r.id AND u.test IN (b.code, :wholePopulation))),
             numbered AS (
                 SELECT *, count(*) FILTER (WHERE NOT is_found)
                               OVER (PARTITION BY control_id, code, subject_id, matter
@@ -158,6 +159,7 @@ class JdbcFindings {
      */
     List<TrackedFinding> tracked(Set<String> acceptancesInForce) {
         return jdbc.sql(OCCURRENCES)
+                .param("wholePopulation", UnavailableTest.WHOLE_POPULATION)
                 .query((row, rowNumber) -> trackedFinding(row, acceptancesInForce))
                 .list();
     }
