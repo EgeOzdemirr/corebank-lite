@@ -35,8 +35,8 @@ risk is accepted in writing ([RA-2026-001](docs/demo/change-management-run.png))
 `NOT_EFFECTIVE`: an accepted risk is not a working control. The 58 findings before the period are counted apart.
 
 The GIF (36 seconds) and the pictures are recorded by `scripts/demo-gif.sh` in a compose project of its own,
-`corebank-demo`, which the script deletes when it ends. Stop your own stack first (`docker compose stop`): Docker's memory does not hold
-both, and the script refuses to start while yours runs.
+`corebank-demo`, which the script deletes when it ends. Stop your own stack first (`docker compose stop`): Docker's
+memory does not hold both, and the script refuses to start while yours runs.
 
 ```bash
 ./scripts/demo-gif.sh
