@@ -46,7 +46,7 @@ readonly SCENES=5
 readonly CONTROLS=9
 readonly GIF_WIDTH=1024
 readonly GIF_FRAMES_PER_SECOND=10
-readonly GIF_COLOURS=128
+readonly GIF_COLOURS=64
 # A README should open the GIF quickly: 5 MiB at most, about 50 seconds at most.
 readonly MAX_GIF_BYTES=5242880
 readonly MAX_GIF_SECONDS=50
@@ -166,7 +166,7 @@ if [[ "${DEMO_REPOSITORY_PICTURE:-false}" == true ]]; then
   run_controls_again
   GITHUB_ITGC_TOKEN=
   browser --project pictures --grep @repository
-  cp "$recording/pictures/$REPOSITORY_PICTURE.png" "$DIRECTORY/$REPOSITORY_PICTURE.png"
+  cp "$recording/pictures/$REPOSITORY_PICTURE"*.png "$DIRECTORY"
 fi
 
 step "joining the scenes into $GIF"

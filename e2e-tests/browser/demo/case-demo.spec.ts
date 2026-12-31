@@ -14,8 +14,8 @@ import {
  * The README's demo: one monitored case from its alert to the question who looked at it, one scene per test, each with
  * its own video. scripts/demo-gif.sh joins them into docs/demo/demo.gif. It runs on the data of scripts/demo-alerts.sh:
  * a payment to an account opened in a name from the synthetic EU sanctions list. Three people act, because nobody may
- * decide on a case they worked on, and nobody who works on cases audits them (ADR-0032). The first scene shows the
- * sign-in; the others start once theirs is done.
+ * decide on a case they worked on, and nobody who works on cases audits them (ADR-0032). Each scene starts
+ * once its sign-in is done.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -24,25 +24,30 @@ const DEMO_PASSWORD = 'DEMO_USER_PASSWORD';
 /** At least 20 characters, and no party's name: the service refuses one (ADR-0032). */
 const CLOSURE_NOTE = 'Synthetic: birth date and passport number equal the list entry.';
 
+/** The payment of scripts/demo-alerts.sh to the listed name; the opening of that account is an alert as well. */
+const LISTED_PAYMENT = '1,500.00';
+
 /** The case the second scene opens. The scenes run in one worker, one after the other. */
 let caseId = '';
 let alertPath = '';
 
 test('an analyst opens a sanctions alert', async ({ page }, testInfo) => {
+  const startedAt = Date.now();
   await caption(page, '1. Alert: a payment to a name on a (synthetic) sanctions list');
   await page.goto('/aml-alerts');
   await signIn(page, 'amlanalyst1', AML_PASSWORD);
 
   await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible();
+  const sceneStart = secondsSince(startedAt);
   await openList(page, 'List the alerts', 'CASEWORK');
-  const alert = page.getByRole('row').filter({ hasText: 'R05' }).first();
-  await expect(alert).toBeVisible();
+  const alert = page.getByRole('row').filter({ hasText: 'R05' }).filter({ hasText: LISTED_PAYMENT });
+  await expect(alert).toHaveCount(1);
   await page.waitForTimeout(LOOK_MS);
   await alert.getByRole('link').first().click();
   await expect(page.getByText('Status: NEW')).toBeVisible();
   alertPath = new URL(page.url()).pathname;
   await page.waitForTimeout(RESULT_MS);
-  await keepScene(page, testInfo, 1, 0);
+  await keepScene(page, testInfo, 1, sceneStart);
 });
 
 test('the analyst works it as a case and proposes the closure', async ({ page }, testInfo) => {

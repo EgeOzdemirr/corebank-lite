@@ -13,6 +13,10 @@ const DASHBOARD_RANGE = 'from=now-20m&to=now';
 /** High enough for every panel: Grafana loads one only once it is on the screen. */
 const DASHBOARD_SIZE = { width: 1440, height: 1720 };
 const PANELS_LOAD_MS = 8_000;
+/** The controls' latest results are metrics once a minute; until then the dashboard shows the run before. */
+const METRICS_WAIT_MS = 180_000;
+/** Has nothing to test before the demo's case is closed, and is effective after it. */
+const CONTROL_OF_CLOSED_CASES = 'ITGC-APP-02';
 
 async function keep(page: Page, testInfo: TestInfo, name: string, fullPage: boolean): Promise<void> {
   await page.screenshot({ path: join(testInfo.project.outputDir, `${name}.png`), fullPage });
@@ -35,14 +39,18 @@ test('the control report', async ({ page }, testInfo) => {
 });
 
 test('the dashboard', async ({ page }, testInfo) => {
+  test.setTimeout(METRICS_WAIT_MS * 2);
   await page.setViewportSize(DASHBOARD_SIZE);
   await page.goto(`${GRAFANA_URL}/login`);
   await page.locator('input[name=user]').fill('admin');
   await page.locator('input[name=password]').fill(required('GRAFANA_ADMIN_PASSWORD'));
   await page.locator('button[type=submit]').click();
   await expect(page).not.toHaveURL(/\/login/);
-  await page.goto(`${GRAFANA_URL}/d/corebank-p4?${DASHBOARD_RANGE}&kiosk`);
-  await expect(page.getByText('Cases awaiting approval')).toBeVisible();
+  const control = page.getByRole('row').filter({ hasText: CONTROL_OF_CLOSED_CASES });
+  await expect(async () => {
+    await page.goto(`${GRAFANA_URL}/d/corebank-p4?${DASHBOARD_RANGE}&kiosk`);
+    await expect(control).toContainText('EFFECTIVE', { timeout: PANELS_LOAD_MS });
+  }).toPass({ timeout: METRICS_WAIT_MS });
   await page.waitForTimeout(PANELS_LOAD_MS);
   await keep(page, testInfo, 'dashboard', false);
 });
