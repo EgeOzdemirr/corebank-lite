@@ -52,6 +52,8 @@ readonly MAX_GIF_BYTES=5242880
 readonly MAX_GIF_SECONDS=50
 readonly WAIT_SECONDS=600
 readonly CONTROLS_WAIT_SECONDS=300
+# With a token ITGC-CM-01 asks GitHub about every pull request, one after the other.
+readonly REPOSITORY_WAIT_SECONDS=1200
 readonly POLL_SECONDS=3
 
 fail() {
@@ -107,14 +109,15 @@ controls_run_since() { # controls_run_since <time>: how many controls have finis
 }
 
 # Every control runs a minute after itgc-controls starts, and then only every six hours (ADR-0033).
-run_controls_again() {
-  local started deadline=$((SECONDS + CONTROLS_WAIT_SECONDS))
+run_controls_again() { # run_controls_again <seconds to wait>
+  local started since=$SECONDS deadline=$((SECONDS + $1))
   started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   compose up --detach --no-deps --force-recreate --wait itgc-controls > /dev/null 2>&1
   until (($(controls_run_since "$started") == CONTROLS)); do
-    ((SECONDS < deadline)) || fail "not every control ran within $CONTROLS_WAIT_SECONDS s"
+    ((SECONDS < deadline)) || fail "only $(controls_run_since "$started") of $CONTROLS controls ran within $1 s"
     sleep "$POLL_SECONDS"
   done
+  echo "every control ran again after $((SECONDS - since)) s"
 }
 
 [[ -f "$ROOT/.env" ]] || fail ".env is missing; scripts/create-env.sh makes one"
@@ -154,21 +157,12 @@ docker build --quiet --tag "$BROWSER_IMAGE" "$ROOT/e2e-tests/browser" > /dev/nul
 browser --project scenes
 
 step "running every control again and taking the pictures"
-run_controls_again
+run_controls_again "$CONTROLS_WAIT_SECONDS"
 browser --project pictures --grep-invert @repository
 mkdir -p "$DIRECTORY"
 for picture in "${PICTURES[@]}"; do
   cp "$recording/pictures/$picture.png" "$DIRECTORY/$picture.png"
 done
-if [[ "${DEMO_REPOSITORY_PICTURE:-false}" == true ]]; then
-  step "taking the picture of ITGC-CM-01 over this repository's changes"
-  GITHUB_ITGC_TOKEN="$(env_value GITHUB_ITGC_TOKEN)"
-  run_controls_again
-  GITHUB_ITGC_TOKEN=
-  browser --project pictures --grep @repository
-  cp "$recording/pictures/$REPOSITORY_PICTURE"*.png "$DIRECTORY"
-fi
-
 step "joining the scenes into $GIF"
 output="$(mktemp -d)"
 chmod 0777 "$output"
@@ -183,3 +177,12 @@ seconds="$(docker run --rm --entrypoint ffprobe --volume "$(dirname "$GIF"):/gif
 echo "demo-gif.sh: $GIF, $size bytes, ${seconds%.*} seconds"
 ((size <= MAX_GIF_BYTES)) || fail "the GIF is larger than $MAX_GIF_BYTES bytes"
 ((${seconds%.*} <= MAX_GIF_SECONDS)) || fail "the GIF is longer than $MAX_GIF_SECONDS seconds"
+
+if [[ "${DEMO_REPOSITORY_PICTURE:-false}" == true ]]; then
+  step "taking the picture of ITGC-CM-01 over this repository's changes"
+  GITHUB_ITGC_TOKEN="$(env_value GITHUB_ITGC_TOKEN)"
+  run_controls_again "$REPOSITORY_WAIT_SECONDS"
+  GITHUB_ITGC_TOKEN=
+  browser --project pictures --grep @repository
+  cp "$recording/pictures/$REPOSITORY_PICTURE"*.png "$DIRECTORY"
+fi
