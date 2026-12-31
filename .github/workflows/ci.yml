@@ -57,6 +57,8 @@ jobs:
         run: scripts/check-control-mapping.sh
       - name: The services' runtime lines in the root Dockerfile and their own (ADR-0024)
         run: scripts/check-service-images.sh
+      - name: A .env is made complete, completed and never overwritten (scripts/create-env.sh)
+        run: scripts/check-create-env.sh
       - name: Shell scripts (ShellCheck)
         run: |
           git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.12.0

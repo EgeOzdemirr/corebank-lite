@@ -82,7 +82,7 @@ join_scenes() { # join_scenes: the ffmpeg arguments that cut, scale and join the
   printf '%s\0' "${inputs[@]}" -filter_complex "$filters" -loop 0 -y /output/demo.gif
 }
 
-[[ -f "$ROOT/.env" ]] || fail ".env is missing; see README, Run it"
+[[ -f "$ROOT/.env" ]] || fail ".env is missing; scripts/create-env.sh makes one"
 DEMO_USER_PASSWORD="$(env_value COREBANK_DEMO_USER_PASSWORD)"
 [[ -n "$DEMO_USER_PASSWORD" ]] || fail "COREBANK_DEMO_USER_PASSWORD has no value in .env"
 export DEMO_USER_PASSWORD

@@ -4,8 +4,8 @@
 # generator's own Kafka user, and waits until aml-monitor's detection and itgc-controls have read every event: no lag
 # left on the topics they read, and nothing in their dead-letter topics. Then every control runs once more, and each of
 # the nine must say what it can say without P1, no more and no less. Leaves the project running for a look around;
-# "docker compose -f docker-compose.p4.yml down -v" removes it. Needs P1's .env with
-# KAFKA_SYNTHETIC_GENERATOR_PASSWORD. CI adds compose.p4.ci.yml through COMPOSE_FILE.
+# "docker compose -f docker-compose.p4.yml down -v" removes it. Needs a complete .env
+# (scripts/create-env.sh). CI adds compose.p4.ci.yml through COMPOSE_FILE.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -88,6 +88,7 @@ control_results() { # control_results <time>
     FROM itgc_control_run WHERE started_at > '$1' ORDER BY control_id, started_at DESC"
 }
 
+[[ -f .env ]] || fail ".env is missing; scripts/create-env.sh makes one"
 echo "Starting Kafka, its users and topics, aml-monitor and itgc-controls (project corebank-p4)"
 docker compose up -d --build --wait
 

@@ -261,6 +261,8 @@ Context for AI assistants (and humans) working in this repository.
   the volume `kafka-data` (ADR-0025); `scripts/kafka-continuity.sh` checks that a restart or an update keeps it.
   `scripts/compose-upgrade-smoke.sh` (CI) updates the previous revision's running stack to this one with
   `--with-env`, which runs `scripts/update-env.sh` (moves an older `.env`; never prints a secret) first.
+  `scripts/create-env.sh` makes a new `.env`. `.env.example` is the only list of keys: a secret is a key left empty there,
+  and a new kind of secret needs its form in `scripts/env-file.sh`; `scripts/check-create-env.sh` (CI) checks all three.
   `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo), and
   `demo-alerts` in its place makes transfers that raise AML alerts (R01, R04, R05) and waits for them; both source
   `scripts/demo-client.sh`. A changed rule parameter or synthetic list may change what `demo-alerts.sh` expects.

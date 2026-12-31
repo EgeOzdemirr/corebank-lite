@@ -105,7 +105,7 @@ check_prerequisites() {
   for tool in docker kind kubectl; do
     command -v "$tool" > /dev/null || fail "$tool is not installed"
   done
-  [[ -f "$ENV_FILE" ]] || fail "$ENV_FILE is missing (copy .env.example and fill it in, README)"
+  [[ -f "$ENV_FILE" ]] || fail "$ENV_FILE is missing; scripts/create-env.sh makes one"
   for entry in "${SECRETS[@]}"; do
     read -r -a pairs <<< "${entry//$'\n'/ }"
     for pair in "${pairs[@]:1}"; do

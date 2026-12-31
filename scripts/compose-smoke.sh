@@ -57,7 +57,7 @@ http_status() {
   curl --silent --output /dev/null --max-time "$CHECK_TIMEOUT_SECONDS" --write-out '%{http_code}' "$@"
 }
 
-[[ -f .env ]] || fail ".env is missing; copy .env.example and fill it in (README, Run it)"
+[[ -f .env ]] || fail ".env is missing; scripts/create-env.sh makes one"
 gateway_url="http://localhost:$(env_value GATEWAY_PORT 8083)"
 keycloak_url="http://localhost:$(env_value KEYCLOAK_HOST_PORT 8180)"
 panel_url="http://localhost:$(env_value PANEL_HOST_PORT 4200)"

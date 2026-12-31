@@ -245,60 +245,16 @@ Gerekenler: Compose ile Docker ve anahtarlar için `openssl`. JDK 21 yalnız tes
 
 ### Her şeyi başlatma
 
-`.env`'i örnekten oluşturun ve boş bıraktığı her anahtarı ve parolayı üretin. Her satır anahtarını yalnız `.env`'de
-henüz değeri yoksa ekler, yani satırları yeniden çalıştırmak hiçbir değeri değiştirmez:
+Her anahtar ve parola için rastgele bir değerle `.env`'i oluşturun:
 
 ```bash
-[ -f .env ] || cp .env.example .env
-scripts/update-env.sh
-grep -q "^POSTGRES_ADMIN_PASSWORD=." .env || echo "POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^ACCOUNT_DB_PASSWORD=." .env || echo "ACCOUNT_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^TRANSFER_DB_PASSWORD=." .env || echo "TRANSFER_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^OPEN_BANKING_DB_PASSWORD=." .env || echo "OPEN_BANKING_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^AML_DB_PASSWORD=." .env || echo "AML_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^ITGC_DB_PASSWORD=." .env || echo "ITGC_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
-grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
-grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^AUDIT_SUBJECT_INDEX_KEY=." .env || echo "AUDIT_SUBJECT_INDEX_KEY=$(openssl rand -base64 32)" >> .env
-grep -q "^OPEN_BANKING_PII_KEYS=." .env || echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^AML_PII_KEYS=." .env || echo "AML_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^ITGC_PII_KEYS=." .env || echo "ITGC_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^AML_IBAN_INDEX_KEY=." .env || echo "AML_IBAN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
-grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^COREBANK_DEMO_USER_PASSWORD=." .env || echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^COREBANK_AML_USER_PASSWORD=." .env || echo "COREBANK_AML_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^COREBANK_ITGC_USER_PASSWORD=." .env || echo "COREBANK_ITGC_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^COREBANK_INFOSEC_USER_PASSWORD=." .env || echo "COREBANK_INFOSEC_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^TRANSFER_SERVICE_CLIENT_SECRET=." .env || echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-grep -q "^OPEN_BANKING_SERVICE_CLIENT_SECRET=." .env || echo "OPEN_BANKING_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-grep -q "^DEMO_TPP_CLIENT_SECRET=." .env || echo "DEMO_TPP_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-grep -q "^AUDIT_SERVICE_CLIENT_SECRET=." .env || echo "AUDIT_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-grep -q "^ITGC_CONTROLS_CLIENT_SECRET=." .env || echo "ITGC_CONTROLS_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-grep -q "^GRAFANA_ADMIN_PASSWORD=." .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_ADMIN_PASSWORD=." .env || echo "KAFKA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_ACCOUNT_SERVICE_PASSWORD=." .env || echo "KAFKA_ACCOUNT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_TRANSFER_SERVICE_PASSWORD=." .env || echo "KAFKA_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_AUDIT_SERVICE_PASSWORD=." .env || echo "KAFKA_AUDIT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATION_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_ITGC_CONTROLS_PASSWORD=." .env || echo "KAFKA_ITGC_CONTROLS_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_GATEWAY_PASSWORD=." .env || echo "KAFKA_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
+scripts/create-env.sh
 ```
 
-Eklenen satırlar `.env.example`'dan kopyalanan boş satırların önüne geçer. Her servisin kendi veritabanı rolü ve
-parolası, hiçbir servisin kullanmadığı PostgreSQL yöneticisinin de ayrı bir parolası vardır (ADR-0029);
-`scripts/update-env.sh` yeni bir `.env`'de hiçbir şey yapmaz, ADR-0029'dan önceki bir `.env`'i taşır (bkz. [`git pull`
-sonrası güncelleme](#git-pull-sonrası-güncelleme)). Anahtarları saklayın: kaybolan bir anahtarla şifrelenmiş veri bir
-daha okunamaz (ADR-0014). Sonra her şeyi tek komutla başlatın:
+Betik [.env.example](.env.example)'ın boş bıraktıklarını doldurur ve hiçbir değeri değiştirmez, yani yeniden çalıştırmak
+bir şeyi değiştirmez. Her servisin kendi veritabanı rolü ve parolası, hiçbir servisin kullanmadığı PostgreSQL
+yöneticisinin de ayrı bir parolası vardır (ADR-0029). Dosyayı saklayın: kaybolan bir anahtarla şifrelenmiş veri bir daha
+okunamaz (ADR-0014). Sonra her şeyi tek komutla başlatın:
 
 ```bash
 docker compose up -d --build --wait
@@ -335,10 +291,8 @@ scripts/update-stack.sh --with-env
 `--with-env` ile betik önce, tek başına da çalıştırılabilen `scripts/update-env.sh`'ı çalıştırır. O, bütün servislerin
 PostgreSQL'in tek kullanıcısını kullandığı ADR-0029 öncesi bir `.env`'i servis başına role taşır: yönetici anahtarları
 o kullanıcının adını ve parolasını, her `*_DB_USERNAME` ve `*_DB_PASSWORD` de servisin rolünü ve yeni bir rastgele
-parolayı alır. Değeri olmayan `AML_PII_KEYS`, `AML_IBAN_INDEX_KEY` (ADR-0030), `ITGC_PII_KEYS`
-(ADR-0034) ve `AUDIT_SUBJECT_INDEX_KEY` (ADR-0039) anahtarlarına rastgele anahtar,
-`COREBANK_AML_USER_PASSWORD` (ADR-0028), `COREBANK_ITGC_USER_PASSWORD`, `COREBANK_INFOSEC_USER_PASSWORD`, `ITGC_CONTROLS_CLIENT_SECRET`,
-`KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033), `AUDIT_SERVICE_CLIENT_SECRET` (ADR-0035) ve `KAFKA_GATEWAY_PASSWORD` (ADR-0036) anahtarlarına rastgele parola verir, değeri olan bir anahtarı asla değiştirmez. `.env`'i
+parolayı alır. `.env.example`'a sonradan gelen her anahtara da değer verir (gizliyse rastgele bir değer); değeri olan
+bir anahtarı asla değiştirmez. `.env`'i
 yerinde değiştirir (deponun dışında bir kopyasını saklayın), hiçbir parolayı ya da anahtarı yazmaz ve `.env`
 değişiklik gerektirmiyorsa hiçbir şey yapmaz. Ardından `postgres-databases` rolleri oluşturur ve her birine kendi
 veritabanını, bütün satırlarıyla devreder.
@@ -563,6 +517,7 @@ ihlal derlemeyi kırar; yerelde de CI'da da.
 | Gizli bilgiler | gitleaks (pre-commit hook ve CI) |
 | Prometheus yapılandırması, alarm kuralları ve birim testleri | promtool (CI işi "Monitoring rules") |
 | Belgeler yalnız var olan yapılandırmayı anar; `.env` komutları bir anahtarı yalnız yoksa ekler | `scripts/check-documented-env-names.sh` (CI işi "Documentation checks") |
+| Bir `.env` eksiksiz oluşturulur, tamamlanır ve üzerine asla yazılmaz; hiçbir betik gizli değer yazdırmaz | `scripts/check-create-env.sh` (CI işi "Documentation checks") |
 | README.md ve README.tr.md aynı başlık yapısına sahiptir | `scripts/check-readme-translation.sh` (CI işi "Documentation checks") |
 | Servislerin compose'daki ve e2e'deki imajları aynı çalışma zamanı satırlarına sahiptir | `scripts/check-service-images.sh` (CI işi "Documentation checks", ADR-0024) |
 | Bütün sistem tek komutla başlar; servislere yalnız gateway ulaşır | `scripts/compose-smoke.sh` (CI işi "Compose smoke test", ADR-0015, ADR-0024) |
