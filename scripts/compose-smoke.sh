@@ -4,7 +4,7 @@
 # port published, no service reachable from the edge network, and the panel's settings served. Then it recreates the
 # gateway, account-service and Redis at new addresses and checks that the panel, the gateway, transfer-service's gRPC
 # channel and its Redis client find them again, replaces Kafka's container and checks that nothing it held is lost
-# (kafka-continuity.sh), and loads the demo data and alerts (README, Demo), closes a case, checks its evidence pack
+# (kafka-continuity.sh), and loads the demo data and alerts (docs/demo.md), closes a case, checks its evidence pack
 # (ADR-0034), that every query of the monitoring and controls dashboard has an answer (ADR-0018) and that no transaction
 # hangs in Kafka (ADR-0028). Needs a complete .env and curl, jq and unzip on the host; it leaves the containers running with two accounts and a few
 # transfers of its own and the demo's (CI removes everything with docker compose down -v). On Docker Engine for Linux,
@@ -318,17 +318,17 @@ rm -r "$kafka_state"
 passed "a new Kafka container keeps everything the old one held, and nothing was killed while it stopped"
 
 # The demo container is a client on the edge network; the script checks the status of every transfer it makes.
-docker compose --profile demo run --rm demo-data >/dev/null || fail "the demo data did not load (README, Demo)"
+docker compose --profile demo run --rm demo-data >/dev/null || fail "the demo data did not load (docs/demo.md)"
 passed "the demo data loads through the gateway"
 
 # It waits until every alert it means to raise is in the queue, as an analyst sees it (ADR-0028).
-docker compose --profile demo run --rm demo-alerts >/dev/null || fail "the demo alerts were not raised (README, Demo)"
+docker compose --profile demo run --rm demo-alerts >/dev/null || fail "the demo alerts were not raised (docs/demo.md)"
 passed "the demo transfers raise their alerts"
 
 # End-to-end tests prove that the controls find these accounts; here only that the command works (ADR-0033).
 for step in seed remove; do
   docker compose --profile demo run --rm itgc-violations "$step" >/dev/null \
-    || fail "itgc-violations $step did not work (README, Demo)"
+    || fail "itgc-violations $step did not work (docs/demo.md)"
 done
 passed "the accounts that break the access rules on purpose can be added and removed"
 

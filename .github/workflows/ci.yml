@@ -55,6 +55,8 @@ jobs:
         run: scripts/check-readme-translation.sh
       - name: The controls' table of COBIT 2019 and BDDK names every control, alike in both languages
         run: scripts/check-control-mapping.sh
+      - name: The READMEs' tables of rules, blind spots and expected control results equal the measured ones
+        run: scripts/check-readme-tables.sh
       - name: The services' runtime lines in the root Dockerfile and their own (ADR-0024)
         run: scripts/check-service-images.sh
       - name: A .env is made complete, completed and never overwritten (scripts/create-env.sh)

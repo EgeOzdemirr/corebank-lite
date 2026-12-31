@@ -1943,3 +1943,17 @@ Points from the week 4 ADR review, for the week 5 plan; none is implemented yet.
   cannot be read. **Found by** the AI asking, for each control, what it would say in a stack without P1: three of nine
   would have passed over an empty population. No test had asked, and one end-to-end test accepted it. Such a run gives no
   verdict now, and the test fails on a clean verdict on nothing.
+- **A caption that did not fit its picture (P4, 2026-12-31).** The first recording of the demo passed every step. Its first
+  scene said "a payment to a name on a sanctions list" and opened the alert about that account's opening: no transfer,
+  0.00 TRY. The Grafana picture of the same run still showed two controls without a verdict that the control report beside
+  it called `EFFECTIVE`, because their metrics are read once a minute. **Found by** the AI looking at the pictures instead
+  of at the green test. The scene now opens the alert with the payment's amount, and the dashboard is photographed only
+  once it shows the latest run.
+- **A second table that would have hidden a gap (P4, 2026-12-31).** The new README lists the nine controls twice. The check
+  of the mapping table looked for a line that starts with the control's id, so a control missing from the mapping would
+  have passed because of the other table. **Found by** the AI asking what else in the file matches; the check now reads the
+  rows of its own table, and a row deleted on purpose fails it.
+- **P4's close-out (2026-12-31).** The owner set the reader (an IT audit manager or a technical lead with five minutes), the
+  order and the content. Eight controls without a verdict are now in the first table a reader
+  sees; the plan the owner approved keeps them and says directly above why that is right. The numbers in the READMEs are compared with their sources in
+  CI, so a new measurement cannot leave an old table behind.
