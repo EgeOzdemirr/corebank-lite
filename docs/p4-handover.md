@@ -316,8 +316,8 @@ java -jar tools/synthetic-generator/target/synthetic-generator-0.1.0-SNAPSHOT.ja
 ```
 
 It publishes only where it has a Kafka user of its own. The standalone P4 project gives it one: `scripts/p4-standalone.sh`
-starts `docker-compose.p4.yml` (project `corebank-p4`: PostgreSQL, Kafka, aml-monitor), publishes one run and waits until
-aml-monitor has read every event, none dead-lettered. CI runs it in the job "P4 standalone smoke test". P1's stack
+starts `docker-compose.p4.yml` (project `corebank-p4`: PostgreSQL, Kafka, aml-monitor, itgc-controls), publishes one run, waits
+until both services have read every event, none dead-lettered, and checks what each of the nine controls says without P1. CI runs it in the job "P4 standalone smoke test". P1's stack
 never creates the generator's user (`KafkaSecurityE2EIT`), so synthetic transfers cannot reach its audit trail.
 
 P1's compose stack can feed `aml-monitor` too: `docker compose --profile demo run --rm demo-data` and the k6 load test

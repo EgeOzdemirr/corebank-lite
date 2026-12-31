@@ -119,10 +119,10 @@ keys and fills the envelope as P1 does (handover, "Running P4 without P1"), and 
 embeds labelled suspicious patterns among normal traffic and writes the labels to a separate file; labels never go
 into an event, because the schemas refuse unknown properties. It writes to Kafka or to files.
 
-Without P1, P4 runs in a compose project of its own, `corebank-p4`: Kafka, PostgreSQL, Keycloak, the gateway, the
-panel, the two P4 services and the generator, but no P1 service. The generator's Kafka user exists only in that
+Without P1, P4 runs in a compose project of its own, `corebank-p4`: Kafka, PostgreSQL, the two P4 services and the
+generator, but no P1 service, and no Keycloak, gateway or panel either (amendment of 2026-12-31). The generator's Kafka user exists only in that
 project, so it can never publish a transfer into a running P1 stack or into its audit trail. Controls whose source
-is a P1 endpoint report that the source is unavailable there; that is never a pass.
+is not there report that it is unavailable; that is never a pass.
 
 ### Topics and contracts
 
@@ -684,3 +684,31 @@ database refuses it or its rule version is unknown to the instance. Every later 
 | **Read on past the markers (chosen)** | Right after a restart and after an aborted transaction | A second short read a minute |
 | Spring Kafka's `fixTxOffsets` | One setting | Corrects only what the running consumer committed itself; after a restart the marker stays, and with it a false alarm |
 | Compare the topic with the table `aml_alert` | Counts alerts, not offsets | Reads a week of alerts each time; an alert deleted after 8 years or dead-lettered needs exceptions |
+
+## Amendment: itgc-controls in the standalone P4 project (2026-12-31)
+
+`corebank-p4` runs itgc-controls as well, with a database, a role and a Kafka user of its own. `scripts/p4-standalone.sh`
+waits until it has read every synthetic transfer, lets every control run once more and checks each of the nine by name:
+
+| Control | Says | Why |
+| --- | --- | --- |
+| ITGC-APP-01 | `EFFECTIVE`, over the synthetic transfers | The generator names a checker, never the maker, for each transfer above the threshold |
+| ITGC-APP-02, ITGC-DAT-01 | `SOURCE_UNAVAILABLE`, `NOTHING_TO_TEST` | The topics are there and empty: nobody can log in, so nobody decides on a case and nothing falls due |
+| ITGC-SOD-01, ITGC-AR-01, ITGC-AR-02 | `SOURCE_UNAVAILABLE`, `NO_TOKEN` | No Keycloak |
+| ITGC-OPS-01, ITGC-OPS-02 | `SOURCE_UNAVAILABLE`, `NO_TOKEN` | No gateway, transfer-service, account-service or audit-service, and no token to ask them with |
+| ITGC-CM-01 | `SOURCE_UNAVAILABLE`, `NO_TOKEN` | No GitHub token, and the network has no way out |
+
+This is what the project is for: a control that loses its source must say so, and one with nothing to test must not pass
+(ADR-0033). In P1's stack every source is there, so nothing showed it for all nine together.
+
+- **Keycloak, the gateway and the panel stay out.** The decision above listed them. They run in P1's stack, where the
+  compose smoke test, the end-to-end tests and the browser tests use them with both P4 services. Here they would show the
+  same once more, and cost memory and minutes in every run. With Keycloak but without P1's services, only three more
+  controls would have a source: the realm, which the end-to-end tests already judge with violations added on purpose.
+  The price: the P4 services' APIs cannot be called here, and what the controls said is read from the script or the
+  database.
+- **An audit period of its own**, set in `docker-compose.p4.yml`: from 2026-08-02, when the everyday synthetic transfers
+  begin. P1's period begins on 2026-12-09 (ADR-0033), after the synthetic traffic has ended, so ITGC-APP-01 would have
+  nothing to test. The 72 older transfers, of accounts that then fall silent, are reported as from before the period. The
+  period is registered in this project's own database and changes nothing in P1's stack.
+- **Its secrets.** No Keycloak address, client secret or GitHub token is passed on, also if `.env` has them.

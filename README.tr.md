@@ -690,8 +690,12 @@ onun yerine). Aynı `.env` ile:
 scripts/p4-standalone.sh
 ```
 
-Betik Kafka'yı ve aml-monitor'ü başlatır, sentetik üretecin bir çalışmasını kendi Kafka kullanıcısıyla yayımlar (bu
-kullanıcı P1'in yığınında hiç yoktur) ve aml-monitor her olayı okuyana kadar bekler.
+Betik Kafka'yı, aml-monitor'ü ve itgc-controls'ü başlatır, sentetik üretecin bir çalışmasını kendi Kafka
+kullanıcısıyla yayımlar (bu kullanıcı P1'in yığınında hiç yoktur) ve iki servis de her olayı okuyana kadar bekler.
+Ardından dokuz BT genel kontrolünün her birinin P1 olmadan ne dediğini denetler: ITGC-APP-01 sentetik transferleri
+değerlendirir; ITGC-APP-02 ve ITGC-DAT-01'in test edeceği bir şey yoktur (`NOTHING_TO_TEST`); diğer altısının kaynağı
+yoktur (`SOURCE_UNAVAILABLE`) ve bu asla geçti sayılmaz. Keycloak, gateway ve panel bilerek dışarıda: yukarıdaki yığında
+çalışıyor ve test ediliyorlar, burada yalnızca bellek ve süre harcarlardı. Bu yüzden burada giriş ve sayfa yoktur.
 `docker compose -f docker-compose.p4.yml down -v` projeyi kaldırır.
 
 ### Kontrollerin COBIT 2019 ve BDDK eşlemesi (taslak)
