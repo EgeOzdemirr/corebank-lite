@@ -7,8 +7,9 @@
 # `docker compose -p corebank-demo down -v` removes only volumes named corebank-demo_*. Your own stack (corebank-lite)
 # must be stopped first, because Docker's memory does not hold both; the script refuses to start while it runs.
 #
-# With DEMO_REPOSITORY_PICTURE=true it also takes change-management.png: ITGC-CM-01 over this repository's own changes,
-# which are public. Only then itgc-controls gets .env's GITHUB_ITGC_TOKEN, once everything else has been recorded.
+# With DEMO_REPOSITORY_PICTURE=true it also takes change-management.png and change-management-run.png: ITGC-CM-01 over
+# this repository's own changes, which are public. Only then itgc-controls gets .env's GITHUB_ITGC_TOKEN, once
+# everything else has been recorded.
 #
 # Steps: start the panel, the gateway, the services and the infrastructure; load the accounts and transfers of
 # scripts/demo-data.sh and scripts/demo-alerts.sh and the accounts that break the access rules on purpose
@@ -41,7 +42,7 @@ readonly BROWSER_IMAGE=corebank-demo/browser:local
 readonly DIRECTORY="${DEMO_DIRECTORY:-$ROOT/docs/demo}"
 readonly GIF="$DIRECTORY/demo.gif"
 readonly PICTURES=(case controls dashboard)
-readonly REPOSITORY_PICTURE=change-management
+readonly REPOSITORY_PICTURES=(change-management change-management-run)
 readonly SCENES=5
 readonly CONTROLS=9
 readonly GIF_WIDTH=1024
@@ -94,6 +95,14 @@ join_scenes() { # join_scenes: the ffmpeg arguments that cut, scale and join the
   filters+="[forPalette]palettegen=max_colors=$GIF_COLOURS:stats_mode=diff[palette];"
   filters+="[forGif][palette]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"
   printf '%s\0' "${inputs[@]}" -filter_complex "$filters" -loop 0 -y /output/demo.gif
+}
+
+keep_pictures() { # keep_pictures <names...>
+  local picture
+  mkdir -p "$DIRECTORY"
+  for picture in "$@"; do
+    cp "$recording/pictures/$picture.png" "$DIRECTORY/$picture.png"
+  done
 }
 
 browser() { # browser <Playwright's arguments>: the demo's browser in the project's network, on its own panel address
@@ -159,10 +168,8 @@ browser --project scenes
 step "running every control again and taking the pictures"
 run_controls_again "$CONTROLS_WAIT_SECONDS"
 browser --project pictures --grep-invert @repository
-mkdir -p "$DIRECTORY"
-for picture in "${PICTURES[@]}"; do
-  cp "$recording/pictures/$picture.png" "$DIRECTORY/$picture.png"
-done
+keep_pictures "${PICTURES[@]}"
+
 step "joining the scenes into $GIF"
 output="$(mktemp -d)"
 chmod 0777 "$output"
@@ -184,5 +191,5 @@ if [[ "${DEMO_REPOSITORY_PICTURE:-false}" == true ]]; then
   run_controls_again "$REPOSITORY_WAIT_SECONDS"
   GITHUB_ITGC_TOKEN=
   browser --project pictures --grep @repository
-  cp "$recording/pictures/$REPOSITORY_PICTURE"*.png "$DIRECTORY"
+  keep_pictures "${REPOSITORY_PICTURES[@]}"
 fi

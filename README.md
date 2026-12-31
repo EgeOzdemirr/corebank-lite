@@ -17,10 +17,25 @@ designed from the first week for a transaction monitoring component that will li
 
 ## Demo
 
-![The management panel: a checker approves a large transfer, a reversal is requested and approved by a different checker, and the audit trail is verified](docs/demo/demo.gif)
+![One monitored case in the panel: an analyst opens a sanctions alert, works it as a case and proposes the closure, a supervisor approves it, the evidence pack is downloaded, and an auditor asks the audit trail who looked at the case](docs/demo/demo.gif)
 
-The GIF (33 seconds) is recorded by `scripts/demo-gif.sh` in a compose project of its own, `corebank-demo`, which
-the script deletes when it ends. Stop your own stack first (`docker compose stop`): Docker's memory does not hold
+One case, from the alert to the question an auditor asks afterwards: who looked at it? The audit trail names people by
+their id only, so the last caption says who the ids are.
+
+| The closed case | The control report |
+|---|---|
+| [![The closed case: its record, step by step, and its evidence pack](docs/demo/case.png)](docs/demo/case.png) | [![The control report: nine controls with their latest outcome](docs/demo/controls.png)](docs/demo/controls.png) |
+| **The Grafana dashboard** | **ITGC-CM-01 over this repository** |
+| [![The Grafana dashboard: alerts, controls and the audit trail](docs/demo/dashboard.png)](docs/demo/dashboard.png) | [![ITGC-CM-01: 117 changes tested, 117 findings, all of them accepted risks, and 58 findings before the audit period](docs/demo/change-management.png)](docs/demo/change-management.png) |
+
+All data is synthetic, and ITGC-AR-01 and ITGC-SOD-01 find accounts that break the rules on purpose. The one exception
+is the last picture: there the control tests this public repository's own pull requests (31 December 2026). It finds that
+none of the 117 changes in the audit period had an independent approval, because one person maintains the repository. The
+risk is accepted in writing ([RA-2026-001](docs/demo/change-management-run.png)), and the control still says
+`NOT_EFFECTIVE`: an accepted risk is not a working control. The 58 findings before the period are counted apart.
+
+The GIF (36 seconds) and the pictures are recorded by `scripts/demo-gif.sh` in a compose project of its own,
+`corebank-demo`, which the script deletes when it ends. Stop your own stack first (`docker compose stop`): Docker's memory does not hold
 both, and the script refuses to start while yours runs.
 
 ```bash

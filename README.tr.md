@@ -20,10 +20,25 @@ Bu belge İngilizce [README.md](README.md)'nin çevirisidir. ADR'ler ve `docs/` 
 
 ## Demo
 
-![Yönetim paneli: bir checker büyük bir havaleyi onaylar, bir ters kayıt istenir ve başka bir checker onaylar, denetim izi doğrulanır](docs/demo/demo.gif)
+![Panelde izlenen bir vaka: analist bir yaptırım alarmını açar, vaka olarak inceler ve kapanışı önerir, supervisor onaylar, kanıt paketi indirilir ve denetçi, denetim izine bu vakaya kimin baktığını sorar](docs/demo/demo.gif)
 
-GIF (33 saniye), `scripts/demo-gif.sh` tarafından kendine ait bir compose projesinde, `corebank-demo`'da kaydedilir;
-script bitince bu projeyi siler. Önce kendi yığınınızı durdurun (`docker compose stop`): Docker'ın belleği ikisini
+Alarmdan başlayıp denetçinin sonradan sorduğu soruya kadar tek bir vaka: ona kim baktı? Denetim izi kişileri yalnız
+kimlik numaralarıyla (id) gösterir; hangi numaranın kim olduğunu son alt yazı söyler.
+
+| Kapanmış vaka | Kontrol raporu |
+|---|---|
+| [![Kapanmış vaka: adım adım kaydı ve kanıt paketi](docs/demo/case.png)](docs/demo/case.png) | [![Kontrol raporu: dokuz kontrol ve son sonuçları](docs/demo/controls.png)](docs/demo/controls.png) |
+| **Grafana panosu** | **Bu repo üzerinde ITGC-CM-01** |
+| [![Grafana panosu: alarmlar, kontroller ve denetim izi](docs/demo/dashboard.png)](docs/demo/dashboard.png) | [![ITGC-CM-01: 117 değişiklik test edildi, 117 bulgunun hepsi kabul edilmiş risk, denetim döneminden önce 58 bulgu](docs/demo/change-management.png)](docs/demo/change-management.png) |
+
+Bütün veriler sentetiktir; ITGC-AR-01 ve ITGC-SOD-01, kuralları bilerek ihlal eden hesapları bulur. Tek istisna son
+görseldir: orada kontrol, herkese açık olan bu reponun kendi pull request'lerini test eder (31 Aralık 2026). Denetim
+dönemindeki 117 değişikliğin hiçbirinde bağımsız onay olmadığını bulur, çünkü repoyu tek kişi yürütür. Bu risk yazılı
+olarak kabul edilmiştir ([RA-2026-001](docs/demo/change-management-run.png)), ama kontrol yine de `NOT_EFFECTIVE` der:
+kabul edilmiş bir risk, çalışan bir kontrol demek değildir. Dönemden önceki 58 bulgu ayrı sayılır.
+
+GIF (36 saniye) ve görseller, `scripts/demo-gif.sh` tarafından kendine ait bir compose projesinde, `corebank-demo`'da
+kaydedilir; script bitince bu projeyi siler. Önce kendi yığınınızı durdurun (`docker compose stop`): Docker'ın belleği ikisini
 birden taşımaz ve sizinki çalışırken script başlamayı reddeder.
 
 ```bash

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { expect, Page, test, TestInfo } from '@playwright/test';
+import { expect, Locator, Page, test, TestInfo } from '@playwright/test';
 import { openList, required, signIn } from './scene';
 
 /**
@@ -13,6 +13,7 @@ const DASHBOARD_RANGE = 'from=now-20m&to=now';
 /** High enough for every panel: Grafana loads one only once it is on the screen. */
 const DASHBOARD_SIZE = { width: 1440, height: 1720 };
 const PANELS_LOAD_MS = 8_000;
+const MARGIN = 24;
 /** The controls' latest results are metrics once a minute; until then the dashboard shows the run before. */
 const METRICS_WAIT_MS = 180_000;
 /** Has nothing to test before the demo's case is closed, and is effective after it. */
@@ -20,6 +21,24 @@ const CONTROL_OF_CLOSED_CASES = 'ITGC-APP-02';
 
 async function keep(page: Page, testInfo: TestInfo, name: string, fullPage: boolean): Promise<void> {
   await page.screenshot({ path: join(testInfo.project.outputDir, `${name}.png`), fullPage });
+}
+
+/** The page from its top to the end of an element, without the empty rest of the screen. */
+async function keepDownTo(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  last: Locator,
+): Promise<void> {
+  const box = await last.boundingBox();
+  const width = page.viewportSize()?.width;
+  if (!box || !width) {
+    throw new Error(`nothing to take a picture of for ${name}`);
+  }
+  await page.screenshot({
+    path: join(testInfo.project.outputDir, `${name}.png`),
+    clip: { x: 0, y: 0, width, height: box.y + box.height + MARGIN },
+  });
 }
 
 test('the closed case', async ({ page }, testInfo) => {
@@ -59,8 +78,8 @@ test('the changes of this repository', { tag: '@repository' }, async ({ page }, 
   await page.goto('/itgc-controls/ITGC-CM-01');
   await signIn(page, 'itgcreviewer1', 'ITGC_USER_PASSWORD');
   await expect(page.locator('tbody a').first()).toBeVisible();
-  await keep(page, testInfo, 'change-management-runs', true);
+  await keepDownTo(page, testInfo, 'change-management', page.locator('table'));
   await page.locator('tbody a').first().click();
   await expect(page.getByRole('heading', { name: 'Findings', exact: true })).toBeVisible();
-  await keep(page, testInfo, 'change-management', false);
+  await keep(page, testInfo, 'change-management-run', false);
 });

@@ -108,9 +108,11 @@ Context for AI assistants (and humans) working in this repository.
 - `load-tests/`: the k6 load test, run by `scripts/load-test.sh` in a compose project of its own (`corebank-perf`, never
   the working stack); method and results in `docs/performance.md`. A gateway limit is changed only for one run, and
   the results say so.
-- `scripts/demo-gif.sh`: records the README's `docs/demo/demo.gif` in a compose project of its own (`corebank-demo`,
-  deleted at the end) with the Playwright scenes in `e2e-tests/browser/demo` (never part of the e2e run). A change to a
-  page it shows records it again.
+- `scripts/demo-gif.sh`: records the README's `docs/demo/demo.gif` (one monitored case, from the alert to who looked at
+  it) and the pictures beside it in a compose project of its own (`corebank-demo`, deleted at the end) with the
+  Playwright scenes in `e2e-tests/browser/demo` (never part of the e2e run). A change to a page it shows records it
+  again. Synthetic data only, and no GitHub token, but for the two `change-management*.png`
+  (`DEMO_REPOSITORY_PICTURE=true`): ITGC-CM-01 over this public repository.
 - `docs/control-mapping.md`: the draft mapping of the controls to COBIT 2019 and BDDK, with its table in both READMEs. A
   new control gets its row in all three (`scripts/check-control-mapping.sh`, CI). COBIT by objective code and our own
   words only, never ISACA's text; articles from the official text only, with source and date, and "not verified"
