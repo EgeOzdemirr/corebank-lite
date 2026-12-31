@@ -240,60 +240,16 @@ outside Docker; `curl` and `jq` only for the API examples below.
 
 ### Start everything
 
-Create `.env` from the example and generate every key and password it leaves empty. Each line adds its key only if
-`.env` has no value for it yet, so running the lines again never replaces one:
+Create `.env`, with a random value for every key and password:
 
 ```bash
-[ -f .env ] || cp .env.example .env
-scripts/update-env.sh
-grep -q "^POSTGRES_ADMIN_PASSWORD=." .env || echo "POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^ACCOUNT_DB_PASSWORD=." .env || echo "ACCOUNT_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^TRANSFER_DB_PASSWORD=." .env || echo "TRANSFER_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^AUDIT_DB_PASSWORD=." .env || echo "AUDIT_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^NOTIFICATION_DB_PASSWORD=." .env || echo "NOTIFICATION_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^OPEN_BANKING_DB_PASSWORD=." .env || echo "OPEN_BANKING_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^AML_DB_PASSWORD=." .env || echo "AML_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^ITGC_DB_PASSWORD=." .env || echo "ITGC_DB_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^ACCOUNT_PII_KEYS=." .env || echo "ACCOUNT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^ACCOUNT_TCKN_INDEX_KEY=." .env || echo "ACCOUNT_TCKN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
-grep -q "^TRANSFER_PII_KEYS=." .env || echo "TRANSFER_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^TRANSFER_IDEMPOTENCY_HMAC_KEY=." .env || echo "TRANSFER_IDEMPOTENCY_HMAC_KEY=$(openssl rand -base64 32)" >> .env
-grep -q "^AUDIT_PII_KEYS=." .env || echo "AUDIT_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^AUDIT_SUBJECT_INDEX_KEY=." .env || echo "AUDIT_SUBJECT_INDEX_KEY=$(openssl rand -base64 32)" >> .env
-grep -q "^OPEN_BANKING_PII_KEYS=." .env || echo "OPEN_BANKING_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^AML_PII_KEYS=." .env || echo "AML_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^ITGC_PII_KEYS=." .env || echo "ITGC_PII_KEYS=1:$(openssl rand -base64 32)" >> .env
-grep -q "^AML_IBAN_INDEX_KEY=." .env || echo "AML_IBAN_INDEX_KEY=$(openssl rand -base64 32)" >> .env
-grep -q "^REDIS_TRANSFER_SERVICE_PASSWORD=." .env || echo "REDIS_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^REDIS_GATEWAY_PASSWORD=." .env || echo "REDIS_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KEYCLOAK_ADMIN_PASSWORD=." .env || echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^COREBANK_DEMO_USER_PASSWORD=." .env || echo "COREBANK_DEMO_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^COREBANK_AML_USER_PASSWORD=." .env || echo "COREBANK_AML_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^COREBANK_ITGC_USER_PASSWORD=." .env || echo "COREBANK_ITGC_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^COREBANK_INFOSEC_USER_PASSWORD=." .env || echo "COREBANK_INFOSEC_USER_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^TRANSFER_SERVICE_CLIENT_SECRET=." .env || echo "TRANSFER_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-grep -q "^OPEN_BANKING_SERVICE_CLIENT_SECRET=." .env || echo "OPEN_BANKING_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-grep -q "^DEMO_TPP_CLIENT_SECRET=." .env || echo "DEMO_TPP_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-grep -q "^AUDIT_SERVICE_CLIENT_SECRET=." .env || echo "AUDIT_SERVICE_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-grep -q "^ITGC_CONTROLS_CLIENT_SECRET=." .env || echo "ITGC_CONTROLS_CLIENT_SECRET=$(openssl rand -hex 24)" >> .env
-grep -q "^GRAFANA_ADMIN_PASSWORD=." .env || echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_ADMIN_PASSWORD=." .env || echo "KAFKA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_ACCOUNT_SERVICE_PASSWORD=." .env || echo "KAFKA_ACCOUNT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_TRANSFER_SERVICE_PASSWORD=." .env || echo "KAFKA_TRANSFER_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_AUDIT_SERVICE_PASSWORD=." .env || echo "KAFKA_AUDIT_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_NOTIFICATION_SERVICE_PASSWORD=." .env || echo "KAFKA_NOTIFICATION_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_OPEN_BANKING_SERVICE_PASSWORD=." .env || echo "KAFKA_OPEN_BANKING_SERVICE_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_AML_MONITOR_PASSWORD=." .env || echo "KAFKA_AML_MONITOR_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_ITGC_CONTROLS_PASSWORD=." .env || echo "KAFKA_ITGC_CONTROLS_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_GATEWAY_PASSWORD=." .env || echo "KAFKA_GATEWAY_PASSWORD=$(openssl rand -hex 24)" >> .env
-grep -q "^KAFKA_SYNTHETIC_GENERATOR_PASSWORD=." .env || echo "KAFKA_SYNTHETIC_GENERATOR_PASSWORD=$(openssl rand -hex 24)" >> .env
+scripts/create-env.sh
 ```
 
-The appended lines override the empty ones copied from `.env.example`. Every service has a database role and password
-of its own, and PostgreSQL's administrator, which no service uses, another one (ADR-0029); `scripts/update-env.sh`
-does nothing on a new `.env` and moves one from before ADR-0029 (see [Update after `git pull`](#update-after-git-pull)).
-Keep the keys: data encrypted with a lost key cannot be read again
-(ADR-0014). Then start everything with one command:
+It fills in what [.env.example](.env.example) leaves empty and never replaces a value, so running it again changes
+nothing. Every service has a database role and password of its own, and PostgreSQL's administrator, which no service
+uses, another one (ADR-0029). Keep the file: data encrypted with a lost key cannot be read again (ADR-0014). Then start
+everything with one command:
 
 ```bash
 docker compose up -d --build --wait
@@ -330,11 +286,8 @@ scripts/update-stack.sh --with-env
 With `--with-env` the script first runs `scripts/update-env.sh`, which can also run on its own. That one moves a
 `.env` from before ADR-0029, when every service used PostgreSQL's one user, to a role per service: the administrator
 keys get that user's name and password, and every `*_DB_USERNAME` and `*_DB_PASSWORD` gets the service's role and a
-new random password. It also gives `AML_PII_KEYS` and `AML_IBAN_INDEX_KEY` (ADR-0030),
-`ITGC_PII_KEYS` (ADR-0034) and `AUDIT_SUBJECT_INDEX_KEY` (ADR-0039) random keys, and
-`COREBANK_AML_USER_PASSWORD` (ADR-0028), `COREBANK_ITGC_USER_PASSWORD`, `COREBANK_INFOSEC_USER_PASSWORD`,
-`ITGC_CONTROLS_CLIENT_SECRET` and `KAFKA_ITGC_CONTROLS_PASSWORD` (ADR-0033), `AUDIT_SERVICE_CLIENT_SECRET`
-(ADR-0035) and `KAFKA_GATEWAY_PASSWORD` (ADR-0036) random passwords, if they have no value, and never replaces a key that has one. It changes `.env` in place (keep a copy outside the repository), prints no password or key, and does nothing when
+new random password. It also gives every key of `.env.example` that came later a value, a random one if it is a
+secret, and never replaces a key that has one. It changes `.env` in place (keep a copy outside the repository), prints no password or key, and does nothing when
 the `.env` needs no change. `postgres-databases` then creates the roles and hands each its database, with every row
 kept.
 
@@ -551,6 +504,7 @@ Further decisions in code, each enforced by a test:
 | Secrets | gitleaks (pre-commit hook and CI) |
 | Prometheus configuration, alert rules and their unit tests | promtool (CI job "Monitoring rules") |
 | Documentation names only configuration that exists; `.env` commands add a key only if missing | `scripts/check-documented-env-names.sh` (CI job "Documentation checks") |
+| A `.env` is made complete, completed and never overwritten; no script prints a secret | `scripts/check-create-env.sh` (CI job "Documentation checks") |
 | README.md and README.tr.md have the same headings | `scripts/check-readme-translation.sh` (CI job "Documentation checks") |
 | The services' images in compose and in e2e have the same runtime lines | `scripts/check-service-images.sh` (CI job "Documentation checks", ADR-0024) |
 | The whole system starts with one command; only the gateway reaches the services | `scripts/compose-smoke.sh` (CI job "Compose smoke test", ADR-0015, ADR-0024) |

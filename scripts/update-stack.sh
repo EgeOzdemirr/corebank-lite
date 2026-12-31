@@ -27,7 +27,7 @@ case $# in
   *) usage ;;
 esac
 
-[[ -f .env ]] || { echo "update-stack.sh: .env is missing; copy .env.example (README, Run it)" >&2; exit 1; }
+[[ -f .env ]] || { echo "update-stack.sh: .env is missing; scripts/create-env.sh makes one" >&2; exit 1; }
 COREBANK_REVISION=$(git describe --always --dirty --abbrev=40 --exclude='*')
 export COREBANK_REVISION
 

@@ -153,7 +153,7 @@ reconcile() {
     || fail "the reconciliation found imbalances (reconciliation.json)"
 }
 
-[[ -f "$ROOT/.env" ]] || fail ".env is missing (copy .env.example and fill it in, README)"
+[[ -f "$ROOT/.env" ]] || fail ".env is missing; scripts/create-env.sh makes one"
 mkdir -p "$LOAD_TEST_RESULTS"
 move_host_ports
 step "Machine"

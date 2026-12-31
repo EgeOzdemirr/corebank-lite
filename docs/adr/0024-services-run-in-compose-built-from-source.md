@@ -201,3 +201,11 @@ command, so CI tests what a developer runs. A failed build stops the script befo
 **Starting after a stop is `docker compose up -d --wait --no-recreate` again.** The amendment above dropped the option
 because Kafka's data no longer needs it. aml-monitor does: without `COREBANK_REVISION` in the shell its settings
 differ, compose recreates it, and evidence packs name the revision `unknown` (ADR-0034).
+
+## Amendment: one command makes the .env (2026-12-31)
+
+README listed one line per key, more than forty of them, and `update-env.sh` and CI each had a list of their own: a new
+key had to be added in five places. `.env.example` is the only list now. `scripts/create-env.sh` makes a `.env` from it with
+a random value for every key left empty there, in the form its name asks for (`scripts/env-file.sh`); a kind of secret
+nobody described stops it. On a `.env` that exists it runs `update-env.sh`, which adds what is missing the same way and
+never replaces a value. CI's `.env` comes from the same script, and `scripts/check-create-env.sh` checks all of it.
