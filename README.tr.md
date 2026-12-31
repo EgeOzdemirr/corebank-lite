@@ -18,7 +18,7 @@ girdiğini söyler, projenin o maddeye uyduğunu değil: bu bir portföy projesi
 
 | Beş dakikada | |
 | --- | --- |
-| Görün | [Demo](#demo): alarmdan denetim izine tek bir vaka ve dört görsel |
+| Bakın | [Demo](#demo): alarmdan denetim izine tek bir vaka ve dört görsel |
 | Çalıştırın | [Beş dakikada çalıştırma](#beş-dakikada-çalıştırma): sentetik trafikle işlem izleme ve kontroller |
 | Değerlendirin | Kör noktalarıyla birlikte [kurallar aradığını ne kadar buluyor](#kurallar-aradığını-ne-kadar-buluyor) ve [karşılamadığı kısımla birlikte kontroller](#kontrollerin-cobit-2019-ve-bddk-eşlemesi-taslak) |
 | Sorgulayın | [Bilinen sınırlar ve sonraki adımlar](#bilinen-sınırlar-ve-sonraki-adımlar) |
@@ -32,10 +32,10 @@ Bu belge İngilizce [README.md](README.md)'nin çevirisidir. ADR'ler ve `docs/` 
 
 ## Demo
 
-![Panelde izlenen bir vaka: analist bir yaptırım alarmını açar, vaka olarak inceler ve kapanışı önerir, supervisor onaylar, kanıt paketi indirilir ve denetçi, denetim izine bu vakaya kimin baktığını sorar](docs/demo/demo.gif)
+![Panelde izlenen bir vaka: analist bir yaptırım alarmını açar, vaka olarak inceler ve kapanışı önerir, süpervizör onaylar, kanıt paketi indirilir ve denetçi, denetim izine bu vakaya kimin baktığını sorar](docs/demo/demo.gif)
 
 Alarmdan başlayıp denetçinin sonradan sorduğu soruya kadar tek bir vaka: ona kim baktı? Denetim izi kişileri yalnız
-kimlik numaralarıyla (id) gösterir; hangi numaranın kim olduğunu son alt yazı söyler.
+kullanıcı id'leriyle gösterir; hangi id'nin kim olduğunu son alt yazı söyler.
 
 | Kapanmış vaka | Kontrol raporu |
 |---|---|
@@ -50,8 +50,8 @@ olarak kabul edilmiştir ([RA-2026-001](docs/demo/change-management-run.png)), a
 kabul edilmiş bir risk, çalışan bir kontrol demek değildir. Dönemden önceki 58 bulgu ayrı sayılır.
 
 GIF (36 saniye) ve görseller, `scripts/demo-gif.sh` tarafından kendine ait bir compose projesinde, `corebank-demo`'da
-kaydedilir; script bitince bu projeyi siler. Önce kendi yığınınızı durdurun (`docker compose stop`): Docker'ın belleği ikisini
-birden taşımaz ve sizinki çalışırken script başlamayı reddeder.
+kaydedilir; script bitince bu projeyi siler. Önce kendi yığınınızı durdurun (`docker compose stop`): Docker'ın belleği
+ikisini birden taşımaz ve sizinki çalışırken script başlamayı reddeder.
 
 ```bash
 ./scripts/demo-gif.sh
@@ -98,8 +98,9 @@ olmayan bir kontrol "temiz" demeyi reddeder.
 | ITGC-OPS-02 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | Gateway yok, yani doğrulanacak denetim izi de yok |
 | ITGC-SOD-01 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | Keycloak yok, yani matrisle karşılaştırılacak rol de yok |
 
-Bütün sistemde ([Çalıştırma](#çalıştırma)) hepsinin kaynağı vardır; [Demo](#demo) altındaki kontrol raporu bunu
-gösterir. Bu küçük kurulumda giriş ve sayfa yoktur. Şu komut onu verisiyle birlikte kaldırır:
+Bütün sistemde ([Çalıştırma](#çalıştırma)) kaynakları vardır; [Demo](#demo) altındaki kontrol raporu bunu gösterir.
+Yalnız ITGC-CM-01 orada da bir GitHub token'ı ister. Bu küçük kurulumda giriş ve sayfa yoktur. Şu komut onu verisiyle
+birlikte kaldırır:
 
 ```bash
 docker compose -f docker-compose.p4.yml down -v

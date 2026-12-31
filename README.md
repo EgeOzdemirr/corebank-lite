@@ -96,8 +96,9 @@ with nothing to test, refuses to say "clean".
 | ITGC-OPS-02 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | No gateway, so no audit trail to verify |
 | ITGC-SOD-01 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | No Keycloak, so no roles to compare with the matrix |
 
-In the whole system ([Run it](#run-it)) all of them have their sources; the control report under [Demo](#demo) shows
-that. There is no login and no page in this small one. This removes it with its data:
+In the whole system ([Run it](#run-it)) they have their sources, as the control report under [Demo](#demo) shows; only
+ITGC-CM-01 needs a GitHub token there too. There is no login and no page in this small one. This removes it with its
+data:
 
 ```bash
 docker compose -f docker-compose.p4.yml down -v
