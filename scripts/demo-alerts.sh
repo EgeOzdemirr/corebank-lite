@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Synthetic transfers that raise transaction monitoring alerts (ADR-0028), for the AML pages of the management panel
-# (README, Demo). They go through the gateway as a client's would; aml-monitor detects them as it would any other. Each
+# (docs/demo.md). They go through the gateway as a client's would; aml-monitor detects them as it would any other. Each
 # run opens new accounts, so running it again adds another set.
 #
 #   R01 structuring           customer1 sends three amounts just below the approval threshold from one account
@@ -81,4 +81,4 @@ while read -r rule account alert; do
 done <<<"$raised"
 
 echo "Done. In the panel: open a case from an alert (amlanalyst1, Alerts), take it on, propose its closure and let"
-echo "amlsupervisor1 decide (Cases); see README, Demo."
+echo "amlsupervisor1 decide (Cases); see docs/demo.md."

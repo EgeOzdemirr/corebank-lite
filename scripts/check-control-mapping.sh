@@ -51,9 +51,11 @@ diff <(comparable "$ENGLISH" "not verified") <(comparable "$TURKISH" "doğrulanm
 controls=$(grep -rhoE 'ITGC-[A-Z]+-[0-9]+' "$CONTROLS" | sort -u)
 [[ -n "$controls" ]] || fail "found no control in $CONTROLS"
 for control in $controls; do
-  for file in "$ENGLISH" "$TURKISH" "$DETAILS"; do
-    grep -q "^| ${control}[ ,]" "$file" || fail "$file has no row for $control"
+  # The READMEs name the controls in other tables too, so only the rows of this one count.
+  for file in "$ENGLISH" "$TURKISH"; do
+    grep -q "^${control}," <<< "$(rows "$file")" || fail "$file has no row for $control"
   done
+  grep -q "^| ${control} " "$DETAILS" || fail "$DETAILS has no row for $control"
 done
 echo "Control mapping: $(rows "$ENGLISH" | wc -l | tr -d ' ') rows in both READMEs," \
   "$(wc -w <<<"$controls" | tr -d ' ') ITGC controls of the code among them"

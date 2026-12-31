@@ -4,8 +4,8 @@ Context for AI assistants (and humans) working in this repository.
 
 ## Scope
 
-- **Scope is P1 and P4.** P1 (mini core banking: account, transfer, ledger services) is complete; P4 (transaction
-  monitoring and IT general controls) is being built on top of it. P2, P3 and P5 are out of scope.
+- **Scope is P1 and P4.** P1 (mini core banking: account, transfer, ledger services) and P4 (transaction
+  monitoring and IT general controls, on top of it) are complete; what is left is in the READMEs' next steps. P2, P3 and P5 are out of scope.
 - The binding project guide is `docs/private/proje-rehberi.md` (common standards and P1) with
   `docs/private/proje-rehberi-p4.md` (P4); both git-ignored, ask the owner if one is missing.
 - Follow the roadmap: do only the step that was asked for, nothing ahead of it.
@@ -113,6 +113,10 @@ Context for AI assistants (and humans) working in this repository.
   Playwright scenes in `e2e-tests/browser/demo` (never part of the e2e run). A change to a page it shows records it
   again. Synthetic data only, and no GitHub token, but for the two `change-management*.png`
   (`DEMO_REPOSITORY_PICTURE=true`): ITGC-CM-01 over this public repository.
+- The READMEs are written for a reader with five minutes: what the project shows, the demo, P4 alone, rules and controls
+  first. `docs/demo.md` is the ten-step walk through the whole system, in English only. The READMEs' results of the rules,
+  the blind spots and the controls without P1 must equal `docs/aml-evaluation.md` and `EXPECTED_CONTROLS`
+  (`scripts/check-readme-tables.sh`, CI). `LICENSE` is MIT, copyright Ege Özdemir.
 - `docs/control-mapping.md`: the draft mapping of the controls to COBIT 2019 and BDDK, with its table in both READMEs. A
   new control gets its row in all three (`scripts/check-control-mapping.sh`, CI). COBIT by objective code and our own
   words only, never ISACA's text; articles from the official text only, with source and date, and "not verified"
@@ -265,7 +269,7 @@ Context for AI assistants (and humans) working in this repository.
   `--with-env`, which runs `scripts/update-env.sh` (moves an older `.env`; never prints a secret) first.
   `scripts/create-env.sh` makes a new `.env`. `.env.example` is the only list of keys: a secret is a key left empty there,
   and a new kind of secret needs its form in `scripts/env-file.sh`; `scripts/check-create-env.sh` (CI) checks all three.
-  `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (README, Demo), and
+  `docker compose --profile demo run --rm demo-data` loads synthetic demo data through the gateway (`docs/demo.md`), and
   `demo-alerts` in its place makes transfers that raise AML alerts (R01, R04, R05) and waits for them; both source
   `scripts/demo-client.sh`. A changed rule parameter or synthetic list may change what `demo-alerts.sh` expects.
   `docker-compose.p4.yml` (project `corebank-p4`) runs P4 without P1, fed by the synthetic generator, whose Kafka user

@@ -5,13 +5,25 @@
 [![CI](https://github.com/EgeOzdemirr/corebank-lite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/EgeOzdemirr/corebank-lite/actions/workflows/ci.yml)
 [![Kalite kapısı](https://sonarcloud.io/api/project_badges/measure?project=EgeOzdemirr_corebank-lite&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=EgeOzdemirr_corebank-lite)
 
-Bir banka parayı asla kaybetmemeli ya da yoktan var etmemelidir. Her havale iki kez (borç ve alacak) kaydedilmeli ve
-toplamı sıfır olmalı, eşzamanlı iki istek birbirinin bakiyesinin üzerine yazmamalı, her iş değişikliği denetlenebilir
-bir olay bırakmalı ve sonradan eklenecek bir uyum (compliance) bileşeni bu olayları, üreten servisler yeniden
-yazılmadan okuyabilmelidir. **corebank-lite** bu güvenceler üzerine kurulmuş küçük bir çekirdek bankacılık sistemidir:
-çift taraflı defter (double-entry ledger), iyimser kilitleme (optimistic locking), transactional outbox ve sürümlü olay
-sözleşmeleri olan Spring Boot mikroservisleri. Olay sözleşmeleri ilk haftadan, aynı depoda yer alacak bir işlem izleme
-(transaction monitoring) bileşeni düşünülerek tasarlandı.
+## Bu proje ne gösteriyor
+
+**corebank-lite**, küçük bir çekirdek bankacılık sistemi ve bir bankanın onun çevresine kurduğu kontrollerdir. Çekirdek,
+her havaleyi çift taraflı deftere işler, büyük havalelerde kararı ikinci bir kişiye bırakır (maker-checker), her iş
+olayının ve müşteri verisine her bakışın hash zincirli denetim izini tutar, kişisel veriyi alan alan şifreler ve üçüncü
+taraflara müşterinin rızasıyla hizmet verir (açık bankacılık). Üstündeki işlem izleme, kara para aklama örüntülerini ve
+yaptırım listelerindeki adları bulup ikinci bir kişinin kapattığı vakalara dönüştürür; bağımsız bir servis de, bu
+reponun kendi değişiklikleri dahil, dokuz BT genel kontrolünü test eder ve okuyamadığı hiçbir şeye "temiz" demez.
+Kontroller BDDK mevzuatına ve COBIT 2019'a bir **taslakla** eşlenmiştir; taslak, bir kontrolün hangi maddenin konusuna
+girdiğini söyler, projenin o maddeye uyduğunu değil: bu bir portföy projesi, banka değil.
+
+| Beş dakikada | |
+| --- | --- |
+| Bakın | [Demo](#demo): alarmdan denetim izine tek bir vaka ve dört görsel |
+| Çalıştırın | [Beş dakikada çalıştırma](#beş-dakikada-çalıştırma): sentetik trafikle işlem izleme ve kontroller |
+| Değerlendirin | Kör noktalarıyla birlikte [kurallar aradığını ne kadar buluyor](#kurallar-aradığını-ne-kadar-buluyor) ve [karşılamadığı kısımla birlikte kontroller](#kontrollerin-cobit-2019-ve-bddk-eşlemesi-taslak) |
+| Sorgulayın | [Bilinen sınırlar ve sonraki adımlar](#bilinen-sınırlar-ve-sonraki-adımlar) |
+
+Java 21, Spring Boot 4, Kafka ve Kafka Streams, PostgreSQL, Redis, Keycloak, gRPC, Angular, Prometheus ve Grafana.
 
 > **Kişisel veri işlenmez.** Tüm adlar, TCKN'ler ve IBAN'lar sentetiktir. TCKN ve IBAN'lar kontrol hanesi
 > algoritmalarını sağlar ama rastgele üretilir; IBAN'lar atanmamış banka kodu `99999`'u kullanır.
@@ -20,10 +32,10 @@ Bu belge İngilizce [README.md](README.md)'nin çevirisidir. ADR'ler ve `docs/` 
 
 ## Demo
 
-![Panelde izlenen bir vaka: analist bir yaptırım alarmını açar, vaka olarak inceler ve kapanışı önerir, supervisor onaylar, kanıt paketi indirilir ve denetçi, denetim izine bu vakaya kimin baktığını sorar](docs/demo/demo.gif)
+![Panelde izlenen bir vaka: analist bir yaptırım alarmını açar, vaka olarak inceler ve kapanışı önerir, süpervizör onaylar, kanıt paketi indirilir ve denetçi, denetim izine bu vakaya kimin baktığını sorar](docs/demo/demo.gif)
 
 Alarmdan başlayıp denetçinin sonradan sorduğu soruya kadar tek bir vaka: ona kim baktı? Denetim izi kişileri yalnız
-kimlik numaralarıyla (id) gösterir; hangi numaranın kim olduğunu son alt yazı söyler.
+kullanıcı id'leriyle gösterir; hangi id'nin kim olduğunu son alt yazı söyler.
 
 | Kapanmış vaka | Kontrol raporu |
 |---|---|
@@ -38,154 +50,139 @@ olarak kabul edilmiştir ([RA-2026-001](docs/demo/change-management-run.png)), a
 kabul edilmiş bir risk, çalışan bir kontrol demek değildir. Dönemden önceki 58 bulgu ayrı sayılır.
 
 GIF (36 saniye) ve görseller, `scripts/demo-gif.sh` tarafından kendine ait bir compose projesinde, `corebank-demo`'da
-kaydedilir; script bitince bu projeyi siler. Önce kendi yığınınızı durdurun (`docker compose stop`): Docker'ın belleği ikisini
-birden taşımaz ve sizinki çalışırken script başlamayı reddeder.
+kaydedilir; script bitince bu projeyi siler. Önce kendi yığınınızı durdurun (`docker compose stop`): Docker'ın belleği
+ikisini birden taşımaz ve sizinki çalışırken script başlamayı reddeder.
 
 ```bash
 ./scripts/demo-gif.sh
 ```
 
-[Çalıştırma](#çalıştırma) adımından sonra sistemde yaklaşık on dakikalık bir gezinti; yalnız sentetik veriyle.
+[docs/demo.md](docs/demo.md) (İngilizce) bütün sistemi on adımda, yaklaşık on dakikada, yalnız sentetik veriyle gezdirir.
 
-**1. Demo verisini yükleyin.** Tek komut, bir istemcinin yapacağı gibi gateway üzerinden üç hesap açar ve dört havale
-yapar ([scripts/demo-data.sh](scripts/demo-data.sh)); kendi konteynerinde çalıştığı için host'ta araç gerekmez:
+## Beş dakikada çalıştırma
 
-```bash
-docker compose --profile demo run --rm demo-data
-```
-
-Her hesabı ve havaleyi kimliği ve durumuyla yazar: `accountadmin1`, `customer1` (Zeynep Arslan) için iki, `customer2`
-(Mehmet Demir) için bir hesap açar; `customer1` Mehmet'e 1250.00 ve 750.00 TRY gönderir, ikisi de 50000.00 TRY'lik
-onay eşiğinin altında olduğu için hemen `POSTED` olur; kendi birikim hesabına gönderdiği 60000.00 TRY ise bir checker
-bekler (`PENDING_APPROVAL`); Mehmet 300.00 TRY geri gönderir (`POSTED`). Her istek, ilk satırda yazılan, koşunun
-`demo-<zaman>` önekiyle başlayan bir korelasyon kimliği (correlation id) taşır. Her koşu yeni hesaplar açar, yani
-yeniden çalıştırmak bir takım daha ekler.
-
-**2. Büyük havaleyi onaylayın (maker-checker).** Maker-checker: işlemi başlatan (maker) ile onaylayan (checker) farklı
-kişiler olmalıdır. Paneli <http://localhost:4200> adresinde açın ve demo parolasıyla `checker1` olarak girin.
-**Approvals** 60000.00'lık havaleyi listeler; onaylayın, teyit edin, havale `POSTED` olur. Personelin havalelere her
-bakışı bir gerekçeyle denetim izine kaydedilir (ADR-0037); bu sayfada gerekçe her zaman işlem incelemesidir. Maker kendi
-havalesini asla onaylayamaz, müşteri ise panele hiç giremez.
-
-**3. Bir havaleyi ters kayda alın (yine maker-checker, ADR-0016).** Çıkış yapın, `reverser1` olarak girin,
-**Transfers**'ı açın, bakma gerekçenizi seçin, `POSTED`'a göre süzün ve 750.00'lık havalenin ters kaydını (reversal)
-`DUPLICATE_TRANSFER` gerekçesiyle isteyin. `checker2` olarak girin: **Reversals** da gerekçe sorar ve bekleyen talebi
-gösterir; onaylayın. Ters kayıt `POSTED`, havale `REVERSED` olur: yeni bir muhasebe kaydı (posting) parayı geri taşır,
-defter ikisini de tutar (ADR-0002).
-
-**4. Bakiyeleri görün.** `accountadmin1` olarak **Accounts**'u açın ve bir gerekçe seçin; gerekçe, açtığınız her sayfayla
-birlikte denetim izine kaydedilir (ADR-0037). Sayfa, dört havale ve ters kayıttan sonra Zeynep'in ve Mehmet'in hesapları
-dahil her hesabı bakiyesiyle gösterir.
-
-**5. Denetim izine bakın (ADR-0010, ADR-0011, ADR-0021).** `auditor1` olarak **Audit trail**'i açın ve bir gerekçe
-seçin; gerekçe, okuduğunuz her sayfayla birlikte denetim izine kaydedilir. Sayfa yukarıdaki adımların her olayını en
-yeniden başlayarak listeler; IBAN'lar son dört hanesine, adlar baş harflerine indirilmiştir. Script'in
-yazdığı bir korelasyon kimliğine göre süzün (örneğin `demo-<zaman>-duplicate`) ve bir havalenin olaylarını görün,
-sonra **Verify the chain**: `VALID` ve doğrulanan denetim kaydı sayısı.
-
-**6. Bir havaleyi Jaeger'de izleyin (ADR-0019).** <http://localhost:16686> adresinde `gateway` servisinde
-`POST /api/v1/transfers` arayın: tek bir iz (trace) gateway'den transfer-service'e ve account-service'teki gRPC
-muhasebe kaydına, oradan outbox ve Kafka üzerinden audit-service ve notification-service'e uzanır.
-
-**7. Grafana'ya bakın (ADR-0018).** <http://localhost:3000> adresinde (kullanıcı `admin`, `GRAFANA_ADMIN_PASSWORD`)
-"corebank-lite overview" panosu yukarıdaki adımların trafiğini, gecikmeyi, outbox'ı, inceleme kuyruklarını ve çalan
-alarmları gösterir. "corebank-lite monitoring and controls" panosunda AML uyarıları ve vakaları, her BT kontrolünün son
-sonucu ve denetim izinin durumu vardır. <http://localhost:9095> adresindeki Prometheus alarm kurallarını listeler.
-
-**8. Mutabakatı çalıştırın (ADR-0023).** Mutabakat her bakiyeyi saat 02:00'de defterle karşılaştırır. Bir koşuyu hemen
-görmek için beş dakikada bir çalışmasını sağlayın ve account-service'i yeniden oluşturun:
+İşlem izleme ve BT genel kontrolleri, çekirdek olmadan da, sentetik trafikle ve kendi compose projelerinde
+(`corebank-p4`) çalışır. Compose ile Docker, `openssl` ve Git gerekir; JDK gerekmez:
 
 ```bash
-grep -q "^RECONCILIATION_CRON=." .env || echo "RECONCILIATION_CRON=0 */5 * * * *" >> .env
-docker compose up -d --wait account-service
+git clone https://github.com/EgeOzdemirr/corebank-lite.git && cd corebank-lite
 ```
-
-Beş dakika içinde Grafana son koşuyu dengeli olarak gösterir, API de öyle (`token` yardımcısı için
-[docs/inside-the-setup.md](docs/inside-the-setup.md) (İngilizce) içindeki Identity bölümüne bakın;
-`COREBANK_DEMO_USER_PASSWORD` `.env`'den export edilmiş olmalı):
 
 ```bash
-curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconciliation-runs | jq '.runs[0]'
+scripts/create-env.sh
 ```
-
-Gece koşusuna dönmek için `.env`'deki `RECONCILIATION_CRON` satırını silin ve account-service'i yeniden oluşturun.
-
-**9. Bir kara para vakası inceleyin (ADR-0028, ADR-0032).** İkinci bir komut, işlem izlemenin fark edeceği havaleler
-yapar ([scripts/demo-alerts.sh](scripts/demo-alerts.sh)), alarmları bekler ve yazar:
 
 ```bash
-docker compose --profile demo run --rm demo-alerts
+scripts/p4-standalone.sh
 ```
 
-Zeynep yeni bir hesaptan her biri onay eşiğinin hemen altında 46500.00, 48000.00 ve 49000.00 TRY gönderir: parçalı işlem
-(structuring) için bir alarm (R01) ve yeni hesaptan çıkan her büyük havale için birer alarm (R04). Mehmet az önce açılmış
-bir hesaptan 40000.00 TRY gönderir (R04). Sentetik AB yaptırım listesindeki bir adla bir hesap daha açılır ve Mehmet'ten
-ödeme alır: aynı liste girişi için iki alarm (R05). Her koşu yeni hesaplar açar ve bir takım daha ekler.
+Klondan sonraki ilk komut, rastgele anahtar ve parolalarla bir `.env` oluşturur. İkincisi Kafka, PostgreSQL, aml-monitor
+ve itgc-controls'ü derleyip başlatır, sentetik üretecin bir koşusunu yayımlar (240 etiketli örüntüyle yaklaşık 7.800
+olay), iki servis de her olayı okuyana kadar bekler ve dokuz kontrolün söylediğini aşağıdaki tabloyla karşılaştırır.
+Temiz bir klondan, boş derleme önbelleğiyle 2 dk 41 sn, dolu önbellekle 1 dk 2 sn sürdü (MacBook Pro M4 Pro,
+2026-12-31); ilk seferde hazır imajların indirilmesi buna eklenir.
 
-Panele AML personelinin parolasıyla (`COREBANK_AML_USER_PASSWORD`) `amlanalyst1` olarak girin. **Alerts**, neden
-baktığınızı seçtikten sonra kuyruğu listeler; gerekçe, açtığınız her alarm ve vakayla birlikte denetim izine kaydedilir,
-size atanmış açık vaka için sorulmaz (ADR-0038). Bir R05 alarmını, sonra ondan bir vaka açın: aynı girişteki öteki alarm da vakaya gelir. Vakayı üstlenin ve bir
-gerekçe ve notla kapanışını önerin. `amlsupervisor1` olarak girin: **Cases** onay bekleyen kapanışlarla açılır; gerekirse
-tarafları bir gerekçeyle açın, sonra onaylayın ya da geri gönderin. Zeynep'in R01 alarmıyla açılan vaka, R04 alarmları
-karar beklerken kapatılamaz: onları vakaya ekleyin ya da reddedin.
+**Dokuz kontrolün sekizi burada sonuç vermez. Beklenen sonuç budur, hata değildir:** çekirdek olmadan okunacak bir
+Keycloak, gateway ya da GitHub token'ı, test edilecek kapanmış bir vaka da yoktur. Kaynağı ya da test edecek bir şeyi
+olmayan bir kontrol "temiz" demeyi reddeder.
 
-Kapanan her vakanın bir kanıt paketi vardır (ADR-0034): vakanın sayfasındaki **Download the evidence pack** onu indirir.
-Şu komut, indirilen dosyayı denetim izindeki özetle karşılaştırır; özeti `auditor1` olarak okur:
+| Kontrol | Sonuç | Neden kodu | Çekirdek olmadan neden böyle |
+| --- | --- | --- | --- |
+| ITGC-APP-01 | `EFFECTIVE` | - | Sentetik havaleleri okur: bir havaleyi kontrol eden, onu isteyen kişi değildir |
+| ITGC-APP-02 | `SOURCE_UNAVAILABLE` | `NOTHING_TO_TEST` | Kapanmış vaka yok |
+| ITGC-AR-01 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | Keycloak yok, yani personel listesiyle karşılaştırılacak hesap da yok |
+| ITGC-AR-02 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | Keycloak yok, yani bakılacak ayrıcalıklı hesap da yok |
+| ITGC-CM-01 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | GitHub token'ı yok, yani okunacak değişiklik de yok |
+| ITGC-DAT-01 | `SOURCE_UNAVAILABLE` | `NOTHING_TO_TEST` | Karara bağlanmış alarm yok, yani silinme zamanı gelen bir şey de yok |
+| ITGC-OPS-01 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | Gateway yok, yani okunacak mutabakat da yok |
+| ITGC-OPS-02 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | Gateway yok, yani doğrulanacak denetim izi de yok |
+| ITGC-SOD-01 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | Keycloak yok, yani matrisle karşılaştırılacak rol de yok |
+
+Bütün sistemde ([Çalıştırma](#çalıştırma)) kaynakları vardır; [Demo](#demo) altındaki kontrol raporu bunu gösterir.
+Yalnız ITGC-CM-01 orada da bir GitHub token'ı ister. Bu küçük kurulumda giriş ve sayfa yoktur. Şu komut onu verisiyle
+birlikte kaldırır:
 
 ```bash
-COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
-  scripts/verify-evidence-pack.sh ~/Downloads/case-<vaka kimliği>.zip
+docker compose -f docker-compose.p4.yml down -v
 ```
 
-Kararların yazılı gerekçeleri ile adlar ve IBAN'lar pakette şifreli durur: iki ayrı dosyada, her biri kendi anahtarıyla.
-Bir anahtar, saklama süresi dolunca imha edilir; paket bundan önce de sonra da doğrulanabilir. `--open notes`, notların
-anahtarını kayda geçerek `auditor1` olarak ister ve notları yazdırır:
+## Kurallar aradığını ne kadar buluyor
 
-```bash
-COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
-  scripts/verify-evidence-pack.sh --open notes ~/Downloads/case-<vaka kimliği>.zip
-```
+Her derlemede etiketli sentetik trafikle ölçülür: kendi seed'leriyle beş koşu, her koşuda her kuralın on iki örüntüsü,
+yanlarında olağan trafik ve "neredeyse" örnekler. Yakalama (recall) 0,90'ın ya da isabet (precision) 0,80'in altına
+düşerse derleme kırılır.
 
-Adlar ve IBAN'lar denetçilere hiç açılmaz. `--open parties` onların anahtarını `amlsupervisor1` olarak ister:
+| Kural | Ne arar | Örüntü | Bulunan | Yanlış alarm | Örüntü çakışması | İsabet | Yakalama |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| R01 | Parçalı işlem: bir gün içinde onay eşiğinin hemen altında birkaç havale | 60 | 60 | 0 | 0 | 1,000 | 1,000 |
+| R02 | Hızlı geçiş: gelen büyük tutar bir gün içinde yeniden çıkar | 60 | 60 | 3 | 11 | 0,952 | 1,000 |
+| R03 | Uyuyan bir hesabın birden büyük bir tutar göndermesi | 60 | 60 | 0 | 0 | 1,000 | 1,000 |
+| R04 | Yeni bir hesabın büyük bir tutar göndermesi | 60 | 60 | 0 | 0 | 1,000 | 1,000 |
+| R05 | Yaptırım listesindeki bir ad (sentetik listeler) | 60 | 60 | 6 | 0 | 0,912 | 1,000 |
+| R06 | Gidiş-dönüş: para, gittiği hesaptan geri gelir | 60 | 60 | 0 | 0 | 1,000 | 1,000 |
 
-```bash
-COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
-  COREBANK_AML_USER_PASSWORD=$(grep '^COREBANK_AML_USER_PASSWORD=' .env | cut -d= -f2-) \
-  scripts/verify-evidence-pack.sh --open parties ~/Downloads/case-<vaka kimliği>.zip
-```
+**Bu sayıları dikkatle okuyun: kurallar da trafik de aynı projede yazıldı.** Yani kuralların dediklerini yaptığını
+gösterirler, gerçek bir bankada nasıl çalışacaklarını değil. Örüntü çakışması, yalnız başka kuralların örüntülerinden
+doğan bir alarmdır; ne doğru ne yanlış sayılır. Yanlış sayılsaydı R02'nin isabeti 0,811 olurdu. R05, hesap ve liste
+girişi başına değerlendirilir: 153 alarmı 68 eşleşmeydi.
 
-**10. BT genel kontrolleri kuralları bozan hesapları bulsun (ADR-0033).** İlk komut Keycloak'a dört sentetik hesap
-ekler: çakışan rolleri olan, işten ayrılmış bir çalışana ait olan, kimsenin sahibi olmadığı ve kimsenin kullanmadığı
-birer hesap. Yeniden başlatma, kontrolleri altı saatlik sıradaki koşu yerine bir dakika sonra çalıştırır; ardından
-`check`, [scripts/itgc-violations.json](scripts/itgc-violations.json) içindeki bütün bulguları arar:
+Kuralların tasarımı gereği kaçırdıkları da aynı trafiktedir ve ayrı ölçülür. Bu kör noktalar yukarıdaki hiçbir sayıya
+girmez:
 
-```bash
-docker compose --profile demo run --rm itgc-violations seed
-docker compose restart itgc-controls
-sleep 90
-docker compose --profile demo run --rm itgc-violations check
-```
+| Kör nokta | Hangi kuraldan kaçar | Eklenen | O kuralın bulduğu | Başka bir kuralın bulduğu |
+| --- | --- | ---: | ---: | ---: |
+| Daha uzun süreye yayılan parçalı işlem | R01 | 60 | 0 | 3 |
+| Bir müşterinin birkaç hesabına dağılan parçalı işlem | R01 | 60 | 0 | 4 |
+| Kuralın bandının altında, daha küçük parçalı işlem | R01 | 60 | 0 | 3 |
+| İki üç gün süren hızlı geçiş | R02 | 60 | 1 | 0 |
+| Uyuyan bir hesaba gelip orada kalan büyük tutar | R03 | 60 | 0 | 0 |
+| Yeni bir hesaba gelip orada kalan büyük tutar | R04 | 60 | 0 | 0 |
+| Üçüncü bir hesap üzerinden gidiş-dönüş | R06 | 60 | 1 | 1 |
+| Üç günden uzun süren gidiş-dönüş | R06 | 60 | 0 | 1 |
 
-Kullanılmayan hesap, bu Keycloak 60 gündür giriş kaydetmiş olana kadar `no answer ... OBSERVED_TOO_SHORT` olarak
-görünür: ondan önce kimin kullanılmadığını kimse bilemez ve kontrol kendini temiz saymak yerine bunu söyler.
-`itgc-violations remove` dört hesabı siler; sonraki koşu bulgularını çözülmüş olarak işaretler.
+Bulunan birkaçı, örüntülerin rastlantısal karşılaşmasıdır. Yöntem, seed başına sonuçlar ve sınırlar:
+[docs/aml-evaluation.md](docs/aml-evaluation.md) (İngilizce).
 
-Kontrollerin de bütün denetim dönemini kapsayan bir kanıt paketi vardır: her koşu ve bulgu, her kontrolün ne kadar
-düzenli çalıştığı ve erişim gözden geçirmeleri. Bunların kimlerle ilgili olduğu pakette şifreli durur; anahtarı yalnız
-denetçiler alır. Şu komut `auditor1` olarak bir paket ürettirir, indirir, denetim iziyle karşılaştırır ve şifreli kısmı
-yazdırır:
+## Kontrollerin COBIT 2019 ve BDDK eşlemesi (taslak)
 
-```bash
-bash <<'EOF'
-export COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-)
-source scripts/demo-client.sh
-pack=$(post "$(token auditor1)" /api/v1/itgc/evidence-packs evidence-pack "" | jq --raw-output .id)
-curl --fail --silent --header "Authorization: Bearer $(token auditor1)" --output ~/Downloads/itgc-$pack.zip \
-  "$GATEWAY_URL/api/v1/itgc/evidence-packs/$pack"
-sleep 5
-scripts/verify-evidence-pack.sh --open people ~/Downloads/itgc-$pack.zip
-EOF
-```
+> **Taslak, sahip gözden geçirmesi bekliyor.** Bir kontrolün hangi maddenin konusuna girdiğini söyler, corebank-lite'ın
+> o maddeye uyduğunu değil: bu bir portföy projesi, banka değil.
+
+Her madde 2026-12-26'da resmi metninden okundu; okunamayan bir madde "doğrulanmadı" diye yazılır. COBIT sütununda yalnız
+hedef kodları var ve bizim yorumumuz, **ISACA'nın metniyle karşılaştırılmadı**. Her maddenin ne istediği, Resmî Gazete
+sayılarıyla kaynaklar ve karşılanmadığı bilinen şartlar [docs/control-mapping.md](docs/control-mapping.md) içinde
+(İngilizce).
+
+| Kontrol | COBIT 2019 | Madde | Yürürlük | Karşılamadığı kısım |
+| --- | --- | --- | --- | --- |
+| ITGC-SOD-01, bir arada olmaması gereken roller | DSS05, DSS06 | [BSY] 11(1), 11(5); [İSEDES] 10(1) | BSY 2021-01-01; İSEDES 2014-07-11 | Yalnız Keycloak'taki rolleri yargılar; veritabanındaki ya da GitHub'daki yetkileri değil |
+| ITGC-AR-01, her hesap ona ihtiyacı olan birine ait | APO07, DSS05 | [BSY] 11(6), 11(9), 11(10), 11(12), 11(14) | 2021-01-01 | Kilitli hesaplar ve parola yaşı için rapor yok; kullanılmayan hesaplar bulunur, kapatılmaz. İK listesi sentetik |
+| Erişim gözden geçirme kampanyası | DSS05 | [BSY] 11(6) | 2021-01-01 | Gözden geçiren, varlığın sahibi değil `ITGC_REVIEWER`; kampanyasız geçen bir yılı hiçbir şey bildirmiyor |
+| ITGC-AR-02, ayrıcalıklı hesaplar | DSS05 | [BSY] 11(7) | 2021-01-01 | Maddenin ayrıca istediği ek giriş kontrolleri, uyarılar ve parola değişimi yok |
+| ITGC-CM-01, `main`'deki değişiklikler | BAI06, BAI07 | [BSY] 22(1), 22(9), 24(1), 24(2), 24(3) | 2021-01-01 | **İkinci bir kişinin onayı yok** (kabul edilmiş risk RA-2026-001). Canlı ortam ve yayımlanmış sürüm yok |
+| ITGC-OPS-01, gece mutabakatı | DSS06 | [BSY] 12(1), 12(2), 23(1); [İSEDES] 15(2)(ç) | BSY 2021-01-01; İSEDES 2014-07-11 | Yalnız bakiyeleri defterle karşılaştırır; banka dışındaki bir kayıtla değil |
+| ITGC-OPS-02, denetim izi bozulmamış | DSS05, DSS06 | [BSY] 13(6) | 2020-07-01 | Zincir veritabanının dışında bir yere sabitlenmiyor: tamamını yeniden yazan bir süper kullanıcı fark edilmez |
+| ITGC-APP-01, havaleler ve ters kayıtlar | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Bir havalenin ikinci kişi gerektirip gerektirmediği transfer-service'in kendi beyanı |
+| ITGC-APP-02, kapanan AML vakaları | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Vaka kapanışlarını kapsar, reddedilen alarmları değil |
+| ITGC-DAT-01, zamanı gelince silinir, önce silinmez | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Yalnız işlem izlemenin karar kayıtları. Kişisel veri mevzuatı (KVKK) eşlenmedi |
+| Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Onay eşiğine kadar olan havaleler ikinci kişi gerektirmez |
+| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | **Veritabanına doğrudan erişim kaydedilmiyor;** 13(3) bu yüzden yalnız servisler üzerinden erişim için karşılanıyor. 13(4) bugün uygulanmıyor |
+| Alan şifreleme | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Anahtarların geçerlilik süresi, KMS ya da HSM yok; Kafka olayları şifresiz saklıyor ve her iç bağlantıda TLS yok |
+| AML kuralları R01-R04 ve R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | MASAK'a hiçbir şey bildirilmiyor ve 28(2)'nin on iş gününü izleyen bir şey yok. Ülke riski yok |
+| Yaptırım taraması (R05) ve beyaz listesi | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | Listeler sentetik ve hiçbir varlık dondurulmuyor |
+| Kabul edilen riskler | APO12, MEA02 | [BSY] 32(2), 32(3) | 2021-01-01 | **Yazıldığı gibi karşılanmıyor:** riski repo sahibi kabul ediyor; denetim komitesi ve iç denetim yok |
+| Kanıt paketleri | MEA02, MEA04 | [BSY] 30(3), 31(5) | 2021-01-01 | İmzalı değil: paketi, özetinin denetim izindeki kaydı kanıtlar |
+
+BSY, BDDK'nın bankaların bilgi sistemleri yönetmeliği; İSEDES, iç sistemler yönetmeliği. Uyum ve Tedbirler, MASAK'ın uyum
+programı ve tedbirler yönetmelikleri; 5549, 6415 ve 7262 bunların dayandığı kanunlar.
+
+[BSY]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=34360&MevzuatTertip=5&MevzuatTur=7
+[İSEDES]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=19864&MevzuatTertip=5&MevzuatTur=7
+[Uyum]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=12426&MevzuatTertip=5&MevzuatTur=7
+[Tedbirler]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=200713012&MevzuatTertip=5&MevzuatTur=21
+[5549]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.5549.pdf
+[6415]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.6415.pdf
+[7262]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.7262.pdf
 
 ## Mimari
 
@@ -217,9 +214,9 @@ flowchart LR
     notification --> notificationDb[(PostgreSQL<br/>notification,<br/>processed_events)]
     openBanking[open-banking-service] --> openBankingDb[(PostgreSQL<br/>consent, payment,<br/>outbox_event)]
     openBankingDb -->|outbox relay| kafka
-    kafka -. kendi tüketici grubu .-> aml[services/aml-monitor<br/><i>P4, yapılıyor</i>]
-    kafka -. kendi tüketici grubu .-> itgc[services/itgc-controls<br/><i>P4, yapılıyor</i>]
-    generator[tools/synthetic-generator<br/><i>P4, yapılıyor</i>] -.-> aml
+    kafka -. kendi tüketici grubu .-> aml[services/aml-monitor<br/><i>P4</i>]
+    kafka -. kendi tüketici grubu .-> itgc[services/itgc-controls<br/><i>P4</i>]
+    generator[tools/synthetic-generator<br/><i>P4</i>] -.-> aml
     customer[customer-service<br/><i>iskelet, kurulmuyor</i>]
 
     contracts[[contracts<br/>JSON Schema + DTO'lar]] -.- account
@@ -244,11 +241,11 @@ flowchart LR
 | `services/gateway` | bitti | Tek giriş noktası: yönlendirme, Redis'te istemci adresi ve kullanıcı başına istek sınırları (rate limit), token denetimi, reddedilen istekler denetim izine (ADR-0036) |
 | `services/audit-service` | bitti | Her olayın yalnız eklenebilen (append-only), hash zincirli denetim izi, zincir doğrulama uç noktası, dead-letter topic |
 | `services/notification-service` | bitti | Sonuçlanan, başarısız olan ve ters kayda alınan havaleleri iki hesap sahibine simüle edilmiş e-posta ve SMS ile bildirir; HTTP API'si yok |
-| `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için müşteri rızaları: üçüncü taraflar ve müşteriler için rıza API'si, onayda account-service ile sahiplik denetimi, süre dolum işi, verilen ve kapanan rızaların yayınlanması, her okumada rızaya ve account-service'e yeniden bakılan hesap bilgisi (hesaplar, bakiyeler, hareketler) ve ödeme başlatma: müşterinin onayladığı ödemeler transfer-service'in ödeme başlatma API'si üzerinden havaleye dönüşür, canlı izlenir; alıcı bilgisi şifrelenir ve ödeme kesinleşince silinir (ADR-0026) |
+| `services/open-banking-service` | bitti | Üçüncü taraf sağlayıcılar için rıza, hesap bilgisi ve ödeme başlatma: her okuma müşterinin rızasına göre yeniden denetlenir, müşterinin onayladığı bir ödeme havaleye dönüşür (ADR-0026) |
 | `frontend/panel` | bitti | Personel için yönetim paneli: ayrıcalıksız (root olmayan) kullanıcıyla çalışan nginx üzerinde Angular, PKCE girişi, gateway'e kendi adresi üzerinden erişim (ADR-0022) |
-| `services/aml-monitor` | yapılıyor (P4) | İşlem izleme: Kafka Streams'te kurallar, yaptırım taraması, risk skoru, ikinci kişi onaylı vakalar (ADR-0028). Şimdilik hesap ve transfer topic'lerini olay zamanında, her olayı bir kez okur, geçersiz olayları dead-letter topic'ine gönderir ve R01-R06 kurallarının (parçalı işlem, hızlı geçiş, uyuyan ve yeni hesap, yaptırım taraması, gidiş-dönüş) alarmlarını kural sürümleriyle üretip saklar, her müşterinin risk skorunu dökümüyle tutar; AML personeli (`AML_ANALYST`, `AML_SUPERVISOR`) bunları gateway üzerinden okur. Yanlış bir yaptırım eşleşmesi beyaz listeye alınabilir: analist önerir, süpervizör onaylar, sonraki eşleşmeler bastırılmış olarak kaydedilir; bir liste değişince bütün hesap sahipleri yeniden taranır (ADR-0031). Bir alarmı ya tek analist gerekçeyle reddeder (retlerin bir örneklemi incelenir; yaptırım alarmı böyle reddedilemez) ya da alarm vakaya dönüşür; vakanın kapanışını, vakada çalışmamış bir süpervizör onaylar (ADR-0032); taraflar maskeli gösterilir, açık değerler yalnız kayda geçen bir gerekçeyle açılır. Alarmlara, vakalara, risk skoruna ve beyaz listeye her bakış gerekçesiyle denetim izindedir (ADR-0038). Bir vaka şüpheli işlem bildirimi taslağıyla da kapanabilir; taslak simülasyondur, hiçbir yere gönderilmez. Her kapanış, özeti denetim izinde duran bir kanıt paketi (PDF ve CSV) bırakır (ADR-0034). AML personeli bunların hepsini panelden yapar |
-| `services/itgc-controls` | yapılıyor (P4) | P1'in ve işlem izlemenin BT genel kontrolleri; denetlediği sistemlerden bağımsızdır: servis onları okur ve yalnız kendi veritabanına yazar (ADR-0033). Şimdilik sürümlü görevler ayrılığı matrisini tutar ve altı saatte bir bütün hesapları bu matrise göre test eder (ITGC-SOD-01); sentetik bir İK listesiyle karşılaştırarak ayrılanların hesaplarını, sahipsiz ve kullanılmayan hesapları ve unvanın gerektirmediği rolleri bulur (ITGC-AR-01). Erişim gözden geçirmesinde, gözden geçirenler her hesabın erişiminin kalıp kalmayacağına karar verir, kendi hesapları hariç; gözden geçirenlerin erişimine bilgi güvenliği karar verir. ITGC-AR-01 kaldırılması gerekenleri izler ve birbirini onaylayan iki kişiyi raporlar. Ayrıca Keycloak ve PostgreSQL'deki her ayrıcalıklı hesabın beyan edilmiş bir sahibi ve gerekçesi olduğunu (ITGC-AR-02) ve `main`'deki her değişikliğin başka birinin onayladığı, zorunlu kontrolleri yeşil bir pull request'ten geldiğini (ITGC-CM-01; GitHub'dan isteğe bağlı, salt okunur bir token'la okunur) da denetler. Gece mutabakatının son 26 saatte koşup dengeli çıktığını (ITGC-OPS-01) ve denetim zinciriyle konu dizininin bozulmadığını (ITGC-OPS-02) da gateway üzerinden denetler. Olaylardan, kimsenin kendi transferini ya da ters kaydını onaylamadığını (ITGC-APP-01) ve kapanan her vakayı, üzerinde çalışmamış birinin gerekçeyle onayladığını (ITGC-APP-02) denetler; okuyamadığı bir olay atlanmaz, bulgu olur. ITGC-DAT-01, karara bağlanan alarmların kayıtlarının ve anahtarlarının saklama süresi dolunca silindiğini, daha önce silinmediğini denetler. Her sonuç sürümlü bir denetim dönemi içindir; dönem öncesinde olanlar ayrıca listelenir. İkinci bir geliştiricinin olmaması gibi sahibinin kabul ettiği bir risk her raporda gerekçesi, telafi edici kontrolleri ve bitiş tarihiyle "kabul edilmiş" olarak kalır. Her çalışma bulgularını ve tekrarlanabilir bir örneklemi saklar, sonucu denetim zincirine girer; istek üzerine bütün dönemin, özeti denetim izinde duran bir kanıt paketi üretilir (ADR-0034) |
-| `tools/synthetic-generator` | yapılıyor (P4) | Etiketli şüpheli örüntüler içeren sentetik olaylar; P4 P1 olmadan çalışır ve ölçülür (ADR-0028). Şemalara göre denetlenen ve aynı seed için hep aynı olan hesap açılışları ve gerçekleşen transferler üretir; parçalı işlem, hızlı geçiş, uyuyan hesap ve yeni hesap örüntülerini ve bunların "neredeyse" örneklerini dosyaya ya da Kafka'ya yazar |
+| `services/aml-monitor` | bitti | Kafka Streams ile olay zamanında işlem izleme (ADR-0028): R01-R06 kuralları; havalelerin ve hesap sahiplerinin yaptırım taraması ve ikinci bir kişinin onayladığı beyaz liste (ADR-0031); müşteri başına risk skoru; kapanışını başka birinin onayladığı alarm ve vakalar (ADR-0032); kapanan her vakanın kanıt paketi (ADR-0034); bunların herhangi birine her bakış denetim izinde (ADR-0038). Şüpheli işlem bildirimi yalnız simüle bir taslaktır |
+| `services/itgc-controls` | bitti | Çekirdeğin, işlem izlemenin ve bu reponun dokuz BT genel kontrolü; altı saatte bir, test ettiğini yalnız okuyabilen bir servisle (ADR-0033): roller, hesaplar ve ayrıcalıklı hesaplar, `main`'deki değişiklikler, mutabakat, denetim izi, havale ve vakalarda ikinci kişi, zamanı gelince silme. Erişim gözden geçirmeleri, her raporda kalan kabul edilmiş riskler, sürümlü bir denetim dönemi ve onun kanıt paketiyle (ADR-0034) |
+| `tools/synthetic-generator` | bitti | Etiketli örüntüler, "neredeyse" örnekler ve kör noktalar içeren, şemalara göre denetlenen ve aynı seed için hep aynı olan sentetik olaylar; dosyaya ya da Kafka'ya. P4 böylece P1 olmadan çalışır ve ölçülür (ADR-0028) |
 | `infra/k8s` | bitti | Servislerin Kustomize manifestleri, yerelde kind üzerinde çalışır (ADR-0027) |
 | `e2e-tests` | bitti | Bütün sistemin konteyner olarak uçtan uca testleri ve tarayıcıda panel (`-Pe2e`) |
 | `load-tests` | bitti | Gateway üzerinden havalelerin k6 yük testi, ardından bir mutabakat ([performans](docs/performance.md), İngilizce) |
@@ -281,7 +278,7 @@ Keycloak 26, geliştirme sertifikaları, Prometheus, Grafana, Jaeger ve yönetim
 sağlıklı olunca döner. Servisler Docker içinde kök `Dockerfile` ile derlenir (ADR-0024); ilk derleme Maven
 bağımlılıklarını bir derleme önbelleğine indirir ve birkaç dakika sürer, sonrakiler önbelleği kullanır. Her servis
 `.env`'den yalnız kendi anahtar ve parolalarını alır; compose, bir servisi çağıranları başlatmadan önce onun hazır
-olmasını bekler. [Demo](#demo) buradan itibaren sistemi adım adım gezdirir.
+olmasını bekler. [docs/demo.md](docs/demo.md) (İngilizce) buradan itibaren sistemi adım adım gezdirir.
 
 | Açılacak | Adres | Giriş |
 | --- | --- | --- |
@@ -363,8 +360,8 @@ docker compose stop
 
 Script `corebank-lite` kümesini oluşturur, imajları derleyip yükler, Secret'ları `.env`'den oluşturur (hiçbir şey
 dosyaya yazılmaz) ve her şey hazır olana kadar bekler; ilk seferde yaklaşık beş ila on dakika. Bir değişiklikten sonra
-yeniden çalıştırın. Gateway `http://localhost:8083`'te, Keycloak `http://localhost:8180`'de yanıt verir; yani Demo'nun
-komutları değişmeden çalışır. `kubectl -n corebank get pods` pod'ları gösterir; Prometheus'a
+yeniden çalıştırın. Gateway `http://localhost:8083`'te, Keycloak `http://localhost:8180`'de yanıt verir; yani
+[docs/demo.md](docs/demo.md)'deki komutlar değişmeden çalışır. `kubectl -n corebank get pods` pod'ları gösterir; Prometheus'a
 `kubectl -n corebank port-forward deploy/prometheus 9095:9090` ile ulaşılır. Kümeyi veritabanlarıyla birlikte kaldırıp
 compose yığınını yeniden başlatmak için:
 
@@ -534,6 +531,7 @@ ihlal derlemeyi kırar; yerelde de CI'da da.
 | Belgeler yalnız var olan yapılandırmayı anar; `.env` komutları bir anahtarı yalnız yoksa ekler | `scripts/check-documented-env-names.sh` (CI işi "Documentation checks") |
 | Bir `.env` eksiksiz oluşturulur, tamamlanır ve üzerine asla yazılmaz; hiçbir betik gizli değer yazdırmaz | `scripts/check-create-env.sh` (CI işi "Documentation checks") |
 | README.md ve README.tr.md aynı başlık yapısına sahiptir | `scripts/check-readme-translation.sh` (CI işi "Documentation checks") |
+| README'lerdeki kural, kör nokta ve beklenen kontrol sonucu tabloları ölçülenlerle aynıdır | `scripts/check-readme-tables.sh` (CI işi "Documentation checks") |
 | Servislerin compose'daki ve e2e'deki imajları aynı çalışma zamanı satırlarına sahiptir | `scripts/check-service-images.sh` (CI işi "Documentation checks", ADR-0024) |
 | Bütün sistem tek komutla başlar; servislere yalnız gateway ulaşır | `scripts/compose-smoke.sh` (CI işi "Compose smoke test", ADR-0015, ADR-0024) |
 | Kabuk script'leri | ShellCheck (CI işi "Documentation checks") |
@@ -591,23 +589,28 @@ imaj `mcr.microsoft.com/playwright`; sürümü `package.json`'daki `@playwright/
   Kafka'nın reddettiği bir tüketici yeniden denemeyi sürdürür ve yeniden kabul edilince kaçırdığı her olayı kaydeder.
 - Mutabakat: havalelerden sonraki bir koşu hiçbir dengesizlik bulmaz ve gateway üzerinden listelenir.
 
-Güncel sayılar (P1 sonu, main'de CI, 2026-12-13; entegrasyon testleri Testcontainers'a karşı çalışır):
+Güncel sayılar (P4 sonu, CI, 2026-12-31; entegrasyon testleri Testcontainers'a karşı çalışır):
 
 | Modül | Testler | Satır kapsamı | Dal kapsamı |
 | --- | --- | --- | --- |
-| contracts | 82 | %100 | yok |
-| libs/crypto | 37 | %93,9 | %100 |
+| contracts | 187 | %100 | yok |
+| libs/crypto | 40 | %94,3 | %100 |
+| libs/evidence | 13 | %91,0 | %85,0 |
 | libs/outbox | 9 birim + 15 entegrasyon | %95,8 | %78,9 |
 | libs/jobs | 11 | %100 | %94,4 |
-| libs/consumers | 10 | %100 | %71,4 |
-| libs/security | 27 | %98,2 | %81,2 |
-| gateway | 31 birim + 53 entegrasyon | %97,5 | %95,5 |
-| account-service | 287 birim + 104 entegrasyon | %99,6 | %92,5 |
-| transfer-service | 484 birim + 173 entegrasyon | %97,7 | %86,6 |
-| audit-service | 150 birim + 33 entegrasyon | %99,1 | %93,0 |
+| libs/consumers | 22 | %100 | %84,1 |
+| libs/security | 34 | %98,5 | %87,5 |
+| gateway | 55 birim + 62 entegrasyon | %96,7 | %92,8 |
+| account-service | 300 birim + 106 entegrasyon | %99,5 | %91,6 |
+| transfer-service | 501 birim + 178 entegrasyon | %97,8 | %86,8 |
+| audit-service | 317 birim + 47 entegrasyon | %99,7 | %93,5 |
 | notification-service | 70 birim + 18 entegrasyon | %100 | %93,6 |
-| open-banking-service | 178 birim + 41 entegrasyon | %98,2 | %82,6 |
-| e2e-tests | 17 sınıfta 111 uçtan uca | yok | yok |
+| open-banking-service | 178 birim + 44 entegrasyon | %98,3 | %82,7 |
+| aml-monitor | 565 birim + 98 entegrasyon | %98,6 | %90,9 |
+| itgc-controls | 449 birim + 122 entegrasyon | %98,7 | %91,8 |
+| synthetic-generator | 90 birim + 1 entegrasyon | %97,6 | %93,0 |
+| kafka-setup | 15 birim + 6 entegrasyon | %93,6 | %83,9 |
+| e2e-tests | 30 sınıfta 307 uçtan uca | yok | yok |
 
 ### Performans
 
@@ -625,9 +628,11 @@ Kullanıcı başına limitler hiç değiştirilmedi; yük bunun yerine 50 müşt
 daha yüksek limit ister, çünkü her k6 isteği tek bir konteynerden gelir. Denetim izi iki koşuda da yetişti; bir
 birikim üzerinde ölçülen tavanı saniyede yaklaşık 2 300 denetim kaydıdır.
 
-## P1 durumu
+## Kabul ölçütleri
 
-P1, mini çekirdek bankacılık sistemi, tamamlandı (2026-12-13). Kabul ölçütleri ve kanıtları:
+### P1, çekirdek
+
+2026-12-13'te tamamlandı.
 
 | Ölçüt | Kanıt |
 | --- | --- |
@@ -640,74 +645,17 @@ P1, mini çekirdek bankacılık sistemi, tamamlandı (2026-12-13). Kabul ölçü
 İşlem izleme bileşeninin (P4) P1'den neye ihtiyaç duyduğu, aldığı topic'ler, roller ve erişim ve açık kalanlar:
 [docs/p4-handover.md](docs/p4-handover.md) (İngilizce).
 
-## P4 durumu
+### P4, işlem izleme ve kontroller
 
-P4, işlem izleme ve BT genel kontrolleri, 2026-12-17'de başladı ve P1'in üretici servislerini değiştirmeden onun
-üzerine kuruluyor ([ADR-0028](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md), İngilizce).
-Kabul ölçütleri:
+2026-12-31'de tamamlandı; P1'in üzerine kuruldu ve onun olaylarıyla beslenir
+([ADR-0028](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md), İngilizce).
 
-| Ölçüt | Durum |
+| Ölçüt | Kanıt |
 | --- | --- |
-| Her kuralın etiketli sentetik veriyle ölçülen isabet (precision) ve yakalama (recall) oranı burada bir tabloda | sürüyor: R01-R06 her derlemede ölçülüyor ([docs/aml-evaluation.md](docs/aml-evaluation.md), İngilizce); tablo P4 kapanırken buraya gelir |
-| Bir alarmın detayı onu tetikleyen işlemleri ve kuralının sürümünü gösterir | karşılandı: panelin alarm sayfası ve `GET /api/v1/aml/alerts/{id}` ikisini de gösterir |
-| Bilerek eklenen her görevler ayrılığı çakışmasını ve onaysız değişikliği kontroller bulur | açık |
-| Bir kanıt paketinin özeti yeniden hesaplandığında eşleşir | karşılandı: [`scripts/verify-evidence-pack.sh`](scripts/verify-evidence-pack.sh) paketi denetim izindeki özetle karşılaştırır; her CI koşusunda kapanan bir vakada ve BT genel kontrollerinin denetim dönemi paketinde çalışır (ADR-0034) |
-
-P4, P1 olmadan da sentetik trafikle kendi compose projesinde çalışır (`corebank-p4`; yukarıdaki yığının yanında ya da
-onun yerine). Aynı `.env` ile:
-
-```bash
-scripts/p4-standalone.sh
-```
-
-Betik Kafka'yı, aml-monitor'ü ve itgc-controls'ü başlatır, sentetik üretecin bir çalışmasını kendi Kafka
-kullanıcısıyla yayımlar (bu kullanıcı P1'in yığınında hiç yoktur) ve iki servis de her olayı okuyana kadar bekler.
-Ardından dokuz BT genel kontrolünün her birinin P1 olmadan ne dediğini denetler: ITGC-APP-01 sentetik transferleri
-değerlendirir; ITGC-APP-02 ve ITGC-DAT-01'in test edeceği bir şey yoktur (`NOTHING_TO_TEST`); diğer altısının kaynağı
-yoktur (`SOURCE_UNAVAILABLE`) ve bu asla geçti sayılmaz. Keycloak, gateway ve panel bilerek dışarıda: yukarıdaki yığında
-çalışıyor ve test ediliyorlar, burada yalnızca bellek ve süre harcarlardı. Bu yüzden burada giriş ve sayfa yoktur.
-`docker compose -f docker-compose.p4.yml down -v` projeyi kaldırır.
-
-### Kontrollerin COBIT 2019 ve BDDK eşlemesi (taslak)
-
-> **Taslak, sahip gözden geçirmesi bekliyor.** Bir kontrolün hangi maddenin konusuna girdiğini söyler, corebank-lite'ın
-> o maddeye uyduğunu değil: bu bir portföy projesi, banka değil.
-
-Her madde 2026-12-26'da resmi metninden okundu; okunamayan bir madde "doğrulanmadı" diye yazılır. COBIT sütununda yalnız
-hedef kodları var ve bizim yorumumuz, **ISACA'nın metniyle karşılaştırılmadı**. Her maddenin ne istediği, Resmî Gazete
-sayılarıyla kaynaklar ve karşılanmadığı bilinen şartlar [docs/control-mapping.md](docs/control-mapping.md) içinde
-(İngilizce).
-
-| Kontrol | COBIT 2019 | Madde | Yürürlük | Karşılamadığı kısım |
-| --- | --- | --- | --- | --- |
-| ITGC-SOD-01, bir arada olmaması gereken roller | DSS05, DSS06 | [BSY] 11(1), 11(5); [İSEDES] 10(1) | BSY 2021-01-01; İSEDES 2014-07-11 | Yalnız Keycloak'taki rolleri yargılar; veritabanındaki ya da GitHub'daki yetkileri değil |
-| ITGC-AR-01, her hesap ona ihtiyacı olan birine ait | APO07, DSS05 | [BSY] 11(6), 11(9), 11(10), 11(12), 11(14) | 2021-01-01 | 11(12): kilitli ya da devre dışı hesaplar ile süresi dolmuş ya da hiç dolmayan parolalar için rapor yok. 11(14): 60 gündür kullanılmayan hesapları bulur ama kapatmaz; kullanım profili (olağan dışı saat ya da bilgisayar) tutmaz. İK listesi sentetik |
-| Erişim gözden geçirme kampanyası | DSS05 | [BSY] 11(6) | 2021-01-01 | Madde, varlık sahibinin yılda en az bir kez gözden geçirmesini istiyor; burada `ITGC_REVIEWER` yapıyor ve kampanyasız geçen bir yılı hiçbir şey bildirmiyor |
-| ITGC-AR-02, ayrıcalıklı hesaplar | DSS05 | [BSY] 11(7) | 2021-01-01 | Her hesabın sahibine, gerekçesine ve yetkilerine bakar; maddenin ayrıca istediği ek giriş kontrollerine, uyarılara ve parola değişimine bakmaz |
-| ITGC-CM-01, `main`'deki değişiklikler | BAI06, BAI07 | [BSY] 22(1), 22(9), 24(1), 24(2), 24(3) | 2021-01-01 | İkinci bir kişinin onayı yok (kabul edilmiş risk RA-2026-001). 22(9): canlı ortam yok, dolayısıyla öncesinde sahip onayı da yok. 24(2): Git her değişikliği sırası ve tarihiyle tutar, ama henüz yayımlanmış bir sürüm yok |
-| ITGC-OPS-01, gece mutabakatı | DSS06 | [BSY] 12(1), 12(2), 23(1); [İSEDES] 15(2)(ç) | BSY 2021-01-01; İSEDES 2014-07-11 | Yalnız bakiyeleri defterle karşılaştırır; banka dışındaki bir kayıtla değil |
-| ITGC-OPS-02, denetim izi bozulmamış | DSS05, DSS06 | [BSY] 13(6) | 2020-07-01 | Hash zincirini ve kayıtları konusuna göre bulan dizini (ADR-0039) test eder. Zincir veritabanının dışında bir yere sabitlenmiyor: tamamını yeniden yazan bir süper kullanıcı fark edilmez |
-| ITGC-APP-01, havaleler ve ters kayıtlar | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Bir havalenin ikinci kişi gerektirip gerektirmediği transfer-service'in kendi beyanı |
-| ITGC-APP-02, kapanan AML vakaları | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Vaka kapanışlarını kapsar, reddedilen alarmları değil |
-| ITGC-DAT-01, zamanı gelince silinir, önce silinmez | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Yalnız işlem izlemenin karar kayıtlarını kapsar. Kişisel veri mevzuatı (KVKK) eşlenmedi: metni bu tablo için okunmadı |
-| Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Onay eşiğine kadar olan havaleler ikinci kişi gerektirmez |
-| Denetim izi (hash zinciri) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Kayıtlarının sonu yok, yani 13(3)'ün beş yılı onlar için sağlanıyor. Girişler, reddedilen girişler ve yetki değişiklikleri (ADR-0035), 401 ya da 403 ile reddedilen istekler (ADR-0036), personelin account-service ve transfer-service'te görüntüledikleri (ADR-0037) ve AML personelinin görüntüledikleri de (ADR-0038) aralarında. **13(3) servisler üzerinden erişim için karşılanıyor, veritabanına doğrudan erişim için karşılanmıyor:** onu hiçbir şey kaydetmiyor. Mutabakat koşuları 13(3) kapsamında değil: hassas veri içermiyor (toplamlar ve farklar, bakiye yok, ADR-0023). **13(4) bugün uygulanmıyor:** madde bankanın dış kurumlara yaptığı sorguları düzenliyor ve corebank-lite dışarıya sorgu yapmıyor; bize gelen açık bankacılık okumaları 13(3) kapsamında |
-| Alan şifreleme | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Anahtarların belirlenmiş bir geçerlilik süresi yok ve KMS ya da HSM'de değil `.env`'de duruyorlar; Kafka olayları şifresiz saklıyor ve kaplar arasındaki HTTP, PostgreSQL ve Redis bağlantılarında TLS yok |
-| AML kuralları R01-R04 ve R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | MASAK'a hiçbir şey bildirilmiyor: bildirim taslağı simülasyon ve 28(2)'nin on iş gününü izleyen bir şey yok. Ülke riski, 15(3)(b), yok |
-| Yaptırım taraması (R05) ve beyaz listesi | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | Listeler sentetik ve hiçbir varlık dondurulmuyor. Yanlış eşleşmelerin beyaz listesi hakkında bir madde bulunamadı |
-| Kabul edilen riskler | APO12, MEA02 | [BSY] 32(2), 32(3) | 2021-01-01 | **Yazıldığı gibi karşılanmıyor:** 32(2) gecikmiş ya da uzatılmış bulguların denetim komitesine raporlanmasını istiyor, 32(3) bulgunun kapatılmasını iç kontrol ya da iç denetimin kararına bırakıyor. Burada riski repo sahibi bir PR ile kabul ediyor ve böyle bir komite yok |
-| Kanıt paketleri | MEA02, MEA04 | [BSY] 30(3), 31(5) | 2021-01-01 | İstenen üç yıldan uzun saklanır (adlar ve gerekçeler 8 yıl). İmzalı değil: paketi, özetinin denetim izindeki kaydı kanıtlar |
-
-BSY, BDDK'nın bankaların bilgi sistemleri yönetmeliği; İSEDES, iç sistemler yönetmeliği. Uyum ve Tedbirler, MASAK'ın uyum
-programı ve tedbirler yönetmelikleri; 5549, 6415 ve 7262 bunların dayandığı kanunlar.
-
-[BSY]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=34360&MevzuatTertip=5&MevzuatTur=7
-[İSEDES]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=19864&MevzuatTertip=5&MevzuatTur=7
-[Uyum]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=12426&MevzuatTertip=5&MevzuatTur=7
-[Tedbirler]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=200713012&MevzuatTertip=5&MevzuatTur=21
-[5549]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.5549.pdf
-[6415]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.6415.pdf
-[7262]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.7262.pdf
+| Her kuralın etiketli sentetik veriyle ölçülen isabet (precision) ve yakalama (recall) oranı burada bir tabloda | [Tablo](#kurallar-aradığını-ne-kadar-buluyor), [docs/aml-evaluation.md](docs/aml-evaluation.md) (İngilizce) ile aynıdır; her derleme o belgeyi yeni bir ölçümle karşılaştırır |
+| Bir alarmın detayı onu tetikleyen işlemleri ve kuralının sürümünü gösterir | Panelin alarm sayfası ve `GET /api/v1/aml/alerts/{id}` |
+| Bilerek eklenen her görevler ayrılığı çakışmasını ve onaysız değişikliği kontroller bulur | Hesaplar: [`ItgcControlsE2EIT`](e2e-tests/src/test/java/io/github/egeozdemirr/corebank/e2e/ItgcControlsE2EIT.java) onları çalışan bir Keycloak'a ekler ve [scripts/itgc-violations.json](scripts/itgc-violations.json) içindeki her bulguyu bekler. Değişiklikler: [`SeededViolationsTest`](services/itgc-controls/src/test/java/io/github/egeozdemirr/corebank/itgc/infrastructure/github/SeededViolationsTest.java) hepsini, yalnız onları, **GitHub'ın kaydedilmiş yanıtları üzerinde** bekler; çünkü test için `main`'e onaysız bir değişiklik gönderilmez |
+| Bir kanıt paketinin özeti yeniden hesaplandığında eşleşir | [`scripts/verify-evidence-pack.sh`](scripts/verify-evidence-pack.sh) paketi denetim izindeki özetle karşılaştırır; her CI koşusunda kapanan bir vakada ve kontrollerin denetim dönemi paketinde çalışır (ADR-0034) |
 
 ## Bilinen sınırlar ve sonraki adımlar
 
@@ -763,20 +711,30 @@ programı ve tedbirler yönetmelikleri; 5549, 6415 ve 7262 bunların dayandığ�
   dosyasından yükler.
 - Bir transferin alıcı adı bir kez, transfer işlendiğinde taranır. Sonradan bir liste değişirse hesap sahipleri yeniden
   taranır, geçmiş transferlerin alıcı adları taranmaz (ADR-0031).
-- `auditor1`, AML personeli, kontrol gözden geçirenleri ve bilgi güvenliği görevlileri dışındaki bütün demo kullanıcılarının paylaştığı demo parolasıyla girer. Bu yalnız demo
-  içindir: bu rol yaptırım beyaz listesi kayıtlarının notlarını açabildiğinden, gerçek bir kurulumda denetçilerin
+- `auditor1`, AML personeli, kontrol gözden geçirenleri ve bilgi güvenliği görevlileri dışındaki bütün demo
+  kullanıcılarının paylaştığı demo parolasıyla girer. Bu yalnız demo içindir: bu rol yaptırım beyaz listesi kayıtlarının notlarını açabildiğinden, gerçek bir kurulumda denetçilerin
   kendi hesapları ve ikinci bir doğrulama adımı olur.
 
 ### Sonraki adımlar
 
-P4 kapandıktan sonraya bırakılanlar:
+P4'ten sonraya, bilerek ve yazılarak bırakılanlar:
 
+- **Veritabanına doğrudan erişim kaydedilmiyor.** Servisler üzerinden her bakış denetim izindedir; PostgreSQL'e doğrudan
+  giren birinin ne okuduğunun kaydı yoktur. Olası çözüm pgAudit
+  ([docs/control-mapping.md](docs/control-mapping.md), BSY 13(3), İngilizce).
 - **Kontrollerin kendi kayıtları henüz silinmiyor.** Koşular, bulgular ve erişim gözden geçirmeleri sekiz yıl sonra
   silinecek (ADR-0033); ilklerinin vadesi Aralık 2034.
-- **Denetim döneminin kanıt paketinin panelde sayfası yok.** Paket API üzerinden üretilip indirilir (Demo).
+- **Denetim döneminin kanıt paketinin panelde sayfası yok.** Paket API üzerinden üretilip indirilir
+  ([docs/demo.md](docs/demo.md), 10. adım, İngilizce).
 - **İşlem izleme ve kontroller kind üzerinde çalıştırılmadı.** Manifestleri var ve CI onları denetliyor, ama iki servisle
   birlikte bütün sistemin kind üzerinde bir koşusu kayıtlı değil.
 - **Yük altında bir alarmın ne kadar hızlı üretildiği ölçülmedi.** Yük testi yalnız havaleleri ve denetim izini kapsıyor.
 - **Serbest bırakılmamış bir bellek alanı uyarısı** (Netty, `LEAK`) gateway'in entegrasyon testlerinde ara sıra çıkıyor.
   Nedeninin gateway mi yoksa yalnız testler mi olduğu bilinmiyor.
+- **CI yavaş:** en uzun işleri yaklaşık 20 dakika sürüyor. Birkaçı aynı servis imajlarını yeniden derliyor, yükseltme
+  testi de smoke testinin tamamını tekrarlıyor.
 - **Kafka 4.3.3**, yayımlandığında, açık kalan işlemler için (KAFKA-20734, yukarıda).
+
+## Lisans
+
+[MIT](LICENSE), © 2026 Ege Özdemir. Kullandığı imajlar ve kütüphaneler kendi lisanslarını korur.

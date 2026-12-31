@@ -703,7 +703,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Synthetic demo data (README, Demo), only with the demo profile: `docker compose --profile demo run --rm demo-data`.
+  # Synthetic demo data (docs/demo.md), only with the demo profile: `docker compose --profile demo run --rm demo-data`.
   # A client on the edge network: it reaches Keycloak and the gateway, never a service, so every rule applies.
   demo-data:
     profiles: [demo]

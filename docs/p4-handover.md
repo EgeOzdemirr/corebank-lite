@@ -1,9 +1,9 @@
 # P4 handover: what the transaction monitoring component gets from P1
 
 P1 (account, transfer and ledger services, with audit, notification and open banking) is complete. This note is
-for whoever builds P4, the transaction monitoring and IT general controls component. It lists what P1 publishes, the
-access P4 has to be given, the rules P4's consumers follow, and what P1 leaves open. The decisions behind it are in
-the ADRs it names; where this note and an ADR differ, the ADR wins.
+for whoever works on P4, the transaction monitoring and IT general controls component, which is complete since
+2026-12-31. It lists what P1 publishes, the access P4 has to be given, the rules P4's consumers follow, and what P1
+leaves open. The decisions behind it are in the ADRs it names; where this note and an ADR differ, the ADR wins.
 
 ## Where P4 goes
 
@@ -12,7 +12,7 @@ the ADRs it names; where this note and an ADR differ, the ADR wins.
   not shared.
 - `services/itgc-controls/`: the IT general controls, a service of its own so that it is independent of the systems
   it tests, the monitoring included, and holds the Keycloak and GitHub read rights apart from personal data
-  (ADR-0028). It writes to its own database only (ADR-0033). So far it runs ITGC-SOD-01, conflicting roles,
+  (ADR-0028). It writes to its own database only (ADR-0033). It runs ITGC-SOD-01, conflicting roles,
   ITGC-AR-01, access against the human resources list, ITGC-AR-02, privileged accounts, ITGC-CM-01, the changes on
   `main`, ITGC-OPS-01, the nightly reconciliation, ITGC-OPS-02, the audit chain and its index, ITGC-APP-01, transfers and
   reversals, ITGC-APP-02, closures of cases, and ITGC-DAT-01, deletions when due, every six hours. The OPS controls
@@ -22,8 +22,9 @@ the ADRs it names; where this note and an ADR differ, the ADR wins.
   optional: without it the control reports `SOURCE_UNAVAILABLE`.
 - `tools/synthetic-generator/`: produces events that follow the same schemas, so `aml-monitor` can run and be tested
   without P1 (below).
-- P4 started on 2026-12-17; the modules are added step by step, and nothing in P1's producers changes (ADR-0001,
-  ADR-0028). The access below is added with each service.
+- P4 was built from 2026-12-17 to 2026-12-31 on P1's events (ADR-0001, ADR-0028). P1's events only gained something
+  for it: `approvalRequired` in the transfer events, and events about what staff look at (ADR-0037).
+- What P4 leaves open is in the README's [Next steps](../README.md#next-steps).
 
 ## The event envelope
 
@@ -300,10 +301,10 @@ Keycloak, not in Kafka or the audit trail (ADR-0012).
 - keyed as the table says, with the relay's headers (`eventId`, `eventType`, `schemaVersion`) and the full envelope:
   a new `eventId` per event, one `correlationId` per simulated request, `occurredAt` in event time (each account's
   events in order, the topics a few minutes out of order, as P1's relays publish them), user actors only;
-- `AccountOpened` and `TransferPosted` so far, with the patterns of rules R01 to R06 (structuring, pass-through,
+- `AccountOpened` and `TransferPosted`, with the patterns of rules R01 to R06 (structuring, pass-through,
   dormant and new accounts, sanctioned parties, round trips), a near miss for each and eight known blind spots
   (`EXPECTED_MISS`, behaviour a rule misses by design; `docs/aml-evaluation.md`), labelled in `labels.jsonl` by event
-  ids only; the patterns of later rules come with those rules;
+  ids only; a new rule brings its patterns with it;
 - normal traffic from a 30-day warm-up before the period, so that accounts in use have a history when it starts;
 - synthetic data only: Datafaker's Turkish names, IBANs of the bank code 99999, no TCKN;
 - the same events and labels, byte for byte, for the same settings and seed (`corebank.generator.traffic.seed`).

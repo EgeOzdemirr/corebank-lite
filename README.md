@@ -5,12 +5,25 @@
 [![CI](https://github.com/EgeOzdemirr/corebank-lite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/EgeOzdemirr/corebank-lite/actions/workflows/ci.yml)
 [![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=EgeOzdemirr_corebank-lite&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=EgeOzdemirr_corebank-lite)
 
-A bank must never lose or invent money. Every transfer has to be booked twice (debit and credit) and balance to
-zero, two concurrent requests must not overwrite each other's balance, every business change has to leave an auditable
-event behind, and a later compliance component has to be able to read those events without anyone rewriting the
-producers. **corebank-lite** is a small core banking system built around those guarantees: Spring Boot
-microservices with a double-entry ledger, optimistic locking, a transactional outbox and versioned event contracts
-designed from the first week for a transaction monitoring component that will live in the same repository.
+## What this project shows
+
+**corebank-lite** is a small core banking system together with the controls a bank puts around one. The core books every
+transfer in a double-entry ledger, has a second person decide on large ones (maker-checker), keeps a hash-chained audit
+trail of every business event and of every look at customer data, encrypts personal data field by field and serves third
+parties through customers' consents (open banking). On top of it, transaction monitoring finds money laundering patterns
+and names on sanctions lists and turns them into cases that a second person closes, and an independent service tests
+nine IT general controls, the changes of this very repository among them, and refuses to say "clean" about anything it
+could not read. The controls are mapped to BDDK's regulations and COBIT 2019 in a **draft** that says which article a
+control is about, not that the project complies with it: this is a portfolio project, not a bank.
+
+| In five minutes | |
+| --- | --- |
+| See it | [Demo](#demo): one case from the alert to the audit trail, and four pictures |
+| Run it | [Run it in five minutes](#run-it-in-five-minutes): the monitoring and the controls on synthetic traffic |
+| Judge it | [How well the rules find what they look for](#how-well-the-rules-find-what-they-look-for), blind spots included, and [the controls with what each does not cover](#controls-mapped-to-cobit-2019-and-bddk-draft) |
+| Question it | [Known limitations and next steps](#known-limitations-and-next-steps) |
+
+Java 21, Spring Boot 4, Kafka and Kafka Streams, PostgreSQL, Redis, Keycloak, gRPC, Angular, Prometheus and Grafana.
 
 > **No personal data is processed.** All names, TCKNs and IBANs are synthetic. TCKNs and IBANs satisfy their check
 > digit algorithms but are generated at random, and IBANs use the unassigned bank code `99999`.
@@ -42,145 +55,130 @@ memory does not hold both, and the script refuses to start while yours runs.
 ./scripts/demo-gif.sh
 ```
 
-A walk through the system after [Run it](#run-it), about ten minutes, with synthetic data only.
+[docs/demo.md](docs/demo.md) walks through the whole system in ten steps, about ten minutes, with synthetic data only.
 
-**1. Load the demo data.** One command opens three accounts and makes four transfers through the gateway, as a client
-would ([scripts/demo-data.sh](scripts/demo-data.sh)); it runs in a container of its own, so the host needs no tools:
+## Run it in five minutes
 
-```bash
-docker compose --profile demo run --rm demo-data
-```
-
-It prints each account and transfer with its id and status: `accountadmin1` opens two accounts for `customer1`
-(Zeynep Arslan) and one for `customer2` (Mehmet Demir); `customer1` sends 1250.00 and 750.00 TRY to Mehmet, both below
-the approval threshold of 50000.00 TRY and therefore `POSTED` at once, and 60000.00 TRY to her own savings account,
-which waits for a checker (`PENDING_APPROVAL`); Mehmet sends 300.00 TRY back (`POSTED`). Every request carries a
-correlation id starting with the run's `demo-<time>` prefix, printed first. Each run opens new accounts, so running it
-again adds another set.
-
-**2. Approve the large transfer (maker-checker).** Open the panel at <http://localhost:4200> and sign in as `checker1`
-with the demo password. **Approvals** lists the 60000.00 transfer; approve it, confirm, and it is `POSTED`. Every look
-of staff at transfers is recorded in the audit trail with a reason (ADR-0037); on this page it is always a transaction
-review. The maker can never approve their own transfer, and a customer cannot sign in to the panel at all.
-
-**3. Reverse a transfer (maker-checker again, ADR-0016).** Sign out, sign in as `reverser1`, open **Transfers**, choose
-a reason for looking at them, filter by `POSTED`, and request the reversal of the 750.00 transfer with the reason
-`DUPLICATE_TRANSFER`. Sign in as `checker2`: **Reversals** asks for a reason too and shows the pending request; approve
-it. The reversal is `POSTED` and the transfer `REVERSED`: a new posting moves the money back, and the ledger keeps both
-(ADR-0002).
-
-**4. See the balances.** As `accountadmin1`, open **Accounts** and choose a reason, which is recorded in the audit trail
-with every page you open (ADR-0037). It shows every account with its balance, Zeynep's and Mehmet's after the four
-transfers and the reversal.
-
-**5. Check the audit trail (ADR-0010, ADR-0011, ADR-0021).** As `auditor1`, open **Audit trail** and choose a
-reason, which is recorded in the trail with every page you read. It lists every event of the steps above, newest first,
-IBANs cut to their last four digits and names to initials. Filter by a correlation id the
-script printed (for example `demo-<time>-duplicate`) to see one transfer's events, then **Verify the chain**:
-`VALID`, with the number of records checked.
-
-**6. Follow a transfer in Jaeger (ADR-0019).** At <http://localhost:16686>, search service `gateway` for
-`POST /api/v1/transfers`: one trace runs from the gateway through transfer-service and the gRPC posting in
-account-service, then through the outbox and Kafka to audit-service and notification-service.
-
-**7. Look at Grafana (ADR-0018).** At <http://localhost:3000> (user `admin`, `GRAFANA_ADMIN_PASSWORD`), the dashboard
-"corebank-lite overview" shows the traffic of the steps above, latency, the outbox, the review queues and the firing
-alerts. "corebank-lite monitoring and controls" shows AML alerts and cases, the latest result of every IT control and
-the state of the audit trail. Prometheus at <http://localhost:9095> lists the alert rules.
-
-**8. Run the reconciliation (ADR-0023).** It compares every balance with the ledger at 02:00. To see a run now, let it
-run every five minutes and recreate account-service:
+Transaction monitoring and the IT general controls also run without the core, on synthetic traffic, in a compose project
+of their own (`corebank-p4`). Needs Docker with Compose, `openssl` and Git; no JDK:
 
 ```bash
-grep -q "^RECONCILIATION_CRON=." .env || echo "RECONCILIATION_CRON=0 */5 * * * *" >> .env
-docker compose up -d --wait account-service
+git clone https://github.com/EgeOzdemirr/corebank-lite.git && cd corebank-lite
 ```
-
-Within five minutes Grafana shows the latest run as balanced, and so does the API (with the `token` helper of
-Identity in [docs/inside-the-setup.md](docs/inside-the-setup.md), and `COREBANK_DEMO_USER_PASSWORD` exported from
-`.env`):
 
 ```bash
-curl -s -H "Authorization: Bearer $(token auditor1)" localhost:8083/ops/reconciliation-runs | jq '.runs[0]'
+scripts/create-env.sh
 ```
-
-Delete the `RECONCILIATION_CRON` line from `.env` and recreate account-service to go back to the nightly run.
-
-**9. Work a money laundering case (ADR-0028, ADR-0032).** A second command makes transfers that transaction monitoring
-notices ([scripts/demo-alerts.sh](scripts/demo-alerts.sh)), waits for the alerts and prints them:
 
 ```bash
-docker compose --profile demo run --rm demo-alerts
+scripts/p4-standalone.sh
 ```
 
-Zeynep sends 46500.00, 48000.00 and 49000.00 TRY from a new account, each just below the approval threshold: one alert
-for structuring (R01), and one for each large transfer from a new account (R04). Mehmet sends 40000.00 TRY from an
-account opened moments ago (R04). Another account is opened in a name from the synthetic EU sanctions list and gets a
-payment from Mehmet: two alerts on the same listed entry (R05). Each run opens new accounts and adds another set.
+The first command after the clone makes a `.env` with random keys and passwords. The second builds and starts Kafka,
+PostgreSQL, aml-monitor and itgc-controls, publishes one run of the synthetic generator (about 7,800 events with 240
+labelled patterns), waits until both services have read every event, and compares what the nine controls say with the
+table below. From a clean clone it took 2 min 41 s with an empty build cache and 1 min 2 s with a filled one (MacBook Pro
+M4 Pro, 2026-12-31); downloading the ready-made images comes on top the first time.
 
-In the panel, sign in as `amlanalyst1` with the AML staff's password (`COREBANK_AML_USER_PASSWORD`). **Alerts** lists the
-queue once you have chosen why you look at it, which is recorded in the audit trail with every alert and case you open;
-your own open case needs no reason (ADR-0038). Open an R05 alert and then a case from it: the other alert on the entry comes along. Take the case on and propose
-its closure with a reason and a note. Sign in as `amlsupervisor1`: **Cases** opens with the closures that wait; open the
-parties for a reason if you need them, then approve or send back. A case about Zeynep's R01 alert cannot be closed while
-her R04 alerts are undecided: add them to the case or dismiss them.
+**Eight of the nine controls give no verdict here. That is the expected result, not an error:** without the core there
+is no Keycloak, no gateway and no GitHub token to read from, and no closed case to test. A control without a source, or
+with nothing to test, refuses to say "clean".
 
-A closed case has an evidence pack (ADR-0034): **Download the evidence pack** on its page saves it. This command checks
-the downloaded file against the digest in the audit trail, which it reads as `auditor1`:
+| Control | Outcome | Reason | Why, without the core |
+| --- | --- | --- | --- |
+| ITGC-APP-01 | `EFFECTIVE` | - | It reads the synthetic transfers: whoever checked one is not whoever asked for it |
+| ITGC-APP-02 | `SOURCE_UNAVAILABLE` | `NOTHING_TO_TEST` | No case has been closed |
+| ITGC-AR-01 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | No Keycloak, so no accounts to compare with the staff list |
+| ITGC-AR-02 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | No Keycloak, so no privileged accounts to look at |
+| ITGC-CM-01 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | No GitHub token, so no changes to read |
+| ITGC-DAT-01 | `SOURCE_UNAVAILABLE` | `NOTHING_TO_TEST` | No alert has been decided, so nothing is due for deletion |
+| ITGC-OPS-01 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | No gateway, so no reconciliation to read |
+| ITGC-OPS-02 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | No gateway, so no audit trail to verify |
+| ITGC-SOD-01 | `SOURCE_UNAVAILABLE` | `NO_TOKEN` | No Keycloak, so no roles to compare with the matrix |
+
+In the whole system ([Run it](#run-it)) they have their sources, as the control report under [Demo](#demo) shows; only
+ITGC-CM-01 needs a GitHub token there too. There is no login and no page in this small one. This removes it with its
+data:
 
 ```bash
-COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
-  scripts/verify-evidence-pack.sh ~/Downloads/case-<case id>.zip
+docker compose -f docker-compose.p4.yml down -v
 ```
 
-The reasons people wrote down and the names and IBANs are in the pack encrypted, in two files with a key each. A key is
-destroyed when its retention period ends; the pack can be checked before and after. `--open notes` asks for the notes'
-key as `auditor1`, on record, and prints them:
+## How well the rules find what they look for
 
-```bash
-COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
-  scripts/verify-evidence-pack.sh --open notes ~/Downloads/case-<case id>.zip
-```
+Measured in every build on labelled synthetic traffic: five runs with seeds of their own, twelve patterns of each rule in
+each run, beside normal traffic and near misses. The build fails below a recall of 0.90 or a precision of 0.80.
 
-Names and IBANs are never opened for auditors. `--open parties` asks for their key as `amlsupervisor1`:
+| Rule | Looks for | Patterns | Found | False positives | Pattern overlaps | Precision | Recall |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| R01 | Structuring: several transfers just below the approval threshold within a day | 60 | 60 | 0 | 0 | 1.000 | 1.000 |
+| R02 | Pass-through: a large incoming amount leaves again within a day | 60 | 60 | 3 | 11 | 0.952 | 1.000 |
+| R03 | A dormant account that suddenly sends a large amount | 60 | 60 | 0 | 0 | 1.000 | 1.000 |
+| R04 | A new account that sends a large amount | 60 | 60 | 0 | 0 | 1.000 | 1.000 |
+| R05 | A name on a sanctions list (synthetic lists) | 60 | 60 | 6 | 0 | 0.912 | 1.000 |
+| R06 | Round trip: the money comes back from the account it went to | 60 | 60 | 0 | 0 | 1.000 | 1.000 |
 
-```bash
-COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-) \
-  COREBANK_AML_USER_PASSWORD=$(grep '^COREBANK_AML_USER_PASSWORD=' .env | cut -d= -f2-) \
-  scripts/verify-evidence-pack.sh --open parties ~/Downloads/case-<case id>.zip
-```
+**Read these numbers with care: the rules and the traffic were written in the same project,** so they show that the rules
+do what they say, not how they would do in a real bank. A pattern overlap is an alert raised only by other rules'
+patterns, neither right nor wrong; counted as wrong, R02's precision would be 0.811. R05 is judged per account and list
+entry: its 153 alerts were 68 matches.
 
-**10. Let the IT general controls find accounts that break the rules (ADR-0033).** The first command adds four synthetic
-accounts to Keycloak: one with conflicting roles, one of an employee who left, one nobody owns and one nobody uses. The
-restart starts the controls after a minute instead of at the next six-hour run; then `check` looks for every finding in
-[scripts/itgc-violations.json](scripts/itgc-violations.json):
+What the rules miss by design is in the same traffic and measured apart. These blind spots count towards no number above:
 
-```bash
-docker compose --profile demo run --rm itgc-violations seed
-docker compose restart itgc-controls
-sleep 90
-docker compose --profile demo run --rm itgc-violations check
-```
+| Blind spot | Gets past | Planted | Found by that rule | Found by another rule |
+| --- | --- | ---: | ---: | ---: |
+| Structuring over a longer window | R01 | 60 | 0 | 3 |
+| Structuring across several accounts of one customer | R01 | 60 | 0 | 4 |
+| Structuring in smaller pieces, below the rule's band | R01 | 60 | 0 | 3 |
+| Pass-through that takes two to three days | R02 | 60 | 1 | 0 |
+| A large amount into a dormant account, which stays there | R03 | 60 | 0 | 0 |
+| A large amount into a new account, which stays there | R04 | 60 | 0 | 0 |
+| Round trip through a third account | R06 | 60 | 1 | 1 |
+| Round trip that takes longer than three days | R06 | 60 | 0 | 1 |
 
-The unused account shows `no answer ... OBSERVED_TOO_SHORT` until this Keycloak has recorded logins for 60 days: before
-that nobody can know who is unused, and the control says so instead of calling itself clean. `itgc-violations remove`
-deletes the four accounts; the next run marks their findings as resolved.
+The few that were found are coincidences between patterns. Method, results per seed and limits:
+[docs/aml-evaluation.md](docs/aml-evaluation.md).
 
-The controls have an evidence pack too, for the whole audit period: every run and finding, how regularly each control
-ran, and the access reviews. Whom they are about is encrypted in it, and only auditors are given the key. As `auditor1`,
-this has a pack made, saves it, checks it against the audit trail and prints the encrypted part:
+## Controls mapped to COBIT 2019 and BDDK (draft)
 
-```bash
-bash <<'EOF'
-export COREBANK_DEMO_USER_PASSWORD=$(grep '^COREBANK_DEMO_USER_PASSWORD=' .env | cut -d= -f2-)
-source scripts/demo-client.sh
-pack=$(post "$(token auditor1)" /api/v1/itgc/evidence-packs evidence-pack "" | jq --raw-output .id)
-curl --fail --silent --header "Authorization: Bearer $(token auditor1)" --output ~/Downloads/itgc-$pack.zip \
-  "$GATEWAY_URL/api/v1/itgc/evidence-packs/$pack"
-sleep 5
-scripts/verify-evidence-pack.sh --open people ~/Downloads/itgc-$pack.zip
-EOF
-```
+> **Draft, waiting for the owner's review.** It says which article a control is about, not that corebank-lite complies
+> with it: this is a portfolio project, not a bank.
+
+Every article was read in the official text on 2026-12-26; one that could not be read would say "not verified". The
+COBIT column holds the codes of the objectives only and is our own reading, **not compared with ISACA's text**. What each
+article asks for, the sources with their gazette numbers and the requirements known not to be met are in
+[docs/control-mapping.md](docs/control-mapping.md).
+
+| Control | COBIT 2019 | Article | In force since | What it does not cover |
+| --- | --- | --- | --- | --- |
+| ITGC-SOD-01, roles that must not meet | DSS05, DSS06 | [BSY] 11(1), 11(5); [İSEDES] 10(1) | BSY 2021-01-01; İSEDES 2014-07-11 | Judges the roles in Keycloak only, not rights inside a database or on GitHub |
+| ITGC-AR-01, every account belongs to somebody who needs it | APO07, DSS05 | [BSY] 11(6), 11(9), 11(10), 11(12), 11(14) | 2021-01-01 | No reports on locked accounts or on the age of passwords; unused accounts are found, not blocked. The HR list is synthetic |
+| Access review campaign | DSS05 | [BSY] 11(6) | 2021-01-01 | `ITGC_REVIEWER` reviews, not the owner of the asset, and nothing reports a year without a campaign |
+| ITGC-AR-02, privileged accounts | DSS05 | [BSY] 11(7) | 2021-01-01 | Not the extra login controls, alerts and password changes the article also asks for |
+| ITGC-CM-01, changes on `main` | BAI06, BAI07 | [BSY] 22(1), 22(9), 24(1), 24(2), 24(3) | 2021-01-01 | **No second person approves** (accepted risk RA-2026-001). No production and no released version |
+| ITGC-OPS-01, nightly reconciliation | DSS06 | [BSY] 12(1), 12(2), 23(1); [İSEDES] 15(2)(ç) | BSY 2021-01-01; İSEDES 2014-07-11 | Compares balances with the ledger only, not with anything outside the bank |
+| ITGC-OPS-02, the audit trail holds | DSS05, DSS06 | [BSY] 13(6) | 2020-07-01 | The chain is anchored nowhere outside its database: a superuser who rewrites all of it is not detected |
+| ITGC-APP-01, transfers and reversals | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Whether a transfer needed a second person is transfer-service's own word |
+| ITGC-APP-02, closed AML cases | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Covers closures of cases, not dismissed alerts |
+| ITGC-DAT-01, deleted when due and not before | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | The monitoring's decision records only. Personal data law (KVKK) is not mapped |
+| Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | A transfer up to the approval threshold needs no second person |
+| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | **Direct access to a database is not recorded,** so 13(3) is met only for access through the services. 13(4) does not apply today |
+| Field encryption | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Keys have no set lifetime and no KMS or HSM; Kafka stores its events unencrypted, and not every internal connection has TLS |
+| AML rules R01-R04 and R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | Nothing is reported to MASAK, and nothing watches the ten business days of 28(2). No country risk |
+| Sanctions screening (R05) and its whitelist | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | The lists are synthetic and nothing is frozen |
+| Accepted risks | APO12, MEA02 | [BSY] 32(2), 32(3) | 2021-01-01 | **Not met as written:** the owner of the repository accepts a risk; there is no audit committee and no internal audit |
+| Evidence packs | MEA02, MEA04 | [BSY] 30(3), 31(5) | 2021-01-01 | Not signed: a pack is proven by its digest in the audit trail |
+
+BSY is BDDK's regulation on banks' information systems, İSEDES its regulation on internal systems; Uyum and Tedbirler are
+MASAK's regulations on the compliance programme and on measures, 5549, 6415 and 7262 the laws behind them.
+
+[BSY]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=34360&MevzuatTertip=5&MevzuatTur=7
+[İSEDES]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=19864&MevzuatTertip=5&MevzuatTur=7
+[Uyum]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=12426&MevzuatTertip=5&MevzuatTur=7
+[Tedbirler]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=200713012&MevzuatTertip=5&MevzuatTur=21
+[5549]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.5549.pdf
+[6415]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.6415.pdf
+[7262]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.7262.pdf
 
 ## Architecture
 
@@ -212,9 +210,9 @@ flowchart LR
     notification --> notificationDb[(PostgreSQL<br/>notification,<br/>processed_events)]
     openBanking[open-banking-service] --> openBankingDb[(PostgreSQL<br/>consent, payment,<br/>outbox_event)]
     openBankingDb -->|outbox relay| kafka
-    kafka -. own consumer group .-> aml[services/aml-monitor<br/><i>P4, in progress</i>]
-    kafka -. own consumer group .-> itgc[services/itgc-controls<br/><i>P4, in progress</i>]
-    generator[tools/synthetic-generator<br/><i>P4, in progress</i>] -.-> aml
+    kafka -. own consumer group .-> aml[services/aml-monitor<br/><i>P4</i>]
+    kafka -. own consumer group .-> itgc[services/itgc-controls<br/><i>P4</i>]
+    generator[tools/synthetic-generator<br/><i>P4</i>] -.-> aml
     customer[customer-service<br/><i>skeleton, not deployed</i>]
 
     contracts[[contracts<br/>JSON Schema + DTOs]] -.- account
@@ -239,11 +237,11 @@ flowchart LR
 | `services/gateway` | done | Single entry point: routing, rate limits per client address and per user in Redis, token check, refused requests to the audit trail (ADR-0036) |
 | `services/audit-service` | done | Append-only, hash-chained audit trail of every event, chain verification endpoint, dead-letter topic |
 | `services/notification-service` | done | Notifies both account holders of posted, failed and reversed transfers by simulated e-mail and SMS; no HTTP API |
-| `services/open-banking-service` | done | Customers' consents for third party providers: the consent API for third parties and customers, ownership checked with account-service at authorisation, expiry job, granted and closed consents published, account information (accounts, balances, transactions) checked again against the consent and account-service on every read, and payment initiation: payments the customer authorises become transfers through transfer-service's payment initiation API, followed live, with the payee encrypted and erased once final (ADR-0026) |
+| `services/open-banking-service` | done | Consents, account information and payment initiation for third party providers: every read is checked against the customer's consent again, and a payment the customer authorises becomes a transfer (ADR-0026) |
 | `frontend/panel` | done | Management panel for staff: Angular on unprivileged nginx, PKCE login, gateway on its own origin (ADR-0022) |
-| `services/aml-monitor` | in progress (P4) | Transaction monitoring: rules in Kafka Streams, sanctions screening, risk score, cases with a second person's approval (ADR-0028). So far it reads the account and transfer topics in event time, once per event, dead-letters invalid events, and raises and stores the alerts of rules R01-R06 (structuring, pass-through, dormant and new accounts, sanctions screening, round trips) with their rule versions, and keeps each customer's risk score with its breakdown, which AML staff (`AML_ANALYST`, `AML_SUPERVISOR`) read through the gateway. A false sanctions match can be whitelisted: an analyst proposes, a supervisor approves, and later matches are recorded as suppressed; when a list changes, every account holder is screened again (ADR-0031). An alert is dismissed by one analyst with a reason (a sample is reviewed; never a sanctions alert) or worked as a case, whose closure a supervisor who has not worked on it approves (ADR-0032); parties are shown masked and opened in full only for a recorded reason. Every look at an alert, a case, a score or the whitelist is in the audit trail with its reason (ADR-0038). A case may end in the draft of a suspicious transaction report, which is simulated and sent nowhere. A closure leaves an evidence pack (PDF and CSV) whose digest is in the audit trail (ADR-0034). AML staff do all of this in the panel |
-| `services/itgc-controls` | in progress (P4) | IT general controls of P1 and of the monitoring, independent of what they test: the service reads them and writes only to its own database (ADR-0033). So far it holds the versioned segregation of duties matrix and tests every account against it every six hours (ITGC-SOD-01) and against a synthetic human resources list: leavers, unowned and unused accounts, roles beyond the title (ITGC-AR-01). In an access review, reviewers decide for each account whether its access stays, never for their own; information security decides on the reviewers. ITGC-AR-01 follows up what should have been removed and reports two people who approved each other. It checks that every privileged account of Keycloak and PostgreSQL has a declared owner and reason (ITGC-AR-02), and that every change on `main` came through a pull request that somebody else approved and whose required checks were green (ITGC-CM-01, read from GitHub with an optional read-only token). Through the gateway it checks that the nightly reconciliation ran in the last 26 hours and balanced (ITGC-OPS-01) and that the audit chain and its index by subject hold (ITGC-OPS-02). From the events it checks that nobody approved their own transfer or reversal (ITGC-APP-01) and that every closed case was approved, for a reason, by somebody who had not worked on it (ITGC-APP-02); an event it cannot read is a finding, never left out. ITGC-DAT-01 checks that the records and keys of decided alerts were deleted when their retention period ended, and not before. Every verdict is on a versioned audit period; what happened before it is listed apart. A risk the owner accepted, such as the missing second developer, stays in every report as accepted, with its reason, its compensating controls and its end. Each run keeps its findings and a repeatable sample, and its result enters the audit chain; and an evidence pack of the whole period is made on request, whose digest is in the audit trail (ADR-0034) |
-| `tools/synthetic-generator` | in progress (P4) | Synthetic events with labelled suspicious patterns, so P4 runs and is measured without P1 (ADR-0028). It writes accounts and posted transfers, checked against the schemas and the same for a seed, with structuring, pass-through, dormant and new account patterns and their near misses, to files or to Kafka |
+| `services/aml-monitor` | done | Transaction monitoring in event time with Kafka Streams (ADR-0028): rules R01-R06, sanctions screening of transfers and account holders with a whitelist that a second person approves (ADR-0031), a risk score per customer, alerts and cases whose closure somebody else approves (ADR-0032), an evidence pack per closed case (ADR-0034), and every look at any of it in the audit trail (ADR-0038). A suspicious transaction report is only a simulated draft |
+| `services/itgc-controls` | done | Nine IT general controls over the core, the monitoring and this repository, every six hours, by a service that can only read what it tests (ADR-0033): roles, accounts and privileged accounts, changes on `main`, the reconciliation, the audit trail, second persons on transfers and cases, and deletion when due. With access reviews, accepted risks that stay in every report, a versioned audit period and its evidence pack (ADR-0034) |
+| `tools/synthetic-generator` | done | Synthetic events with labelled patterns, near misses and blind spots, checked against the schemas and the same for a seed, to files or to Kafka, so that P4 runs and is measured without P1 (ADR-0028) |
 | `infra/k8s` | done | Kustomize manifests of the services, run locally on kind (ADR-0027) |
 | `e2e-tests` | done | End-to-end tests of the whole system as containers, and the panel in a browser (`-Pe2e`) |
 | `load-tests` | done | k6 load test of transfers through the gateway, with a reconciliation afterwards ([performance](docs/performance.md)) |
@@ -276,7 +274,7 @@ versioned topics, Keycloak 26, the development certificates, Prometheus, Grafana
 returns once every one is healthy. The services are built inside Docker by the root `Dockerfile` (ADR-0024); the first
 build downloads Maven's dependencies into a build cache and takes a few minutes, later ones reuse it. Each service gets
 only its own keys and passwords from `.env`, and compose waits for each one's readiness before starting those that
-call it. [Demo](#demo) walks through the system from here.
+call it. [docs/demo.md](docs/demo.md) walks through the system from here.
 
 | Open | Address | Sign in with |
 | --- | --- | --- |
@@ -355,8 +353,8 @@ docker compose stop
 
 It creates the cluster `corebank-lite`, builds and loads the images, creates the Secrets from `.env` (nothing is
 written to a file) and waits until everything is ready, about five to ten minutes the first time; run it again after
-a change. The gateway answers on `http://localhost:8083` and Keycloak on `http://localhost:8180`, so the Demo's
-commands work unchanged. `kubectl -n corebank get pods` shows the pods; Prometheus is reached with
+a change. The gateway answers on `http://localhost:8083` and Keycloak on `http://localhost:8180`, so the commands
+of [docs/demo.md](docs/demo.md) work unchanged. `kubectl -n corebank get pods` shows the pods; Prometheus is reached with
 `kubectl -n corebank port-forward deploy/prometheus 9095:9090`. Remove the cluster, its databases included, and start
 the compose stack again:
 
@@ -521,6 +519,7 @@ Further decisions in code, each enforced by a test:
 | Documentation names only configuration that exists; `.env` commands add a key only if missing | `scripts/check-documented-env-names.sh` (CI job "Documentation checks") |
 | A `.env` is made complete, completed and never overwritten; no script prints a secret | `scripts/check-create-env.sh` (CI job "Documentation checks") |
 | README.md and README.tr.md have the same headings | `scripts/check-readme-translation.sh` (CI job "Documentation checks") |
+| The READMEs' tables of rules, blind spots and expected control results equal the measured ones | `scripts/check-readme-tables.sh` (CI job "Documentation checks") |
 | The services' images in compose and in e2e have the same runtime lines | `scripts/check-service-images.sh` (CI job "Documentation checks", ADR-0024) |
 | The whole system starts with one command; only the gateway reaches the services | `scripts/compose-smoke.sh` (CI job "Compose smoke test", ADR-0015, ADR-0024) |
 | Shell scripts | ShellCheck (CI job "Documentation checks") |
@@ -580,23 +579,28 @@ second gateway with small buckets. The browser tests also build the panel's imag
   refuses keeps retrying and, once accepted again, records every event it missed.
 - Reconciliation: a run after transfers finds no imbalance and is listed through the gateway.
 
-Current numbers (end of P1, CI on main, 2026-12-13; integration tests run against Testcontainers):
+Current numbers (end of P4, CI, 2026-12-31; integration tests run against Testcontainers):
 
 | Module | Tests | Line coverage | Branch coverage |
 | --- | --- | --- | --- |
-| contracts | 82 | 100% | n/a |
-| libs/crypto | 37 | 93.9% | 100% |
+| contracts | 187 | 100% | n/a |
+| libs/crypto | 40 | 94.3% | 100% |
+| libs/evidence | 13 | 91.0% | 85.0% |
 | libs/outbox | 9 unit + 15 integration | 95.8% | 78.9% |
 | libs/jobs | 11 | 100% | 94.4% |
-| libs/consumers | 10 | 100% | 71.4% |
-| libs/security | 27 | 98.2% | 81.2% |
-| gateway | 31 unit + 53 integration | 97.5% | 95.5% |
-| account-service | 287 unit + 104 integration | 99.6% | 92.5% |
-| transfer-service | 484 unit + 173 integration | 97.7% | 86.6% |
-| audit-service | 150 unit + 33 integration | 99.1% | 93.0% |
+| libs/consumers | 22 | 100% | 84.1% |
+| libs/security | 34 | 98.5% | 87.5% |
+| gateway | 55 unit + 62 integration | 96.7% | 92.8% |
+| account-service | 300 unit + 106 integration | 99.5% | 91.6% |
+| transfer-service | 501 unit + 178 integration | 97.8% | 86.8% |
+| audit-service | 317 unit + 47 integration | 99.7% | 93.5% |
 | notification-service | 70 unit + 18 integration | 100% | 93.6% |
-| open-banking-service | 178 unit + 41 integration | 98.2% | 82.6% |
-| e2e-tests | 111 end-to-end, in 17 classes | n/a | n/a |
+| open-banking-service | 178 unit + 44 integration | 98.3% | 82.7% |
+| aml-monitor | 565 unit + 98 integration | 98.6% | 90.9% |
+| itgc-controls | 449 unit + 122 integration | 98.7% | 91.8% |
+| synthetic-generator | 90 unit + 1 integration | 97.6% | 93.0% |
+| kafka-setup | 15 unit + 6 integration | 93.6% | 83.9% |
+| e2e-tests | 307 end-to-end, in 30 classes | n/a | n/a |
 
 ### Performance
 
@@ -613,9 +617,11 @@ Per-user limits were never changed; the load is spread over 50 customers instead
 client address because every k6 request comes from one container. The audit trail kept pace in both runs, and its
 ceiling, measured on a backlog, is about 2 300 records per second.
 
-## P1 status
+## Acceptance criteria
 
-P1, the mini core banking system, is complete (2026-12-13). Its acceptance criteria and their evidence:
+### P1, the core
+
+Complete since 2026-12-13.
 
 | Criterion | Evidence |
 | --- | --- |
@@ -628,73 +634,17 @@ P1, the mini core banking system, is complete (2026-12-13). Its acceptance crite
 What the transaction monitoring component (P4) needs from P1, the topics, roles and access it gets, and what is left
 open: [docs/p4-handover.md](docs/p4-handover.md).
 
-## P4 status
+### P4, monitoring and controls
 
-P4, transaction monitoring and IT general controls, started on 2026-12-17 and is built on top of P1 without changing
-its producers ([ADR-0028](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)). Its acceptance
-criteria:
+Complete since 2026-12-31, built on top of P1 and fed by its events
+([ADR-0028](docs/adr/0028-transaction-monitoring-and-it-controls-architecture.md)).
 
-| Criterion | State |
+| Criterion | Evidence |
 | --- | --- |
-| Precision and recall of every rule, measured on labelled synthetic data, in a table here | in progress: R01-R06 measured in every build ([docs/aml-evaluation.md](docs/aml-evaluation.md)); the table comes here when P4 closes |
-| An alert's detail shows the transactions that triggered it and the version of its rule | met: the panel's alert page and `GET /api/v1/aml/alerts/{id}` show both |
-| Every segregation of duties conflict and unapproved change added on purpose is found by the controls | open |
-| An evidence pack's digest matches when it is computed again | met: [`scripts/verify-evidence-pack.sh`](scripts/verify-evidence-pack.sh) compares a pack with the digest in the audit trail, on a closed case in every CI run (ADR-0034), and on a pack of the IT general controls' audit period |
-
-P4 also runs without P1, on synthetic traffic, in a compose project of its own (`corebank-p4`, beside or instead of
-the stack above). With the same `.env`:
-
-```bash
-scripts/p4-standalone.sh
-```
-
-It starts Kafka, aml-monitor and itgc-controls, publishes one run of the synthetic generator as its own Kafka user, a
-user P1's stack never has, and waits until both services have read every event. Then it checks what each of the nine IT
-general controls says without P1: ITGC-APP-01 judges the synthetic transfers; ITGC-APP-02 and ITGC-DAT-01 have nothing
-to test (`NOTHING_TO_TEST`); the other six have no source (`SOURCE_UNAVAILABLE`), which is never a pass. Keycloak, the
-gateway and the panel are left out: they run and are tested in the stack above, and here they would only cost memory and
-time. So there is no login and no page here. `docker compose -f docker-compose.p4.yml down -v` removes it.
-
-### Controls mapped to COBIT 2019 and BDDK (draft)
-
-> **Draft, waiting for the owner's review.** It says which article a control is about, not that corebank-lite complies
-> with it: this is a portfolio project, not a bank.
-
-Every article was read in the official text on 2026-12-26; one that could not be read would say "not verified". The
-COBIT column holds the codes of the objectives only and is our own reading, **not compared with ISACA's text**. What each
-article asks for, the sources with their gazette numbers and the requirements known not to be met are in
-[docs/control-mapping.md](docs/control-mapping.md).
-
-| Control | COBIT 2019 | Article | In force since | What it does not cover |
-| --- | --- | --- | --- | --- |
-| ITGC-SOD-01, roles that must not meet | DSS05, DSS06 | [BSY] 11(1), 11(5); [İSEDES] 10(1) | BSY 2021-01-01; İSEDES 2014-07-11 | Judges the roles in Keycloak only, not rights inside a database or on GitHub |
-| ITGC-AR-01, every account belongs to somebody who needs it | APO07, DSS05 | [BSY] 11(6), 11(9), 11(10), 11(12), 11(14) | 2021-01-01 | 11(12): no report on locked or disabled accounts, nor on passwords that expired or never do. 11(14): finds accounts unused for 60 days, but does not block them, and keeps no usage profiles (unusual hours or computers). The HR list is synthetic |
-| Access review campaign | DSS05 | [BSY] 11(6) | 2021-01-01 | The article asks for a review by the owner of the asset at least once a year; here `ITGC_REVIEWER` reviews, and nothing reports a year without a campaign |
-| ITGC-AR-02, privileged accounts | DSS05 | [BSY] 11(7) | 2021-01-01 | Checks each account's owner, reason and privileges; not the extra login controls, the alerts and the password changes the article also asks for |
-| ITGC-CM-01, changes on `main` | BAI06, BAI07 | [BSY] 22(1), 22(9), 24(1), 24(2), 24(3) | 2021-01-01 | No second person approves (accepted risk RA-2026-001). 22(9): there is no production release, so no owner's approval before one. 24(2): Git keeps every change in order and with its date, but no version has been released yet |
-| ITGC-OPS-01, nightly reconciliation | DSS06 | [BSY] 12(1), 12(2), 23(1); [İSEDES] 15(2)(ç) | BSY 2021-01-01; İSEDES 2014-07-11 | Compares balances with the ledger only, not with anything outside the bank |
-| ITGC-OPS-02, the audit trail holds | DSS05, DSS06 | [BSY] 13(6) | 2020-07-01 | Tests the hash chain and the index that finds records by subject (ADR-0039). The chain is anchored nowhere outside its database: a superuser who rewrites all of it is not detected |
-| ITGC-APP-01, transfers and reversals | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | Whether a transfer needed a second person is transfer-service's own word |
-| ITGC-APP-02, closed AML cases | DSS06 | [BSY] 11(5); [Uyum] 8(2) | BSY 2021-01-01; Uyum 2009-03-01 | Covers closures of cases, not dismissed alerts |
-| ITGC-DAT-01, deleted when due and not before | APO14, DSS06 | [5549] 8(1); [Tedbirler] 46(1), 46(2) | 5549 2006-10-18; Tedbirler 2008-04-01 | Covers the monitoring's decision records only. Personal data law (KVKK) is not mapped: its text was not read for this table |
-| Maker-checker | DSS06 | [BSY] 11(5), 23(1); [İSEDES] 15(2)(c) | BSY 2021-01-01; İSEDES 2014-07-11 | A transfer up to the approval threshold needs no second person |
-| Audit trail (hash chain) | DSS05, DSS06 | [BSY] 13(1), 13(2), 13(3), 13(4), 13(6) | 2020-07-01 | Its records have no end, so 13(3)'s five years hold for them. Logins, refused logins and changes of rights (ADR-0035), requests refused with 401 or 403 (ADR-0036), what staff look at in account-service and transfer-service (ADR-0037) and what AML staff look at (ADR-0038) are among them. **13(3) is met for access through the services, not for direct access to a database,** which nothing records. The runs of the reconciliation are outside 13(3): they hold no sensitive data (totals and differences, no balances, ADR-0023). **13(4) does not apply today:** it is about queries the bank sends to other institutions, and corebank-lite sends none; the open banking reads that reach it fall under 13(3) |
-| Field encryption | APO13, DSS05 | [BSY] 9(2), 9(3) | 2021-01-01 | Keys have no set lifetime and sit in `.env`, not in a KMS or HSM; Kafka stores its events unencrypted, and HTTP, PostgreSQL and Redis connections between the containers have no TLS |
-| AML rules R01-R04 and R06 | DSS06, MEA03 | [5549] 4(1); [Uyum] 15(3)(a)-(d); [Tedbirler] 18(1), 19(1), 27(1), 28(2) | 5549 2006-10-18; Uyum 2009-03-01; Tedbirler 2008-04-01 | Nothing is reported to MASAK: a report draft is simulated, and nothing watches the ten business days of 28(2). No country risk, 15(3)(b) |
-| Sanctions screening (R05) and its whitelist | DSS06, MEA03 | [Uyum] 7(1); [6415] 5(1), 12(4); [7262] 3(1), 3(4) | Uyum 2025-02-25; 6415 2013-02-16; 7262 2020-12-31 | The lists are synthetic and nothing is frozen. No article on a whitelist of false matches was found |
-| Accepted risks | APO12, MEA02 | [BSY] 32(2), 32(3) | 2021-01-01 | **Not met as written:** 32(2) wants findings that are overdue or extended reported to the audit committee, and 32(3) leaves closing a finding to internal control or internal audit. Here the owner of the repository accepts a risk through a pull request, and there is no such committee |
-| Evidence packs | MEA02, MEA04 | [BSY] 30(3), 31(5) | 2021-01-01 | Kept longer than the three years asked for (names and reasons 8 years). Not signed: a pack is proven by its digest in the audit trail |
-
-BSY is BDDK's regulation on banks' information systems, İSEDES its regulation on internal systems; Uyum and Tedbirler are
-MASAK's regulations on the compliance programme and on measures, 5549, 6415 and 7262 the laws behind them.
-
-[BSY]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=34360&MevzuatTertip=5&MevzuatTur=7
-[İSEDES]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=19864&MevzuatTertip=5&MevzuatTur=7
-[Uyum]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=12426&MevzuatTertip=5&MevzuatTur=7
-[Tedbirler]: https://mevzuat.gov.tr/anasayfa/MevzuatFihristDetayIframe?MevzuatNo=200713012&MevzuatTertip=5&MevzuatTur=21
-[5549]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.5549.pdf
-[6415]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.6415.pdf
-[7262]: https://www.mevzuat.gov.tr/MevzuatMetin/1.5.7262.pdf
+| Precision and recall of every rule, measured on labelled synthetic data, in a table here | [The table](#how-well-the-rules-find-what-they-look-for), equal to [docs/aml-evaluation.md](docs/aml-evaluation.md), which every build compares with a new measurement |
+| An alert's detail shows the transactions that triggered it and the version of its rule | The panel's alert page and `GET /api/v1/aml/alerts/{id}` |
+| Every segregation of duties conflict and unapproved change added on purpose is found by the controls | Accounts: [`ItgcControlsE2EIT`](e2e-tests/src/test/java/io/github/egeozdemirr/corebank/e2e/ItgcControlsE2EIT.java) adds them to a running Keycloak and expects every finding of [scripts/itgc-violations.json](scripts/itgc-violations.json). Changes: [`SeededViolationsTest`](services/itgc-controls/src/test/java/io/github/egeozdemirr/corebank/itgc/infrastructure/github/SeededViolationsTest.java) expects every one, and nothing else, **on recorded answers of GitHub**, because nobody pushes an unapproved change to `main` for a test |
+| An evidence pack's digest matches when it is computed again | [`scripts/verify-evidence-pack.sh`](scripts/verify-evidence-pack.sh) compares a pack with the digest in the audit trail, in every CI run on a closed case and on the controls' audit period (ADR-0034) |
 
 ## Known limitations and next steps
 
@@ -746,20 +696,30 @@ MASAK's regulations on the compliance programme and on measures, 5549, 6415 and 
   real lists name real people (ADR-0031). aml-monitor loads each list from its configured file when it starts.
 - A transfer's beneficiary name is screened once, when the transfer is posted. When a list changes later, account
   holders are screened again, but the beneficiary names of past transfers are not (ADR-0031).
-- `auditor1` signs in with the demo password, which every demo user but the AML staff, the control reviewers and the information security officers shares. That is for the demo
-  only: the role can open the notes of sanctions whitelist entries, so a real deployment gives auditors their own
+- `auditor1` signs in with the demo password, which every demo user but the AML staff, the control reviewers and the
+  information security officers shares. That is for the demo only: the role can open the notes of sanctions whitelist entries, so a real deployment gives auditors their own
   logins with a second factor.
 
 ### Next steps
 
-Left for after P4 is closed:
+Left for after P4, each known and written down on purpose:
 
+- **Direct access to a database is not recorded.** Every look through the services is in the audit trail; whoever logs in
+  to PostgreSQL itself leaves no record of what they read. pgAudit is the likely answer
+  ([docs/control-mapping.md](docs/control-mapping.md), BSY 13(3)).
 - **The controls' own records are not deleted yet.** Runs, findings and access reviews are to go after eight years
   (ADR-0033); the first are due in December 2034.
-- **The evidence pack of the audit period has no page in the panel.** It is made and downloaded through the API (Demo).
+- **The evidence pack of the audit period has no page in the panel.** It is made and downloaded through the API
+  ([docs/demo.md](docs/demo.md), step 10).
 - **Transaction monitoring and the controls were not run on kind.** Their manifests are there and CI checks them, but no
   run of the whole system on kind with both services is on record.
 - **How fast an alert is raised under load is not measured.** The load test covers transfers and the audit trail only.
 - **A warning about a buffer that was not released** (Netty, `LEAK`) sometimes appears in the gateway's integration tests.
   Whether the gateway or only the tests cause it is not known.
+- **CI is slow:** its longest jobs take about 20 minutes. Several of them build the same service images, and the upgrade
+  test repeats the whole smoke test.
 - **Kafka 4.3.3**, once it is released, for the transactions left open (KAFKA-20734, above).
+
+## License
+
+[MIT](LICENSE), © 2026 Ege Özdemir. The images and libraries it uses keep their own licenses.

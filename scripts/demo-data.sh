@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Synthetic demo data for the walkthrough in the README (Demo): opens three accounts and makes four transfers through
+# Synthetic demo data for the walkthrough in docs/demo.md: opens three accounts and makes four transfers through
 # the gateway, the way a client would, so every rule and the audit trail apply. Leaves one transfer waiting for a
 # checker and one posted transfer to reverse, both for the management panel. Each run opens new accounts, so running it
 # again adds another set and never meets the daily limit of an earlier one.
@@ -36,4 +36,4 @@ transfer "$customer_one_token" "$zeynep_current" "$zeynep_savings" "$ABOVE_THRES
 transfer "$(token customer2)" "$mehmet_current" "$zeynep_current" "$RETURN_AMOUNT" POSTED "refund" >/dev/null
 
 echo "Done. In the panel: approve the 60000.00 transfer (checker1, Approvals), request the reversal of the 750.00"
-echo "one (reverser1, Transfers) and decide it (checker2, Reversals); see README, Demo."
+echo "one (reverser1, Transfers) and decide it (checker2, Reversals); see docs/demo.md."
